@@ -1,7 +1,8 @@
 import Foundation
-import IntelligenceKit
 import PortavozCore
 import XCTest
+
+@testable import IntelligenceKit
 
 /// D138 stage 0: the deterministic end-of-turn endpointer. Closing is
 /// delta-driven, so these rules are what stands between "a question followed
@@ -114,6 +115,7 @@ final class TurnEndpointPolicyTests: XCTestCase {
             "Alex, where we can",
             "give you something? I",
             "vamos a entregar para",
+            "creo que lo vemos en la reunión de esta",
             "Alex, donde podemos"
         ]
         for text in fragments {
@@ -132,7 +134,11 @@ final class TurnEndpointPolicyTests: XCTestCase {
             "What did we decide about the rollout date?",
             "Alex, share the deployment timeline",
             "¿Cuál es la fecha límite para la entrega?",
-            "Oye Alex, ¿cómo quedó el despliegue hoy?"
+            "Oye Alex, ¿cómo quedó el despliegue hoy?",
+            "What about pricing?",
+            "¿Qué opinas tú?",
+            "I think we should probably ship this",
+            "me parece que el informe ya está"
         ]
         for text in valid {
             XCTAssertTrue(
@@ -143,6 +149,17 @@ final class TurnEndpointPolicyTests: XCTestCase {
                     ownerName: "Alex Rivera"),
                 "Complete prompt should remain eligible on silence: \(text)")
         }
+    }
+
+    func testACardNeverRepeatsItsOwnQuestion() throws {
+        guard #available(macOS 26.0, *) else { throw XCTSkip("requires macOS 26+") }
+        func card(_ answer: String) -> CompanionCard? {
+            LiveCompanion.card(
+                question: "When is the launch?", rawAnswer: answer, kind: .knowledge,
+                source: "test", directed: false, askedAt: 0)
+        }
+        XCTAssertNil(card("When is the launch?"))
+        XCTAssertEqual(card("On Friday.")?.answer, "On Friday.")
     }
 
     func testCompanionAnswerFilterRejectsMetaCommentaryRefusalsAndEchoes() {

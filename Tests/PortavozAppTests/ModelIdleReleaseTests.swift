@@ -215,76 +215,40 @@ final class ModelIdleReleaseTests: XCTestCase {
         XCTAssertEqual(services.modelResidencyLedger.record(for: .languageIntelligence).status, .unloaded)
     }
 
-    func testACallerThatGivesUpLeavesTheSharedMLXLoadForTheOthers() async throws {
+    func testMLXAcquisitionWaitsForAReleaseAcceptedWhileItLooksUpTheModel() async throws {
         let services = try services(scheduler: AppModelIdleReleaseScheduler())
-        let (_, gate) = try installMLXLoad(in: services)
-        let load = try XCTUnwrap(services.mlxRuntimeLoad)
-        let first = Task { try await services.finishMLXRuntimeLoad(load) }
-        let second = Task { try await services.finishMLXRuntimeLoad(load) }
-        first.cancel()
-        for _ in 0..<50 { await Task.yield() }
-        await gate.open()
-
-        _ = await first.result
-        let lease = try await second.value
-        XCTAssertEqual(services.modelResidencyLedger.record(for: .languageIntelligence).status, .resident)
-        XCTAssertTrue(services.finishMLXRuntime(lease))
-    }
-
-    func testPressureCancelsTheSharedMLXLoadAndDefersItsCallers() async throws {
-        let services = try services(scheduler: AppModelIdleReleaseScheduler())
-        let (_, gate) = try installMLXLoad(in: services)
-        let load = try XCTUnwrap(services.mlxRuntimeLoad)
-        let caller = Task { try await services.finishMLXRuntimeLoad(load) }
-        services.cancelInFlightMLXLoadForPressure()
-        XCTAssertTrue(load.task.isCancelled)
-        await gate.open()
-
-        do {
-            _ = try await caller.value
-            XCTFail("a load cancelled by pressure must not become resident")
-        } catch {
-            XCTAssertEqual(error as? AppResourceGovernorAdmissionError, .hostPressureDeferred)
-        }
-        XCTAssertNil(services.mlxRuntimeLoad)
-        XCTAssertEqual(services.modelResidencyLedger.record(for: .languageIntelligence).status, .unloaded)
-    }
-
-    func testACallerAfterPressureClearsStartsItsOwnMLXLoad() async throws {
-        let services = try services(scheduler: AppModelIdleReleaseScheduler())
-        let (directory, gate) = try installMLXLoad(in: services)
-        let cancelled = try XCTUnwrap(services.mlxRuntimeLoad)
-        services.cancelInFlightMLXLoadForPressure()
-        let caller = Task { try await services.acquireMLXRuntime(directory: directory, workloadClass: .userInitiated) }
-        await gate.open()
-
-        do {
-            _ = try await caller.value
-            XCTFail("the synthetic directory holds no model")
-        } catch is CancellationError {
-            XCTFail("nobody cancelled this caller")
-        } catch {
-            XCTAssertNotEqual(error as? AppResourceGovernorAdmissionError, .hostPressureDeferred)
-            XCTAssertNotEqual(services.mlxRuntimeLoad?.generation, cancelled.generation)
-        }
-    }
-
-    private func installMLXLoad(in services: AppServices) throws -> (URL, MLXLoadGate) {
         let directory = FileManager.default.temporaryDirectory
-            .appendingPathComponent("mlx-load-\(UUID().uuidString)")
-        let gate = MLXLoadGate()
-        services.mlxRuntimeLoad = .init(
-            generation: UUID(),
-            directoryKey: AppServices.mlxDirectoryKey(directory),
-            workloadClass: .userInitiated,
-            sizeBytes: 3_060_000_000,
-            ticket: try XCTUnwrap(services.modelResidencyLedger.beginLoad(.languageIntelligence)),
-            task: Task {
-                await gate.wait()
-                try Task.checkCancellation()
-                return nil
-            })
-        return (directory, gate)
+            .appendingPathComponent("mlx-late-release-\(UUID().uuidString)")
+        let load = try XCTUnwrap(services.modelResidencyLedger.beginLoad(.languageIntelligence))
+        XCTAssertTrue(services.modelResidencyLedger.finishLoad(load, measuredFootprintBytes: nil))
+        services.mlxRuntimeDirectoryKey = AppServices.mlxDirectoryKey(directory)
+
+        // Main-actor FIFO: this resumes once the acquire suspends in its lookup.
+        let acquire = Task {
+            try await services.acquireMLXRuntime(directory: directory, workloadClass: .userInitiated)
+        }
+        await Task.yield()
+        let ticket = try XCTUnwrap(services.modelResidencyLedger.beginRelease(.languageIntelligence))
+        let gate = AsyncStream<Void>.makeStream()
+        services.mlxRuntimeRelease = Task { @MainActor in
+            for await _ in gate.stream { break }
+            services.mlxRuntimeDirectoryKey = nil
+            services.mlxRuntimeRelease = nil
+            return services.modelResidencyLedger.finishRelease(ticket)
+        }
+        // Longer than the lookup of a directory that holds no model.
+        try await Task.sleep(for: .milliseconds(300))
+        acquire.cancel()
+        gate.continuation.yield()
+
+        do {
+            _ = try await acquire.value
+            XCTFail("a cancelled caller must not load")
+        } catch is CancellationError {
+        } catch {
+            XCTFail("a release accepted during the lookup must be waited for: \(error)")
+        }
+        XCTAssertEqual(services.modelResidencyLedger.record(for: .languageIntelligence).status, .unloaded)
     }
 
     func testPendingDeadlineDoesNotRetainScheduler() async throws {
@@ -324,22 +288,6 @@ final class ModelIdleReleaseTests: XCTestCase {
 }
 
 private enum ClockFailure: Error { case failed }
-
-private actor MLXLoadGate {
-    private var isOpen = false
-    private var waiter: CheckedContinuation<Void, Never>?
-
-    func wait() async {
-        guard !isOpen else { return }
-        await withCheckedContinuation { waiter = $0 }
-    }
-
-    func open() {
-        isOpen = true
-        waiter?.resume()
-        waiter = nil
-    }
-}
 
 private actor ControlledModelIdleClock {
     private(set) var delays: [Duration] = []

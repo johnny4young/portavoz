@@ -275,6 +275,24 @@ final class AppResourceGovernorReleaseTests: XCTestCase {
             .hostPressureDeferred)
     }
 
+    func testModeratePressureNeverHoldsALanguageLoadBack() {
+        for (memory, thermal) in [(ResourceMemoryPressure.warning, ResourceThermalState.nominal), (.nominal, .serious)] {
+            for (workload, capture) in [(ResourceWorkloadClass.userInitiated, ResourceCaptureState.active),
+                                        (.liveInteractive, .active), (.postCapture, .inactive)] {
+                let decision = AppResourceGovernorModelLoadPlan.decision(
+                    target: .languageIntelligence,
+                    workloadClass: workload,
+                    requestedFootprintBytes: 3_060_000_000,
+                    captureState: capture,
+                    pressure: AppResourcePressureSnapshot(memory: memory, thermal: thermal),
+                    residencyRecords: [])
+                XCTAssertNil(
+                    AppResourceGovernorModelLoadPlan.blockingError(decision: decision, target: .languageIntelligence),
+                    "\(workload) \(capture) \(memory) \(thermal)")
+            }
+        }
+    }
+
     func testCriticalPressureNeverBlocksLoadsThatCannotRetry() {
         for family in ResourceModelFamily.allCases where family != .languageIntelligence {
             let decision = AppResourceGovernorModelLoadPlan.decision(

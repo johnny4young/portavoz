@@ -1,6 +1,5 @@
 import Foundation
 import ModelStoreKit
-import PortavozCore
 import Synchronization
 
 @MainActor
@@ -29,9 +28,7 @@ extension AppServices {
     /// the live cap gives way to an installed one that fits, never a download.
     func installedLiveMLXSummaryModel() async -> AppMLXSummaryModel? {
         await mlxModels.awaitLaunchCheck(timeout: Self.mlxLaunchCheckTimeout)
-        let candidates = [selectedMLXDescriptor] + ModelCatalog.mlxSummaryProfiles.map(\.descriptor)
-        for descriptor in candidates
-        where UInt64(descriptor.totalSizeBytes) <= ResourceGovernorPolicy.liveCaptureMaxMLXWeightsBytes {
+        for descriptor in mlxModels.liveCandidates {
             if let installation = await modelLifecycle.installation(for: descriptor) {
                 return AppMLXSummaryModel(descriptor: descriptor, directory: installation.directory)
             }

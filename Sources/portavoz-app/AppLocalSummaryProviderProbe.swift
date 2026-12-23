@@ -1,7 +1,6 @@
 import ApplicationKit
 import Foundation
 import IntelligenceKit
-import ModelStoreKit
 
 /// Platform probes stay outside application policy and SwiftUI. Injectable
 /// observations exercise the actual profile construction without host services.
@@ -29,6 +28,9 @@ struct AppLocalSummaryProviderProbe: LocalSummaryProviderProbing {
         self.localOllama = localOllama
     }
 
+    /// Room for Compact, the smallest built-in model; none once one is installed.
+    private var requiredBuiltInDiskGB: Int { hasInstalledBuiltInModel ? 0 : 4 }
+
     func probeLocalSummaryProviders() async -> LocalSummaryProviderProfile {
         // Automation must not inherit the host's models, RAM or disk pressure.
         if usesTemporaryStore {
@@ -36,29 +38,16 @@ struct AppLocalSummaryProviderProbe: LocalSummaryProviderProbing {
             return LocalSummaryProviderProfile(
                 memoryGB: automationMemoryGB,
                 freeDiskGB: 100,
-                requiredBuiltInDiskGB: Self.requiredBuiltInDiskGB(
-                    memoryGB: automationMemoryGB,
-                    hasInstalledModel: hasInstalledBuiltInModel),
+                requiredBuiltInDiskGB: requiredBuiltInDiskGB,
                 appleOnDeviceAvailable: appleOnDeviceAvailable,
                 ollama: .unavailable)
         }
         return LocalSummaryProviderProfile(
             memoryGB: capacity.wholeGiB,
             freeDiskGB: freeDiskGB(),
-            requiredBuiltInDiskGB: Self.requiredBuiltInDiskGB(
-                memoryGB: capacity.wholeGiB,
-                hasInstalledModel: hasInstalledBuiltInModel),
+            requiredBuiltInDiskGB: requiredBuiltInDiskGB,
             appleOnDeviceAvailable: appleOnDeviceAvailable,
             ollama: await localOllama())
-    }
-
-    static func requiredBuiltInDiskGB(memoryGB: Int, hasInstalledModel: Bool) -> Int {
-        guard !hasInstalledModel else { return 0 }
-        let recommended = ModelCatalog.recommendedMLXSummaryProfile(physicalMemoryGB: memoryGB)
-        let bytesPerGB = 1_000_000_000
-        let roundedUpGB = (recommended.totalSizeBytes + bytesPerGB - 1) / bytesPerGB
-        // Add 1 GB headroom for atomic staging and tokenizer files.
-        return max(4, roundedUpGB + 1)
     }
 
     private static func probeFreeDiskGB() -> Int? {

@@ -134,7 +134,7 @@ extension ModelCatalog {
         license: "Apache-2.0")
 
     /// mlx-community/gemma-4-26b-a4b-it-4bit — Apache-2.0 (base google/gemma-4-26B-A4B-it).
-    /// Sparse MoE (4B active) for 24 GB+ Macs.
+    /// Sparse MoE (4B active) for 48 GB+ Macs.
     public static let mlxGemma4TwentySixB = ModelDescriptor(
         id: "gemma-4-26b-a4b-it-4bit",
         tasks: [.summarization],
@@ -161,7 +161,7 @@ extension ModelCatalog {
         license: "Apache-2.0")
 
     /// mlx-community/Qwen3.5-35B-A3B-4bit — Apache-2.0.
-    /// Sparse MoE (3B active) with Gated DeltaNet for 32 GB+ Macs.
+    /// Sparse MoE (3B active) with Gated DeltaNet for 64 GB+ Macs.
     public static let mlxQwen35ThirtyFiveB = ModelDescriptor(
         id: "qwen3.5-35b-a3b-4bit",
         tasks: [.summarization],

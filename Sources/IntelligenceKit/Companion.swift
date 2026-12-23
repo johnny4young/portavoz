@@ -503,7 +503,7 @@ public struct LiveCompanion: Sendable {
         question: String, rawAnswer: String, kind: CompanionCard.Kind,
         source: String, directed: Bool, askedAt: TimeInterval
     ) -> CompanionCard? {
-        if let answer = CompanionAnswer.usable(rawAnswer) {
+        if let answer = CompanionAnswer.usable(rawAnswer, question: question) {
             return CompanionCard(
                 question: question, answer: answer, kind: kind, source: source,
                 directed: directed, askedAt: askedAt)

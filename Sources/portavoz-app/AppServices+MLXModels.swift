@@ -129,11 +129,6 @@ extension AppServices {
         workloadClass: ResourceWorkloadClass
     ) async throws -> MLXRuntimeLease {
         modelIdleReleaseScheduler.cancel(.language)
-        // An accepted release cannot be revoked; wait for it and load cold.
-        if let release = mlxRuntimeRelease {
-            _ = await release.value
-            try Task.checkCancellation()
-        }
         let directoryKey = Self.mlxDirectoryKey(directory)
         let descriptor = await Self.installedMLXDescriptor(directoryKey: directoryKey, in: modelStore)
         let sizeBytes = descriptor.map { UInt64($0.totalSizeBytes) }
@@ -143,16 +138,14 @@ extension AppServices {
             try await admitModelRuntimeLoad(
                 .languageIntelligence, workloadClass: workloadClass, requestedFootprintBytes: sizeBytes)
         }
+        // An accepted release cannot be revoked; wait for it and load cold.
+        // Nothing may suspend between this wait and the claim below.
+        while let release = mlxRuntimeRelease { _ = await release.value }
+        try Task.checkCancellation()
         if let runtime = try residentMLXRuntime(directoryKey: directoryKey) {
             return runtime
         }
 
-        if let active = mlxRuntimeLoad, active.task.isCancelled {
-            // Pressure cancelled this load and has cleared since: let it unwind, then start over.
-            if let late = try? await finishMLXRuntimeLoad(active) { finishMLXRuntime(late) }
-            try Task.checkCancellation()
-            return try await acquireMLXRuntime(directory: directory, workloadClass: workloadClass)
-        }
         if let active = mlxRuntimeLoad {
             guard active.directoryKey == directoryKey else {
                 throw MLXRuntimeError.modelInUse
@@ -194,12 +187,6 @@ extension AppServices {
             task: task)
         mlxRuntimeLoad = load
         return try await finishMLXRuntimeLoad(load)
-    }
-
-    /// Only critical pressure cancels the shared load; a caller that gives up
-    /// leaves it running for the others.
-    func cancelInFlightMLXLoadForPressure() {
-        mlxRuntimeLoad?.task.cancel()
     }
 
     @discardableResult
@@ -246,7 +233,7 @@ extension AppServices {
         }
     }
 
-    func finishMLXRuntimeLoad(
+    private func finishMLXRuntimeLoad(
         _ load: MLXRuntimeLoad
     ) async throws -> MLXRuntimeLease {
         do {
@@ -291,9 +278,6 @@ extension AppServices {
                 mlxModelLease = nil
                 _ = modelResidencyLedger.failLoad(load.ticket)
                 await mlxSummaryRuntime.release()
-            }
-            if error is CancellationError, load.task.isCancelled, !Task.isCancelled {
-                throw AppResourceGovernorAdmissionError.hostPressureDeferred
             }
             throw error
         }

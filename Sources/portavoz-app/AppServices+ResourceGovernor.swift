@@ -100,14 +100,9 @@ extension AppServices {
         else { return }
 
         let monitor = AppResourcePressureMonitor { [weak self] pressure in
+            guard pressure.requestsIdleModelRelease else { return }
             Task { @MainActor [weak self] in
-                guard let self else { return }
-                if pressure.memory == .critical || pressure.thermal == .critical {
-                    self.cancelInFlightMLXLoadForPressure()
-                }
-                if pressure.requestsIdleModelRelease {
-                    await self.reconcileModelPressure(pressure)
-                }
+                await self?.reconcileModelPressure(pressure)
             }
         }
         resourcePressureMonitor = monitor
@@ -306,9 +301,9 @@ enum AppResourceGovernorModelLoadPlan {
         pressure: AppResourcePressureSnapshot = .nominal,
         residencyRecords: [ResourceModelResidencyRecord]
     ) -> ResourceGovernorDecision {
-        // Only language loads recover from host pressure: post-capture work
-        // retries them, while an import held back here would fail for good.
-        let pressure = target == .languageIntelligence ? pressure : .nominal
+        // Only critical pressure holds a load back, and only a language one: a
+        // transcription refused here would fail its import for good.
+        let pressure = target == .languageIntelligence && pressure.isCritical ? pressure : .nominal
         let request = ResourceGovernorRequest(
             descriptor: ResourceWorkloadDescriptor(
                 workloadClass: workloadClass,

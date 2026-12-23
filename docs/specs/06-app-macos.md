@@ -1120,7 +1120,7 @@ existing constrained policy remains stricter; standard and large tiers are
 unchanged. The adapter executes the pair's release/defer contract and two rules
 for language models: above 4.5 GB they neither start loading nor accept a new
 inference during capture, and critical host pressure refuses a new load
-(`hostPressureDeferred`) and cancels the one in flight. Post-capture jobs held
+(`hostPressureDeferred`). Post-capture jobs held
 back this way are suspended with their attempt refunded and wake after 60
 seconds, or when capture stops.
 

@@ -465,7 +465,6 @@ public actor MLXSummaryRuntime: MLXSummaryRuntimeClient {
     /// this method returns successfully.
     public func prepare(_ newDirectory: URL) async throws {
         if container != nil, directory == newDirectory { return }
-        try Task.checkCancellation()
         // Without a cache limit MLX keeps every freed GPU buffer around and
         // a long-prompt prefill balloons to tens of GB (observed: 31 GB on a
         // 40-min meeting until macOS suspended the process). 20 MB is the
@@ -473,10 +472,6 @@ public actor MLXSummaryRuntime: MLXSummaryRuntimeClient {
         MLX.Memory.cacheLimit = 20 * 1024 * 1024
         let loaded = try await LLMModelFactory.shared.loadContainer(
             from: newDirectory, using: #huggingFaceTokenizerLoader())
-        if Task.isCancelled {
-            MLX.Memory.clearCache()
-            throw CancellationError()
-        }
         container = loaded
         directory = newDirectory
     }

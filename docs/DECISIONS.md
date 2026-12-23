@@ -5323,13 +5323,15 @@ admission.
 **2026-12 refinement:** two language-model rules join the pair rule. During
 capture, MLX weights above 4.5 GB (`liveCaptureMaxMLXWeightsBytes`) neither
 start loading nor accept a new inference, and an idle runtime above that size
-is released; a load or inference already running before Start still finishes.
-Post-capture language work of any size waits for capture to stop. Language loads also read
-real host pressure: at critical pressure a new load is refused and one in
-flight is cancelled. Post-capture jobs held back this way return to pending
-with their attempt refunded, and wake after 60 seconds or, for a capture
-conflict, when capture stops. Other families keep nominal pressure because an
-import has no such retry. The memory tier stays `.unknown`.
+is released. An inference already running at Start finishes, but a load still in
+flight is discarded and a summary made of several passes stops at its next one.
+Post-capture language work of any size waits for capture to stop. Critical host
+pressure refuses a new language load. The loader cannot be interrupted, so one
+in flight runs to its end and is discarded if pressure is still critical then.
+Post-capture jobs held back this way return to pending with their attempt
+refunded, and wake after 60 seconds or, for a capture conflict, when capture
+stops. Other families keep nominal pressure because an import has no such
+retry. The memory tier stays `.unknown`.
 
 **Rationale:** a categorical pairwise gate protects audio-first recording now
 without claiming unsupported hardware precision. Counting in-flight loads and

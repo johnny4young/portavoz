@@ -1039,8 +1039,9 @@ final class ProcessPostCaptureJobsUseCaseTests: XCTestCase {
 
     func testDeferredSummaryWaitsWithoutRecordingAFailure() async throws {
         for delay in [60, nil] as [TimeInterval?] {
-            let (runs, _, store) = await runFailingSummary(DeferredLoadError(postCaptureRetryDelay: delay))
+            let (runs, reported, store) = await runFailingSummary(DeferredLoadError(postCaptureRetryDelay: delay))
             XCTAssertEqual(runs.map(\.outcome), [.cancelled])
+            XCTAssertEqual(reported.map(\.category), [.cancelled])
             let wakes = await store.suspensionWakeDates()
             XCTAssertEqual(wakes, [delay.map(processPostCaptureNow.addingTimeInterval)])
         }

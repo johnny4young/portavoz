@@ -1,6 +1,7 @@
 import Foundation
 import ModelStoreKit
 import Observation
+import PortavozCore
 import Synchronization
 
 /// Bytes reported by one install attempt of an embedded MLX model.
@@ -616,6 +617,14 @@ extension MLXModelLibrary {
 
     func fitsMemory(_ profile: MLXSummaryProfile) -> Bool {
         profile.fitsMemory(physicalMemoryBytes: capacity.bytes)
+    }
+
+    /// Models small enough to run while recording, the selected one first. One
+    /// being installed is skipped: asking for it waits until the download ends.
+    var liveCandidates: [ModelDescriptor] {
+        ([summaryProfile] + ModelCatalog.mlxSummaryProfiles).map(\.descriptor).filter {
+            UInt64($0.totalSizeBytes) <= ResourceGovernorPolicy.liveCaptureMaxMLXWeightsBytes && !isBusy($0.id)
+        }
     }
 
     /// True when the active installed model exceeds comfortable RAM and the

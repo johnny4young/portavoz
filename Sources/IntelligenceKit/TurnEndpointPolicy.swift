@@ -61,30 +61,24 @@ public enum TurnEndpointPolicy {
         else { return false }
 
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        let endsWithQuestionMark = trimmed.hasSuffix("?")
-        if !endsWithQuestionMark, endsWithDanglingFragment(trimmed) {
-            return false
-        }
+        if trimmed.hasSuffix("?"), trimmed.count >= 12 { return true }
+        guard !endsWithDanglingFragment(trimmed) else { return false }
 
         let wordCount = trimmed.split(whereSeparator: \.isWhitespace).count
-        let mentionsOwner = ownerName.map { QuestionHeuristic.mentions($0, in: trimmed) } == true
-        if mentionsOwner {
+        if ownerName.map({ QuestionHeuristic.mentions($0, in: trimmed) }) == true {
             return wordCount >= 3
-        }
-        if endsWithQuestionMark {
-            return wordCount >= 4
         }
         return trimmed.count >= 24 && wordCount >= 5
     }
 
+    /// Words that leave a sentence open. Accents stay significant because the
+    /// accented Spanish verb forms can end one.
     private static let danglingTailWords: Set<String> = [
-        // English dangling prepositions, conjunctions, articles, pronouns, auxiliaries
         "a", "about", "an", "and", "are", "at", "because", "but", "by", "can",
-        "could", "for", "from", "he", "i", "if", "in", "into", "is", "it",
-        "my", "of", "on", "or", "other", "our", "she", "should", "that", "the",
-        "their", "these", "they", "this", "those", "to", "was", "we", "were",
-        "when", "where", "which", "will", "with", "would", "you", "your",
-        // Spanish dangling prepositions, conjunctions, articles, pronouns, auxiliaries
+        "could", "for", "from", "he", "i", "if", "in", "into", "is", "my",
+        "of", "on", "or", "other", "our", "she", "should", "the", "their",
+        "they", "to", "was", "we", "were", "when", "where", "which", "will",
+        "with", "would", "your",
         "al", "con", "cuando", "cual", "de", "del", "donde", "el", "ellos",
         "en", "entre", "esta", "estas", "este", "estos", "hacia", "la", "las",
         "los", "mi", "nosotros", "o", "otra", "otro", "para", "pero", "podemos",
@@ -98,10 +92,7 @@ public enum TurnEndpointPolicy {
         guard let last = stripped.split(whereSeparator: \.isWhitespace).last else {
             return true
         }
-        let folded = String(last)
-            .folding(options: .diacriticInsensitive, locale: nil)
-            .lowercased()
-        return danglingTailWords.contains(folded)
+        return danglingTailWords.contains(last.lowercased())
     }
 
     /// One detection per (row, text length). The row stays OPEN after a

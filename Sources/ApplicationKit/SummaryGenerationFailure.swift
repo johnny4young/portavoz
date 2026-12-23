@@ -22,7 +22,7 @@ public enum SummaryGenerationFailureCategory: String, Equatable, Sendable {
     /// The one mapping every summary path uses; it reads typed errors only.
     public static func classify(_ error: any Error) -> SummaryGenerationFailureCategory {
         switch error {
-        case is CancellationError:
+        case is CancellationError, is any PostCaptureDeferrableError:
             return .cancelled
         case let error as SummaryGenerationError:
             return classify(error)

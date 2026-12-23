@@ -574,6 +574,21 @@ extension MLXModelLibraryTests {
         XCTAssertNil(library.targetID)
     }
 
+    func testLiveCandidatesAreCompactAndSkipAModelStillDownloading() async throws {
+        let fake = FakeMLXModelStore(installed: [maximum.id])
+        let (library, _) = makeLibrary(fake, memoryGiB: 64, active: maximum.id)
+        XCTAssertFalse(library.liveCandidates.contains { $0.id == self.maximum.id })
+        XCTAssertTrue(library.liveCandidates.contains { $0.id == self.compact.id })
+
+        library.startDownload(profile(compact))
+        try await eventually { fake.installs == [self.compact.id] }
+        XCTAssertFalse(library.liveCandidates.contains { $0.id == self.compact.id })
+
+        library.pause(profile(compact))
+        try await eventually { !library.isBusy(self.compact.id) }
+        XCTAssertTrue(library.liveCandidates.contains { $0.id == self.compact.id })
+    }
+
     func testFinishingADiscardRedrawsTheRowSoDownloadReenables() async throws {
         let fake = FakeMLXModelStore(installed: [compact.id])
         let (library, _) = makeLibrary(fake, memoryGiB: 36, active: compact.id)

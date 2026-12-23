@@ -677,7 +677,6 @@ private extension ProcessPostCaptureJobs {
 internal extension Error {
     var isCancelledPostCaptureAttempt: Bool {
         self is CancellationError
-            || self is any PostCaptureDeferrableError
             || isSupersededPostCaptureInput
             || (self as? StorageError)?.isPostCaptureLeaseLoss == true
     }
