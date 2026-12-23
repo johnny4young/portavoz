@@ -3690,7 +3690,9 @@ and `detail-transcript-translation-failure` for retryable failures.
 shown once it is current; a translated reading cannot be corrected. Translation
 jobs are left out of the trust section and labelled in the background work
 center. Disposable launches use `MeetingTranslationFixture`, which tags each line
-with its target; `-seed-meeting-translation-missing` reports missing languages.
+with its target; `-seed-meeting-translation-missing` reports missing languages and
+`-seed-meeting-translation-unsupported` refuses English only. `-seed-long-summary` overflows the
+Executive Brief so each "+N more" button is on screen.
 
 **Translated export (D608).** `MeetingStore.meetingLibrarySnapshot` reads
 translations with the transcript, and `MeetingLibraryDetail.translations` carries

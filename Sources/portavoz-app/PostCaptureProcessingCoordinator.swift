@@ -260,8 +260,10 @@ extension AppServices {
     /// Disposable launches never reach Apple's translator.
     private var meetingTranslator: any TextTranslating {
         guard usesTemporaryMeetingStore else { return AppleTextTranslator() }
+        let arguments = ProcessInfo.processInfo.arguments
         return MeetingTranslationFixture(
-            isMissing: ProcessInfo.processInfo.arguments.contains("-seed-meeting-translation-missing"))
+            isMissing: arguments.contains("-seed-meeting-translation-missing"),
+            unsupportedTarget: arguments.contains("-seed-meeting-translation-unsupported") ? "en" : nil)
     }
 
     func kickPostCaptureProcessing() {
