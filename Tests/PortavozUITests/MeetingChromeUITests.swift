@@ -5,7 +5,9 @@ import XCTest
 final class MeetingChromeUITests: PortavozUITestCase {
     @MainActor
     func testMeetingToolbarWalksHistoryUnderABreadcrumb() throws {
-        let app = try launchShowcaseHeroMeeting(["-seed-wide-window", "-AppleInterfaceStyle", "Light"])
+        let app = try launchShowcaseHeroMeeting([
+            "-seed-wide-window", "-AppleInterfaceStyle", "Light", "-seed-merge-peer"
+        ])
         defer { finishUITestApplication(app) }
 
         let crumb = app.control(withIdentifier: "detail-breadcrumb-title")
@@ -76,6 +78,7 @@ final class MeetingChromeUITests: PortavozUITestCase {
         XCTAssertTrue(waitForUITestCondition(timeout: 10) { renderedText(of: crumb) == otherTitle })
         back.click()
         XCTAssertTrue(waitForUITestCondition(timeout: 10) { renderedText(of: crumb) == hero })
+        assertSuggestedMerge(in: app)
         back.click()
         XCTAssertTrue(app.staticTexts["home-title"].waitForExistenceFast(timeout: 10))
         XCTAssertFalse(crumb.exists)
@@ -117,6 +120,7 @@ final class MeetingChromeUITests: PortavozUITestCase {
         more.click()
         let rename = app.menuItems["detail-rename"]
         XCTAssertTrue(rename.waitForExistenceFast(timeout: 5))
+        XCTAssertTrue(app.menuItems["detail-action-merge"].exists, "the menu also offers the merge")
         rename.click()
         let renameField = app.control(withIdentifier: "rename-meeting-field")
         XCTAssertTrue(renameField.waitForExistenceFast(timeout: 5), "Rename opens its sheet")
@@ -128,6 +132,26 @@ final class MeetingChromeUITests: PortavozUITestCase {
         XCTAssertTrue(origin.waitForStableFrame(timeout: 5))
         origin.click()
         XCTAssertTrue(app.staticTexts["home-title"].waitForExistenceFast(timeout: 10))
+    }
+
+    /// The resumed session is offered above the page; the sheet opens on it, ready to confirm.
+    @MainActor
+    private func assertSuggestedMerge(in app: XCUIApplication) {
+        let accept = app.buttons["detail-merge-banner-confirm"]
+        XCTAssertTrue(accept.waitForStableFrame(timeout: 10), "a session resumed minutes later is offered")
+        attachScreenshot(of: app, named: "pr-merge-banner")
+        accept.click()
+        let sheet = app.control(withIdentifier: "merge-meeting-sheet")
+        XCTAssertTrue(sheet.waitForExistenceFast(timeout: 5))
+        let peers = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'merge-meeting-peer-'"))
+        XCTAssertTrue(peers.firstMatch.waitForExistenceFast(timeout: 5))
+        let confirm = app.buttons["merge-meeting-confirm"]
+        XCTAssertTrue(waitForUITestCondition(timeout: 5) { confirm.isEnabled }, "the offered session is preselected")
+        attachScreenshot(of: app, named: "pr-merge-sheet")
+        app.buttons["merge-meeting-cancel"].click()
+        XCTAssertTrue(sheet.waitForDisappearance(timeout: 5))
+        app.buttons["detail-merge-banner-dismiss"].click()
+        XCTAssertTrue(accept.waitForDisappearance(timeout: 5), "a dismissed suggestion goes away")
     }
 
     /// The brightest pixel along the top edge of the row's title, which is

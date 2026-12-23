@@ -225,6 +225,7 @@ extension AppServices {
                 actionItemEvidence.append(putOff.evidence)
             }
         }
+        actionItems += MeetingLongSummaryFixture.actionItems(ownerID: ownerID)
         let reviewQueueMarkdown = seedsReviewQueue
             ? "\n- [ ] Send the launch checklist — S1"
             : ""
@@ -240,7 +241,7 @@ extension AppServices {
 
                     ## Pendientes
                     - [ ] Prepare the rollout — S1
-                    \(reviewQueueMarkdown)
+                    \(reviewQueueMarkdown)\(MeetingLongSummaryFixture.markdownSections)
                     """,
                 actionItems: actionItems,
                 claims: [SummaryClaim(

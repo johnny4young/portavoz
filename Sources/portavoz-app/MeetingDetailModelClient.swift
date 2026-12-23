@@ -163,6 +163,14 @@ protocol MeetingDetailModelClient: AnyObject {
     ) async throws -> ManageMeetingVoiceMemoryResult
     func requestMeetingDetailSearchReindex()
     func requestMeetingDetailMemoryGraphReindex()
+    func meetingDetailMergeCandidate(_ meetingID: MeetingID) async throws -> MeetingMergeCandidate?
+    func meetingDetailMergePeers(_ meetingID: MeetingID) async throws -> [MeetingMergeCandidateInput]
+    func dismissMeetingDetailMergeSuggestion(firstID: MeetingID, secondID: MeetingID) async throws
+    func meetingDetailMergePreflight(
+        firstID: MeetingID,
+        secondID: MeetingID
+    ) async throws -> MeetingMergePreflightSummary
+    func mergeMeetings(firstID: MeetingID, secondID: MeetingID) async throws -> MeetingMergeResult
 }
 
 extension MeetingDetailModelClient {
@@ -193,6 +201,23 @@ extension MeetingDetailModelClient {
     func hasLinearToken() async -> Bool { true }
 
     func saveLinearToken(_ token: String) async throws {}
+
+    func meetingDetailMergeCandidate(_ meetingID: MeetingID) async throws -> MeetingMergeCandidate? { nil }
+
+    func meetingDetailMergePeers(_ meetingID: MeetingID) async throws -> [MeetingMergeCandidateInput] { [] }
+
+    func dismissMeetingDetailMergeSuggestion(firstID: MeetingID, secondID: MeetingID) async throws {}
+
+    func meetingDetailMergePreflight(
+        firstID: MeetingID,
+        secondID: MeetingID
+    ) async throws -> MeetingMergePreflightSummary {
+        throw MergeMeetingsError.unavailable("merge unavailable")
+    }
+
+    func mergeMeetings(firstID: MeetingID, secondID: MeetingID) async throws -> MeetingMergeResult {
+        throw MergeMeetingsError.unavailable("merge unavailable")
+    }
 }
 
 /// Synchronous, Sendable lease handle released on playback invalidation or deinit.

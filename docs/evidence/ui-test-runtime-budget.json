@@ -1,6 +1,6 @@
 {
   "catalog": {
-    "expectedCaseCount": 188
+    "expectedCaseCount": 190
   },
   "fullSuite": {
     "maximumP95Seconds": 30.0,
@@ -39,6 +39,8 @@
     "MeetingTranscriptTranslationUITests/testATranscriptIsTranslatedOnRequestAndTheOriginalStaysOneClickAway()": 30.0,
     "MeetingTranscriptTranslationUITests/testMissingLanguagesPointToTheirDownload()": 30.0,
     "MeetingTranscriptTranslationUITests/testAnExportCanUseTheCurrentTranslation()": 30.0,
+    "MeetingTranscriptTranslationUITests/testAnUnsupportedPairDisablesOnlyThatLanguage()": 30.0,
+    "MeetingExecutiveBriefUITests/testEveryMoreButtonOpensWhatTheBriefLeftOut()": 30.0,
     "HomeUITests/testBriefCardShowsWhatEachPersonSaidLastTime()": 25.0,
     "HomeUITests/testEveryTodaySurfaceDrawsTheSamePeople()": 35.0,
     "HomeUITests/testNarrowToolbarFoldsAskIntoItsGlyph()": 25.0,

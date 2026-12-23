@@ -4,8 +4,9 @@ import PortavozCore
 
 extension MeetingStore {
     /// Every relative audio directory SQLite still references: live and trashed
-    /// meetings, import inputs, and audio assets. Import copies always live
-    /// under `Audio/<meetingID>`, so the row protects it without decoding.
+    /// meetings, import inputs, merge recovery holds, and audio assets. Import
+    /// copies always live under `Audio/<meetingID>`, so the row protects it
+    /// without decoding. An expired hold still counts: maintenance reclaims it.
     public func referencedAudioDirectories() async throws -> Set<String> {
         try await database.read { db in
             var referenced = Set(try String.fetchAll(
@@ -13,6 +14,7 @@ extension MeetingStore {
                 sql: """
                     SELECT audioDirectory FROM meeting WHERE audioDirectory IS NOT NULL
                     UNION SELECT 'Audio/' || meetingID FROM audioImportInput
+                    UNION SELECT relativeDirectory FROM audioDirectoryHold
                     """))
             let assetPaths = try String.fetchAll(db, sql: "SELECT relativePath FROM audioAsset")
             referenced.formUnion(assetPaths.compactMap(Self.parentAudioDirectory(ofAssetPath:)))

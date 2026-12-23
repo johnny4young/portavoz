@@ -48,6 +48,7 @@
     "Sources/portavoz-app/TranscriptStructuralCorrectionEditor.swift",
     "Sources/portavoz-app/MeetingVoicesTable.swift",
     "Sources/portavoz-app/MeetingMarginNotesView.swift",
+    "Sources/portavoz-app/MeetingMergeViews.swift",
     "Sources/portavoz-app/MeetingDetailPeopleSection.swift",
     "Sources/portavoz-app/CommitmentReviewLaterMenu.swift",
     "Sources/portavoz-app/AutomaticSpeakerNamePresentation.swift",
@@ -897,6 +898,12 @@
     {
       "path": "Sources/portavoz-app/MeetingDetailActionSection.swift",
       "category": "control",
+      "source": "Button(\"Merge with another meeting…\", action: actions.askToMergeMeeting)",
+      "occurrences": 1
+    },
+    {
+      "path": "Sources/portavoz-app/MeetingDetailActionSection.swift",
+      "category": "control",
       "source": "Button(\"Move to Recently deleted\", role: .destructive, action: actions.deleteMeeting)",
       "occurrences": 1
     },
@@ -964,6 +971,12 @@
       "path": "Sources/portavoz-app/MeetingDetailActionSection.swift",
       "category": "identifier",
       "source": ".accessibilityIdentifier(",
+      "occurrences": 1
+    },
+    {
+      "path": "Sources/portavoz-app/MeetingDetailActionSection.swift",
+      "category": "identifier",
+      "source": ".accessibilityIdentifier(\"detail-action-merge\")",
       "occurrences": 1
     },
     {
@@ -1486,7 +1499,7 @@
       "path": "Sources/portavoz-app/MeetingDetailFlowHost.swift",
       "category": "presentation",
       "source": "dismiss: { flow.sheet = nil })",
-      "occurrences": 1
+      "occurrences": 2
     },
     {
       "path": "Sources/portavoz-app/MeetingDetailFlowHost.swift",
@@ -2375,6 +2388,120 @@
       "category": "identifier",
       "source": ".accessibilityIdentifier(identifier)",
       "occurrences": 2
+    },
+    {
+      "path": "Sources/portavoz-app/MeetingMergeViews.swift",
+      "category": "control",
+      "source": "Button {",
+      "occurrences": 1
+    },
+    {
+      "path": "Sources/portavoz-app/MeetingMergeViews.swift",
+      "category": "control",
+      "source": "Button(L10n.text(\"Cancel\"), role: .cancel, action: dismiss)",
+      "occurrences": 1
+    },
+    {
+      "path": "Sources/portavoz-app/MeetingMergeViews.swift",
+      "category": "control",
+      "source": "Button(L10n.text(\"Dismiss\"), action: onDismiss)",
+      "occurrences": 1
+    },
+    {
+      "path": "Sources/portavoz-app/MeetingMergeViews.swift",
+      "category": "control",
+      "source": "Button(L10n.text(\"Merge meetings\"), action: { onMerge(candidate.otherMeetingID) })",
+      "occurrences": 1
+    },
+    {
+      "path": "Sources/portavoz-app/MeetingMergeViews.swift",
+      "category": "control",
+      "source": "Button(isMerging ? L10n.text(\"Merging…\") : L10n.text(\"Merge meetings\")) {",
+      "occurrences": 1
+    },
+    {
+      "path": "Sources/portavoz-app/MeetingMergeViews.swift",
+      "category": "identifier",
+      "source": ".accessibilityIdentifier(\"detail-merge-banner\")",
+      "occurrences": 1
+    },
+    {
+      "path": "Sources/portavoz-app/MeetingMergeViews.swift",
+      "category": "identifier",
+      "source": ".accessibilityIdentifier(\"detail-merge-banner-confirm\")",
+      "occurrences": 1
+    },
+    {
+      "path": "Sources/portavoz-app/MeetingMergeViews.swift",
+      "category": "identifier",
+      "source": ".accessibilityIdentifier(\"detail-merge-banner-dismiss\")",
+      "occurrences": 1
+    },
+    {
+      "path": "Sources/portavoz-app/MeetingMergeViews.swift",
+      "category": "identifier",
+      "source": ".accessibilityIdentifier(\"merge-meeting-cancel\")",
+      "occurrences": 1
+    },
+    {
+      "path": "Sources/portavoz-app/MeetingMergeViews.swift",
+      "category": "identifier",
+      "source": ".accessibilityIdentifier(\"merge-meeting-confirm\")",
+      "occurrences": 1
+    },
+    {
+      "path": "Sources/portavoz-app/MeetingMergeViews.swift",
+      "category": "identifier",
+      "source": ".accessibilityIdentifier(\"merge-meeting-peer-\\(peer.id.rawValue.uuidString)\")",
+      "occurrences": 1
+    },
+    {
+      "path": "Sources/portavoz-app/MeetingMergeViews.swift",
+      "category": "identifier",
+      "source": ".accessibilityIdentifier(\"merge-meeting-sheet\")",
+      "occurrences": 1
+    },
+    {
+      "path": "Sources/portavoz-app/MeetingMergeViews.swift",
+      "category": "state",
+      "source": "@State private var errorMessage: String?",
+      "occurrences": 1
+    },
+    {
+      "path": "Sources/portavoz-app/MeetingMergeViews.swift",
+      "category": "state",
+      "source": "@State private var isLoadingPeers = true",
+      "occurrences": 1
+    },
+    {
+      "path": "Sources/portavoz-app/MeetingMergeViews.swift",
+      "category": "state",
+      "source": "@State private var isLoadingPreflight = false",
+      "occurrences": 1
+    },
+    {
+      "path": "Sources/portavoz-app/MeetingMergeViews.swift",
+      "category": "state",
+      "source": "@State private var isMerging = false",
+      "occurrences": 1
+    },
+    {
+      "path": "Sources/portavoz-app/MeetingMergeViews.swift",
+      "category": "state",
+      "source": "@State private var peers: [MeetingMergeCandidateInput] = []",
+      "occurrences": 1
+    },
+    {
+      "path": "Sources/portavoz-app/MeetingMergeViews.swift",
+      "category": "state",
+      "source": "@State private var preflight: MeetingMergePreflightSummary?",
+      "occurrences": 1
+    },
+    {
+      "path": "Sources/portavoz-app/MeetingMergeViews.swift",
+      "category": "state",
+      "source": "@State private var selectedPeerID: MeetingID?",
+      "occurrences": 1
     },
     {
       "path": "Sources/portavoz-app/MeetingPlayerBar.swift",

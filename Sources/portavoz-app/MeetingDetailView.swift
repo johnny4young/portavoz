@@ -75,7 +75,7 @@ private extension MeetingDetailView {
         ) {
             MeetingDetailScopedContent { actionToolbar(detail) }
         }
-        .task(id: mirrorTaskID) { await loadMirrorAverageIfNeeded() }
+        .task(id: mirrorTaskID) { await coordinator.loadMirrorAverageIfNeeded() }
     }
 
     private func loadedBody(
@@ -92,6 +92,9 @@ private extension MeetingDetailView {
                     ScrollView(.vertical) {
                         VStack(alignment: .leading, spacing: 12) {
                             headerSection(detail, title: title, transcript: transcript)
+                            MeetingMergeBanner(
+                                merge: model.state.meetingMerge, onDismiss: coordinator.dismissMergeCandidate,
+                                onMerge: { flow.presentMergeMeeting(preselectedPeerID: $0) })
                             if let report = detail.meeting.captureReport, report.requiresAttention {
                                 CaptureReportNotice(report: report)
                             }
@@ -368,6 +371,7 @@ private extension MeetingDetailView {
                 renameMeeting: { flow.presentRenameMeeting(title: detail.meeting.title) },
                 toggleSpotlightExclusion: { coordinator.toggleSpotlightExclusion(detail.meeting) },
                 askToTrimSilence: { flow.dialog = .trimSilence },
+                askToMergeMeeting: { flow.presentMergeMeeting() },
                 compressAudio: { changeAudio(coordinator.compressAudio) },
                 deleteMeeting: { Task { await deleteMeeting() } },
                 openSkillOffer: { coordinator.openSkillOffer($0, detail: detail) },
@@ -435,7 +439,10 @@ private extension MeetingDetailView {
             prepareLinearIssue: coordinator.prepareLinearIssueSkill,
             confirmLinearIssue: coordinator.confirmLinearIssueSkill,
             correctTranscript: coordinator.correctTranscript,
-            restructureTranscript: coordinator.restructureTranscript)
+            restructureTranscript: coordinator.restructureTranscript,
+            loadMergePeers: coordinator.loadMergePeers,
+            loadMergePreflight: coordinator.loadMergePreflight,
+            confirmMerge: coordinator.mergeWithMeeting)
     }
 
     private func summaryLanguage(_ stored: String? = nil, in detail: MeetingReviewReadModel) -> LanguageCode {
@@ -489,11 +496,4 @@ private extension MeetingDetailView {
     }
 
     private var mirrorTaskID: MeetingID? { sceneValues.justRecorded }
-
-    private func loadMirrorAverageIfNeeded() async {
-        guard sceneValues.mirrorAfterMeeting, sceneValues.justRecorded == meetingID,
-              flow.mirrorAverageLoadedFor != meetingID else { return }
-        flow.mirrorAverageLoadedFor = meetingID
-        flow.mirrorAverageShare = await sceneActions.averageMyShare()
-    }
 }

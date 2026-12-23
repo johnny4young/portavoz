@@ -80,6 +80,64 @@ extension AppServices {
             resolver: AppMeetingAudioChannelResolver(),
             telemetry: workloadTelemetry).execute(request)
     }
+
+    func meetingDetailMergeCandidate(_ meetingID: MeetingID) async throws -> MeetingMergeCandidate? {
+        guard let inputs = try await store.mergeCandidateInputs(
+            around: meetingID, syncExposure: await meetingSync.exposure())
+        else { return nil }
+        return MeetingMergeCandidatePolicy.suggestedCandidate(
+            for: inputs.subject,
+            from: inputs.peers,
+            dismissedPairKeys: inputs.dismissedPairKeys)
+    }
+
+    func meetingDetailMergePeers(_ meetingID: MeetingID) async throws -> [MeetingMergeCandidateInput] {
+        guard let inputs = try await store.mergeCandidateInputs(
+            around: meetingID, syncExposure: await meetingSync.exposure())
+        else { return [] }
+        return inputs.peers.filter {
+            $0.lifecycleState == .ready || $0.lifecycleState == .needsAttention
+        }
+    }
+
+    func dismissMeetingDetailMergeSuggestion(firstID: MeetingID, secondID: MeetingID) async throws {
+        try await store.dismissMergeSuggestion(between: firstID, and: secondID)
+    }
+
+    func meetingDetailMergePreflight(
+        firstID: MeetingID,
+        secondID: MeetingID
+    ) async throws -> MeetingMergePreflightSummary {
+        do {
+            return try await store.mergePreflightSummary(
+                firstID: firstID, secondID: secondID, syncExposure: await meetingSync.exposure())
+        } catch {
+            throw MergeMeetings.mapStorageError(error)
+        }
+    }
+
+    func mergeMeetings(
+        firstID: MeetingID,
+        secondID: MeetingID
+    ) async throws -> MeetingMergeResult {
+        let result = try await MergeMeetings(
+            store: store,
+            resolver: AppMeetingAudioChannelResolver(),
+            audioRoot: RecordingsLocationMergeAudioRoot(),
+            compressor: AudioTranscoderMeetingCompressor(),
+            assetStore: store,
+            playbackLeases: audioPlaybackLeases,
+            storageMutex: recordingStorageMutex,
+            syncExposure: { [meetingSync] in await meetingSync.exposure() },
+            continuityNote: {
+                L10n.format("Session resumed after a gap of %@", MeetingMergeTimeline.gapDescription($0))
+            }
+        ).execute(MergeMeetingsRequest(firstMeetingID: firstID, secondMeetingID: secondID))
+        // The merge is committed: without a summary provider the old one stays
+        // and Regenerate writes the new one.
+        _ = try? await requeueSummary(of: result.targetMeetingID)
+        return result
+    }
 }
 
 struct AppMeetingAudioChannelResolver: MeetingAudioChannelResolving {

@@ -650,6 +650,7 @@ private extension ProcessPostCaptureJobs {
 
     private static func failureCode(for kind: ProcessingJobKind, error: any Error) -> String {
         if error is any PostCaptureDeferrableError { return "processing.host.pressure" }
+        if kind == .transcription, error.foundNoSpeech { return ProcessingJobFailure.transcriptionFoundNoSpeechCode }
         return switch kind {
         case .transcription: "processing.transcription.failed"
         case .diarization: "processing.diarization.failed"
@@ -661,6 +662,10 @@ private extension ProcessPostCaptureJobs {
 }
 
 internal extension Error {
+    var foundNoSpeech: Bool {
+        if case .emptyTranscript? = self as? PostCaptureProcessingError { true } else { false }
+    }
+
     var isCancelledPostCaptureAttempt: Bool {
         self is CancellationError
             || isSupersededPostCaptureInput
