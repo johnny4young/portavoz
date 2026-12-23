@@ -339,9 +339,7 @@ public enum MeetingSyncRemoteApplyResult: Equatable, Sendable {
     case deletionWon(discardedLocalGeneration: Int?)
 }
 
-private struct PendingTranscriptCorrectionConflict: Error {
-    let localGeneration: Int
-}
+private struct PendingTranscriptCorrectionConflict: Error {}
 
 extension MeetingStore {
     /// Reads the aggregate and its generation from one database snapshot.
@@ -394,13 +392,8 @@ extension MeetingStore {
         else {
             throw StorageError.invalidSyncState("unsupported remote sync envelope")
         }
-        do {
-            return try await database.write { db in
-                try Self.applyRemoteMeetingSyncEnvelope(envelope, in: db)
-            }
-        } catch let conflict as PendingTranscriptCorrectionConflict {
-            return .correctionConflict(
-                localGeneration: conflict.localGeneration)
+        return try await database.write { db in
+            try Self.applyRemoteMeetingSyncEnvelope(envelope, in: db)
         }
     }
 
@@ -462,16 +455,25 @@ extension MeetingStore {
             return .localChangePending(generation: pendingGeneration)
         }
         try adoptNewerSystemIndexExclusion(aggregate.meeting.value, in: db)
-        try mergePendingRemoteCorrections(
-            aggregate,
-            meetingID: envelope.meetingID,
-            localGeneration: pendingGeneration,
-            in: db)
+        // A correction conflict undoes only the corrections: a newer privacy
+        // choice must hold here even while the user has yet to resolve it.
+        var hasConflict = false
+        try db.inSavepoint {
+            do {
+                try mergePendingRemoteCorrections(aggregate, meetingID: envelope.meetingID, in: db)
+                return .commit
+            } catch is PendingTranscriptCorrectionConflict {
+                hasConflict = true
+                return .rollback
+            }
+        }
         let mergedGeneration = try MeetingSyncStateRecord.fetchOne(
             db,
             key: envelope.meetingID.rawValue.uuidString)?
             .localGeneration ?? pendingGeneration
-        return .localChangePending(generation: mergedGeneration)
+        return hasConflict
+            ? .correctionConflict(localGeneration: mergedGeneration)
+            : .localChangePending(generation: mergedGeneration)
     }
 
     /// The local edit that is still pending is about to replace the peer's
@@ -489,7 +491,6 @@ extension MeetingStore {
     private static func mergePendingRemoteCorrections(
         _ aggregate: MeetingSyncAggregate,
         meetingID: MeetingID,
-        localGeneration: Int,
         in db: Database
     ) throws {
         let localCorrections = try fetchTranscriptCorrectionHistory(
@@ -499,7 +500,7 @@ extension MeetingStore {
             return
         }
         guard try hasCompatibleCorrectionBase(aggregate, meetingID: meetingID, in: db) else {
-            throw PendingTranscriptCorrectionConflict(localGeneration: localGeneration)
+            throw PendingTranscriptCorrectionConflict()
         }
         do {
             _ = try mergeRemoteTranscriptCorrectionHistory(
@@ -507,9 +508,9 @@ extension MeetingStore {
                 meetingID: meetingID,
                 in: db)
         } catch is TranscriptCorrectionReplicaMergeError {
-            throw PendingTranscriptCorrectionConflict(localGeneration: localGeneration)
+            throw PendingTranscriptCorrectionConflict()
         } catch is TranscriptCorrectionValidationError {
-            throw PendingTranscriptCorrectionConflict(localGeneration: localGeneration)
+            throw PendingTranscriptCorrectionConflict()
         }
         // A `StorageError` from here is deliberately not caught. It means our
         // own merge produced a history we cannot read back, the meeting

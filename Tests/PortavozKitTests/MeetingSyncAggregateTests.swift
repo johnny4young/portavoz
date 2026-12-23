@@ -648,6 +648,46 @@ final class MeetingSyncAggregateTests: XCTestCase {
         XCTAssertEqual(pendingAfter, pending)
     }
 
+    func testCorrectionConflictStillAdoptsANewerSpotlightExclusion() async throws {
+        let source = try MeetingStore.inMemory()
+        let seed = try await seedMeeting(in: source)
+        let destination = try MeetingStore.inMemory()
+        _ = try await destination.applyRemoteMeetingSyncEnvelope(latestEnvelope(in: source))
+        let localText = TranscriptCorrectionEvent(
+            meetingID: seed.meeting.id,
+            baseTranscriptRevision: seed.meeting.transcriptRevision,
+            targetSegmentIDs: [seed.segments[0].id],
+            kind: .replaceText(text: "Texto local", language: "es"),
+            sourceDeviceID: UUID(),
+            createdAt: Date(timeIntervalSince1970: 1_784_300_210))
+        _ = try await destination.appendTranscriptCorrection(localText)
+        let pendingBefore = try await destination.pendingMeetingSyncChange(for: seed.meeting.id)
+        _ = try await source.appendTranscriptCorrection(correctionEvent(
+            id: "00000000-0000-4000-9000-000000000125",
+            seed: seed,
+            kind: .replaceText(text: "Texto remoto", language: "es")))
+        try await source.setExcludeFromSystemIndex(true, for: seed.meeting.id)
+        let remote = try await latestEnvelope(in: source)
+
+        let result = try await destination.applyRemoteMeetingSyncEnvelope(remote)
+
+        guard case .correctionConflict(let generation) = result else {
+            return XCTFail("expected a correction conflict, got \(result)")
+        }
+        let excluded = try await destination.liveMeeting(seed.meeting.id)?.excludeFromSystemIndex
+        XCTAssertEqual(excluded, true)
+        let documents = try await destination.spotlightDocuments()
+        XCTAssertTrue(documents.isEmpty)
+        let history = try await destination.transcriptCorrectionHistory(for: seed.meeting.id)
+        XCTAssertEqual(history, [localText])
+        // The adopted choice is a new local generation, and the result names it.
+        let pending = try await destination.pendingMeetingSyncChange(for: seed.meeting.id)
+        XCTAssertEqual(pending?.generation, generation)
+        XCTAssertGreaterThan(generation, try XCTUnwrap(pendingBefore?.generation))
+        let repeated = try await destination.applyRemoteMeetingSyncEnvelope(remote)
+        XCTAssertEqual(repeated, result, "replaying the same conflict must not advance the generation")
+    }
+
     func testPendingRemoteCorrectionStorageFailureIsNotReportedAsUserConflict() async throws {
         let source = try MeetingStore.inMemory()
         let seed = try await seedMeeting(in: source)

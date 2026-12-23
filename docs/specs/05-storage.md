@@ -1452,7 +1452,8 @@ in a shared meeting. Schema v75 adds `meeting.systemIndexExclusionChangedAt`, so
 the choice syncs: the later one wins and a tie stays excluded. The field is
 optional in the envelope, and a peer that omits it only decides for a meeting
 this Mac has never seen. When a local edit is pending, replay still adopts a
-newer choice, which then travels back with that edit.
+newer choice, which then travels back with that edit. It does so even when the
+corrections conflict: only the correction merge is undone.
 
 The `automation*` reads take an `AutomationEntityAudience`. Siri, Shortcuts and
 the entity catalog pass `.system(level)` and get the same limits. Ask and other
