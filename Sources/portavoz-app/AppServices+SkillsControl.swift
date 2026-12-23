@@ -67,9 +67,8 @@ extension AppServices {
     }
 
     @discardableResult
-    func dismissAllSkillOfferReviews() async throws -> Int {
-        let since = Date().addingTimeInterval(-SkillOfferReviewSnapshot.defaultRecencyWindowSeconds)
-        return try await store.dismissAllProposedSkillOffers(since: since, at: Date())
+    func dismissSkillOfferReviews(_ reviewIDs: [UUID]) async throws -> Int {
+        try await store.dismissProposedSkillOffers(reviewIDs: reviewIDs)
     }
 
     func resolveSkillOfferReviewDestination(

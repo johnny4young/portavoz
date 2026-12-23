@@ -24117,7 +24117,9 @@ confirmation sheet preloads Unassigned unless that voice is linked to a
 person. `OpenItemSource.attributing` in PortavozCore is now the only rule: a
 confirmed assignee wins (you, a person by preferred name, or nobody), and a
 proposal names its owner only when that voice is linked to a person, the same
-bar as the sheet's preload and Radar's suggested owner. Your own voice is not a linked person, so a proposal for you reads "You said it" without "own it" until you confirm it. `OpenItemSource` also carries `proposedOwner` (any unconfirmed proposal's voice, including `isMe` and unnamed remote voices such as `S1`) and `effectiveOwner` (`owner ?? proposedOwner`) solely for Today's `Mine`/`Team` filter, owner chip, and `"You asked"` vs `"You said it"` provenance, while keeping `owner` untouched so Radar's confirmation preload remains Unassigned until confirmed. Confirming from a margin card preloads the owner the card
+bar as the sheet's preload and Radar's suggested owner. Your own voice is not
+a linked person, so a proposal for you reads "You said it" without "own it"
+until you confirm it. Confirming from a margin card preloads the owner the card
 names, so a speaker fix on the evidence line moves both. Meeting Detail's
 review states carry the assignee's name for this.
 

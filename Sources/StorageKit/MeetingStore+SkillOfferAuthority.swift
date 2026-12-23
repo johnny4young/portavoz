@@ -110,7 +110,7 @@ extension MeetingStore {
         }
     }
 
-    /// What the review lists, counts and dismisses together. Takes one argument:
+    /// What the review lists and counts together. Takes one argument:
     /// the oldest `lastObservedAt` admitted.
     private static let reviewableSkillOfferSQL = """
         NOT EXISTS (
@@ -124,14 +124,18 @@ extension MeetingStore {
         AND lastObservedAt >= ?
         """
 
-    /// Durably dismisses every active offer in the selected window in one transaction.
-    public func dismissAllProposedSkillOffers(
-        since: Date? = nil,
+    /// Durably dismisses exactly the reviewed offers in one transaction; one that
+    /// expired or was settled since is skipped.
+    public func dismissProposedSkillOffers(
+        reviewIDs: [UUID],
         at timestamp: Date = Date()
     ) async throws -> Int {
         guard timestamp.timeIntervalSinceReferenceDate.isFinite else {
             throw StorageError.invalidSkillOffer("invalid dismissal timestamp")
         }
+        guard !reviewIDs.isEmpty else { return 0 }
+        let ids = reviewIDs.map(\.uuidString)
+        let reviewed = "reviewID IN (\(databaseQuestionMarks(count: ids.count)))"
         return try await database.write { database in
             try database.execute(
                 sql: "DELETE FROM skillOfferProposal WHERE expiresAt <= ?",
@@ -139,17 +143,14 @@ extension MeetingStore {
             try database.execute(
                 sql: """
                     INSERT INTO skillOfferDismissal (offerKey, skillID, dismissedAt)
-                    SELECT offerKey, skillID, ?
-                    FROM skillOfferProposal
-                    WHERE \(Self.reviewableSkillOfferSQL)
+                    SELECT offerKey, skillID, ? FROM skillOfferProposal WHERE \(reviewed)
+                    ON CONFLICT(offerKey) DO NOTHING
                     """,
-                arguments: [timestamp, since ?? .distantPast])
-            let dismissed = database.changesCount
-            try database.execute(sql: """
-                DELETE FROM skillOfferProposal
-                WHERE offerKey IN (SELECT offerKey FROM skillOfferDismissal)
-                """)
-            return dismissed
+                arguments: [timestamp] + StatementArguments(ids))
+            try database.execute(
+                sql: "DELETE FROM skillOfferProposal WHERE \(reviewed)",
+                arguments: StatementArguments(ids))
+            return database.changesCount
         }
     }
 
@@ -205,23 +206,24 @@ extension MeetingStore {
         }
     }
 
-    /// Total count of active non-expired, non-dismissed, enabled offers in the
-    /// same window used by `proposedSkillOffers`, without page-size truncation.
-    public func proposedSkillOfferCount(
+    /// Every offer `proposedSkillOffers` could list in the same window, without
+    /// its page limit, so a count and a bulk dismissal cover the same offers.
+    public func proposedSkillOfferIDs(
         since: Date? = nil,
         at now: Date = Date()
-    ) async throws -> Int {
-        guard now.timeIntervalSinceReferenceDate.isFinite else { return 0 }
+    ) async throws -> [UUID] {
+        guard now.timeIntervalSinceReferenceDate.isFinite else { return [] }
         return try await database.read { database in
-            try Int.fetchOne(
+            try String.fetchAll(
                 database,
                 sql: """
-                    SELECT COUNT(*)
+                    SELECT reviewID
                     FROM skillOfferProposal
                     WHERE (expiresAt IS NULL OR expiresAt > ?)
                       AND \(Self.reviewableSkillOfferSQL)
                     """,
-                arguments: [now, since ?? .distantPast]) ?? 0
+                arguments: [now, since ?? .distantPast]
+            ).map { try PersistedIdentity.required($0, table: "skillOfferProposal", column: "reviewID") }
         }
     }
 

@@ -73,6 +73,7 @@ public extension OpenItemSource {
             time: saidBy == nil ? nil : line.map { max(0, $0.start) },
             owner: owner,
             proposedOwner: proposedOwner,
-            dueAt: confirmation?.dueAt)
+            dueAt: confirmation?.dueAt,
+            isConfirmed: confirmation != nil)
     }
 }

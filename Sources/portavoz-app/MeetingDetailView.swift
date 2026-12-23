@@ -86,15 +86,16 @@ private extension MeetingDetailView {
         let transcript = transcriptPresentation.current
         let structureProjection = transcriptPresentation.structure
         let marginNotes = model.state.marginNotes
-        return VStack(spacing: 0) {
-            MeetingDetailViewportLayout {
-                ScrollViewReader { scrollProxy in
+        return ScrollViewReader { scrollProxy in
+            VStack(spacing: 0) {
+                MeetingDetailSectionJumpBar(transcriptCount: transcript.rows.count, scrollProxy: scrollProxy) {
+                    railTab = .marginalia
+                }
+                .padding(.vertical, 8).meetingPageColumn()
+                MeetingDetailViewportLayout {
                     ScrollView(.vertical) {
                         VStack(alignment: .leading, spacing: 12) {
                             headerSection(detail, title: title, transcript: transcript)
-                            MeetingDetailSectionJumpBar(
-                                transcriptCount: transcript.rows.count, scrollProxy: scrollProxy
-                            ) { railTab = .marginalia }
                             if let report = detail.meeting.captureReport, report.requiresAttention {
                                 CaptureReportNotice(report: report)
                             }
@@ -118,8 +119,8 @@ private extension MeetingDetailView {
                     }
                     .accessibilityIdentifier("detail-page-scroll")
                 }
+                playerSection(transcript: transcript)
             }
-            playerSection(transcript: transcript)
         }
     }
 

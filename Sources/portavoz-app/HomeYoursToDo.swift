@@ -15,6 +15,8 @@ struct HomeYoursToDo: View {
     var meetingDates: [MeetingID: Date] = [:]
     /// Colours who said it as the rest of Today does.
     let page: TodayPageCast
+    /// The name meetings call you by, so a to-do for you by name stays yours.
+    let userName: String?
     let suggestionsToReview: Int
     let onToggle: (UUID, Bool) -> Void
     let onOpen: (MeetingID, TimeInterval?) -> Void
@@ -27,11 +29,11 @@ struct HomeYoursToDo: View {
     @State private var renamingRowID: UUID?
 
     private var mineItems: [LibraryOpenItem] {
-        Self.filteredItems(items, sources: sources, filter: .mine)
+        Self.filteredItems(items, sources: sources, userName: userName, filter: .mine)
     }
 
     private var teamItems: [LibraryOpenItem] {
-        Self.filteredItems(items, sources: sources, filter: .team)
+        Self.filteredItems(items, sources: sources, userName: userName, filter: .team)
     }
 
     private var activeFilter: OwnerFilter {
@@ -81,10 +83,7 @@ struct HomeYoursToDo: View {
                 }
             }
             if visibleItems.isEmpty {
-                HomeSectionEmpty(
-                    key: !teamItems.isEmpty
-                        ? "All caught up — nothing assigned to you."
-                        : "All caught up — nothing open.")
+                HomeSectionEmpty(key: Self.emptyKey(listed: items.count))
             }
             ForEach(visibleItems) { open in
                 HomeSectionRule()
@@ -127,22 +126,44 @@ struct HomeYoursToDo: View {
         hasTeam ? selected : .mine
     }
 
-    /// Splits open to-dos into `Mine` (confirmed/proposed Me or unowned) vs
-    /// `Team` (assigned or proposed to another speaker/person).
+    /// Mine is only empty when every listed to-do is someone else's. A full read
+    /// may leave out older ones, so it cannot say that none is yours.
+    nonisolated static func emptyKey(listed: Int) -> LocalizedStringKey {
+        if listed == 0 { return "All caught up — nothing open." }
+        return listed < TodayPickUp.openItemReadLimit
+            ? "All caught up — nothing assigned to you."
+            : "The latest to-dos are all for other people."
+    }
+
+    /// Splits open to-dos into `Mine` (yours or unowned) and `Team` (another
+    /// voice's, or named for someone who never spoke).
     nonisolated static func filteredItems(
         _ items: [LibraryOpenItem],
         sources: [UUID: OpenItemSource],
+        userName: String?,
         filter: OwnerFilter
     ) -> [LibraryOpenItem] {
         items.filter { open in
-            let owner = sources[open.id]?.effectiveOwner
-            switch filter {
-            case .mine:
-                return owner == nil || owner?.isMe == true
-            case .team:
-                return owner != nil && owner?.isMe == false
-            }
+            isForTeam(open.item, source: sources[open.id], userName: userName) == (filter == .team)
         }
+    }
+
+    nonisolated private static func isForTeam(
+        _ item: ActionItem, source: OpenItemSource?, userName: String?
+    ) -> Bool {
+        if let owner = source?.effectiveOwner { return !owner.isMe }
+        guard source?.isConfirmed != true,
+              let hint = item.ownerHint.flatMap(PersonAliasNormalizer.displayName)
+        else { return false }
+        guard let userName else { return true }
+        // "Marta" and "Marta Ruiz" may both be you; a doubt never hides your own to-do.
+        return !PersonNameEvidenceMatcher.contains(hint, in: userName)
+            && !PersonNameEvidenceMatcher.contains(userName, in: hint)
+    }
+
+    /// Only an owner D687 lets a surface name.
+    nonisolated static func shownOwner(_ source: OpenItemSource?) -> OpenItemSource.Voice? {
+        source?.owner
     }
 
     /// Suggestions waiting lead; otherwise the to-dos that did not fit.
@@ -173,7 +194,7 @@ struct HomeYoursToDo: View {
                         provenance(open, source: source)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    if let owner = source?.effectiveOwner {
+                    if let owner = Self.shownOwner(source) {
                         HomeChip(text: Self.ownerChip(owner, due: source?.dueAt), isYou: owner.isMe)
                     }
                 }
@@ -234,7 +255,7 @@ struct HomeYoursToDo: View {
     /// Returns the first unnamed remote voice (e.g. `S1`) attached to a to-do,
     /// preferring who said it and falling back to its owner.
     nonisolated static func unnamedSpeaker(in source: OpenItemSource?) -> OpenItemSource.Voice? {
-        for voice in [source?.saidBy, source?.owner, source?.proposedOwner].compactMap({ $0 }) {
+        for voice in [source?.saidBy, source?.owner].compactMap({ $0 }) {
             guard !voice.isMe, voice.speakerID != nil else { continue }
             let trimmed = voice.displayName?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
             if trimmed.isEmpty {

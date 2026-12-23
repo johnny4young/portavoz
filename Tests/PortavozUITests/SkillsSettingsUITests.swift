@@ -108,6 +108,20 @@ final class SkillsSettingsUITests: PortavozUITestCase {
         try scrollToVisible(dismissAll, in: app, deltaY: 40)
         XCTAssertTrue(dismissAll.waitForHittable(timeout: 5))
         dismissAll.click()
+        let listed = app.buttons.matching(NSPredicate(
+            format: "identifier BEGINSWITH 'settings-skill-proposal-dismiss-action-'")).count
+        let confirm = app.buttons["settings-skills-dismiss-all-confirm"].firstMatch
+        XCTAssertTrue(confirm.waitForHittable(timeout: 5), "Dismiss all asks before it dismisses")
+        XCTAssertTrue(
+            app.staticTexts["Dismiss \(listed) suggestions?"].firstMatch.waitForExistenceFast(timeout: 5),
+            "the question states the exact count")
+        attachScreenshot(of: app, named: "pr-skills-dismiss-all-confirm")
+        app.buttons["settings-skills-dismiss-all-cancel"].firstMatch.click()
+        XCTAssertTrue(confirm.waitForDisappearance(timeout: 5))
+        XCTAssertTrue(dismissAll.waitForHittable(timeout: 5), "Cancel keeps the suggestions")
+        dismissAll.click()
+        XCTAssertTrue(confirm.waitForHittable(timeout: 5))
+        confirm.click()
         XCTAssertTrue(
             app.control(withIdentifier: "settings-skills-proposals-empty").waitForExistenceFast(timeout: 10),
             "Dismiss all must leave nothing to review")

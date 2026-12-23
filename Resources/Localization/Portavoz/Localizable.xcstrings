@@ -6750,6 +6750,26 @@
         }
       }
     },
+    "Dismiss 1 suggestion?": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "¿Descartar 1 sugerencia?"
+          }
+        }
+      }
+    },
+    "Dismiss %d suggestions?": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "¿Descartar %d sugerencias?"
+          }
+        }
+      }
+    },
     "Dismiss all": {
       "localizations": {
         "es": {
@@ -6883,6 +6903,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Descartado"
+          }
+        }
+      }
+    },
+    "Dismissed suggestions don't come back.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Las sugerencias descartadas no vuelven a aparecer."
           }
         }
       }
@@ -19646,6 +19676,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "La última traducción falló por un error temporal. Inténtalo de nuevo."
+          }
+        }
+      }
+    },
+    "The latest to-dos are all for other people.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Los pendientes más recientes son todos de otras personas."
           }
         }
       }

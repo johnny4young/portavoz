@@ -43,6 +43,23 @@ final class MeetingChromeUITests: PortavozUITestCase {
         app.buttons["detail-jump-notes"].click()
         XCTAssertTrue(waitForUITestCondition(timeout: 5) { notesTab.isSelected }, "Notes opens its rail tab")
 
+        // The bar sits above the page scroll, so it keeps its place on a scrolled page.
+        let jumpSummary = app.buttons["detail-jump-summary"]
+        let page = app.control(withIdentifier: "detail-page-scroll")
+        app.buttons["detail-jump-transcript"].click()
+        XCTAssertTrue(
+            waitForUITestCondition(timeout: 5) {
+                !briefToggle.exists || briefToggle.frame.maxY < page.frame.minY
+            },
+            "Transcript scrolls the summary away")
+        XCTAssertTrue(jumpSummary.isHittable, "the jump bar stays pinned while the page scrolls")
+        XCTAssertLessThanOrEqual(jumpSummary.frame.maxY, page.frame.minY)
+        attachScreenshot(of: app, named: "pr-meeting-jump-bar-pinned")
+        jumpSummary.click()
+        XCTAssertTrue(
+            waitForUITestCondition(timeout: 5) { briefToggle.exists && briefToggle.isHittable },
+            "Summary comes back from a scrolled page")
+
         let other = app.descendants(matching: .any).matching(NSPredicate(
             format: "identifier BEGINSWITH 'library-meeting-' AND identifier != %@", Self.showcaseHero)).firstMatch
         XCTAssertTrue(other.waitForStableFrame(timeout: 5))

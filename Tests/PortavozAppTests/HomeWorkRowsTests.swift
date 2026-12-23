@@ -26,8 +26,11 @@ final class HomeWorkRowsTests: XCTestCase {
         XCTAssertFalse(source.ownerSaidIt)
     }
 
-    private func item(_ title: String, in meeting: MeetingID = MeetingID()) -> LibraryOpenItem {
-        LibraryOpenItem(meetingID: meeting, meetingTitle: title, item: ActionItem(text: "Ship"))
+    private func item(
+        _ title: String, in meeting: MeetingID = MeetingID(), hint: String? = nil
+    ) -> LibraryOpenItem {
+        LibraryOpenItem(
+            meetingID: meeting, meetingTitle: title, item: ActionItem(text: "Ship", ownerHint: hint))
     }
 
     func testMineHoldsYoursAndUnownedAndTeamHoldsTheRest() {
@@ -40,9 +43,47 @@ final class HomeWorkRowsTests: XCTestCase {
             items[3].id: source(owner: marta), items[4].id: source(proposed: unnamed),
         ]
         XCTAssertEqual(
-            HomeYoursToDo.filteredItems(items, sources: sources, filter: .mine).map(\.id), items[...2].map(\.id))
+            HomeYoursToDo.filteredItems(items, sources: sources, userName: nil, filter: .mine).map(\.id),
+            items[...2].map(\.id))
         XCTAssertEqual(
-            HomeYoursToDo.filteredItems(items, sources: sources, filter: .team).map(\.id), items[3...].map(\.id))
+            HomeYoursToDo.filteredItems(items, sources: sources, userName: nil, filter: .team).map(\.id),
+            items[3...].map(\.id))
+    }
+
+    func testAToDoNamedForSomeoneElseIsTeamUntilRadarSettlesIt() {
+        let items = [
+            item("other", hint: "Luis"), item("me", hint: "morgan"), item("full", hint: "Morgan Lee Díaz"),
+            item("blank", hint: "  "), item("nobody", hint: "Luis"),
+        ]
+        let settled = OpenItemSource(saidBy: nil, time: nil, owner: nil, dueAt: nil, isConfirmed: true)
+        func titles(_ filter: HomeYoursToDo.OwnerFilter, userName: String?) -> [String] {
+            HomeYoursToDo.filteredItems(
+                items, sources: [items[4].id: settled], userName: userName, filter: filter).map(\.meetingTitle)
+        }
+        XCTAssertEqual(titles(.team, userName: "Morgan Lee"), ["other"])
+        XCTAssertEqual(titles(.mine, userName: "Morgan Lee"), ["me", "full", "blank", "nobody"])
+        XCTAssertEqual(titles(.team, userName: nil), ["other", "me", "full"])
+    }
+
+    func testTheChipNamesOnlyAnOwnerRadarWouldPreload() {
+        let proposal = OpenItemSource(saidBy: me, time: 1, owner: nil, proposedOwner: marta, dueAt: nil)
+        XCTAssertNil(HomeYoursToDo.shownOwner(proposal))
+        XCTAssertNil(
+            HomeYoursToDo.unnamedSpeaker(
+                in: OpenItemSource(saidBy: me, time: 1, owner: nil, proposedOwner: unnamed, dueAt: nil)),
+            "naming an unconfirmed owner would show who it is")
+        XCTAssertEqual(
+            HomeYoursToDo.shownOwner(OpenItemSource(saidBy: me, time: 1, owner: marta, dueAt: nil)), marta)
+    }
+
+    func testAFullReadNeverClaimsNothingIsYours() {
+        XCTAssertEqual(HomeYoursToDo.emptyKey(listed: 0), "All caught up — nothing open.")
+        XCTAssertEqual(
+            HomeYoursToDo.emptyKey(listed: TodayPickUp.openItemReadLimit - 1),
+            "All caught up — nothing assigned to you.")
+        XCTAssertEqual(
+            HomeYoursToDo.emptyKey(listed: TodayPickUp.openItemReadLimit),
+            "The latest to-dos are all for other people.")
     }
 
     func testTeamGivesWayToMineOnceItsLastToDoIsDone() {

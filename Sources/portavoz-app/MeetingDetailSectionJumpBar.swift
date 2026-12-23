@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// Compact quick-jump bar below the meeting header for jumping straight to
-/// Summary, Transcript, or Notes.
+/// Quick jumps to Summary, Transcript or Notes, pinned above the page scroll
+/// so the next jump is always at hand.
 struct MeetingDetailSectionJumpBar: View {
     let transcriptCount: Int
     let scrollProxy: ScrollViewProxy

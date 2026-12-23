@@ -68,10 +68,27 @@ final class TodayAndSummaryClarityTests: XCTestCase {
         XCTAssertEqual(snapshot.offers.count, 20)
         XCTAssertEqual(snapshot.totalCount, 22, "Total count must not truncate at defaultLimit = 20")
 
-        let dismissed = try await store.dismissAllProposedSkillOffers(since: since, at: now)
-        XCTAssertEqual(dismissed, 22)
+        // One more arrives while the confirmation is open.
+        let late = SkillOfferRegistration(
+            offerKey: "recap-draft:meeting:\(meeting.id.rawValue.uuidString):late",
+            definition: RecapDraftSkill.definition,
+            requestedInputDataClasses: [.meetingSummary],
+            subject: .meeting(meeting.id),
+            reason: .meetingSummaryReady,
+            proposedAt: now)
+        try await store.reconcileSkillOffers(
+            candidateOfferKeys: (offers + [late]).map(\.offerKey),
+            active: offers + [late])
 
-        let afterCount = try await store.proposedSkillOfferCount(since: since, at: now)
-        XCTAssertEqual(afterCount, 0)
+        let dismissed = try await store.dismissProposedSkillOffers(reviewIDs: snapshot.offerIDs, at: now)
+        XCTAssertEqual(dismissed, 22, "exactly the offers the confirmation counted")
+        let left = try await store.proposedSkillOffers(limit: 20, since: since, at: now)
+        XCTAssertEqual(left.map(\.proposedAt), [now], "the late arrival stays")
+
+        try await store.reconcileSkillOffers(
+            candidateOfferKeys: offers.map(\.offerKey),
+            active: Array(offers.prefix(22)))
+        let returned = try await store.proposedSkillOfferIDs(since: since, at: now)
+        XCTAssertEqual(returned, left.map(\.id), "a dismissed offer never comes back")
     }
 }

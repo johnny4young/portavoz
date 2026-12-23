@@ -8,6 +8,8 @@ public enum TodayPickUp {
     public static let maximumRows = 3
     /// Open to-dos Today lists beside the pick-up rows.
     public static let maximumOpenItems = 5
+    /// Newest open to-dos Today reads; reaching it means older ones may exist.
+    public static let openItemReadLimit = 20
     /// Recent meetings whose saved position Today reads.
     public static let candidateLimit = 20
 

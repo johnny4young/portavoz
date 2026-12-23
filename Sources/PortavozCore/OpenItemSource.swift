@@ -39,22 +39,26 @@ public struct OpenItemSource: Sendable, Equatable {
     public let proposedOwner: Voice?
     /// Due date of the confirmed commitment the item became.
     public let dueAt: Date?
+    /// Radar settled the assignee, even when that is nobody.
+    public let isConfirmed: Bool
 
     public init(
         saidBy: Voice?,
         time: TimeInterval?,
         owner: Voice?,
         proposedOwner: Voice? = nil,
-        dueAt: Date?
+        dueAt: Date?,
+        isConfirmed: Bool = false
     ) {
         self.saidBy = saidBy
         self.time = time
         self.owner = owner
         self.proposedOwner = proposedOwner
         self.dueAt = dueAt
+        self.isConfirmed = isConfirmed
     }
 
-    /// Best owner for presentation and Mine/Team filtering without altering D687.
+    /// Who Mine/Team sorts the item under. Never shown: only `owner` may be named (D687).
     public var effectiveOwner: Voice? {
         owner ?? proposedOwner
     }

@@ -73,8 +73,8 @@ struct SkillsSettingsSection: View {
                         dismiss: { offer in
                             Task { await dismissProposal(offer) }
                         },
-                        dismissAll: {
-                            Task { await dismissAllProposals() }
+                        dismissAll: { reviewed in
+                            Task { await dismissAllProposals(reviewed) }
                         },
                         retry: { Task { await loadProposals() } },
                         refresh: { Task { await refreshProposals() } })
@@ -533,8 +533,8 @@ private extension SkillsSettingsSection {
     }
 
     @MainActor
-    func dismissAllProposals() async {
-        guard let first = proposalSnapshot?.offers.first,
+    func dismissAllProposals(_ reviewed: SkillOfferReviewSnapshot) async {
+        guard let first = reviewed.offers.first,
               !proposalsAreLoading,
               !isMutating,
               !auxiliaryMutationInFlight
@@ -545,7 +545,7 @@ private extension SkillsSettingsSection {
         proposalDismissal.begin(first.id)
         defer { proposalDismissal.finish(first.id) }
         do {
-            try await services.dismissAllSkillOfferReviews()
+            try await services.dismissSkillOfferReviews(reviewed.offerIDs)
             await loadProposals()
         } catch is CancellationError {
             return

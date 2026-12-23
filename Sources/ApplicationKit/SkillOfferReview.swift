@@ -32,12 +32,13 @@ public struct SkillOfferReviewSnapshot: Equatable, Sendable {
     public static let defaultRecencyWindowSeconds: TimeInterval = 14 * 24 * 3600
 
     public let offers: [SkillOfferReviewItem]
-    /// Uncapped total matching offers in the same window (never truncated at `defaultLimit`).
-    public let totalCount: Int
+    /// Every offer in the same window, listed or not: what Dismiss all covers.
+    public let offerIDs: [UUID]
+    public var totalCount: Int { offerIDs.count }
 
-    public init(offers: [SkillOfferReviewItem], totalCount: Int? = nil) {
+    public init(offers: [SkillOfferReviewItem], offerIDs: [UUID]? = nil) {
         self.offers = offers
-        self.totalCount = max(offers.count, totalCount ?? offers.count)
+        self.offerIDs = offerIDs ?? offers.map(\.id)
     }
 }
 
@@ -48,10 +49,10 @@ public protocol SkillOfferReviewStore: SkillExecutionPolicyReading, Sendable {
         at now: Date
     ) async throws -> [SkillOfferReviewRecord]
 
-    func proposedSkillOfferCount(
+    func proposedSkillOfferIDs(
         since: Date?,
         at now: Date
-    ) async throws -> Int
+    ) async throws -> [UUID]
 
     func dismissProposedSkillOffer(
         reviewID: UUID,
@@ -106,20 +107,20 @@ public struct LoadSkillOfferReview: ApplicationUseCase {
             limit: request.limit,
             since: request.since,
             at: timestamp)
-        async let totalCountRead = store.proposedSkillOfferCount(
+        async let offerIDRead = store.proposedSkillOfferIDs(
             since: request.since,
             at: timestamp)
-        let (policy, records, rawTotalCount) = try await (policyRead, offerRead, totalCountRead)
+        let (policy, records, offerIDs) = try await (policyRead, offerRead, offerIDRead)
         let validated = try records.map(Self.validate)
         guard !policy.isPaused else {
-            return SkillOfferReviewSnapshot(offers: [], totalCount: 0)
+            return SkillOfferReviewSnapshot(offers: [])
         }
         let filtered = validated.filter {
             policy.isIndividuallyEnabled(skillID: $0.skillID)
         }
         return SkillOfferReviewSnapshot(
             offers: filtered,
-            totalCount: filtered.count < validated.count ? filtered.count : rawTotalCount)
+            offerIDs: filtered.count < validated.count ? nil : offerIDs)
     }
 
     private static func validate(

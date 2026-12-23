@@ -138,8 +138,8 @@ catchy entry for every user-visible change — feature name + what it gives you.
 
 - **🙋 Yours to do, Mine or Team** — Today opens on your own to-dos and keeps everyone else's one click away, says "You asked" when you gave the task to someone, and dates to-dos from other days.
 - **📅 A calmer Today** — birthdays, declined meetings, duplicate invites and empty briefs stay out, and today's unheard recordings lead **Pick up where you left off**.
-- **🧹 Dismiss all** — clear every suggested automation at once; the count covers the last 14 days.
-- **🧭 Find your way in a meeting** — jump to Summary, Transcript or Notes, tick to-dos right in the summary, open what was cut with **+N more**, and see why a translation failed.
+- **🧹 Dismiss all** — clear every suggested automation from the last 14 days at once, after confirming exactly how many.
+- **🧭 Find your way in a meeting** — jump to Summary, Transcript or Notes from a bar that stays in view, tick to-dos right in the summary, open what was cut with **+N more**, and see why a translation failed.
 - **🎯 To-dos for the right person** — summaries keep who promised what to whom, and list a misheard name only once.
 
 ## December 21, 2026

@@ -285,6 +285,7 @@ struct HomeView: View {
             sources: state.openItemSources,
             meetingDates: state.meetingDatesByID,
             page: page,
+            userName: RecordingController.companionOwnerName(),
             suggestionsToReview: state.suggestionsToReview,
             onToggle: { perform(.setActionItem($0, done: $1)) },
             onOpen: onOpenMeeting,
