@@ -567,6 +567,7 @@ public actor MLXSummaryRuntime: MLXSummaryRuntimeClient {
         standaloneIdleGeneration += 1
         container = nil
         directory = nil
+        MLX.Memory.clearCache()
     }
 
     private func scheduleStandaloneIdleRelease(after requestGeneration: Int) {

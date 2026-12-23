@@ -8,40 +8,58 @@ struct AppLocalSummaryProviderProbe: LocalSummaryProviderProbing {
     let appleOnDeviceAvailable: Bool
     let usesTemporaryStore: Bool
     let capacity: AppModelMemoryCapacity
-    let freeDiskGB: @Sendable () -> Int
+    let hasInstalledBuiltInModel: Bool
+    let freeDiskGB: @Sendable () -> Int?
     let localOllama: @Sendable () async -> LocalOllamaAvailability
 
     init(
         appleOnDeviceAvailable: Bool,
         usesTemporaryStore: Bool,
         capacity: AppModelMemoryCapacity = .init(),
-        freeDiskGB: @escaping @Sendable () -> Int = Self.probeFreeDiskGB,
+        hasInstalledBuiltInModel: Bool = false,
+        freeDiskGB: @escaping @Sendable () -> Int? = Self.probeFreeDiskGB,
         localOllama: @escaping @Sendable () async -> LocalOllamaAvailability = Self.probeOllama
     ) {
         self.appleOnDeviceAvailable = appleOnDeviceAvailable
         self.usesTemporaryStore = usesTemporaryStore
         self.capacity = capacity
+        self.hasInstalledBuiltInModel = hasInstalledBuiltInModel
         self.freeDiskGB = freeDiskGB
         self.localOllama = localOllama
     }
 
+    /// Room for Compact, the smallest built-in model; none once one is installed.
+    private var requiredBuiltInDiskGB: Int { hasInstalledBuiltInModel ? 0 : 4 }
+
     func probeLocalSummaryProviders() async -> LocalSummaryProviderProfile {
         // Automation must not inherit the host's models, RAM or disk pressure.
         if usesTemporaryStore {
+            let automationMemoryGB = AppModelMemoryCapacity.disposableAutomation.wholeGiB
             return LocalSummaryProviderProfile(
-                memoryGB: AppModelMemoryCapacity.disposableAutomation.wholeGiB, freeDiskGB: 100,
-                appleOnDeviceAvailable: appleOnDeviceAvailable, ollama: .unavailable)
+                memoryGB: automationMemoryGB,
+                freeDiskGB: 100,
+                requiredBuiltInDiskGB: requiredBuiltInDiskGB,
+                appleOnDeviceAvailable: appleOnDeviceAvailable,
+                ollama: .unavailable)
         }
         return LocalSummaryProviderProfile(
-            memoryGB: capacity.wholeGiB, freeDiskGB: freeDiskGB(),
-            appleOnDeviceAvailable: appleOnDeviceAvailable, ollama: await localOllama())
+            memoryGB: capacity.wholeGiB,
+            freeDiskGB: freeDiskGB(),
+            requiredBuiltInDiskGB: requiredBuiltInDiskGB,
+            appleOnDeviceAvailable: appleOnDeviceAvailable,
+            ollama: await localOllama())
     }
 
-    private static func probeFreeDiskGB() -> Int {
-        let free = try? URL(fileURLWithPath: NSHomeDirectory())
+    private static func probeFreeDiskGB() -> Int? {
+        freeDiskGB(availableBytes: try? URL(fileURLWithPath: NSHomeDirectory())
             .resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey])
-            .volumeAvailableCapacityForImportantUsage
-        return Int((free ?? 0) / 1_000_000_000)
+            .volumeAvailableCapacityForImportantUsage)
+    }
+
+    /// Foundation reports 0 for volumes that cannot answer, so 0 is unknown.
+    static func freeDiskGB(availableBytes: Int64?) -> Int? {
+        guard let availableBytes, availableBytes > 0 else { return nil }
+        return Int(availableBytes / 1_000_000_000)
     }
 
     private static func probeOllama() async -> LocalOllamaAvailability {

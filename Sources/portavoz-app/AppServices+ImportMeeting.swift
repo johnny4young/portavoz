@@ -192,7 +192,7 @@ private struct AppImportMeetingSummaryProviderResolver:
 
     func resolveImportMeetingSummaryProvider() async
         -> ImportMeetingSummaryProviderResolution {
-        switch await resolver.resolve(override: nil) {
+        switch await resolver.yieldingToCapture.resolve(override: nil) {
         case .available(let provider):
             return .available(AppImportMeetingSummaryProvider(provider: provider))
         case .unavailable:

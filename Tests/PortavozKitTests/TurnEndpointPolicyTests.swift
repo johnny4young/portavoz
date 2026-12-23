@@ -1,7 +1,8 @@
 import Foundation
-import IntelligenceKit
 import PortavozCore
 import XCTest
+
+@testable import IntelligenceKit
 
 /// D138 stage 0: the deterministic end-of-turn endpointer. Closing is
 /// delta-driven, so these rules are what stands between "a question followed
@@ -103,5 +104,56 @@ final class TurnEndpointPolicyTests: XCTestCase {
         XCTAssertLessThanOrEqual(
             TurnEndpointPolicy.silenceSeconds, 3.0,
             "much beyond this and the endpointer stops being an improvement")
+    }
+
+    func testUnpunctuatedQuestionsReachTheClassifier() {
+        for text in [
+            "what are you working on", "who is this feature for", "how much does it cost",
+            "are we delivering for", "en qué estás trabajando", "Alex, where we can"
+        ] {
+            XCTAssertTrue(
+                TurnEndpointPolicy.isTurnEndCandidate(
+                    channel: .system, text: text, confidence: 0.9, ownerName: "Alex Rivera"),
+                text)
+        }
+    }
+
+    func testACardNeverRepeatsItsOwnQuestion() throws {
+        guard #available(macOS 26.0, *) else { throw XCTSkip("requires macOS 26+") }
+        func card(_ answer: String) -> CompanionCard? {
+            LiveCompanion.card(
+                question: "When is the launch?", rawAnswer: answer, kind: .knowledge,
+                source: "test", directed: false, askedAt: 0)
+        }
+        XCTAssertNil(card("When is the launch?"))
+        XCTAssertEqual(card("On Friday.")?.answer, "On Friday.")
+    }
+
+    func testCompanionAnswerFilterRejectsMetaCommentaryRefusalsAndEchoes() {
+        XCTAssertNil(CompanionAnswer.usable(
+            "The phrase 'where we can' appears as a spoken segment in the meeting log at 05:50."))
+        XCTAssertNil(CompanionAnswer.usable(
+            "I cannot accept physical items or personal data from you."))
+        XCTAssertNil(CompanionAnswer.usable(
+            "La frase aparece como un segmento en el registro de la reunión."))
+        XCTAssertNil(CompanionAnswer.usable(
+            "Are we delivering today?",
+            question: "Are we delivering today?"))
+        let answers = [
+            ("Should we use PostgreSQL or MySQL for this?", "PostgreSQL."),
+            ("¿El despliegue es el viernes o el lunes?", "El viernes."),
+            ("Do you know if S3 is strongly consistent?", "No."),
+            ("What does the anonymizer do?", "El anonimizador elimina los datos personales."),
+            ("What is the upload limit?", "The API cannot accept files over 10 MB."),
+            ("When is the launch?", "Según consta en el registro de la reunión, el viernes.")
+        ]
+        for (question, answer) in answers {
+            XCTAssertEqual(CompanionAnswer.usable(answer, question: question), answer)
+        }
+        XCTAssertEqual(
+            CompanionAnswer.usable(
+                "Deployment is scheduled for Friday after QA sign-off.",
+                question: "When is the deployment?"),
+            "Deployment is scheduled for Friday after QA sign-off.")
     }
 }

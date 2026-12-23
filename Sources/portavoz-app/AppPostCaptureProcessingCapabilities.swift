@@ -135,10 +135,12 @@ final class AppPostCaptureProcessingCapabilities:
         CustomRecipeStore.byID(id)
     }
 
+    func hasPostMeetingAction() async -> Bool {
+        !ProcessInfo.processInfo.arguments.contains("-use-temp-store") && PostMeetingShortcut.configuredName != nil
+    }
+
     func runPostMeetingAction(for meetingID: MeetingID) async {
-        guard !ProcessInfo.processInfo.arguments.contains("-use-temp-store"),
-              let services
-        else { return }
+        guard let services else { return }
         do {
             guard let markdown = try await Self.postMeetingMarkdown(for: meetingID, store: services.store)
             else { return }

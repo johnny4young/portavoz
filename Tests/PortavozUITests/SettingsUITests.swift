@@ -862,10 +862,10 @@ final class SettingsUITests: PortavozUITestCase {
 
     @MainActor
     func testMLXDownloadPausesResumesAndCancelsWhileTheInstalledModelStaysActive() throws {
-        let app = try XCUIApplication.portavoz(openSettings: true)
+        let app = try XCUIApplication.portavoz(simulateNoAppleIntelligence: true, openSettings: true)
         app.launchArguments.append("-enable-mlx-download-fixture")
         app.launchEnvironment["PORTAVOZ_UI_TEST_DEFAULTS"] =
-            #"{"summaryEngine":"mlx"}"#
+            #"{"summaryEngine":"mlx","selectedMLXModelID":"qwen3.5-35b-a3b-4bit"}"#
         app.launchPortavoz()
         defer { finishUITestApplication(app) }
 
@@ -873,13 +873,18 @@ final class SettingsUITests: PortavozUITestCase {
             "settings-category-intelligence",
             revealing: "settings-mlx-select-compact",
             in: app)
-        let compact = app.buttons["settings-mlx-select-compact"]
+        let maximum = app.buttons["settings-mlx-select-pro-max"]
         let balanced = app.buttons["settings-mlx-select-balanced"]
-        XCTAssertTrue(compact.waitForSelection(timeout: 5), "the installed model stays active")
+        XCTAssertTrue(maximum.waitForSelection(timeout: 5), "the installed model stays active")
         XCTAssertTrue(app.buttons["settings-mlx-delete-compact"].waitForExistenceFast(timeout: 5))
 
-        balanced.click()
+        // Automation pins a 16 GB Mac, so the installed Maximum asks to move.
+        XCTAssertTrue(app.control(withIdentifier: "settings-mlx-migration-banner").waitForExistenceFast(timeout: 5))
+        attachScreenshot(of: app, named: "pr-settings-mlx-migration")
+        let switchModel = app.buttons["settings-mlx-switch-recommended"]
+        switchModel.click()
         XCTAssertTrue(balanced.waitForSelection(timeout: 5))
+        XCTAssertTrue(waitForUITestCondition(timeout: 5) { !switchModel.exists })
         XCTAssertTrue(app.control(withIdentifier: "settings-mlx-pending-balanced").waitForExistenceFast(timeout: 5))
 
         app.buttons["settings-mlx-download-balanced"].click()
@@ -904,8 +909,15 @@ final class SettingsUITests: PortavozUITestCase {
         app.buttons["settings-mlx-cancel-balanced"].click()
         let download = app.buttons["settings-mlx-download-balanced"]
         XCTAssertTrue(download.waitForExistenceFast(timeout: 5))
-        XCTAssertTrue(compact.waitForSelection(timeout: 5), "cancel returns to the active model")
+        XCTAssertTrue(maximum.waitForSelection(timeout: 5), "cancel returns to the active model")
         XCTAssertTrue(waitForUITestCondition(timeout: 5) { download.isEnabled })
+
+        // Maximum is over the live cap; without Apple Intelligence only Compact answers live.
+        let liveNote = app.control(withIdentifier: "settings-mlx-live-needs-compact")
+        XCTAssertFalse(liveNote.exists)
+        app.buttons["settings-mlx-delete-compact"].click()
+        XCTAssertTrue(liveNote.waitForExistenceFast(timeout: 5))
+        attachScreenshot(of: app, named: "pr-settings-mlx-live-note")
     }
 
     @MainActor

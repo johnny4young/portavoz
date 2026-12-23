@@ -148,15 +148,60 @@ final class LocalSummaryProvidersTests: XCTestCase {
         XCTAssertEqual(snapshot.saveCount, 0)
     }
 
+    func testBuiltInDiskCheckUsesRequiredModelFootprintAndDistinguishesUnknownFromZero() {
+        let insufficient = LocalSummaryProviderPolicy.recommendation(for: LocalSummaryProviderProfile(
+            memoryGB: 16,
+            freeDiskGB: 4,
+            requiredBuiltInDiskGB: 7,
+            appleOnDeviceAvailable: false,
+            ollama: .unavailable))
+        XCTAssertNil(insufficient.selection)
+        XCTAssertEqual(insufficient.headline, .unavailable)
+
+        let sufficient = LocalSummaryProviderPolicy.recommendation(for: LocalSummaryProviderProfile(
+            memoryGB: 16,
+            freeDiskGB: 8,
+            requiredBuiltInDiskGB: 7,
+            appleOnDeviceAvailable: false,
+            ollama: .unavailable))
+        XCTAssertEqual(sufficient.selection?.engine, .mlx)
+
+        let zeroFreeDisk = LocalSummaryProviderPolicy.recommendation(for: LocalSummaryProviderProfile(
+            memoryGB: 16,
+            freeDiskGB: 0,
+            requiredBuiltInDiskGB: 7,
+            appleOnDeviceAvailable: false,
+            ollama: .unavailable))
+        XCTAssertNil(zeroFreeDisk.selection)
+
+        let unknownFreeDisk = LocalSummaryProviderPolicy.recommendation(for: LocalSummaryProviderProfile(
+            memoryGB: 16,
+            freeDiskGB: nil,
+            requiredBuiltInDiskGB: 7,
+            appleOnDeviceAvailable: false,
+            ollama: .unavailable))
+        XCTAssertEqual(unknownFreeDisk.selection?.engine, .mlx)
+
+        let alreadyInstalled = LocalSummaryProviderPolicy.recommendation(for: LocalSummaryProviderProfile(
+            memoryGB: 16,
+            freeDiskGB: 1,
+            requiredBuiltInDiskGB: 0,
+            appleOnDeviceAvailable: false,
+            ollama: .unavailable))
+        XCTAssertEqual(alreadyInstalled.selection?.engine, .mlx)
+    }
+
     private func profile(
         memoryGB: Int = 16,
-        freeDiskGB: Int = 100,
+        freeDiskGB: Int? = 100,
+        requiredBuiltInDiskGB: Int = 4,
         apple: Bool = false,
         ollama: LocalOllamaAvailability = .unavailable
     ) -> LocalSummaryProviderProfile {
         LocalSummaryProviderProfile(
             memoryGB: memoryGB,
             freeDiskGB: freeDiskGB,
+            requiredBuiltInDiskGB: requiredBuiltInDiskGB,
             appleOnDeviceAvailable: apple,
             ollama: ollama)
     }

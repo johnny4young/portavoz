@@ -4,14 +4,14 @@ import PortavozCore
 /// What the post-capture workflow asks for once diarization settles the cast.
 public protocol PostCaptureSpeakerNaming: Sendable {
     /// Optional work: a failure or timeout is skipped, never thrown, so the
-    /// summary always runs. Returns true when naming remains deferred by capture.
+    /// summary always runs. Returns what still holds naming back, if anything.
     @discardableResult
-    func nameSpeakersBeforeSummary(_ meetingID: MeetingID) async -> Bool
+    func nameSpeakersBeforeSummary(_ meetingID: MeetingID) async -> SpeakerNamingDeferral?
     /// Runs the pass again only while the diarization that owed it left its
-    /// marker: a quit or crash before the summary lost it. Returns true when
-    /// naming remains deferred by an active capture.
+    /// marker: a quit or crash before the summary lost it. Returns what still
+    /// holds naming back, if anything.
     @discardableResult
-    func resumeSpeakerNamingIfPending(_ meetingID: MeetingID) async -> Bool
+    func resumeSpeakerNamingIfPending(_ meetingID: MeetingID) async -> SpeakerNamingDeferral?
 }
 
 /// Remembered-voice matches for a meeting's unnamed speakers.
@@ -38,6 +38,9 @@ public struct AutomaticSpeakerNamingReport: Equatable, Sendable {
         /// The resource governor held the step back past its deadline, as
         /// during a back-to-back capture; the pass stays owed.
         case deferred(Stage)
+        /// Host pressure refused the model; the pass stays owed and its
+        /// summary's own attempts bound the retries.
+        case heldBack(Stage, retryAfter: TimeInterval)
         case failed(Stage)
         /// The rename refused the name (taken, the owner's, already named).
         case refused(Stage)
@@ -160,28 +163,31 @@ public struct NameSpeakersBeforeSummary: ApplicationUseCase, PostCaptureSpeakerN
     }
 
     @discardableResult
-    public func nameSpeakersBeforeSummary(_ meetingID: MeetingID) async -> Bool {
+    public func nameSpeakersBeforeSummary(_ meetingID: MeetingID) async -> SpeakerNamingDeferral? {
         await runAndReport(meetingID)
     }
 
     @discardableResult
-    public func resumeSpeakerNamingIfPending(_ meetingID: MeetingID) async -> Bool {
+    public func resumeSpeakerNamingIfPending(_ meetingID: MeetingID) async -> SpeakerNamingDeferral? {
         guard (try? await proposals.pendingSpeakerNamingRevision(for: meetingID)) != nil else {
-            return false
+            return nil
         }
         return await runAndReport(meetingID)
     }
 
-    private func runAndReport(_ meetingID: MeetingID) async -> Bool {
+    private func runAndReport(_ meetingID: MeetingID) async -> SpeakerNamingDeferral? {
         let report = await execute(meetingID)
         onReport(report)
-        guard report.skips.contains(where: \.isDeferral) else { return false }
-        return (try? await proposals.pendingSpeakerNamingRevision(for: meetingID)) != nil
+        let retryDelay = report.skips.compactMap(\.pressureRetryDelay).first
+        guard retryDelay != nil || report.skips.contains(where: \.isDeferral),
+              (try? await proposals.pendingSpeakerNamingRevision(for: meetingID)) != nil
+        else { return nil }
+        return SpeakerNamingDeferral(postCaptureRetryDelay: retryDelay)
     }
 
     /// A pass that reaches its end settles the marker its diarization left;
     /// a cancelled or unreadable one leaves it for a later resume, and so does
-    /// a deferred one, up to `maxDeferredPasses`.
+    /// a deferred one, up to `maxDeferredPasses`, or one held back by pressure.
     public func execute(_ meetingID: MeetingID) async -> AutomaticSpeakerNamingReport {
         var report = AutomaticSpeakerNamingReport()
         let owed = try? await proposals.pendingSpeakerNamingRevision(for: meetingID)
@@ -370,7 +376,7 @@ private extension NameSpeakersBeforeSummary {
     }
 
     func finish(_ meetingID: MeetingID, owed: Int?, report: inout AutomaticSpeakerNamingReport) async {
-        guard let owed else { return }
+        guard let owed, !report.skips.contains(where: { $0.pressureRetryDelay != nil }) else { return }
         do {
             if report.skips.contains(where: \.isDeferral),
                let deferrals = try await proposals.deferSpeakerNaming(meetingID: meetingID, transcriptRevision: owed),
@@ -426,6 +432,9 @@ private extension NameSpeakersBeforeSummary {
         _ error: any Error,
         stage: AutomaticSpeakerNamingReport.Stage
     ) async -> AutomaticSpeakerNamingReport.Skip {
+        if let deferral = error as? any PostCaptureDeferrableError {
+            return deferral.postCaptureRetryDelay.map { .heldBack(stage, retryAfter: $0) } ?? .deferred(stage)
+        }
         guard error is AskTimeoutError else { return .failed(stage) }
         return await isDeferred(stage) ? .deferred(stage) : .timedOut(stage)
     }
@@ -439,5 +448,10 @@ private extension AutomaticSpeakerNamingReport.Skip {
     var isDeferral: Bool {
         if case .deferred = self { return true }
         return false
+    }
+
+    var pressureRetryDelay: TimeInterval? {
+        if case .heldBack(_, let delay) = self { return delay }
+        return nil
     }
 }

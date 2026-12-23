@@ -14,6 +14,7 @@ struct OnboardingView: View {
     @State private var micGranted = false
     @State private var calendarConnected = false
     @State private var providerRecommendation: LocalSummaryProviderRecommendation?
+    @State private var freeDiskGB: Int?
     @State private var modelPreparation = OnboardingModelPreparation()
     @State private var enrolled = false
     @State private var enrollMessage: String?
@@ -37,8 +38,9 @@ struct OnboardingView: View {
         .frame(maxHeight: 620)
         .fixedSize(horizontal: false, vertical: true)
         .task {
-            providerRecommendation = await services
-                .discoverLocalSummaryProviders().recommendation
+            let discovery = await services.discoverLocalSummaryProviders()
+            providerRecommendation = discovery.recommendation
+            freeDiskGB = discovery.profile.freeDiskGB
         }
         .onChange(of: step) { previous, current in
             if previous == 0, current != 0 {
@@ -302,7 +304,7 @@ struct OnboardingView: View {
                     .font(.callout.weight(.medium))
                 ForEach(
                     providerRecommendation.localizedReasons(
-                        builtInProfile: services.recommendedMLXProfile),
+                        builtInProfile: services.mlxModels.recommendedProfile(freeDiskGB: freeDiskGB)),
                     id: \.self
                 ) { reason in
                     Text("• \(reason)").font(.caption).foregroundStyle(.ink3)

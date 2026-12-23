@@ -1,6 +1,7 @@
 import Foundation
 import ModelStoreKit
 import Observation
+import PortavozCore
 import Synchronization
 
 /// Bytes reported by one install attempt of an embedded MLX model.
@@ -161,8 +162,10 @@ final class MLXModelLibrary {
         self.selection = selection
         self.capacity = capacity
         activeID = ModelCatalog.mlxSummaryProfile(id: selection.activeID)?.id
-        let target = ModelCatalog.mlxSummaryProfile(id: selection.targetID)?.id
-        targetID = target == activeID ? nil : target
+        let target = ModelCatalog.mlxSummaryProfile(id: selection.targetID)
+        targetID = target?.id == activeID ? nil : target?.id
+        // A choice an earlier release allowed may no longer fit this Mac.
+        if let target, !fitsMemory(target) { setTarget(nil) }
     }
 
     // MARK: - Derived state
@@ -186,7 +189,7 @@ final class MLXModelLibrary {
     }
 
     private var bestInstalledProfile: MLXSummaryProfile? {
-        ModelCatalog.mlxSummaryProfiles.last { installedIDs.contains($0.id) && fitsMemory($0) }
+        fallbackProfiles.first { installedIDs.contains($0.id) }
     }
 
     var activeIsInstalled: Bool { activeID.map(installedIDs.contains) ?? false }
@@ -194,10 +197,6 @@ final class MLXModelLibrary {
     var isDownloadInFlight: Bool { runIntents.values.contains(.download) }
 
     func state(for id: String) -> MLXDownloadState { downloads[id] ?? .idle }
-
-    func fitsMemory(_ profile: MLXSummaryProfile) -> Bool {
-        profile.fitsMemory(physicalMemoryBytes: capacity.bytes)
-    }
 
     /// False while this model's previous run is still unwinding, so a new
     /// install can never race the cleanup of a cancelled one.
@@ -212,9 +211,10 @@ final class MLXModelLibrary {
 
     // MARK: - Verification
 
-    /// Launch verifies only what summaries will use: the stored model, then
-    /// the largest installed profile that fits this Mac. Missing models cost
-    /// no hashing, so at most one installed model is read.
+    /// Launch verifies what summaries will use: the stored model, else the largest
+    /// installed profile that fits, else the smallest installed. A model too large
+    /// for live answers also has Compact verified afterwards. Missing models cost
+    /// no hashing.
     func reconcileActiveIfNeeded() async {
         if let reconciliation { return await reconciliation.value }
         guard !reconciled else { return }
@@ -222,6 +222,7 @@ final class MLXModelLibrary {
             await self.reconcile(keepingMissingChoiceAsTarget: true)
             self.reconciled = true
             self.reconciliation = nil
+            self.verifyCompactForCapture()
         }
         reconciliation = task
         await task.value
@@ -271,8 +272,8 @@ final class MLXModelLibrary {
         }
     }
 
-    func applyRecommendation() {
-        select(recommendedProfile)
+    func applyRecommendation(freeDiskGB: Int? = nil) {
+        select(recommendedProfile(freeDiskGB: freeDiskGB))
     }
 
     /// Automation pins its model so evidence never depends on this Mac's
@@ -386,9 +387,7 @@ final class MLXModelLibrary {
         let epoch = selectionEpoch
         let stored = activeProfile
         var candidates = stored.map { [$0] } ?? []
-        candidates += ModelCatalog.mlxSummaryProfiles.reversed().filter {
-            fitsMemory($0) && $0.id != stored?.id
-        }
+        candidates += fallbackProfiles.filter { $0.id != stored?.id }
         var found: MLXSummaryProfile?
         for candidate in candidates where runs[candidate.id] == nil {
             if await check(candidate.descriptor, fresh: false) {
@@ -409,6 +408,7 @@ final class MLXModelLibrary {
         activate(found?.id)
     }
 
+    @discardableResult
     private func check(_ descriptor: ModelDescriptor, fresh: Bool) async -> Bool {
         let id = descriptor.id
         if !fresh, checkedIDs.contains(id) { return isInstalled(id) }
@@ -611,4 +611,72 @@ private final class MLXDownloadProgressRecorder: Sendable {
     }
 
     var snapshot: MLXDownloadProgressTracker { tracker.withLock { $0 } }
+}
+
+extension MLXModelLibrary {
+    func memoryFit(_ profile: MLXSummaryProfile) -> MLXMemoryFit {
+        profile.memoryFit(physicalMemoryBytes: capacity.bytes)
+    }
+
+    /// The largest profile up to the recommended one that is installed or whose
+    /// download leaves 1 GB free. An unknown disk never limits it.
+    func recommendedProfile(freeDiskGB: Int?) -> MLXSummaryProfile {
+        guard let freeDiskGB else { return recommendedProfile }
+        return ModelCatalog.mlxSummaryProfiles.last {
+            $0.minimumRAMGB <= recommendedProfile.minimumRAMGB
+                && (installedIDs.contains($0.id)
+                    || Int64($0.totalSizeBytes) <= Int64(freeDiskGB - 1) * 1_000_000_000)
+        } ?? (activeIsInstalled ? activeProfile : nil) ?? ModelCatalog.mlxSummaryProfiles[0]
+    }
+
+    func fitsMemory(_ profile: MLXSummaryProfile) -> Bool {
+        profile.fitsMemory(physicalMemoryBytes: capacity.bytes)
+    }
+
+    /// Models small enough to run while recording, the selected one first. One
+    /// being installed is skipped: asking for it waits until the download ends.
+    var liveCandidates: [ModelDescriptor] {
+        ([summaryProfile] + ModelCatalog.mlxSummaryProfiles).map(\.descriptor).filter {
+            UInt64($0.totalSizeBytes) <= ResourceGovernorPolicy.liveCaptureMaxMLXWeightsBytes && !isBusy($0.id)
+        }
+    }
+
+    /// The largest that fits first; one that no longer fits still beats none.
+    var fallbackProfiles: [MLXSummaryProfile] {
+        let profiles = ModelCatalog.mlxSummaryProfiles
+        return profiles.reversed().filter(fitsMemory) + profiles.filter { !fitsMemory($0) }
+    }
+
+    /// Hashed now, so the first live answer does not read 3 GB while recording.
+    func verifyCompactForCapture() {
+        guard activeExceedsLiveCap else { return }
+        Task { await check(ModelCatalog.mlxQwen35, fresh: false) }
+    }
+
+    private var activeExceedsLiveCap: Bool {
+        guard let active = activeProfile, installedIDs.contains(active.id) else { return false }
+        return UInt64(active.totalSizeBytes) > ResourceGovernorPolicy.liveCaptureMaxMLXWeightsBytes
+    }
+
+    /// The model in use is too large to answer while recording and Compact,
+    /// which could, is not installed.
+    var liveAnswersNeedCompact: Bool {
+        let compact = ModelCatalog.mlxQwen35.id
+        return activeExceedsLiveCap && checkedIDs.contains(compact) && !installedIDs.contains(compact)
+    }
+
+    /// The row's note is true only while nothing else answers live either.
+    func showsCompactNote(answersAvailable: Bool) -> Bool {
+        !answersAvailable && liveAnswersNeedCompact
+    }
+
+    /// True when the active installed model exceeds comfortable RAM and the
+    /// recommended profile is not already chosen.
+    func shouldSuggestMigration(freeDiskGB: Int?) -> Bool {
+        guard let active = activeProfile,
+              installedIDs.contains(active.id),
+              ![active.id, targetID].contains(recommendedProfile(freeDiskGB: freeDiskGB).id)
+        else { return false }
+        return memoryFit(active) != .normal
+    }
 }
