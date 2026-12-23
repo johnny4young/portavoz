@@ -862,7 +862,7 @@ final class SettingsUITests: PortavozUITestCase {
 
     @MainActor
     func testMLXDownloadPausesResumesAndCancelsWhileTheInstalledModelStaysActive() throws {
-        let app = try XCUIApplication.portavoz(openSettings: true, simulateNoAppleIntelligence: true)
+        let app = try XCUIApplication.portavoz(simulateNoAppleIntelligence: true, openSettings: true)
         app.launchArguments.append("-enable-mlx-download-fixture")
         app.launchEnvironment["PORTAVOZ_UI_TEST_DEFAULTS"] =
             #"{"summaryEngine":"mlx","selectedMLXModelID":"qwen3.5-35b-a3b-4bit"}"#
