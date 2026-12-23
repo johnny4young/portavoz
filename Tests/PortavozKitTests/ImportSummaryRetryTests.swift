@@ -356,7 +356,7 @@ final class ImportSummaryRetryTests: XCTestCase {
 }
 
 /// The real import worker and post-capture worker over one database file.
-private struct SummaryQueue {
+struct SummaryQueue {
     let fixture: ImportQueueFixture
     let host = ScriptedHost()
     let provider = RecordingSummaryProvider(providerID: "import-test")
@@ -411,7 +411,7 @@ private struct SummaryQueue {
 }
 
 /// What the Mac does to a summary about to be written.
-private final class ScriptedHost: @unchecked Sendable {
+final class ScriptedHost: @unchecked Sendable {
     typealias Step = @Sendable () async throws -> Void
     private let lock = NSLock()
     private var before: Step = {}

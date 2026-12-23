@@ -48,6 +48,26 @@ extension MeetingStore {
             ])
     }
 
+    /// The merged meeting counts as run when the part it absorbs already ran the
+    /// action. `attempts` tells a real run from the claim an import only holds.
+    static func carryPostMeetingAction(
+        from sourceKey: String, to targetKey: String, in db: Database
+    ) throws {
+        try db.execute(
+            sql: """
+                INSERT INTO outboxEvent (
+                    id, aggregateID, kind, idempotencyKey, payloadJSON,
+                    state, attempts, createdAt, deliveredAt
+                )
+                SELECT ?, ?, 'post-meeting-action', ?, '{}', 'delivered', attempts, createdAt, deliveredAt
+                FROM outboxEvent WHERE idempotencyKey = ? AND attempts > 0
+                ON CONFLICT(idempotencyKey) DO UPDATE SET attempts = MAX(attempts, excluded.attempts)
+                """,
+            arguments: [
+                UUID().uuidString, targetKey, "post-meeting-action:\(targetKey)", "post-meeting-action:\(sourceKey)"
+            ])
+    }
+
     static let importCompletedEvent = "import-completed"
 
     /// Work nobody claimed yet counts from when it was queued, except an explicit

@@ -322,6 +322,7 @@ private extension MeetingStore {
         try finalizeMergedMeetings(
             target: &target, source: &source,
             mergedDuration: request.mergedAudioDuration, ctx: ctx, in: db)
+        try carryPostMeetingAction(from: sourceKey, to: targetKey, in: db)
         try invalidateDerivedProjectionsAfterMerge(
             targetKey: targetKey, targetID: request.targetID,
             addedAudio: request.newAudioDirectory != nil, at: request.timestamp, in: db)

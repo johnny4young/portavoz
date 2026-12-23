@@ -1448,7 +1448,12 @@ and the standard level, so a later Settings change does not reach them. The
 post-meeting action never runs for an import, as before: `completeAudioImport`
 takes that meeting's single claim itself, in an `outboxEvent` row that also keeps
 those preferences. The import's own rows can disappear when its meeting is merged;
-this one does not. A claim that cannot be read runs nothing.
+this one does not. A claim that cannot be read runs nothing, for a recording too:
+a missed action is safer than one sent twice. A merge carries the claim of the
+part it absorbs (`carryPostMeetingAction`), so everything a merged meeting is made
+of runs the action at most once: two imports never do, and an earlier import
+keeps its merged meeting from running it. The row stays on this Mac; sync and
+exports do not read it and purge erases it.
 
 The summary now runs beside the import queue, so a recording can refuse the next
 file's model while a summary holds its own. That file keeps its attempts and the

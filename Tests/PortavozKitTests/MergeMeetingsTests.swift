@@ -328,7 +328,7 @@ final class MergeMeetingsTests: XCTestCase {
     }
 }
 
-private struct TestAudioResolver: MeetingAudioChannelResolving {
+struct TestAudioResolver: MeetingAudioChannelResolving {
     let root: URL
 
     func resolve(relativeAudioDirectory: String) throws -> MeetingAudioChannels {
@@ -343,7 +343,7 @@ private struct TestAudioResolver: MeetingAudioChannelResolving {
     }
 }
 
-private struct TestAudioRoot: MeetingMergeAudioRootResolving {
+struct TestAudioRoot: MeetingMergeAudioRootResolving {
     let root: URL
     func availableAudioRoot() -> URL? { root }
 }
