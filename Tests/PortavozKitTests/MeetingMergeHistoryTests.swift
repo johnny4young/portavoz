@@ -173,16 +173,18 @@ struct MeetingMergeHistoryTests {
         try await fixture.expectEverythingRelinked()
     }
 
-    /// Fails without a merge too: replay rejects a summary written at an older revision.
     @Test
     func aSummarizedEarlierPartReachesTheOtherMac() async throws {
         let fixture = try await HistoryFixture(onEarlier: true)
         let peer = try MeetingStore.inMemory()
         try await fixture.merge()
-        await withKnownIssue("Replay must accept summary evidence from an older transcript revision") {
-            try await fixture.store.sendMeetings(to: peer)
-            #expect(try await peer.detail(fixture.earlier.id)?.segments.count == 3)
-        }
+        try await fixture.store.sendMeetings(to: peer)
+        #expect(try await peer.detail(fixture.earlier.id)?.segments.count == 3)
+        let sent = try #require(try await fixture.store.summary(fixture.earlier.id)).draft
+        let received = try #require(try await peer.summary(fixture.earlier.id)).draft
+        #expect(received.decisionEvidence.map(\.evidenceSegmentIDs) == sent.decisionEvidence.map(\.evidenceSegmentIDs))
+        // The merge raised the revision, so the evidence stays stale instead of looking current.
+        #expect(received.decisionEvidence.map(\.sourceTranscriptRevision) == [fixture.earlier.transcriptRevision])
     }
 }
 

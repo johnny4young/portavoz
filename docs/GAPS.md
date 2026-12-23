@@ -95,8 +95,8 @@ confirmed leaves no trace once **Remove this device** clears the transport state
 so such a meeting can still merge. Three reviews of an implementation that
 rebased the other Mac's copy during replay found what a new design has to solve:
 
-- Replay rejects summary evidence that cites an older transcript revision than
-  the meeting has, so a merge that raises the revision could not be applied.
+- A peer that predates the older-evidence rule refuses a meeting whose summary
+  cites an earlier transcript revision, which every merge of a summarized part has.
 - Rebasing dropped summaries and claim feedback written on the other Mac.
 - Edits and notes made on the later meeting on another Mac never reach the merge,
   because only the merging Mac knows which copies replaced its lines. Radar items
@@ -114,6 +114,32 @@ The Spotlight and Siri exclusion still travels only with a meeting's first sync.
 Syncing later changes needs the date of each choice, a rule for a slow clock and
 for versions that omit the date, and a system search rebuild when the change
 arrives from another Mac.
+
+### Refused incoming meetings are not retried
+
+When applying a fetched meeting fails, the sync delegate records a failure and
+moves on, and the engine state saved afterwards no longer offers that record.
+Retry re-admits outgoing transfers only. A meeting refused by an older build,
+such as one trimmed before the receiving Mac accepted older evidence, therefore
+does not arrive just because that Mac updates.
+
+To recover, update the receiving Mac, then change the meeting on the source Mac,
+for example its title, so it is sent again. Alternatively, remove the receiving
+Mac from sync and turn sync on again, which fetches the records in iCloud from
+the start. Wait for the meeting to arrive before choosing **Include existing
+library** there: that marks this Mac's older copy as pending, and a pending
+local copy is kept over the incoming one. Neither route has been exercised
+against real iCloud.
+
+### Synced evidence whose segment was removed
+
+A tail trim that removes a segment cited by a summary leaves that citation in
+the exported aggregate without its segment. The receiving Mac refuses the whole
+meeting as partial or foreign evidence. Refine and re-transcription tombstone
+segments the same way while keeping earlier summaries, but that path has not
+been reproduced. On the Mac that trimmed, a speaker rename also cannot rewrite
+that summary, and undoing an automatic name fails. A fix has to decide how the aggregate represents unavailable
+evidence.
 
 ### Device-local action review across meeting sync
 
