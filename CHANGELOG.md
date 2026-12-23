@@ -136,7 +136,7 @@ catchy entry for every user-visible change — feature name + what it gives you.
 
 ## December 22, 2026
 
-- **🔄 Trimmed meetings sync again** — removing a long silent tail from a meeting no longer stops it from syncing to your other Mac when its summary or Apuntador cards cite the part you kept.
+- **🔄 Trimmed meetings keep syncing** — once your other Mac updates, meetings you trim a silent tail from can reach it with their summary and Apuntador cards, as long as those cite only what you kept. Renaming a speaker also updates the summary after a trim.
 
 ## December 21, 2026
 

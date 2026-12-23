@@ -4,9 +4,9 @@ import PortavozCore
 
 /// Which transcript revisions stored evidence may name.
 enum EvidenceRevisionRule {
-    /// Local writes describe the transcript as it is now.
+    /// New evidence describes the transcript as it is now.
     case current
-    /// Synced evidence may predate the meeting's revision and stays stale.
+    /// Synced or rewritten evidence may predate the meeting's revision and stays stale.
     case currentOrOlder
 
     /// The revision to store, or nil when the source revision is not allowed.

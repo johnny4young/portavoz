@@ -1054,7 +1054,9 @@ Apuntador-card evidence keep the transcript revision they were written from. A
 tail trim raises the meeting's revision without rewriting earlier evidence, so
 replay accepts any revision from 0 through the meeting's own and stores it
 unchanged; older evidence then reads as stale on both Macs. A newer or negative
-revision is refused. Local writes and bundle imports still require the current
+revision is refused. Rewriting the current summary, for a speaker rename or an
+undone automatic name, carries its evidence forward under the same rule. Newly
+generated or saved evidence and bundle imports still require the current
 revision. Replay also still refuses evidence whose segment is absent from the
 aggregate.
 

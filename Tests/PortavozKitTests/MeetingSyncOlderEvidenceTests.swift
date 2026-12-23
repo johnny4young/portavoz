@@ -1,3 +1,4 @@
+import ApplicationKit
 import Foundation
 import IntegrationsKit
 import PortavozCore
@@ -83,14 +84,63 @@ final class MeetingSyncOlderEvidenceTests: XCTestCase {
         }
     }
 
+    func testRenamingASpeakerRewritesAnOlderSummaryOnBothMacs() async throws {
+        for kind in EvidenceKind.summaryKinds {
+            for (mac, seed, store) in try await trimmedPair(kind) {
+                do {
+                    let version = try await ApplySpeakerRenameToSummary(store: store)
+                        .execute(meetingID: seed.meeting.id, from: "Ana", to: "Bea")
+                    XCTAssertEqual(version, 2, "\(kind) on \(mac)")
+                } catch {
+                    XCTFail("\(kind) on \(mac): \(error)")
+                }
+                let markdown = try await store.summary(seed.meeting.id)?.draft.markdown
+                XCTAssertEqual(markdown?.contains("Bea ships"), true, "\(kind) on \(mac)")
+                try await assertStaleEvidence(kind, seed, in: store)
+            }
+        }
+    }
+
+    func testUndoingAnAutomaticNameRewritesAnOlderSummaryOnBothMacs() async throws {
+        for kind in EvidenceKind.summaryKinds {
+            for (mac, seed, store) in try await trimmedPair(kind) {
+                let write = try await store.applyAutomaticSpeakerName(SpeakerNameProposal(
+                    meetingID: seed.meeting.id, speakerID: seed.speaker.id, speakerLabel: "S1",
+                    name: "Ana", source: .voice, evidence: "Ana", state: .applied, createdAt: Date()))
+                guard case .applied = write else { return XCTFail("\(kind) on \(mac): \(write)") }
+                do {
+                    let undo = try await store.undoAutomaticSpeakerName(
+                        meetingID: seed.meeting.id,
+                        speakerID: seed.speaker.id,
+                        summaryRewrite: { draft, applied in
+                            SummarySpeakerRename.renamed(draft, from: applied.name, to: applied.speakerLabel)
+                        })
+                    guard case .undone(_, summaryVersion: 2) = undo else {
+                        return XCTFail("\(kind) on \(mac): \(undo)")
+                    }
+                } catch {
+                    XCTFail("\(kind) on \(mac): \(error)")
+                }
+                let detail = try await store.detail(seed.meeting.id)
+                XCTAssertNil(detail?.speakers.first?.displayName, "\(kind) on \(mac)")
+                let markdown = try await store.summary(seed.meeting.id)?.draft.markdown
+                XCTAssertEqual(markdown?.contains("S1 ships"), true, "\(kind) on \(mac)")
+                try await assertStaleEvidence(kind, seed, in: store)
+            }
+        }
+    }
+
     // MARK: - Fixture
 
     private enum EvidenceKind: CaseIterable {
         case claim, decision, section, actionItem, companionCard
+
+        static let summaryKinds = allCases.filter { $0 != .companionCard }
     }
 
     private struct Seed {
         let meeting: Meeting
+        let speaker: Speaker
         let segment: TranscriptSegment
     }
 
@@ -100,16 +150,19 @@ final class MeetingSyncOlderEvidenceTests: XCTestCase {
             title: "Silent tail",
             startedAt: start,
             endedAt: start.addingTimeInterval(600))
+        let speaker = Speaker(meetingID: meeting.id, label: "S1")
         let segment = TranscriptSegment(
             meetingID: meeting.id,
+            speakerID: speaker.id,
             channel: .system,
             text: "We ship on Friday",
             startTime: 0,
             endTime: 2,
             isFinal: true)
         try await store.save(meeting)
+        try await store.save([speaker])
         try await store.save([segment])
-        let seed = Seed(meeting: meeting, segment: segment)
+        let seed = Seed(meeting: meeting, speaker: speaker, segment: segment)
         try await saveEvidence(kind, revision: nil, seed: seed, in: store)
         return seed
     }
@@ -142,7 +195,7 @@ final class MeetingSyncOlderEvidenceTests: XCTestCase {
             meetingID: seed.meeting.id,
             recipeID: Recipe.general.id,
             language: "en",
-            markdown: "## Summary\nShipping\n\n## Decisions\n- Ship on Friday.",
+            markdown: "## Summary\nShipping\n\n## Decisions\n- Ana ships on Friday.",
             actionItems: [item],
             claims: kind == .claim ? [SummaryClaim(
                 kind: .overview,
@@ -162,6 +215,18 @@ final class MeetingSyncOlderEvidenceTests: XCTestCase {
                 actionItemID: item.id,
                 sourceTranscriptRevision: revision,
                 evidenceSegmentIDs: ids)] : []))
+    }
+
+    /// The Mac that trimmed the meeting and one that received it through sync.
+    private func trimmedPair(
+        _ kind: EvidenceKind
+    ) async throws -> [(mac: String, seed: Seed, store: MeetingStore)] {
+        let source = try MeetingStore.inMemory()
+        let seed = try await seedMeeting(kind, in: source)
+        try await trimTail(seed, in: source)
+        let destination = try MeetingStore.inMemory()
+        await assertApplies(try await latestEnvelope(in: source), to: destination, kind)
+        return [("source", seed, source), ("destination", seed, destination)]
     }
 
     private func trimTail(_ seed: Seed, in store: MeetingStore) async throws {

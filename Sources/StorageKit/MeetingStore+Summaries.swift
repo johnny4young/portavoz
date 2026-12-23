@@ -155,6 +155,7 @@ extension MeetingStore {
         at timestamp: Date,
         generationRunID: GenerationRunID? = nil,
         allowClaimFeedback: Bool = false,
+        revisionRule: EvidenceRevisionRule = .current,
         in db: Database
     ) throws -> Int {
         let meetingKey = draft.meetingID.rawValue.uuidString
@@ -198,6 +199,7 @@ extension MeetingStore {
             draft: draft,
             summaryID: summaryID,
             allowClaimFeedback: allowClaimFeedback,
+            revisionRule: revisionRule,
             at: timestamp,
             in: db)
         return version
