@@ -79,22 +79,31 @@ extension MeetingStore {
 
     /// Atomically installs one successful generation envelope and the
     /// immutable summary it produced. Either both rows and all action items
-    /// commit, or none do.
+    /// commit, or none do. `replacingFailedJob` also settles the meeting's
+    /// failed summary job; any other failure keeps its attention.
     @discardableResult
     public func saveSummary(
         _ draft: SummaryDraft,
-        generationRun: GenerationRun
+        generationRun: GenerationRun,
+        replacingFailedJob: Bool = false
     ) async throws -> Int {
         try await database.write { db in
             let meetingKey = draft.meetingID.rawValue.uuidString
             guard try MeetingRecord.exists(db, key: meetingKey) else {
                 throw StorageError.meetingNotFound(draft.meetingID)
             }
-            return try Self.insertGeneratedSummary(
+            let timestamp = generationRun.finishedAt ?? generationRun.startedAt
+            let version = try Self.insertGeneratedSummary(
                 draft,
                 generationRun: generationRun,
-                at: generationRun.finishedAt ?? generationRun.startedAt,
+                at: timestamp,
                 in: db)
+            if replacingFailedJob {
+                try Self.supersedeFailedJobs([.summary], for: draft.meetingID, at: timestamp, in: db) {
+                    $0.contains($1)
+                }
+            }
+            return version
         }
     }
 

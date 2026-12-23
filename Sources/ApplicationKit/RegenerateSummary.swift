@@ -155,7 +155,7 @@ extension MeetingStore: SummaryRegenerationStore {
         _ draft: SummaryDraft,
         generationRun: GenerationRun
     ) async throws {
-        _ = try await saveSummary(draft, generationRun: generationRun)
+        _ = try await saveSummary(draft, generationRun: generationRun, replacingFailedJob: true)
     }
 
     public func saveRegenerationRun(_ run: GenerationRun) async throws {

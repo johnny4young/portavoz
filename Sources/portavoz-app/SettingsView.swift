@@ -220,7 +220,10 @@ struct SettingsView: View {
         }
         // The Apuntador status reads the same validated capability that
         // builds the provider client, and follows every input that changes it.
-        .task(id: "\(companionBYOKEnabled)|\(byokEndpoint)|\(byokModel)|\(hasStoredBYOKKey)") {
+        .task(id: [
+            "\(companionBYOKEnabled)", byokEndpoint, byokModel, "\(hasStoredBYOKKey)",
+            summaryEngine, "\(services.mlxModels.liveAnswersNeedCompact)"
+        ]) {
             byokAnswersReady = await services.companionAnswersAvailable()
         }
     }
@@ -528,7 +531,7 @@ extension SettingsView {
                 }
             }
             if summaryEngine == "mlx" {
-                MLXModelRow(library: services.mlxModels)
+                MLXModelRow(library: services.mlxModels, answersAvailable: byokAnswersReady)
             }
             Text(
                 // One-line UI help text.

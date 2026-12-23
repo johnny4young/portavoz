@@ -55,6 +55,47 @@ final class RefineNeedsAttentionRecoveryTests: XCTestCase {
         XCTAssertEqual(refined.lastProcessingError, "import.cancelled")
     }
 
+    func testASummaryGeneratedByHandReplacesOnlyTheFailedSummary() async throws {
+        for (other, attention) in [
+            (nil, nil), (.diarization, "processing.diarization.failed")
+        ] as [(ProcessingJobKind?, String?)] {
+            let (store, meeting) = try await self.attention("processing.failed")
+            if let other { try await fail(other, for: meeting, in: store) }
+            try await fail(.summary, for: meeting, in: store)
+            let settled = try await regenerate(meeting, in: store)
+            XCTAssertEqual(settled.lifecycleState, attention == nil ? .ready : .needsAttention)
+            XCTAssertEqual(settled.lastProcessingError, attention)
+        }
+    }
+
+    func testASummaryGeneratedByHandKeepsAttentionThatIsNotItsJobs() async throws {
+        for code in ["transcription.empty", "capture.publication.failed"] {
+            for hasJob in [false, true] {
+                let (store, meeting) = try await attention(code)
+                if hasJob {
+                    try await fail(.summary, for: meeting, in: store)
+                    try await store.save(meeting)
+                }
+                let settled = try await regenerate(meeting, in: store)
+                XCTAssertEqual(settled.lifecycleState, .needsAttention)
+                XCTAssertEqual(settled.lastProcessingError, code)
+            }
+        }
+    }
+
+    private func regenerate(_ meeting: Meeting, in store: MeetingStore) async throws -> Meeting {
+        try await store.saveRegeneratedSummary(
+            SummaryDraft(
+                meetingID: meeting.id, recipeID: "general", language: "en",
+                markdown: "By hand", actionItems: [], fingerprint: "by-hand"),
+            generationRun: GenerationRun(
+                meetingID: meeting.id, kind: .summary, providerID: "test", modelID: "model",
+                inputFingerprint: "by-hand", configJSON: "{}", outputLanguage: "en",
+                startedAt: started, finishedAt: started, outcome: .succeeded))
+        let settled = try await store.detail(meeting.id)
+        return try XCTUnwrap(settled).meeting
+    }
+
     private func attention(_ code: String) async throws -> (MeetingStore, Meeting) {
         let store = try MeetingStore.inMemory()
         let meeting = Meeting(

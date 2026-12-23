@@ -636,6 +636,11 @@ extension MLXModelLibrary {
             && checkedIDs.contains(compact) && !installedIDs.contains(compact)
     }
 
+    /// The row's note is true only while nothing else answers live either.
+    func showsCompactNote(answersAvailable: Bool) -> Bool {
+        !answersAvailable && liveAnswersNeedCompact
+    }
+
     /// True when the active installed model exceeds comfortable RAM and the
     /// recommended profile is not already chosen.
     var shouldSuggestRecommendedMigration: Bool {

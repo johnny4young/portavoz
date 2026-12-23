@@ -598,7 +598,9 @@ extension MLXModelLibraryTests {
             XCTAssertFalse(library.liveAnswersNeedCompact, "nothing is known before the check")
             await library.reconcileActiveIfNeeded()
             for profile in ModelCatalog.mlxSummaryProfiles { await library.refresh(profile.descriptor) }
-            XCTAssertEqual(library.liveAnswersNeedCompact, needed, "\(active) with \(installed)")
+            XCTAssertEqual(
+                library.showsCompactNote(answersAvailable: false), needed, "\(active) with \(installed)")
+            XCTAssertFalse(library.showsCompactNote(answersAvailable: true), "something else answers live")
         }
     }
 

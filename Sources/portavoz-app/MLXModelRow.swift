@@ -6,6 +6,7 @@ import SwiftUI
 /// running download instead of waiting for it.
 struct MLXModelRow: View {
     let library: MLXModelLibrary
+    let answersAvailable: Bool
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -13,7 +14,7 @@ struct MLXModelRow: View {
                 migrationBanner
             }
             ForEach(ModelCatalog.mlxSummaryProfiles) { profile in
-                MLXProfileRow(library: library, profile: profile)
+                MLXProfileRow(library: library, profile: profile, answersAvailable: answersAvailable)
                     .task { await library.refresh(profile.descriptor) }
             }
             ForEach(library.retiredInstalled) { legacy in
@@ -87,6 +88,7 @@ struct MLXModelRow: View {
 private struct MLXProfileRow: View {
     let library: MLXModelLibrary
     let profile: MLXSummaryProfile
+    let answersAvailable: Bool
 
     private var suffix: String { profile.accessibilitySuffix }
     private var installed: Bool { library.installedIDs.contains(profile.id) }
@@ -128,7 +130,8 @@ private struct MLXProfileRow: View {
                     radio(false).hidden()
                     status
                 }
-                if library.activeProfile?.id == profile.id, library.liveAnswersNeedCompact {
+                if library.activeProfile?.id == profile.id,
+                   library.showsCompactNote(answersAvailable: answersAvailable) {
                     HStack(spacing: 8) {
                         radio(false).hidden()
                         caption(L10n.text("Live answers need Compact"))

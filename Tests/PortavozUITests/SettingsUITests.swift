@@ -862,7 +862,7 @@ final class SettingsUITests: PortavozUITestCase {
 
     @MainActor
     func testMLXDownloadPausesResumesAndCancelsWhileTheInstalledModelStaysActive() throws {
-        let app = try XCUIApplication.portavoz(openSettings: true)
+        let app = try XCUIApplication.portavoz(openSettings: true, simulateNoAppleIntelligence: true)
         app.launchArguments.append("-enable-mlx-download-fixture")
         app.launchEnvironment["PORTAVOZ_UI_TEST_DEFAULTS"] =
             #"{"summaryEngine":"mlx","selectedMLXModelID":"qwen3.5-35b-a3b-4bit"}"#
@@ -912,7 +912,7 @@ final class SettingsUITests: PortavozUITestCase {
         XCTAssertTrue(maximum.waitForSelection(timeout: 5), "cancel returns to the active model")
         XCTAssertTrue(waitForUITestCondition(timeout: 5) { download.isEnabled })
 
-        // Maximum is over the live cap, so only an installed Compact answers live.
+        // Maximum is over the live cap; without Apple Intelligence only Compact answers live.
         let liveNote = app.control(withIdentifier: "settings-mlx-live-needs-compact")
         XCTAssertFalse(liveNote.exists)
         app.buttons["settings-mlx-delete-compact"].click()
