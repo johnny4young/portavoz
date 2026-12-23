@@ -92,7 +92,7 @@ extension MeetingStore {
         }
         let timestamp = Self.canonicalCorrectionDate(proposedTimestamp)
         return try await database.write { database in
-            let previousProjection = try Self.transcriptCorrectionRevision(
+            let previousProjection = try Self.correctionProjectionSnapshot(
                 meetingID: meetingID,
                 in: database)
             guard let existing = try Self.fetchTranscriptCorrection(
@@ -121,7 +121,7 @@ extension MeetingStore {
                 throw StorageError.invalidTranscriptCorrection(
                     "tombstoned event could not be reloaded")
             }
-            let currentProjection = try Self.transcriptCorrectionRevision(
+            let currentProjection = try Self.correctionProjectionSnapshot(
                 meetingID: meetingID,
                 in: database)
             try Self.invalidateAcceptedOnlyDerivedWork(
@@ -145,12 +145,12 @@ private extension MeetingStore {
     ) throws -> [TranscriptCorrectionEvent] {
         var histories: [MeetingID: [TranscriptCorrectionEvent]] = [:]
         var acceptedTranscripts: [MeetingID: [SegmentRecord]] = [:]
-        var originalProjections: [MeetingID: TranscriptCorrectionRevision] = [:]
+        var originalProjections: [MeetingID: CorrectionProjectionSnapshot] = [:]
         var persistedEvents: [TranscriptCorrectionEvent] = []
         for event in events {
             try requireLiveCorrectionMeeting(event, in: database)
             if originalProjections[event.meetingID] == nil {
-                originalProjections[event.meetingID] = try transcriptCorrectionRevision(
+                originalProjections[event.meetingID] = try correctionProjectionSnapshot(
                     meetingID: event.meetingID,
                     in: database)
             }
@@ -207,12 +207,12 @@ private extension MeetingStore {
     }
 
     static func finalizeTranscriptCorrectionProjections(
-        _ originalProjections: [MeetingID: TranscriptCorrectionRevision],
+        _ originalProjections: [MeetingID: CorrectionProjectionSnapshot],
         persistedEvents: [TranscriptCorrectionEvent],
         in database: Database
     ) throws {
         for (meetingID, previousProjection) in originalProjections {
-            let currentProjection = try transcriptCorrectionRevision(
+            let currentProjection = try correctionProjectionSnapshot(
                 meetingID: meetingID,
                 in: database)
             let timestamp = persistedEvents

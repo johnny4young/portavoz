@@ -1860,11 +1860,17 @@ private actor NamingBeforeSummaryFake: PostCaptureSpeakerNaming {
 
 actor RecordingSummaryProvider: SummaryProvider {
     private let providerID: String
+    private let citesEveryLine: Bool
     private var recorded: [SummaryRequest] = []
     private var whileFirstRuns: (@Sendable (SummaryRequest) async throws -> Void)?
 
-    init(providerID: String, whileFirstRuns: (@Sendable (SummaryRequest) async throws -> Void)? = nil) {
+    init(
+        providerID: String,
+        citesEveryLine: Bool = false,
+        whileFirstRuns: (@Sendable (SummaryRequest) async throws -> Void)? = nil
+    ) {
         self.providerID = providerID
+        self.citesEveryLine = citesEveryLine
         self.whileFirstRuns = whileFirstRuns
     }
 
@@ -1884,7 +1890,9 @@ actor RecordingSummaryProvider: SummaryProvider {
             actionItems: [],
             fingerprint: SummaryFingerprint.compute(
                 request: request,
-                providerID: providerID))
+                providerID: providerID),
+            claims: citesEveryLine
+                ? [SummaryClaim(kind: .overview, evidenceSegmentIDs: request.segments.map(\.id))] : [])
     }
 
     func requests() -> [SummaryRequest] { recorded }

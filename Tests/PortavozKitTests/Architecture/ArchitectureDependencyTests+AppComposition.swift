@@ -678,8 +678,9 @@ extension ArchitectureDependencyTests {
             of: "Sources/portavoz-app/PostCaptureProcessingCoordinator.swift")
         let adapter = try Self.contents(
             of: "Sources/portavoz-app/AppPostCaptureProcessingCapabilities.swift")
-        let workflow = try Self.contents(
-            of: "Sources/ApplicationKit/ProcessPostCaptureJobs.swift")
+        let workflow = try ["ProcessPostCaptureJobs", "ProcessPostCaptureJobs+Summary"].map {
+            try Self.contents(of: "Sources/ApplicationKit/\($0).swift")
+        }.joined(separator: "\n")
 
         XCTAssertTrue(coordinator.contains("services.processPostCaptureJobs.execute"))
         XCTAssertTrue(coordinator.contains("processPostCaptureJobs.nextScheduledDate"))

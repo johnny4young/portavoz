@@ -20,5 +20,11 @@ final class MeetingDetailSummaryPlaceholderTests: XCTestCase {
 
         XCTAssertEqual(chosen?.id, newest.id)
         XCTAssertNil(MeetingDetailSummaryPlaceholder.latestCancelledSummary(in: unrelated))
+        for onItsWay in [ProcessingJobState.pending, .running] {
+            XCTAssertNil(MeetingDetailSummaryPlaceholder.latestCancelledSummary(
+                in: [newest, job(.summary, onItsWay, at: 50)]), "\(onItsWay)")
+        }
+        let otherWork = job(.index, .pending, at: 500)
+        XCTAssertEqual(MeetingDetailSummaryPlaceholder.latestCancelledSummary(in: [newest, otherWork])?.id, newest.id)
     }
 }

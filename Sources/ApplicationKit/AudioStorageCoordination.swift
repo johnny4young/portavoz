@@ -85,11 +85,12 @@ public enum RecordingStorageOperationKind: String, Equatable, Sendable {
     case audioTrim
     case reconciliation
     case maintenance
+    case orphanCleanup
 
     /// User-started operations may ask background maintenance to yield.
     var preemptsMaintenance: Bool {
         switch self {
-        case .folderMigration, .batchCompression, .meetingCompression, .audioTrim: true
+        case .folderMigration, .batchCompression, .meetingCompression, .audioTrim, .orphanCleanup: true
         case .reconciliation, .maintenance: false
         }
     }

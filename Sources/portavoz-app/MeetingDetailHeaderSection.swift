@@ -9,6 +9,8 @@ struct MeetingDetailHeaderValues {
     let kicker: String
     let titleSuggestion: String?
     let speakers: [Speaker]
+    /// Whether anyone who speaks in the transcript shown has no name yet.
+    let hasUnnamedVoice: Bool
     let voiceTable: MeetingVoiceTable
     let health: MeetingHealth
     /// Nil without audio.
@@ -116,7 +118,7 @@ struct MeetingDetailHeaderSection<Receipt: View>: View {
                     dismissVoiceSuggestion: actions.dismissVoiceSuggestion,
                     voiceMerges: actions.voiceMerges)
             ) {
-                if values.speakers.contains(where: { !$0.isMe && $0.displayName == nil }) {
+                if values.hasUnnamedVoice {
                     suggestNamesControl
                 }
             }

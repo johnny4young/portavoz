@@ -13,12 +13,6 @@ export const RUNNER_TARGET = 'PortavozUITests';
 export const HOST_IDENTIFIER_KEY = 'PRODUCT_BUNDLE_IDENTIFIER';
 export const RUNNER_TARGETS = new Set([RUNNER_TARGET]);
 export const RUNNER_TARGET_KEYS = Object.freeze(['sources', 'type', 'platform', 'deploymentTarget', 'settings']);
-export const FORBIDDEN_HOST_KEYS = Object.freeze([
-  'CFBundleDocumentTypes',
-  'SUFeedURL',
-  'SUEnableAutomaticChecks',
-  'SUPublicEDKey',
-]);
 export const HOST_IN_TEST_ROOT = '__TESTROOT__/Debug/Portavoz.app';
 // xcodebuild maps __TESTROOT__ here inside an xctestproducts bundle.
 export const HOST_IN_PRODUCTS = 'Binaries/0/Debug/Portavoz.app';
@@ -303,8 +297,9 @@ export function contractProblems(project, runner) {
     }
   }
   const plist = infoPlist(project);
-  for (const key of FORBIDDEN_HOST_KEYS) {
-    if (Object.hasOwn(plist, key)) {
+  for (const key of Object.keys(plist)) {
+    // Every Sparkle key starts with SU.
+    if (key === 'CFBundleDocumentTypes' || key.startsWith('SU')) {
       problems.push(`the host must not declare ${key}`);
     }
   }

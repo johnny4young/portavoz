@@ -106,6 +106,12 @@ public protocol RecoverInterruptedMeetingsFiles: Sendable {
         directory: String,
         at timestamp: Date
     ) async throws -> AudioAsset
+
+    func removeEmptyAudioDirectory(_ relativePath: String) async
+}
+
+public extension RecoverInterruptedMeetingsFiles {
+    func removeEmptyAudioDirectory(_ relativePath: String) async {}
 }
 
 /// Dynamic gate sampled before each aggregate so recovery never races a live
@@ -332,6 +338,9 @@ public struct RecoverInterruptedMeetings: ApplicationUseCase {
         if meeting.lifecycleState == .recording,
             try await !store.hasRecordingInput(for: meeting.id),
             try await store.discardRecoveryShell(meeting.id) {
+            if let directory = meeting.audioDirectory {
+                await files.removeEmptyAudioDirectory(directory)
+            }
             return true
         }
         if !recoveredPending.isEmpty {

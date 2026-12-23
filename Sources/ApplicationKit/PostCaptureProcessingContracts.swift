@@ -110,11 +110,13 @@ public protocol PostCaptureProcessingStore: Sendable {
     func postCaptureCurrentSummaryStyle(_ meetingID: MeetingID) async throws -> PostCaptureSummaryStyle?
     func postCaptureSummaryJobs(_ meetingID: MeetingID) async throws -> [ProcessingJob]
     func clearPostCaptureSpeakerNaming(_ meetingID: MeetingID) async throws
+    func postCaptureTranscriptCorrections(_ meetingID: MeetingID) async throws -> [TranscriptCorrectionEvent]
 }
 
 public extension PostCaptureProcessingStore {
     func postCaptureSummaryJobs(_ meetingID: MeetingID) async throws -> [ProcessingJob] { [] }
     func clearPostCaptureSpeakerNaming(_ meetingID: MeetingID) async throws {}
+    func postCaptureTranscriptCorrections(_ meetingID: MeetingID) async throws -> [TranscriptCorrectionEvent] { [] }
 }
 
 /// The structure, language and detail of a meeting's current summary. A

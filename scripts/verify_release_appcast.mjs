@@ -1,16 +1,23 @@
 #!/usr/bin/env node
 // Validate the exact signed Sparkle feed produced for one Portavoz release.
 
+import {createPublicKey, verify} from 'node:crypto';
 import {lstatSync, readFileSync} from 'node:fs';
 import {basename} from 'node:path';
 import {fileURLToPath} from 'node:url';
 
 import {isEntryPoint} from './entry_point.mjs';
 
+export const BUNDLE_IDENTIFIER = 'app.portavoz.mac';
 export const SPARKLE_NAMESPACE = "http://www.andymatuschak.org/xml-namespaces/sparkle";
 export const MAXIMUM_APPCAST_BYTES = 1_048_576;
 // Must match LSMinimumSystemVersion, so Sparkle never offers the update to an older Mac.
 export const MINIMUM_SYSTEM_VERSION = "15.0";
+
+const ED25519_SPKI_PREFIX = Buffer.from('302a300506032b6570032100', 'hex');
+const SIGNATURE_MARKER = '<!-- sparkle-signatures:';
+// The exact block Sparkle's generate_appcast appends; anything else was edited by hand.
+const SIGNATURE_BLOCK = /<!-- sparkle-signatures:\nedSignature: (\S+)\nlength: (\d+)\n-->[ \t\r\n]*$/;
 
 export class AppcastValidationError extends Error {}
 
@@ -330,9 +337,41 @@ export function requireRegularFile(filePath, label) {
   return stat;
 }
 
-export function validateAppcast(appcastPath, version, build, dmgPath, notesPath) {
+function loadEd25519PublicKey(publicKeyPath) {
+  requireRegularFile(publicKeyPath, 'Sparkle public key');
+  const rawKey = decodeStrictBase64(readFileSync(publicKeyPath, 'latin1').trim());
+  if (rawKey?.length !== 32) {
+    throw new AppcastValidationError('Sparkle public key must be a 32-byte base64 EdDSA key');
+  }
+  return createPublicKey({key: Buffer.concat([ED25519_SPKI_PREFIX, rawKey]), format: 'der', type: 'spki'});
+}
+
+function verifiedFeedContent(rawBytes, publicKey) {
+  // latin1 keeps one character per byte, so string offsets are byte offsets.
+  const text = rawBytes.toString('latin1');
+  const block = text.match(SIGNATURE_BLOCK);
+  if (!block || text.indexOf(SIGNATURE_MARKER) !== block.index) {
+    throw new AppcastValidationError('release appcast must end with exactly one sparkle-signatures block');
+  }
+  const [, edSignature, length] = block;
+  if (Number(length) !== block.index) {
+    throw new AppcastValidationError('release appcast sparkle-signatures length does not match signed byte count');
+  }
+  const signature = decodeStrictBase64(edSignature);
+  if (signature?.length !== 64) {
+    throw new AppcastValidationError('release appcast sparkle-signatures edSignature is malformed');
+  }
+  const content = rawBytes.subarray(0, block.index);
+  if (!verify(null, content, publicKey, signature)) {
+    throw new AppcastValidationError('release appcast EdDSA signature verification failed');
+  }
+  return content;
+}
+
+export function validateAppcast(appcastPath, version, build, dmgPath, notesPath, publicKeyPath) {
   const appcastStat = requireRegularFile(appcastPath, 'release appcast');
   const dmgStat = requireRegularFile(dmgPath, 'release DMG');
+  const publicKey = loadEd25519PublicKey(publicKeyPath);
   if (appcastStat.size <= 0 || appcastStat.size > MAXIMUM_APPCAST_BYTES) {
     throw new AppcastValidationError('release appcast has an invalid byte size');
   }
@@ -340,15 +379,32 @@ export function validateAppcast(appcastPath, version, build, dmgPath, notesPath)
     throw new AppcastValidationError('release DMG is empty');
   }
 
+  const content = verifiedFeedContent(readFileSync(appcastPath), publicKey);
+
   let root;
   try {
-    const rawXml = new TextDecoder('utf-8', {fatal: true}).decode(readFileSync(appcastPath));
+    const rawXml = new TextDecoder('utf-8', {fatal: true}).decode(content);
     root = parseXml(rawXml);
   } catch {
     throw new AppcastValidationError('release appcast is not valid XML');
   }
 
-  const items = childElements(root, 'channel').flatMap(channel => childElements(channel, 'item'));
+  if (root.localName !== 'rss') {
+    throw new AppcastValidationError('release appcast root element must be rss');
+  }
+  const channels = childElements(root, 'channel');
+  if (channels.length !== 1) {
+    throw new AppcastValidationError('release appcast must contain exactly one channel');
+  }
+  const channel = channels[0];
+  const bundleIdentifiers = childElements(channel, 'bundleIdentifier', SPARKLE_NAMESPACE);
+  if (bundleIdentifiers.length !== 1 || bundleIdentifiers[0].text.trim() !== BUNDLE_IDENTIFIER) {
+    throw new AppcastValidationError(
+      `release appcast must declare exactly one sparkle:bundleIdentifier equal to ${BUNDLE_IDENTIFIER}`,
+    );
+  }
+
+  const items = childElements(channel, 'item');
   if (items.length !== 1) {
     throw new AppcastValidationError('release appcast must contain exactly one item');
   }
@@ -411,11 +467,14 @@ export function validateAppcast(appcastPath, version, build, dmgPath, notesPath)
       'release appcast enclosure has a malformed EdDSA signature',
     );
   }
+  if (!verify(null, readFileSync(dmgPath), publicKey, decodedSignature)) {
+    throw new AppcastValidationError('release appcast enclosure signature does not match the release DMG');
+  }
 }
 
 export function parseArgs(argv) {
   const options = {};
-  const flags = ['--appcast', '--version', '--build', '--dmg', '--notes'];
+  const flags = ['--appcast', '--version', '--build', '--dmg', '--notes', '--public-key'];
   for (let i = 0; i < argv.length; i += 1) {
     const token = argv[i];
     if (flags.includes(token)) {
@@ -433,7 +492,7 @@ export function parseArgs(argv) {
     }
     throw new AppcastValidationError(`unexpected argument: ${token}`);
   }
-  for (const required of ['appcast', 'version', 'build', 'dmg', 'notes']) {
+  for (const required of ['appcast', 'version', 'build', 'dmg', 'notes', 'public-key']) {
     if (!options[required]) {
       throw new AppcastValidationError(`missing required option --${required}`);
     }
@@ -450,6 +509,7 @@ export function main(argv = process.argv.slice(2)) {
       options.build,
       options.dmg,
       options.notes,
+      options['public-key'],
     );
     process.stdout.write(
       `Verified signed release appcast for ${options.version} (${options.build}).\n`,
