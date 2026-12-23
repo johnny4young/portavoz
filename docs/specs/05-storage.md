@@ -1189,9 +1189,11 @@ refined cast (`MeetingStore.applyRefinedCast`) cancels the failed
 failed job or a pending capture asset still needs it. `capture.*` errors,
 failed summaries and cancelled imports stay. Any generated summary, by hand or by
 a job, cancels in its own transaction every other `summary` job of the meeting
-that had started and is now failed or waiting for another try
-(`settleReplacedSummaryJobs`), and clears only the attention those jobs raised. A
-running job keeps its lease and is settled if it fails later; a job that has not
+that began before that summary's run did and is now failed or waiting for another
+try (`settleReplacedSummaryJobs`, code `processing.summary.replaced`, which does
+not use up the one repair), and clears only the attention those jobs raised.
+Nothing is cancelled while the meeting owes a naming pass or when a speaker
+changed after that run began. A running job keeps its lease and is settled if it fails later; a job that has not
 started, such as an explicit retry, stays.
 For a stale content-bearing `recording` shell, ApplicationKit first performs the
 repeat-safe transition to `needsAttention` with

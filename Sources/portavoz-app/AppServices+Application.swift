@@ -326,7 +326,7 @@ private struct AppSummaryRegenerationPreferences: SummaryRegenerationPreferences
 struct AppSummaryRegenerationProviderResolver: SummaryRegenerationProviderResolver {
     let defaultEngine: SummaryEngine
     let ollamaModel: String?
-    let mlxModel: @Sendable () async -> AppMLXSummaryModel?
+    var mlxModel: @Sendable () async -> AppMLXSummaryModel?
     /// The model answers use while a recording limits its size, else nil.
     var captureMLXModel: @Sendable () async -> AppMLXSummaryModel? = { nil }
     let mlxProvider: @MainActor @Sendable (
@@ -335,6 +335,17 @@ struct AppSummaryRegenerationProviderResolver: SummaryRegenerationProviderResolv
     ) -> any SummaryProvider
     let foundationModelsCapability: FoundationModelsCapability
     let gateway: any DataEgressGateway
+
+    /// For work that cannot wait for a recording to end: while one is active, it
+    /// uses the model the recording allows.
+    var yieldingToCapture: Self {
+        var copy = self
+        copy.mlxModel = { [captureMLXModel, mlxModel] in
+            if let live = await captureMLXModel() { return live }
+            return await mlxModel()
+        }
+        return copy
+    }
 
     func resolve(
         override: SummaryEngine?
@@ -403,9 +414,7 @@ struct AppSummaryRegenerationProviderResolver: SummaryRegenerationProviderResolv
                 model: ollamaModel,
                 gateway: gateway))
         case .mlx:
-            var model = await captureMLXModel()
-            if model == nil { model = await mlxModel() }
-            guard let model else {
+            guard let model = await yieldingToCapture.mlxModel() else {
                 return .unavailable(.mlxModelNotDownloaded)
             }
             return .available(await mlxProvider(model.directory, .interactive))

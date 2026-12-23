@@ -118,6 +118,51 @@ final class RefineNeedsAttentionRecoveryTests: XCTestCase {
         XCTAssertEqual(settled?.meeting.lifecycleState, .ready)
     }
 
+    func testARunThatBeganBeforeAJobLeavesThatJob() async throws {
+        let (store, meeting) = try await attention("processing.failed")
+        let job = try await claim(.summary, for: meeting, in: store, maxAttempts: 3)
+        _ = try await regenerate(meeting, in: store, startedAt: started.addingTimeInterval(-5))
+        try await refuse(job, in: store)
+        try await assertStates([.pending], for: meeting, in: store)
+    }
+
+    func testASpeakerChangedWhileARunWasWritingKeepsTheJob() async throws {
+        let (store, meeting) = try await attention("processing.failed")
+        let job = try await claim(.summary, for: meeting, in: store, maxAttempts: 3)
+        try await refuse(job, in: store)
+        try await store.save([Speaker(meetingID: meeting.id, label: "S1", displayName: "Ana", isMe: false)])
+        _ = try await regenerate(meeting, in: store)
+        try await assertStates([.pending], for: meeting, in: store)
+        _ = try await regenerate(meeting, in: store, startedAt: Date().addingTimeInterval(1))
+        try await assertStates([.cancelled], for: meeting, in: store)
+    }
+
+    func testAJobThatOwesNamingSurvivesAManualSummary() async throws {
+        let (store, meeting) = try await attention("transcription.empty")
+        _ = try await refine(meeting, in: store)
+        let job = try await claim(.summary, for: meeting, in: store, maxAttempts: 3)
+        try await refuse(job, in: store)
+        let later = Date().addingTimeInterval(1)
+        _ = try await regenerate(meeting, in: store, startedAt: later, transcriptRevision: 1)
+        try await assertStates([.pending], for: meeting, in: store)
+        try await store.clearSpeakerNamingPending(for: meeting.id)
+        _ = try await regenerate(meeting, in: store, startedAt: later, transcriptRevision: 1)
+        try await assertStates([.cancelled], for: meeting, in: store)
+    }
+
+    func testAReplacedJobDoesNotUseUpTheOneRepair() async throws {
+        let (store, meeting) = try await attention("processing.failed")
+        let held = try await claim(.summary, for: meeting, in: store, maxAttempts: 3)
+        try await refuse(held, in: store)
+        _ = try await regenerate(meeting, in: store)
+        let drifted = try await claim(.summary, for: meeting, in: store, input: "drifted")
+        _ = try await store.cancelPostCaptureJob(
+            drifted.id, owner: "worker", reason: ProcessingJobFailure(code: "processing.input.superseded"),
+            enqueue: [ProcessingJobRequest(kind: .summary, inputFingerprint: "repair", priority: 30, maxAttempts: 3)],
+            at: started)
+        try await assertStates([.cancelled, .cancelled, .pending], for: meeting, in: store)
+    }
+
     func testASavedSummaryLeavesWorkThatHasNotStarted() async throws {
         let (store, meeting) = try await attention("processing.failed")
         try await fail(.summary, for: meeting, in: store)
@@ -156,15 +201,22 @@ final class RefineNeedsAttentionRecoveryTests: XCTestCase {
             markdown: "By hand", actionItems: [], fingerprint: "by-hand")
     }
 
-    private func run(for meeting: Meeting) -> GenerationRun {
+    private func run(
+        for meeting: Meeting, startedAt: Date? = nil, transcriptRevision: Int? = nil
+    ) -> GenerationRun {
         GenerationRun(
             meetingID: meeting.id, kind: .summary, providerID: "test", modelID: "model",
-            inputFingerprint: "by-hand", configJSON: "{}", outputLanguage: "en",
-            startedAt: started, finishedAt: started, outcome: .succeeded)
+            inputFingerprint: "by-hand",
+            configJSON: transcriptRevision.map { "{\"sourceTranscriptRevision\":\($0)}" } ?? "{}", outputLanguage: "en",
+            startedAt: startedAt ?? started, finishedAt: max(startedAt ?? started, started), outcome: .succeeded)
     }
 
-    private func regenerate(_ meeting: Meeting, in store: MeetingStore) async throws -> Meeting {
-        try await store.saveRegeneratedSummary(draft(for: meeting), generationRun: run(for: meeting))
+    private func regenerate(
+        _ meeting: Meeting, in store: MeetingStore, startedAt: Date? = nil, transcriptRevision: Int? = nil
+    ) async throws -> Meeting {
+        try await store.saveRegeneratedSummary(
+            draft(for: meeting),
+            generationRun: run(for: meeting, startedAt: startedAt, transcriptRevision: transcriptRevision))
         let settled = try await store.detail(meeting.id)
         return try XCTUnwrap(settled).meeting
     }

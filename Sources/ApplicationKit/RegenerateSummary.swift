@@ -23,6 +23,16 @@ public enum SummaryRegenerationReusePolicy: String, Sendable {
 public enum SummaryRegenerationFailurePresentation: Equatable, Sendable {
     case localModelNotice
     case silent
+    /// The model was refused, not broken; the message says what to wait for.
+    case resourcesUnavailable(message: String)
+
+    static func of(
+        _ error: any Error,
+        provider: any SummaryRegenerationProvider
+    ) -> SummaryRegenerationFailurePresentation {
+        SummaryGenerationFailureCategory.classify(error) == .resourcesUnavailable
+            ? .resourcesUnavailable(message: error.localizedDescription) : provider.failurePresentation
+    }
 }
 
 /// Why the Apple summary fallback cannot run on this Mac.
@@ -357,7 +367,7 @@ public struct RegenerateSummary: ApplicationUseCase {
             return .completed(persisted: await persist(projected, generationRun: run))
         } catch {
             await persistFailedRun(attempt: attempt, error: error)
-            return .generationFailed(provider.failurePresentation)
+            return .generationFailed(.of(error, provider: provider))
         }
     }
 

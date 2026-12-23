@@ -8,7 +8,7 @@ extension AppServices {
     struct MLXRuntimeLoad {
         let generation: UUID
         let directoryKey: String
-        let workloadClass: ResourceWorkloadClass
+        var workloadClass: ResourceWorkloadClass
         let sizeBytes: UInt64?
         let ticket: ResourceModelLoadTicket
         let task: Task<ModelStore.ModelLease?, Error>
@@ -168,17 +168,22 @@ extension AppServices {
         heedsHostPressure: Bool
     ) async throws -> MLXRuntimeLease {
         let directoryKey = Self.mlxDirectoryKey(directory)
-        let descriptor = await Self.installedMLXDescriptor(directoryKey: directoryKey, in: modelStore)
-        let sizeBytes = descriptor.map { UInt64($0.totalSizeBytes) }
+        // Weights in memory keep the size read at load: an inference never hashes a model.
+        let isResident = mlxRuntimeDirectoryKey == directoryKey
+        let descriptor = isResident
+            ? nil : await Self.installedMLXDescriptor(directoryKey: directoryKey, in: modelStore)
+        let sizeBytes = isResident
+            ? modelResidencyLedger.record(for: .languageIntelligence).measuredFootprintBytes
+            : descriptor.map { UInt64($0.totalSizeBytes) }
         // Capture also gates resident weights: running a heavy model starves
         // the recording as much as loading it.
-        let isResident = mlxRuntimeDirectoryKey == directoryKey
         if !isResident || resourceCaptureState.current != .inactive {
             try await admitModelRuntimeLoad(
                 .languageIntelligence, operation: isResident ? .execute : .load,
                 workloadClass: workloadClass, requestedFootprintBytes: sizeBytes,
                 heedsHostPressure: heedsHostPressure)
         }
+        try await waitForOtherMLXModel(than: directoryKey)
         // An accepted release cannot be revoked; wait for it and load cold.
         // Nothing may suspend between this wait and the claim below.
         while let release = mlxRuntimeRelease { _ = await release.value }
@@ -186,11 +191,18 @@ extension AppServices {
         if let runtime = try residentMLXRuntime(directoryKey: directoryKey) {
             return runtime
         }
+        if isResident {
+            // Released meanwhile: judge it again, now as a load.
+            return try await admittedMLXRuntime(
+                directory: directory, workloadClass: workloadClass, heedsHostPressure: heedsHostPressure)
+        }
 
         if let active = mlxRuntimeLoad {
             guard active.directoryKey == directoryKey else {
                 throw MLXRuntimeError.modelInUse
             }
+            // A capture must not discard a load someone is waiting for live.
+            if workloadClass != .postCapture { mlxRuntimeLoad?.workloadClass = workloadClass }
             return try await finishMLXRuntimeLoad(active)
         }
         if mlxRuntimeDirectoryKey != nil,
@@ -204,10 +216,26 @@ extension AppServices {
         ) else {
             throw MLXRuntimeError.inconsistentResidency
         }
+        let load = MLXRuntimeLoad(
+            generation: UUID(),
+            directoryKey: directoryKey,
+            workloadClass: workloadClass,
+            sizeBytes: sizeBytes,
+            ticket: ticket,
+            task: prepareMLXRuntime(descriptor, at: directory, workloadClass: workloadClass))
+        mlxRuntimeLoad = load
+        return try await finishMLXRuntimeLoad(load)
+    }
+
+    private func prepareMLXRuntime(
+        _ descriptor: ModelDescriptor?,
+        at directory: URL,
+        workloadClass: ResourceWorkloadClass
+    ) -> Task<ModelStore.ModelLease?, Error> {
         let telemetry = workloadTelemetry
         let runtime = mlxSummaryRuntime
         let store = modelStore
-        let task = Task<ModelStore.ModelLease?, Error> {
+        return Task<ModelStore.ModelLease?, Error> {
             var installationLease: ModelStore.ModelLease?
             if let descriptor { installationLease = try await store.lease(descriptor) }
             let source = installationLease?.directory ?? directory
@@ -220,15 +248,16 @@ extension AppServices {
             }
             return installationLease
         }
-        let load = MLXRuntimeLoad(
-            generation: UUID(),
-            directoryKey: directoryKey,
-            workloadClass: workloadClass,
-            sizeBytes: sizeBytes,
-            ticket: ticket,
-            task: task)
-        mlxRuntimeLoad = load
-        return try await finishMLXRuntimeLoad(load)
+    }
+
+    /// The capture model differs from the summary one, so a request can arrive
+    /// while the other still finishes an inference; it queues instead of failing.
+    private func waitForOtherMLXModel(than directoryKey: String) async throws {
+        let deadline = ContinuousClock.now + mlxHandoverTimeout
+        while let holder = mlxRuntimeLoad?.directoryKey ?? mlxRuntimeDirectoryKey,
+              holder != directoryKey, !(await releaseMLXRuntime()), ContinuousClock.now < deadline {
+            try await Task.sleep(for: .milliseconds(200))
+        }
     }
 
     @discardableResult
@@ -287,7 +316,8 @@ extension AppServices {
                 return runtime
             }
             try await admitModelRuntimeLoad(
-                .languageIntelligence, workloadClass: load.workloadClass, requestedFootprintBytes: load.sizeBytes)
+                .languageIntelligence, workloadClass: mlxRuntimeLoad?.workloadClass ?? load.workloadClass,
+                requestedFootprintBytes: load.sizeBytes)
             guard mlxRuntimeLoad?.generation == load.generation else {
                 guard let runtime = try residentMLXRuntime(
                     directoryKey: load.directoryKey)
@@ -330,10 +360,11 @@ extension AppServices {
         in store: ModelStore
     ) async -> ModelDescriptor? {
         for descriptor in ModelCatalog.all where descriptor.tasks.contains(.summarization) {
-            guard let installed = await store.verifiedInstallation(descriptor),
-                  mlxDirectoryKey(installed.directory) == directoryKey
+            // Compared first: verifying another model could hash gigabytes.
+            guard let expected = try? await store.directory(for: descriptor),
+                  mlxDirectoryKey(expected) == directoryKey
             else { continue }
-            return descriptor
+            return await store.verifiedInstallation(descriptor) == nil ? nil : descriptor
         }
         return nil
     }

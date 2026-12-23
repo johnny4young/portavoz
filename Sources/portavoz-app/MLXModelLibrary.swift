@@ -211,9 +211,10 @@ final class MLXModelLibrary {
 
     // MARK: - Verification
 
-    /// Launch verifies only what summaries will use: the stored model, then
-    /// the largest installed profile that fits this Mac. Missing models cost
-    /// no hashing, so at most one installed model is read.
+    /// Launch verifies what summaries will use: the stored model, else the largest
+    /// installed profile that fits, else the smallest installed. A model too large
+    /// for live answers also has Compact verified afterwards. Missing models cost
+    /// no hashing.
     func reconcileActiveIfNeeded() async {
         if let reconciliation { return await reconciliation.value }
         guard !reconciled else { return }

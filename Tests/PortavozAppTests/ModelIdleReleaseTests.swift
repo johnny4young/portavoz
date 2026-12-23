@@ -222,7 +222,7 @@ final class ModelIdleReleaseTests: XCTestCase {
             .appendingPathComponent("mlx-late-release-\(UUID().uuidString)")
         let load = try XCTUnwrap(services.modelResidencyLedger.beginLoad(.languageIntelligence))
         XCTAssertTrue(services.modelResidencyLedger.finishLoad(load, measuredFootprintBytes: nil))
-        services.mlxRuntimeDirectoryKey = AppServices.mlxDirectoryKey(directory)
+        services.mlxRuntimeDirectoryKey = "/resident/other"
 
         // Main-actor FIFO: this resumes once the acquire suspends in its lookup.
         let acquire = Task {
@@ -250,6 +250,64 @@ final class ModelIdleReleaseTests: XCTestCase {
             XCTFail("a release accepted during the lookup must be waited for: \(error)")
         }
         XCTAssertEqual(services.modelResidencyLedger.record(for: .languageIntelligence).status, .unloaded)
+    }
+
+    func testAResidentModelAnswersWithoutLookingAtTheDisk() async throws {
+        let services = try services(scheduler: AppModelIdleReleaseScheduler())
+        let directory = URL(fileURLWithPath: "/resident/compact")
+        try makeResident(directory, in: services)
+        let acquire = Task {
+            try await services.acquireMLXRuntime(directory: directory, workloadClass: .liveInteractive)
+        }
+        // Main-actor FIFO: a disk lookup would still be suspended here.
+        await Task.yield()
+        XCTAssertEqual(services.modelResidencyLedger.record(for: .languageIntelligence).activeUseCount, 1)
+        let lease = try await acquire.value
+        XCTAssertTrue(services.finishMLXRuntime(lease))
+    }
+
+    func testARequestForAnotherModelWaitsForTheRunningInference() async throws {
+        let services = try services(scheduler: AppModelIdleReleaseScheduler())
+        try makeResident(URL(fileURLWithPath: "/resident/large"), in: services)
+        let running = try XCTUnwrap(services.modelResidencyLedger.beginUse(.languageIntelligence))
+        let acquire = Task {
+            try await services.acquireMLXRuntime(
+                directory: URL(fileURLWithPath: "/installed/compact"), workloadClass: .postCapture)
+        }
+        try await Task.sleep(for: .milliseconds(300))
+        // Refuses the load that follows the wait, so no real model loads here.
+        services.resourceCaptureState.update(.active)
+        XCTAssertTrue(services.modelResidencyLedger.finishUse(running))
+        do {
+            _ = try await acquire.value
+            XCTFail("nothing can load here")
+        } catch {
+            XCTAssertEqual(error as? AppResourceGovernorAdmissionError, .activeCaptureModelConflict, "\(error)")
+        }
+        XCTAssertNil(services.mlxRuntimeDirectoryKey, "the finished model made room")
+    }
+
+    func testALiveRequestKeepsTheLoadThatPostCaptureWorkStarted() async throws {
+        let services = try services(scheduler: AppModelIdleReleaseScheduler())
+        let directory = URL(fileURLWithPath: "/installed/compact")
+        let gate = AsyncStream<Void>.makeStream()
+        services.mlxRuntimeLoad = AppServices.MLXRuntimeLoad(
+            generation: UUID(), directoryKey: AppServices.mlxDirectoryKey(directory),
+            workloadClass: .postCapture, sizeBytes: 3_000_000_000,
+            ticket: try XCTUnwrap(services.modelResidencyLedger.beginLoad(.languageIntelligence)),
+            task: Task {
+                for await _ in gate.stream { break }
+                return nil
+            })
+        services.resourceCaptureState.update(.active)
+        let acquire = Task {
+            try await services.acquireMLXRuntime(directory: directory, workloadClass: .liveInteractive)
+        }
+        try await Task.sleep(for: .milliseconds(300))
+        gate.continuation.yield()
+        let lease = try await acquire.value
+        XCTAssertTrue(services.finishMLXRuntime(lease))
+        _ = await services.releaseMLXRuntime()
     }
 
     func testPendingDeadlineDoesNotRetainScheduler() async throws {
@@ -357,6 +415,7 @@ final class ModelIdleReleaseTests: XCTestCase {
         XCTAssertTrue(services.modelResidencyLedger.finishLoad(load, measuredFootprintBytes: nil))
         services.mlxRuntimeDirectoryKey = "/resident/compact"
         services.scheduleMLXRelease()
+        services.mlxHandoverTimeout = .zero
         let lease = try XCTUnwrap(services.modelResidencyLedger.beginUse(.languageIntelligence))
         do {
             _ = try await services.acquireMLXRuntime(
@@ -366,6 +425,12 @@ final class ModelIdleReleaseTests: XCTestCase {
         XCTAssertEqual(scheduler.pendingCount, 1)
         XCTAssertTrue(services.modelResidencyLedger.finishUse(lease))
         scheduler.cancel(.language)
+    }
+
+    private func makeResident(_ directory: URL, in services: AppServices) throws {
+        let load = try XCTUnwrap(services.modelResidencyLedger.beginLoad(.languageIntelligence))
+        XCTAssertTrue(services.modelResidencyLedger.finishLoad(load, measuredFootprintBytes: 3_000_000_000))
+        services.mlxRuntimeDirectoryKey = AppServices.mlxDirectoryKey(directory)
     }
 
     private func services(

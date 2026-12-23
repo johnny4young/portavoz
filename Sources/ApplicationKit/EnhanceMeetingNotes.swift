@@ -202,7 +202,7 @@ public struct EnhanceMeetingNotes: ApplicationUseCase {
                 failureCategory: category)
             // Provenance persistence is intentionally best effort.
             try? await store.saveEnhancementRun(run)
-            return .generationFailed(provider.failurePresentation)
+            return .generationFailed(.of(error, provider: provider))
         }
     }
 

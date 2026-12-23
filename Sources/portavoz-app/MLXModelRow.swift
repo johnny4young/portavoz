@@ -15,7 +15,8 @@ struct MLXModelRow: View {
                 migrationBanner
             }
             ForEach(ModelCatalog.mlxSummaryProfiles) { profile in
-                MLXProfileRow(library: library, profile: profile, answersAvailable: answersAvailable)
+                MLXProfileRow(
+                    library: library, profile: profile, answersAvailable: answersAvailable, freeDiskGB: freeDiskGB)
                     .task { await library.refresh(profile.descriptor) }
             }
             ForEach(library.retiredInstalled) { legacy in
@@ -90,6 +91,7 @@ private struct MLXProfileRow: View {
     let library: MLXModelLibrary
     let profile: MLXSummaryProfile
     let answersAvailable: Bool
+    let freeDiskGB: Int?
 
     private var suffix: String { profile.accessibilitySuffix }
     private var installed: Bool { library.installedIDs.contains(profile.id) }
@@ -108,7 +110,7 @@ private struct MLXProfileRow: View {
                         Text(verbatim: "\(L10n.text(profile.titleKey)) — \(profile.modelLabel)")
                             .font(.callout)
                             .foregroundStyle(PVDesign.ink)
-                        if library.recommendedProfile.id == profile.id {
+                        if library.recommendedProfile(freeDiskGB: freeDiskGB).id == profile.id {
                             Text("Recommended")
                                 .font(.caption2.weight(.semibold))
                                 .foregroundStyle(PVDesign.green)
@@ -268,7 +270,7 @@ private struct MLXProfileRow: View {
                 }
                 return L10n.text("Downloaded · ") + sizeText
             } else if fit == .blocked {
-                return L10n.format("Needs more memory than this Mac has · %@", sizeText)
+                return L10n.format("Leaves too little free memory · %@", sizeText)
             } else if library.targetID == profile.id {
                 return L10n.format("Becomes active after download · %@", sizeText)
             } else if fit == .selectableWithWarning {

@@ -184,6 +184,20 @@ final class SummaryCapabilityTests: XCTestCase {
                 XCTAssertEqual(directory.path, expected)
                 return RAGCapabilityProviderStub()
             }) else { return XCTFail("an installed model answers") }
+            let imported = AppSummaryRegenerationProviderResolver(
+                defaultEngine: .mlx,
+                ollamaModel: nil,
+                mlxModel: { selected },
+                captureMLXModel: { live },
+                mlxProvider: { model, _ in
+                    XCTAssertEqual(model.directory.path, expected, "an import cannot wait for the recording")
+                    return SummaryCapabilityProviderStub()
+                },
+                foundationModelsCapability: .unavailable("unused"),
+                gateway: TestDataEgressGateway())
+            guard case .available = await imported.yieldingToCapture.resolve(override: nil) else {
+                return XCTFail("an installed model summarizes")
+            }
         }
     }
 

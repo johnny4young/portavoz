@@ -9726,6 +9726,16 @@
         }
       }
     },
+    "Leaves too little free memory · %@": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deja muy poca memoria libre · %@"
+          }
+        }
+      }
+    },
     "Lease recovery": {
       "localizations": {
         "es": {
@@ -11593,16 +11603,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Requiere atención — se alcanzó el límite de reintentos"
-          }
-        }
-      }
-    },
-    "Needs more memory than this Mac has · %@": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Necesita más memoria de la que tiene esta Mac · %@"
           }
         }
       }

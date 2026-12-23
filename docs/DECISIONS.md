@@ -5344,8 +5344,13 @@ the post-meeting action, which runs once per meeting (an `outboxEvent` row
 records it), so a later successful retry does not run it again. Speaker naming
 refused by pressure stays owed and waits with that summary. Other families keep
 nominal pressure because an import has no such retry. Ask, Interview Assist,
-Apuntador and the live summary resolve to an installed model under the live
-size, when there is one, while a capture is active. The memory tier stays `.unknown`.
+Apuntador, the live summary and import summaries resolve to an installed model
+under the live size, when there is one, while a capture is active. That model can
+differ from the one still finishing an inference, so a request for another model
+waits up to 60 seconds before it fails as in use. A load that post-capture work
+started is judged by the class of a live or manual request that joins it. A
+refused manual summary or note enhancement shows the refusal's own message. The
+memory tier stays `.unknown`.
 
 **Rationale:** a categorical pairwise gate protects audio-first recording now
 without claiming unsupported hardware precision. Counting in-flight loads and

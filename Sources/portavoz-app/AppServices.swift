@@ -212,6 +212,8 @@ final class AppServices {
     @ObservationIgnored let mlxSummaryRuntime = MLXSummaryRuntime()
     @ObservationIgnored var mlxRuntimeLoad: MLXRuntimeLoad?
     @ObservationIgnored var mlxRuntimeRelease: Task<Bool, Never>?
+    /// How long a request waits for another model's last inference to finish.
+    @ObservationIgnored var mlxHandoverTimeout: Duration = .seconds(60)
     @ObservationIgnored var mlxModelLease: ModelStore.ModelLease?
     var mlxRuntimeDirectoryKey: String?
 

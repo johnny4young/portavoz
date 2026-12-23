@@ -479,9 +479,10 @@ extension MeetingStore {
         return record
     }
 
-    /// A summary generated after a job began replaces what that job still owes,
-    /// whoever asked for it. Running work keeps its lease and settles when it
-    /// ends. Returns the error codes of the jobs it cancelled.
+    /// A summary whose run began after a job did replaces what that job still
+    /// owes, whoever asked for it, unless the meeting owes a naming pass or its
+    /// speakers changed since that run began. Running work keeps its lease and
+    /// settles when it ends. Returns the error codes of the jobs it cancelled.
     @discardableResult
     static func settleReplacedSummaryJobs(
         for meetingID: MeetingID,
@@ -489,27 +490,31 @@ extension MeetingStore {
         in db: Database
     ) throws -> [String?] {
         let key = meetingID.rawValue.uuidString
-        guard let generatedAt = try Date.fetchOne(
+        guard let generatedFrom = try Date.fetchOne(
             db,
             sql: """
-                SELECT MAX(COALESCE(run.finishedAt, run.startedAt))
+                SELECT MAX(run.startedAt)
                 FROM summary
                 JOIN generationRun AS run ON run.id = summary.generationRunID
-                WHERE summary.meetingID = ? AND summary.deletedAt IS NULL
+                WHERE summary.meetingID = :meeting AND summary.deletedAt IS NULL
+                    AND NOT EXISTS (SELECT 1 FROM speakerNamingPending WHERE meetingID = :meeting)
+                    AND NOT EXISTS (
+                        SELECT 1 FROM speaker WHERE meetingID = :meeting AND updatedAt > run.startedAt)
                 """,
-            arguments: [key])
+            arguments: ["meeting": key])
         else { return [] }
         let replaced = ProcessingJobRecord
             .filter(Column("meetingID") == key)
             .filter(Column("kind") == ProcessingJobKind.summary.rawValue)
             .filter([ProcessingJobState.pending.rawValue, ProcessingJobState.failed.rawValue]
                 .contains(Column("state")))
-            .filter(Column("startedAt") <= generatedAt)
+            .filter(Column("startedAt") <= generatedFrom)
         let codes = try replaced.fetchAll(db).map(\.errorCode)
         guard !codes.isEmpty else { return [] }
         try replaced.updateAll(
             db,
             Column("state").set(to: ProcessingJobState.cancelled.rawValue),
+            Column("errorCode").set(to: summaryReplacedCode),
             Column("notBefore").set(to: nil),
             Column("finishedAt").set(to: timestamp),
             Column("updatedAt").set(to: timestamp))
@@ -741,7 +746,9 @@ extension MeetingStore {
                 .filter(Column("meetingID") == current.meetingID)
                 .filter(Column("kind") == request.kind.rawValue)
                 .filter(Column("state") == ProcessingJobState.cancelled.rawValue)
-                .filter(sql: "errorCode IS NULL OR errorCode <> ?", arguments: [summarySpeakersChangedCode])
+                .filter(
+                    sql: "errorCode IS NULL OR errorCode NOT IN (?, ?)",
+                    arguments: [summarySpeakersChangedCode, summaryReplacedCode])
                 .fetchCount(db) == 0
         }
     }
