@@ -188,11 +188,11 @@ final class MergeMeetingsTests: XCTestCase {
         XCTAssertEqual(micDur, 5.5, accuracy: 0.15)
         XCTAssertEqual(sysDur, 5.5, accuracy: 0.2)
 
-        // Verify DB state of target (cleared needsAttention) and tombstoned source.
+        // One part never got a transcript, so the merged meeting stays retryable.
         let loadedDetail = try await store.detail(earlier.id)
         let detail = try XCTUnwrap(loadedDetail)
-        XCTAssertEqual(detail.meeting.lifecycleState, .ready)
-        XCTAssertNil(detail.meeting.lastProcessingError)
+        XCTAssertEqual(detail.meeting.lifecycleState, .needsAttention)
+        XCTAssertEqual(detail.meeting.lastProcessingError, "transcription.empty")
         XCTAssertEqual(detail.meeting.transcriptRevision, 2)
         XCTAssertEqual(detail.meeting.endedAt!.timeIntervalSince(detail.meeting.startedAt), mergedDuration, accuracy: 0.01)
         let liveSource = try await store.liveMeeting(later.id)

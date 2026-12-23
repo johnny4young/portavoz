@@ -443,6 +443,7 @@ extension MeetingStore {
             aggregate,
             meetingID: envelope.meetingID)
         guard let pendingGeneration else {
+            if let rebased = try rebaseOntoMerge(aggregate, hasPendingChange: false, in: db) { return rebased }
             try replaceWithRemoteMeetingSyncAggregate(aggregate, in: db)
             try settleRemoteMeetingMutation(
                 meetingID: envelope.meetingID,
@@ -455,6 +456,7 @@ extension MeetingStore {
             return .localChangePending(generation: pendingGeneration)
         }
         try adoptNewerSystemIndexExclusion(aggregate.meeting.value, in: db)
+        if let rebased = try rebaseOntoMerge(aggregate, hasPendingChange: true, in: db) { return rebased }
         // A correction conflict undoes only the corrections: a newer privacy
         // choice must hold here even while the user has yet to resolve it.
         var hasConflict = false
@@ -554,15 +556,14 @@ extension MeetingStore {
             && lhs.isFinal == rhs.isFinal
     }
 
-    private static func meetingSyncAggregate(
+    static func meetingSyncAggregate(
         meetingID: MeetingID,
+        includingDeleted: Bool = false,
         in db: Database
     ) throws -> MeetingSyncAggregate? {
         let key = meetingID.rawValue.uuidString
-        guard let meetingRecord = try MeetingRecord
-            .filter(Column("id") == key)
-            .filter(Column("deletedAt") == nil)
-            .fetchOne(db)
+        guard let meetingRecord = try MeetingRecord.fetchOne(db, key: key),
+              includingDeleted || meetingRecord.deletedAt == nil
         else { return nil }
 
         var meeting = try meetingRecord.meeting

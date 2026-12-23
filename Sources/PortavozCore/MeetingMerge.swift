@@ -41,15 +41,11 @@ public enum MeetingMergeTimeline {
     /// Unit symbols read the same in English and Spanish.
     public static func gapDescription(_ seconds: TimeInterval) -> String {
         let clamped = max(0, Int(seconds.rounded()))
-        let minutes = clamped / 60
-        let remaining = clamped % 60
-        if minutes == 0 {
-            return "\(remaining) s"
-        }
-        if remaining == 0 {
-            return "\(minutes) min"
-        }
-        return "\(minutes) min \(remaining) s"
+        let units = [
+            (clamped / 86_400, "d"), (clamped % 86_400 / 3_600, "h"), (clamped % 3_600 / 60, "min"), (clamped % 60, "s")
+        ]
+        guard let first = units.firstIndex(where: { $0.0 > 0 }) else { return "0 s" }
+        return units[first...].prefix(2).filter { $0.0 > 0 }.map { "\($0.0) \($0.1)" }.joined(separator: " ")
     }
 }
 
@@ -70,8 +66,8 @@ public struct MeetingMergeCandidateInput: Equatable, Sendable {
     public let segmentCount: Int
     public let calendarEventID: String?
     public let hadInterruptionOrCrash: Bool
-    /// The merge would refuse this meeting, so it is never suggested.
-    public let audioMayBeElsewhere: Bool
+    /// The merge would refuse this meeting's audio, so it is never suggested.
+    public let refusesMerge: Bool
 
     public init(
         id: MeetingID,
@@ -83,7 +79,7 @@ public struct MeetingMergeCandidateInput: Equatable, Sendable {
         segmentCount: Int,
         calendarEventID: String?,
         hadInterruptionOrCrash: Bool,
-        audioMayBeElsewhere: Bool = false
+        refusesMerge: Bool = false
     ) {
         self.id = id
         self.title = title
@@ -94,7 +90,7 @@ public struct MeetingMergeCandidateInput: Equatable, Sendable {
         self.segmentCount = segmentCount
         self.calendarEventID = calendarEventID
         self.hadInterruptionOrCrash = hadInterruptionOrCrash
-        self.audioMayBeElsewhere = audioMayBeElsewhere
+        self.refusesMerge = refusesMerge
     }
 
     var effectiveEndDate: Date {
@@ -102,7 +98,7 @@ public struct MeetingMergeCandidateInput: Equatable, Sendable {
     }
 
     var isEligibleForMerge: Bool {
-        guard !audioMayBeElsewhere,
+        guard !refusesMerge,
               lifecycleState == .ready || lifecycleState == .needsAttention
         else { return false }
         return segmentCount > 0 || (audioDirectory?.isEmpty == false)
@@ -235,6 +231,8 @@ public struct MeetingMergePreflightSummary: Equatable, Sendable {
     public let targetTitle: String
     public let sourceTitle: String
     public let gapSeconds: TimeInterval
+    /// Either part has audio that never got its transcript or voices.
+    public let hasUnfinishedTranscription: Bool
     public let sourceHasEnhancedNotes: Bool
     public let sourceHasCaptureReport: Bool
     public let sourceOpenActionItemCount: Int
@@ -247,7 +245,8 @@ public struct MeetingMergePreflightSummary: Equatable, Sendable {
     public let sourceConfirmedQuestionCount: Int
 
     public var hasWarnings: Bool {
-        sourceHasEnhancedNotes
+        hasUnfinishedTranscription
+            || sourceHasEnhancedNotes
             || sourceHasCaptureReport
             || sourceOpenActionItemCount > 0
             || sourceCompletedActionItemCount > 0
@@ -265,6 +264,7 @@ public struct MeetingMergePreflightSummary: Equatable, Sendable {
         targetTitle: String,
         sourceTitle: String,
         gapSeconds: TimeInterval,
+        hasUnfinishedTranscription: Bool = false,
         sourceHasEnhancedNotes: Bool = false,
         sourceHasCaptureReport: Bool = false,
         sourceOpenActionItemCount: Int = 0,
@@ -281,6 +281,7 @@ public struct MeetingMergePreflightSummary: Equatable, Sendable {
         self.targetTitle = targetTitle
         self.sourceTitle = sourceTitle
         self.gapSeconds = gapSeconds
+        self.hasUnfinishedTranscription = hasUnfinishedTranscription
         self.sourceHasEnhancedNotes = sourceHasEnhancedNotes
         self.sourceHasCaptureReport = sourceHasCaptureReport
         self.sourceOpenActionItemCount = sourceOpenActionItemCount

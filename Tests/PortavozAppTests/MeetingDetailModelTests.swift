@@ -44,6 +44,30 @@ extension MeetingDetailModelTests {
         XCTAssertEqual(model.state.phase, .degraded(failures: 1))
     }
 
+    func testMergingIntoTheOpenMeetingOffersAThirdPart() async {
+        let fixture = MeetingDetailModelFixture()
+        let client = MeetingDetailModelClientFake(updates: fixture.updates)
+        let model = MeetingDetailModel(meetingID: fixture.meeting.id, client: client)
+        func candidate(_ source: MeetingID) -> MeetingMergeCandidate {
+            MeetingMergeCandidate(
+                targetID: fixture.meeting.id, sourceID: source, otherMeetingID: source, otherTitle: "Sync",
+                otherStartedAt: fixture.meeting.startedAt, gapSeconds: 60, confidence: .high,
+                matchReason: .sameNormalizedTitle)
+        }
+        let (second, third) = (MeetingID(), MeetingID())
+        client.mergeCandidates = [candidate(second), candidate(third)]
+        client.meetingMergeResult = MeetingMergeResult(
+            targetMeetingID: fixture.meeting.id, sourceMeetingID: second, offsetSeconds: 60, mergedAudioDuration: nil,
+            newAudioDirectory: nil, copiedSegmentCount: 1, copiedContextItemCount: 0, copiedCompanionCardCount: 0,
+            newTranscriptRevision: 1)
+        await model.loadMergeCandidate()
+        XCTAssertEqual(model.state.meetingMerge.candidate?.sourceID, second)
+
+        _ = await model.mergeWithMeeting(second)
+
+        XCTAssertEqual(model.state.meetingMerge.candidate?.sourceID, third)
+    }
+
     func testSameRevisionCoreDeliveryReplacesRowsAndRefinedLineage() async throws {
         let fixture = MeetingDetailModelFixture()
         let client = MeetingDetailModelClientFake(updates: fixture.updates)
@@ -1434,6 +1458,8 @@ final class MeetingDetailModelClientFake: MeetingDetailModelClient {
     var removedProposals: [SpeakerID] = []
     var voiceMergeSuggestionsResult: [MeetingVoiceMergeSuggestion] = []
     var voiceMergeCancellationsRemaining = 0
+    var mergeCandidates: [MeetingMergeCandidate?] = []
+    var meetingMergeResult: MeetingMergeResult?
     var mergeVoicesResult = 1
     var mergeVoicesError: (any Error)?
     private let person: Person
@@ -1729,6 +1755,15 @@ final class MeetingDetailModelClientFake: MeetingDetailModelClient {
             throw CancellationError()
         }
         return voiceMergeSuggestionsResult
+    }
+
+    func meetingDetailMergeCandidate(_ meetingID: MeetingID) async throws -> MeetingMergeCandidate? {
+        mergeCandidates.isEmpty ? nil : mergeCandidates.removeFirst()
+    }
+
+    func mergeMeetings(firstID: MeetingID, secondID: MeetingID) async throws -> MeetingMergeResult {
+        guard let meetingMergeResult else { throw MergeMeetingsError.unavailable("merge unavailable") }
+        return meetingMergeResult
     }
 
     func mergeMeetingDetailVoices(

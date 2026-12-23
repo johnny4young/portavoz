@@ -44,6 +44,17 @@ public struct MeetingMergeCommitRequest: Sendable {
     }
 }
 
+/// Where the audio of a merged meeting lives now, compared with a held original.
+public struct HeldAudioReplacement: Equatable, Sendable {
+    public let relativeDirectory: String
+    public let channels: [AudioChannel]
+
+    public init(relativeDirectory: String, channels: [AudioChannel]) {
+        self.relativeDirectory = relativeDirectory
+        self.channels = channels
+    }
+}
+
 extension MeetingStore {
     /// Fetches one live (non-tombstoned) meeting by ID.
     public func liveMeeting(_ id: MeetingID) async throws -> Meeting? {
@@ -105,14 +116,41 @@ extension MeetingStore {
 
     /// No folder and no trace that this Mac ever had one. Audio does not sync, so
     /// this may be a text-only meeting or one recorded on another Mac.
-    static let audioMayBeElsewhereSQL = """
-        (COALESCE(TRIM(meeting.audioDirectory), '') = ''
-            AND NOT EXISTS (SELECT 1 FROM audioAsset WHERE audioAsset.meetingID = meeting.id))
-        """
-
     static func audioMayBeElsewhere(_ meetingKey: String, in db: Database) throws -> Bool {
         try Bool.fetchOne(
-            db, sql: "SELECT \(audioMayBeElsewhereSQL) FROM meeting WHERE id = ?", arguments: [meetingKey]) ?? false
+            db,
+            sql: """
+                SELECT COALESCE(TRIM(audioDirectory), '') = ''
+                    AND NOT EXISTS (SELECT 1 FROM audioAsset WHERE audioAsset.meetingID = meeting.id)
+                FROM meeting WHERE id = ?
+                """,
+            arguments: [meetingKey]) ?? false
+    }
+
+    /// An interrupted capture still owns files that only recovery can finish.
+    static func captureIsUnfinished(_ meeting: MeetingRecord, in db: Database) throws -> Bool {
+        guard meeting.audioDirectory != nil,
+              meeting.lifecycleState == MeetingLifecycleState.needsAttention.rawValue
+        else { return false }
+        if meeting.lastProcessingError?.hasPrefix("capture.") == true { return true }
+        return try AudioAssetRecord
+            .filter(Column("meetingID") == meeting.id)
+            .filter(Column("role") == AudioAssetRole.capture.rawValue)
+            .filter(Column("healthStatus") == AudioAssetHealthStatus.pending.rawValue)
+            .filter(Column("deletedAt") == nil)
+            .filter(Column("supersededAt") == nil)
+            .fetchCount(db) > 0
+    }
+
+    /// One rule for the banner, the sheet and the merge: what is offered can be merged.
+    static func mergeAudioRefusal(_ meetingKey: String, in db: Database) throws -> StorageError? {
+        guard let meeting = try MeetingRecord.fetchOne(db, key: meetingKey) else { return nil }
+        if try audioMayBeElsewhere(meetingKey, in: db) { return .meetingMergeAudioElsewhere }
+        return try captureIsUnfinished(meeting, in: db) ? .meetingMergeCaptureUnfinished : nil
+    }
+
+    static func requireMergeableAudio(_ meetingKey: String, in db: Database) throws {
+        if let refusal = try mergeAudioRefusal(meetingKey, in: db) { throw refusal }
     }
 
     /// Superseded folders still kept for a meeting, so purging it can delete them.
@@ -125,8 +163,8 @@ extension MeetingStore {
         }
     }
 
-    /// Returns held directories whose recovery window has elapsed and that are
-    /// no longer referenced by any meeting or live audio asset.
+    /// Held directories whose window has elapsed and that no meeting points to.
+    /// `audioReplacing(heldDirectory:)` decides whether each may really go.
     public func expiredAudioDirectoryHolds(at now: Date = Date()) async throws -> [String] {
         try await database.read { db in
             let expired = try String.fetchAll(
@@ -141,6 +179,29 @@ extension MeetingStore {
         }
     }
 
+    /// The folder and channels that took the place of a held one. Nil when the
+    /// meeting is gone or its audio was removed, so nothing is left to wait for.
+    public func audioReplacing(heldDirectory: String) async throws -> HeldAudioReplacement? {
+        try await database.read { db in
+            guard let row = try Row.fetchOne(
+                db,
+                sql: """
+                    SELECT meeting.id, meeting.audioDirectory FROM audioDirectoryHold
+                    JOIN meeting ON meeting.id = audioDirectoryHold.meetingID
+                    WHERE relativeDirectory = ? AND meeting.audioDirectory IS NOT NULL
+                    """,
+                arguments: [heldDirectory])
+            else { return nil }
+            let channels = try String.fetchAll(
+                db,
+                sql: "SELECT DISTINCT channel FROM audioAsset WHERE meetingID = ? AND deletedAt IS NULL",
+                arguments: [row["id"] as String])
+            return HeldAudioReplacement(
+                relativeDirectory: row["audioDirectory"],
+                channels: channels.compactMap(AudioChannel.init(rawValue:)))
+        }
+    }
+
     /// Removes a hold entry once its directory has been reclaimed from disk.
     public func removeAudioDirectoryHold(_ relativeDirectory: String) async throws {
         try await database.write { db in
@@ -151,16 +212,32 @@ extension MeetingStore {
     }
 }
 
-private extension MeetingStore {
+extension MeetingStore {
     struct MergeContext {
         let sourceKey: String
         let targetKey: String
         let targetID: MeetingID
         let offsetSeconds: TimeInterval
+        let sourceRevision: Int
+        let targetRevision: Int
+        /// Above both: evidence left stale must match no current revision.
         let newRevision: Int
         let timestamp: Date
-    }
 
+        init(_ request: MeetingMergeCommitRequest, target: MeetingRecord, source: MeetingRecord) {
+            sourceKey = source.id
+            targetKey = target.id
+            targetID = request.targetID
+            offsetSeconds = request.offsetSeconds
+            sourceRevision = source.transcriptRevision
+            targetRevision = target.transcriptRevision
+            newRevision = max(target.transcriptRevision, source.transcriptRevision) + 1
+            timestamp = request.timestamp
+        }
+    }
+}
+
+private extension MeetingStore {
     static func performMergeCommit(
         _ request: MeetingMergeCommitRequest,
         in db: Database
@@ -180,22 +257,19 @@ private extension MeetingStore {
 
         try validateMergePreconditions(target: target, source: source, request: request, in: db)
 
-        let nextRevision = target.transcriptRevision + 1
-        let ctx = MergeContext(
-            sourceKey: sourceKey,
-            targetKey: targetKey,
-            targetID: request.targetID,
-            offsetSeconds: request.offsetSeconds,
-            newRevision: nextRevision,
-            timestamp: request.timestamp)
+        let unfinished = try unfinishedTranscription(target, in: db) + unfinishedTranscription(source, in: db)
+        let ctx = MergeContext(request, target: target, source: source)
 
-        let speakerMap = try mergeSpeakers(ctx, in: db)
+        let runs = try copyPrivacyRecords(from: sourceKey, to: targetKey, in: db)
+        let corrected = try correctedSegmentIDs(in: [sourceKey, targetKey], db: db)
+        let (speakerMap, newSpeakers) = try mergeSpeakers(ctx, in: db)
         let segmentMap = try mergeSegmentsAndWords(ctx, speakerMap: speakerMap, in: db)
         let contextMap = try mergeContextItems(ctx, continuityNote: request.continuityNote, in: db)
-        let copiedCardsCount = try mergeCompanionCards(ctx, segmentMap: segmentMap, in: db)
+        try renewCardEvidence(ctx, corrected: corrected, in: db)
+        let copiedCardsCount = try mergeCompanionCards(
+            ctx, segmentMap: segmentMap.filter { !corrected.contains($0.key) }, runs: runs, in: db)
         try relinkConfirmedHistory(
-            ctx, sourceRevision: source.transcriptRevision,
-            copies: segmentMap.merging(contextMap) { segment, _ in segment }, in: db)
+            ctx, copies: segmentMap.merging(contextMap) { segment, _ in segment }, corrected: corrected, in: db)
 
         try applyMergedAudioAndHold(
             target: &target,
@@ -209,7 +283,12 @@ private extension MeetingStore {
             mergedDuration: request.mergedAudioDuration, ctx: ctx, in: db)
         try invalidateDerivedProjectionsAfterMerge(
             targetKey: targetKey, targetID: request.targetID,
-            mergedDuration: request.mergedAudioDuration, at: request.timestamp, in: db)
+            addedAudio: request.newAudioDirectory != nil, at: request.timestamp, in: db)
+        try carrySpeakerNaming(
+            from: request.sourceID, to: request.targetID, newSpeakers: newSpeakers,
+            revision: ctx.newRevision, at: request.timestamp, in: db)
+        try carryCloudDisclosure(from: sourceKey, to: targetKey, in: db)
+        try carryUnfinishedTranscription(unfinished, to: request.targetID, at: request.timestamp, in: db)
 
         return MeetingMergeResult(
             targetMeetingID: request.targetID,
@@ -220,7 +299,7 @@ private extension MeetingStore {
             copiedSegmentCount: segmentMap.count,
             copiedContextItemCount: contextMap.count + (request.continuityNote == nil ? 0 : 1),
             copiedCompanionCardCount: copiedCardsCount,
-            newTranscriptRevision: nextRevision)
+            newTranscriptRevision: ctx.newRevision)
     }
 
     static func finalizeMergedMeetings(
@@ -230,56 +309,33 @@ private extension MeetingStore {
         ctx: MergeContext,
         in db: Database
     ) throws {
-        if let mergedDuration, mergedDuration.isFinite, mergedDuration > 0 {
-            // The later session may have outlived its audio.
-            let laterDuration = max(
-                source.endedAt?.timeIntervalSince(source.startedAt) ?? 0,
-                try lastSegmentEnd(ctx.sourceKey, in: db) ?? 0)
-            target.endedAt = target.startedAt.addingTimeInterval(
-                max(mergedDuration, ctx.offsetSeconds + laterDuration))
-        } else {
-            target.endedAt = max(target.endedAt ?? target.startedAt, source.endedAt ?? source.startedAt)
-        }
+        // The end follows the joined timeline, with or without audio: the real
+        // one would count the gap as meeting time. A session may outlive its audio.
+        let laterDuration = max(
+            source.endedAt?.timeIntervalSince(source.startedAt) ?? 0,
+            try lastSegmentEnd(ctx.sourceKey, in: db) ?? 0)
+        target.endedAt = target.startedAt.addingTimeInterval(
+            max(mergedDuration ?? 0, ctx.offsetSeconds + laterDuration))
         target.lastSessionEndedAt = source.lastSessionEndedAt ?? source.endedAt ?? source.startedAt
         target.transcriptRevision = ctx.newRevision
         if target.excludeFromSystemIndex || source.excludeFromSystemIndex {
             target.excludeFromSystemIndex = true
-            target.systemIndexExclusionChangedAt = ctx.timestamp
+            target.systemIndexExclusionChangedAt = exclusionDate(
+                ctx.timestamp, after: [target.systemIndexExclusionChangedAt, source.systemIndexExclusionChangedAt])
         }
-        try recoverFailedTranscription(&target, at: ctx.timestamp, in: db)
         target.updatedAt = ctx.timestamp
         try target.update(db)
+
+        try db.execute(
+            sql: """
+                UPDATE meeting SET calendarEventID = (SELECT calendarEventID FROM meeting WHERE id = ?)
+                WHERE id = ? AND calendarEventID IS NULL
+                """,
+            arguments: [ctx.sourceKey, ctx.targetKey])
 
         source.deletedAt = ctx.timestamp
         source.updatedAt = ctx.timestamp
         try source.update(db)
-    }
-
-    /// A failed transcription read audio the merge replaced. Its job is retired
-    /// too: left as failed, the next finished job would bring the error back.
-    static func recoverFailedTranscription(
-        _ target: inout MeetingRecord,
-        at timestamp: Date,
-        in db: Database
-    ) throws {
-        let kinds = [ProcessingJobKind.transcription.rawValue, ProcessingJobKind.refine.rawValue]
-        let failed = try ProcessingJobRecord
-            .filter(Column("meetingID") == target.id)
-            .filter(kinds.contains(Column("kind")))
-            .filter(Column("state") == ProcessingJobState.failed.rawValue)
-            .fetchAll(db)
-        for var job in failed {
-            job.state = ProcessingJobState.cancelled.rawValue
-            job.updatedAt = timestamp
-            try job.update(db)
-        }
-        guard target.lifecycleState == MeetingLifecycleState.needsAttention.rawValue else { return }
-        let error = target.lastProcessingError
-        guard error == nil || error?.hasPrefix("transcription.") == true
-            || failed.contains(where: { $0.errorCode == error })
-        else { return }
-        target.lifecycleState = MeetingLifecycleState.ready.rawValue
-        target.lastProcessingError = nil
     }
 
     static func lastSegmentEnd(_ meetingKey: String, in db: Database) throws -> TimeInterval? {
@@ -303,9 +359,7 @@ private extension MeetingStore {
         guard activeCount == 0 else {
             throw StorageError.meetingMergeUnavailable("background processing jobs are still running")
         }
-        guard try !audioMayBeElsewhere(meeting.id, in: db) else {
-            throw StorageError.meetingMergeAudioElsewhere
-        }
+        try requireMergeableAudio(meeting.id, in: db)
         guard let directory = meeting.audioDirectory else { return }
         guard try settledAudioOwner(
             relativeAudioDirectory: directory, expectedMeetingID: id, admitsNeedsAttention: true, in: db) != nil
@@ -342,7 +396,7 @@ private extension MeetingStore {
     static func mergeSpeakers(
         _ ctx: MergeContext,
         in db: Database
-    ) throws -> [String: String] {
+    ) throws -> (map: [String: String], added: [String: SpeakerRecord]) {
         let targetSpeakers = try SpeakerRecord
             .filter(Column("meetingID") == ctx.targetKey)
             .filter(Column("deletedAt") == nil)
@@ -354,25 +408,16 @@ private extension MeetingStore {
             .fetchAll(db)
 
         let targetMe = targetSpeakers.first(where: \.isMe)
-        var targetByPersonID: [String: SpeakerRecord] = [:]
-        for speaker in targetSpeakers {
-            if let pid = speaker.personID {
-                targetByPersonID[pid] = speaker
-            }
-        }
-        var usedLabels = Set(targetSpeakers.map(\.label))
-        var nextIndex = 1
-        func nextSequentialLabel() -> String {
-            while usedLabels.contains("S\(nextIndex)") {
-                nextIndex += 1
-            }
-            let label = "S\(nextIndex)"
-            usedLabels.insert(label)
-            nextIndex += 1
-            return label
-        }
+        var targetByPersonID = Dictionary(
+            targetSpeakers.compactMap { speaker in speaker.personID.map { ($0, speaker) } },
+            uniquingKeysWith: { _, last in last })
+        let usedLabels = Set(targetSpeakers.map(\.label))
+        var freeLabels = (1...).lazy.map { "S\($0)" }.filter { !usedLabels.contains($0) }.makeIterator()
+
+        let sameName = speakersSharingAName(sourceSpeakers, targetSpeakers)
 
         var map: [String: String] = [:]
+        var added: [String: SpeakerRecord] = [:]
         for src in sourceSpeakers {
             if src.isMe, let targetMe {
                 map[src.id] = targetMe.id
@@ -382,8 +427,18 @@ private extension MeetingStore {
                 map[src.id] = existing.id
                 continue
             }
+            if var existing = sameName[src.id] {
+                if existing.personID == nil, let personID = src.personID {
+                    existing.personID = personID
+                    existing.updatedAt = ctx.timestamp
+                    try existing.update(db)
+                    targetByPersonID[personID] = existing
+                }
+                map[src.id] = existing.id
+                continue
+            }
             let newID = SpeakerID()
-            let newLabel = src.isMe ? "Me" : nextSequentialLabel()
+            let newLabel = src.isMe ? "Me" : freeLabels.next() ?? "S"
             let speaker = Speaker(
                 id: newID,
                 meetingID: ctx.targetID,
@@ -394,11 +449,12 @@ private extension MeetingStore {
             let inserted = SpeakerRecord(speaker, createdAt: ctx.timestamp, updatedAt: ctx.timestamp)
             try inserted.insert(db)
             map[src.id] = newID.rawValue.uuidString
+            added[src.id] = inserted
             if let pid = src.personID {
                 targetByPersonID[pid] = inserted
             }
         }
-        return map
+        return (map, added)
     }
 
     static func mergeSegmentsAndWords(
@@ -494,22 +550,27 @@ private extension MeetingStore {
     }
 
     /// Radar items and topics confirmed in the later meeting now belong to the
-    /// merged one, with their evidence on the copied lines.
+    /// merged one, with their evidence on the copied lines. Those of the earlier
+    /// one stay, at the new revision.
     static func relinkConfirmedHistory(
         _ ctx: MergeContext,
-        sourceRevision: Int,
         copies: [String: String],
+        corrected: Set<String>,
         in db: Database
     ) throws {
-        for (oldID, newID) in copies.merging([ctx.sourceKey: ctx.targetKey], uniquingKeysWith: { $1 }) {
+        for (oldID, newID) in copies.merging(
+            [ctx.sourceKey: ctx.targetKey, ctx.targetKey: ctx.targetKey], uniquingKeysWith: { $1 }) {
             try db.execute(
                 sql: "INSERT INTO meetingMergeRelink (oldID, newID) VALUES (?, ?)",
                 arguments: [oldID, newID])
         }
+        let correctedIDs = try jsonArray(corrected.union(corrected.compactMap { copies[$0] }))
         for history in MeetingMergeHistory.all {
-            try history.relink(
-                from: ctx.sourceKey, revision: sourceRevision,
-                to: ctx.targetKey, revision: ctx.newRevision, in: db)
+            for (key, revision) in [(ctx.targetKey, ctx.targetRevision), (ctx.sourceKey, ctx.sourceRevision)] {
+                try history.relink(
+                    from: key, revision: revision, to: ctx.targetKey, revision: ctx.newRevision,
+                    correctedIDs: correctedIDs, in: db)
+            }
         }
         try db.execute(sql: "DELETE FROM meetingMergeRelink")
     }
@@ -517,6 +578,7 @@ private extension MeetingStore {
     static func mergeCompanionCards(
         _ ctx: MergeContext,
         segmentMap: [String: String],
+        runs: [String: String],
         in db: Database
     ) throws -> Int {
         let sourceCards = try CompanionCardRecord
@@ -531,27 +593,29 @@ private extension MeetingStore {
             copied.id = newCardID
             copied.meetingID = ctx.targetKey
             copied.askedAt = src.askedAt + ctx.offsetSeconds
-            copied.generationRunID = nil
+            copied.generationRunID = src.generationRunID.flatMap { runs[$0] }
             copied.createdAt = ctx.timestamp
             copied.updatedAt = ctx.timestamp
             copied.deletedAt = nil
             try copied.insert(db)
 
+            // Same rule as the target's cards: evidence that is no longer current stays behind.
             if let evidence = try CompanionCardEvidenceRecord
                 .filter(Column("cardID") == src.id)
+                .filter(Column("sourceTranscriptRevision") == ctx.sourceRevision)
                 .fetchOne(db) {
                 let newEvidenceID = UUID().uuidString
+                let segLinks = try CompanionCardEvidenceSegmentRecord
+                    .filter(Column("evidenceID") == evidence.id)
+                    .order(Column("role").asc, Column("ordinal").asc)
+                    .fetchAll(db)
+                guard segLinks.allSatisfy({ $0.segmentID.map { segmentMap[$0] != nil } ?? false }) else { continue }
                 let copiedEvidence = CompanionCardEvidenceRecord(
                     id: newEvidenceID,
                     cardID: newCardID,
                     sourceTranscriptRevision: ctx.newRevision,
                     createdAt: ctx.timestamp)
                 try copiedEvidence.insert(db)
-
-                let segLinks = try CompanionCardEvidenceSegmentRecord
-                    .filter(Column("evidenceID") == evidence.id)
-                    .order(Column("role").asc, Column("ordinal").asc)
-                    .fetchAll(db)
                 for link in segLinks {
                     let remapped = link.segmentID.flatMap { segmentMap[$0] }
                     let copiedLink = CompanionCardEvidenceSegmentRecord(
@@ -606,7 +670,7 @@ private extension MeetingStore {
     static func invalidateDerivedProjectionsAfterMerge(
         targetKey: String,
         targetID: MeetingID,
-        mergedDuration: TimeInterval?,
+        addedAudio: Bool,
         at timestamp: Date,
         in db: Database
     ) throws {
@@ -619,7 +683,6 @@ private extension MeetingStore {
                 """,
             arguments: [targetKey])
         try db.execute(sql: "DELETE FROM meetingBriefSource WHERE sourceMeetingID = ?", arguments: [targetKey])
-        try db.execute(sql: "DELETE FROM speakerNameProposal WHERE meetingID = ?", arguments: [targetKey])
         try db.execute(sql: "DELETE FROM skillOfferProposal WHERE meetingID = ?", arguments: [targetKey])
 
         // Clear derived memory-graph edges for target; triggers and cursor force rebuild.
@@ -637,14 +700,14 @@ private extension MeetingStore {
         // must not run out of the readmissions kept for automatic renames.
         try db.execute(sql: "DELETE FROM summaryNameReadmission WHERE meetingID = ?", arguments: [targetKey])
 
-        if let mergedDuration, mergedDuration.isFinite, mergedDuration > 0 {
+        // The position stays valid; only the added audio has not been heard.
+        if addedAudio {
             try db.execute(
                 sql: """
-                    UPDATE meetingPlaybackPosition
-                    SET positionSeconds = 0, heardAt = NULL, updatedAt = ?
-                    WHERE meetingID = ? AND positionSeconds > ?
+                    UPDATE meetingPlaybackPosition SET heardAt = NULL, updatedAt = ?
+                    WHERE meetingID = ? AND heardAt IS NOT NULL
                     """,
-                arguments: [timestamp, targetKey, mergedDuration])
+                arguments: [timestamp, targetKey])
         }
     }
 }

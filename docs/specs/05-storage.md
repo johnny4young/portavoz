@@ -1453,7 +1453,10 @@ the choice syncs: the later one wins and a tie stays excluded. The field is
 optional in the envelope, and a peer that omits it only decides for a meeting
 this Mac has never seen. When a local edit is pending, replay still adopts a
 newer choice, which then travels back with that edit. It does so even when the
-corrections conflict: only the correction merge is undone.
+corrections conflict: only the correction merge is undone. A new choice is dated
+at least 1 ms after the one it replaces, so a slow clock cannot lose it.
+`observeMeetingsHiddenFromSystemIndex()` emits when the set of excluded or
+deleted meetings changes, whatever wrote it.
 
 The `automation*` reads take an `AutomationEntityAudience`. Siri, Shortcuts and
 the entity catalog pass `.system(level)` and get the same limits. Ask and other
@@ -2652,7 +2655,8 @@ Migration `v75` (`Schema+MeetingMerge.swift`) adds three local, unsynced tables:
   recovery window (7 days by default). `MeetingStore.referencedAudioDirectories()`
   counts every hold as a reference, so orphan cleanup never offers a held
   folder; once `expiresAt <= now`, `RunAudioStorageMaintenance` reclaims the
-  directory and deletes the hold row. Permanently deleting the meeting deletes
+  directory and deletes the hold row. While the merged copy is missing or
+  unreadable (`audioReplacing(heldDirectory:)`), the folder and its hold stay. Permanently deleting the meeting deletes
   its held folders first. `meetingID` has no foreign key: a hold outlives its
   meeting's row until the folder is gone.
 - `meetingMergeRelink(oldID TEXT PRIMARY KEY, newID TEXT)` maps the later
@@ -2673,8 +2677,9 @@ revision-fenced SQLite transaction:
 - Refuses a meeting with no `audioDirectory` and no `audioAsset` row, live or
   tombstoned (`meetingMergeAudioElsewhere`). Audio does not sync, so it may be on
   another Mac. The preflight throws the same error, and
-  `MeetingMergeCandidateInput.audioMayBeElsewhere` keeps the pair from being
-  suggested. D736 lists the known false refusals.
+  `MeetingMergeCandidateInput.refusesMerge` keeps the pair from being suggested.
+  An interrupted capture (`meetingMergeCaptureUnfinished`) follows the same path.
+  D736 lists the known false refusals.
 - Stores the later session's real end in `lastSessionEndedAt`, because `endedAt`
   follows the joined timeline. `Meeting.sessionEnd` is what the gap, the overlap
   check and the suggestion window of a further part use. A peer that omits the
@@ -2682,25 +2687,44 @@ revision-fenced SQLite transaction:
 - Copies `source` rows into `target` with **fresh UUIDs** (never reparenting rows
   in-place) so CloudKit `MeetingStore+SyncReplay` never encounters primary-key
   collisions regardless of whether `target` or tombstoned `source` arrives first.
-- Unifies `isMe == 1` and matching `personID` speakers, mints sequential labels
+- Copies the later meeting's egress events and generation runs, and records the
+  private-cloud disclosure when either part was acknowledged.
+- Unifies `isMe == 1` and matching `personID` speakers, then speakers whose
+  normalized name is unique in both parts unless both already have different
+  people, mints sequential labels
   for anonymous speakers, shifts copied `segment`, `SegmentWordsCodec` word
   timings, `contextItem` (plus a continuity gap note), and `companionCard` /
   `companionCardEvidence` timestamps by `+delta`. The gap note arrives already
   localized from the app.
+- Keeps card evidence at the merged revision. Evidence that is stale, corrected or
+  has a missing line is dropped, because replay rejects it on another Mac; the
+  card stays.
 - Excludes the result from Spotlight and Siri when either meeting was excluded.
 - Moves confirmed history to the merged meeting (`MeetingMergeHistory`):
   commitments, decisions, topics, decision-topic links, questions and blockers,
   with their events. Meeting, segment and note identities follow
   `meetingMergeRelink`, and current evidence takes the merged revision; evidence
-  that was already stale keeps its old one. Item identities, wording, status and
+  that was already stale, or that cites a corrected line, keeps its old one. The
+  earlier meeting's rows map to themselves and follow the same rule. Item identities, wording, status and
   dates do not change. The immutability triggers admit only those mapped
   changes, and only while the mapping table has rows. These rows do not sync.
 - Invalidates only derived
-  projections (`voiceColumns`, `meetingBriefSource`, `speakerNameProposal`,
+  projections (`voiceColumns`, `meetingBriefSource`,
   `skillOfferProposal`, `meetingMemoryGraph*` edges, corrected search projection),
   replaces `target`'s `audioAsset` rows atomically with the new sibling
   `"Audio/<uuid>"` directory, retires `target`'s import authority (the merged
-  file is not the imported copy), increments `target.transcriptRevision`,
-  recovers transcription-error `needsAttention` back to `.ready` while
-  cancelling the failed job behind it, resets the summary readmission count, and
-  tombstones `source` (`deletedAt = timestamp`).
+  file is not the imported copy), sets `target.transcriptRevision`
+  above both parts, resets the summary readmission count, and tombstones `source`
+  (`deletedAt = timestamp`).
+- Carries unfinished transcription or voice work from either part as a failed job
+  on the target, so the lifecycle stays `needsAttention` after the new summary.
+  Merged assets carry their `sha256`, which the retry needs to bind to them.
+- Clears `heardAt` when audio was added; the position stays.
+
+Replay (`MeetingStore+SyncMerge.swift`) never replaces a merged meeting with a
+copy that has a lower `transcriptRevision`. A settled store rebases that copy's
+title, notes, names, to-do completion and exclusion onto the merge and leaves the
+result unsent; a store with an unsent pre-merge edit does the same when the merge
+arrives.
+
+Audio retention counts a merged meeting from the creation of its merged asset.

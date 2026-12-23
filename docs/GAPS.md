@@ -85,6 +85,16 @@ version that rewrites a meeting drops the date of its Spotlight exclusion, so a
 Mac that receives the meeting for the first time from that copy trusts the flag
 alone.
 
+The later meeting's own recording follows Recently Deleted: automatic emptying
+removes it after 30 days without checking that the merged copy is readable, as it
+does for any deleted meeting. The earlier meeting's folder is checked. A check
+here needs a stored link from the later meeting to the merged one.
+
+A transcript correction made on another Mac before it received the merge becomes
+a correction conflict there. The merge and the correction are both kept, but no
+screen resolves a conflict between two transcript revisions; re-transcription has
+the same limit.
+
 ### Device-local action review across meeting sync
 
 Aggregate replay previously cascaded local dismiss/defer decisions away while

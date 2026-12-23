@@ -13,6 +13,9 @@ extension AppServices {
         }
         monitor.start()
         externalDatabaseChangeMonitor = monitor
+        systemIndexPrivacyMonitor = SystemIndexPrivacyMonitor(store: store) { [weak self] in
+            self?.requestSearchReconciliation()
+        }
 
         let observer = NotificationCenter.default.addObserver(
             forName: NSApplication.didBecomeActiveNotification,

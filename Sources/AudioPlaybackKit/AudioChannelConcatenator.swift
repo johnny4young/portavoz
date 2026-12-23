@@ -15,6 +15,7 @@ public struct ConcatenatedChannelOutput: Equatable, Sendable {
     public let channelCount: Int
     public let durationSeconds: TimeInterval
     public let byteCount: Int64
+    public let sha256: String
 
     public init(
         url: URL,
@@ -22,7 +23,8 @@ public struct ConcatenatedChannelOutput: Equatable, Sendable {
         sampleRate: Double,
         channelCount: Int,
         durationSeconds: TimeInterval,
-        byteCount: Int64
+        byteCount: Int64,
+        sha256: String
     ) {
         self.url = url
         self.filename = filename
@@ -30,6 +32,7 @@ public struct ConcatenatedChannelOutput: Equatable, Sendable {
         self.channelCount = channelCount
         self.durationSeconds = durationSeconds
         self.byteCount = byteCount
+        self.sha256 = sha256
     }
 }
 
@@ -78,11 +81,11 @@ public enum AudioChannelConcatenator {
     ) throws -> Int64 {
         let files = try [earlier, later].map { try $0.map { try AVAudioFile(forReading: $0) } }
         let inputs = files.compactMap { $0 }
-        guard let first = inputs.first else { return 0 }
+        guard !inputs.isEmpty else { return 0 }
         let channels = inputs.map(\.processingFormat.channelCount).max() ?? 1
         let seconds = expectedDuration(earlier: files[0], later: files[1], offsetSeconds: offsetSeconds)
         let bytesPerFrame = Double(channels) * Double(outputBitDepth(for: inputs) / 8)
-        return Int64((seconds * first.processingFormat.sampleRate * bytesPerFrame).rounded(.up))
+        return Int64((seconds * outputSampleRate(for: inputs) * bytesPerFrame).rounded(.up))
     }
 
     static func concatenateChannel(
@@ -98,17 +101,10 @@ public enum AudioChannelConcatenator {
 
         let earlierFile = try earlier.map { try AVAudioFile(forReading: $0) }
         let laterFile = try later.map { try AVAudioFile(forReading: $0) }
-        let targetSampleRate = earlierFile?.processingFormat.sampleRate
-            ?? laterFile?.processingFormat.sampleRate
-            ?? 48_000
-        let targetChannels = max(
-            earlierFile?.processingFormat.channelCount ?? 1,
-            laterFile?.processingFormat.channelCount ?? 1)
-        guard let outputFormat = AVAudioFormat(
-            commonFormat: .pcmFormatFloat32,
-            sampleRate: targetSampleRate,
-            channels: targetChannels,
-            interleaved: false)
+        let inputs = [earlierFile, laterFile].compactMap { $0 }
+        guard let outputFormat = outputFormat(
+            sampleRate: outputSampleRate(for: inputs),
+            channels: inputs.map(\.processingFormat.channelCount).max() ?? 1)
         else {
             throw AudioChannelConcatenatorError.unsupportedFormat(channelName)
         }
@@ -146,6 +142,23 @@ public enum AudioChannelConcatenator {
         return max(seconds(earlier), offsetSeconds, 0) + seconds(later)
     }
 
+    /// The higher rate of the two: a lower one would cut speech out of the only copy kept.
+    private static func outputSampleRate(for inputs: [AVAudioFile]) -> Double {
+        inputs.map(\.processingFormat.sampleRate).max() ?? 48_000
+    }
+
+    /// Core Audio only accepts more than two channels with an explicit layout.
+    private static func outputFormat(sampleRate: Double, channels: AVAudioChannelCount) -> AVAudioFormat? {
+        guard channels > 2 else {
+            return AVAudioFormat(
+                commonFormat: .pcmFormatFloat32, sampleRate: sampleRate, channels: channels, interleaved: false)
+        }
+        return AVAudioChannelLayout(layoutTag: kAudioChannelLayoutTag_DiscreteInOrder | channels).map {
+            AVAudioFormat(
+                commonFormat: .pcmFormatFloat32, sampleRate: sampleRate, interleaved: false, channelLayout: $0)
+        }
+    }
+
     /// Captures are 16-bit; only a deeper PCM import needs the full float width.
     private static func outputBitDepth(for inputs: [AVAudioFile]) -> Int {
         inputs.contains { $0.fileFormat.streamDescription.pointee.mBitsPerChannel > 16 } ? 32 : 16
@@ -160,7 +173,7 @@ public enum AudioChannelConcatenator {
         convertStep: ConvertStep
     ) throws {
         let bitDepth = outputBitDepth(for: [earlierFile, laterFile].compactMap { $0 })
-        let outputSettings: [String: Any] = [
+        var outputSettings: [String: Any] = [
             AVFormatIDKey: kAudioFormatLinearPCM,
             AVSampleRateKey: outputFormat.sampleRate,
             AVNumberOfChannelsKey: Int(outputFormat.channelCount),
@@ -169,6 +182,10 @@ public enum AudioChannelConcatenator {
             AVLinearPCMIsBigEndianKey: false,
             AVLinearPCMIsNonInterleaved: false
         ]
+        if outputFormat.channelCount > 2, let layout = outputFormat.channelLayout {
+            outputSettings[AVChannelLayoutKey] = Data(
+                bytes: layout.layout, count: MemoryLayout<AudioChannelLayout>.size)
+        }
         var writtenEarlierFrames: AVAudioFramePosition = 0
 
         do {
@@ -219,7 +236,8 @@ public enum AudioChannelConcatenator {
             sampleRate: format.sampleRate,
             channelCount: Int(format.channelCount),
             durationSeconds: actualDuration,
-            byteCount: byteCount)
+            byteCount: byteCount,
+            sha256: try AudioTranscoder.sha256(of: destination))
     }
 
     private static func writeConverted(
@@ -229,11 +247,15 @@ public enum AudioChannelConcatenator {
         convertStep: ConvertStep
     ) throws -> AVAudioFramePosition {
         let inputFormat = input.processingFormat
-        if matchesFormat(inputFormat, outputFormat) {
-            return try copyUnconverted(from: input, to: output)
+        let written = matchesFormat(inputFormat, outputFormat)
+            ? try copyUnconverted(from: input, to: output)
+            : try convertAndWrite(from: input, to: output, outputFormat: outputFormat, convertStep: convertStep)
+        // Checked per input: silence would pad a short one to the right total.
+        let missing = Double(input.length) / inputFormat.sampleRate - Double(written) / outputFormat.sampleRate
+        guard abs(missing) <= durationTolerance else {
+            throw AudioChannelConcatenatorError.verificationFailed(output.url.lastPathComponent)
         }
-        return try convertAndWrite(
-            from: input, to: output, outputFormat: outputFormat, convertStep: convertStep)
+        return written
     }
 
     private static func matchesFormat(_ lhs: AVAudioFormat, _ rhs: AVAudioFormat) -> Bool {

@@ -13,6 +13,7 @@ public enum StorageError: Error, LocalizedError {
     case meetingMergeUnavailable(String)
     case meetingMergeOverlap
     case meetingMergeAudioElsewhere
+    case meetingMergeCaptureUnfinished
     case staleMergeRevision(meetingID: MeetingID, expected: Int, actual: Int)
     case invalidSemanticEmbedding(String)
     case invalidDerivedMaintenanceJob(String)
@@ -68,6 +69,8 @@ public enum StorageError: Error, LocalizedError {
             return "meetings cannot be merged: they overlap in time"
         case .meetingMergeAudioElsewhere:
             return "meetings cannot be merged: this Mac never had the audio of one of them"
+        case .meetingMergeCaptureUnfinished:
+            return "meetings cannot be merged: an interrupted recording is not recovered yet"
         case .staleMergeRevision(let meetingID, let expected, let actual):
             return "merge for \(meetingID.rawValue.uuidString) expected transcript revision "
                 + "\(expected), current revision is \(actual)"

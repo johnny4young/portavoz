@@ -148,7 +148,8 @@ struct MeetingMergeHistory {
         }
         if let revision {
             refusals.append(
-                "(OLD.\(revision) IS NOT NEW.\(revision) AND OLD.\(meetingColumn) IS NEW.\(meetingColumn))")
+                "(OLD.\(revision) IS NOT NEW.\(revision) AND NOT EXISTS (SELECT 1 FROM meetingMergeRelink "
+                    + "WHERE oldID = OLD.\(meetingColumn) AND newID = NEW.\(meetingColumn)))")
         }
         if identityColumns == nil {
             refusals.append("NOT EXISTS (SELECT 1 FROM meetingMergeRelink)")
@@ -163,13 +164,15 @@ struct MeetingMergeHistory {
             in: db)
     }
 
-    /// Moves every row of the source meeting to the target. Evidence goes first,
-    /// while its owners still name the source.
+    /// Moves every row of one part to the merged meeting; the earlier part maps
+    /// to itself. Evidence goes first, while its owners still name their part.
+    /// `correctedIDs` is a JSON array of the corrected lines and their copies.
     func relink(
         from sourceKey: String,
         revision sourceRevision: Int,
         to targetKey: String,
         revision targetRevision: Int,
+        correctedIDs: String,
         in db: Database
     ) throws {
         let mappedID = "(SELECT newID FROM meetingMergeRelink WHERE oldID = "
@@ -186,10 +189,19 @@ struct MeetingMergeHistory {
         assignments += copiedColumns.map { "\($0) = COALESCE(\(mappedID)\($0)), \($0))" }
         var arguments: StatementArguments = ["target": targetKey, "source": sourceKey]
         if let revisionColumn {
-            // Evidence that was already stale keeps its old revision.
+            // Evidence that was already stale, or that a correction replaced,
+            // keeps its old revision and so stays stale.
+            let isCorrected = "IN (SELECT value FROM json_each(:corrected))"
+            var kept = ["\(revisionColumn) IS NOT :old"] + copiedColumns.map { "\($0) \(isCorrected)" }
+            if let evidence {
+                kept.append(
+                    "EXISTS (SELECT 1 FROM \(evidence.table) "
+                        + "WHERE \(evidence.ownerColumn) = \(table).id AND segmentID \(isCorrected))")
+            }
             assignments.append(
-                "\(revisionColumn) = CASE \(revisionColumn) WHEN :old THEN :new ELSE \(revisionColumn) END")
+                "\(revisionColumn) = CASE WHEN \(kept.joined(separator: " OR ")) THEN \(revisionColumn) ELSE :new END")
             arguments += ["old": sourceRevision, "new": targetRevision]
+            if kept.count > 1 { arguments += ["corrected": correctedIDs] }
         }
         try db.execute(
             sql: "UPDATE \(table) SET \(assignments.joined(separator: ", ")) WHERE \(meetingColumn) = :source",

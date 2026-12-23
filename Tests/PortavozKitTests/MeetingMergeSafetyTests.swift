@@ -4,6 +4,7 @@ import Foundation
 import GRDB
 import PortavozCore
 import Testing
+import TranscriptionKit
 
 @testable import AudioPlaybackKit
 @testable import StorageKit
@@ -46,7 +47,7 @@ struct MeetingMergeSafetyTests {
                     + "lastProcessingError = 'capture.publication.failed' WHERE id = ?",
                 arguments: [earlier.id.rawValue.uuidString])
         }
-        await #expect(throws: MergeMeetingsError.unavailable("audio is not settled")) {
+        await #expect(throws: MergeMeetingsError.captureUnfinished) {
             try await fixture.merge(earlier, later)
         }
         #expect(try fixture.audioFolders() == before)
@@ -85,44 +86,109 @@ struct MeetingMergeSafetyTests {
     }
 
     @Test
-    func aFailedTranscriptionDoesNotReturnOnceTheNewSummaryFinishes() async throws {
+    func spentRenameReadmissionsDoNotBlockTheMergedSummary() async throws {
         let fixture = try MergeFixture()
         defer { fixture.remove() }
         let (earlier, later) = try await fixture.pair()
         try await fixture.store.database.write { db in
-            let key = earlier.id.rawValue.uuidString
-            try db.execute(
-                sql: """
-                    INSERT INTO processingJob (
-                        id, meetingID, kind, state, priority, progress, attempt, maxAttempts,
-                        inputFingerprint, errorCode, errorMessage, createdAt, updatedAt, finishedAt
-                    ) VALUES (?, ?, 'transcription', 'failed', 0, 0, 3, 3, 'old-audio', ?, 'failed', ?, ?, ?)
-                    """,
-                arguments: [
-                    UUID().uuidString, key, "processing.transcription.failed",
-                    earlier.startedAt, earlier.startedAt, earlier.startedAt
-                ])
             try db.execute(
                 sql: "INSERT INTO summaryNameReadmission (meetingID, readmissions, updatedAt) VALUES (?, 3, ?)",
-                arguments: [key, earlier.startedAt])
-            try MeetingStore.reconcileProcessingLifecycle(for: earlier.id, at: earlier.startedAt, in: db)
+                arguments: [earlier.id.rawValue.uuidString, earlier.startedAt])
         }
+        _ = try await fixture.merge(earlier, later)
+        #expect(try await fixture.store.requeueSummaryJob(
+            for: earlier.id, request: ProcessingJobRequest(kind: .summary, inputFingerprint: "merged")) != nil)
+    }
+
+    @Test
+    func theMergedAudioCanBeTranscribedAgain() async throws {
+        let fixture = try MergeFixture()
+        defer { fixture.remove() }
+        let (earlier, later) = try await fixture.pair()
+        _ = try await fixture.merge(earlier, later)
+        let assets = try await fixture.store.audioAssets(for: earlier.id)
+        #expect(assets.count == 1)
+        // A retry binds to the exact file; without its digest it can never start.
+        #expect(InitialTranscriptionOperationFingerprint.compute(
+            meetingID: earlier.id, transcriptRevision: 2, assets: assets) != nil)
+    }
+
+    @Test
+    func theHigherSampleRateOfTheTwoIsKept() async throws {
+        let fixture = try MergeFixture()
+        defer { fixture.remove() }
+        let low = try fixture.writeAudio(folder: "low", seconds: 1, rate: 16_000)
+        let high = try fixture.writeAudio(folder: "high", seconds: 1, rate: 48_000)
+        for (index, files) in [(low, high), (high, low)].enumerated() {
+            let output = try #require(try await AudioChannelConcatenator.concatenateChannel(
+                earlier: files.0, later: files.1, padEarlierTo: 1,
+                outputDirectory: fixture.root.appendingPathComponent("out-\(index)"), channelName: "microphone"))
+            #expect(output.sampleRate == 48_000)
+            let estimate = try AudioChannelConcatenator.estimatedByteCount(
+                earlier: files.0, later: files.1, padEarlierTo: 1)
+            #expect(estimate == 2 * 48_000 * 2)
+        }
+    }
+
+    @Test
+    func everyChannelOfAMultichannelImportSurvives() async throws {
+        let fixture = try MergeFixture()
+        defer { fixture.remove() }
+        let wide = try fixture.writeAudio(folder: "wide", seconds: 1, rate: 16_000, channels: 4, toneIn: 2)
+        let mono = try fixture.writeAudio(folder: "mono", seconds: 1, rate: 16_000, toneIn: 0)
+        let output = try #require(try await AudioChannelConcatenator.concatenateChannel(
+            earlier: wide, later: mono, padEarlierTo: 1,
+            outputDirectory: fixture.root.appendingPathComponent("out"), channelName: "microphone"))
+
+        #expect(output.channelCount == 4)
+        #expect(try fixture.peak(of: output.url, channel: 2, from: 0) > 0.3)
+        #expect(try (0..<4).map { try fixture.peak(of: output.url, channel: $0, from: 16_000) }.max() ?? 0 > 0.3)
+    }
+
+    @Test
+    func aMergeLeavesTheSpaceARecordingNeedsToStart() async throws {
+        let fixture = try MergeFixture()
+        defer { fixture.remove() }
+        let (earlier, later) = try await fixture.pair()
+        await #expect(throws: MergeMeetingsError.notEnoughSpace) {
+            try await fixture.merge(earlier, later, availableBytes: 10_000_000)
+        }
+        _ = try await fixture.merge(earlier, later, availableBytes: 100_000_000_000)
+    }
+
+    @Test
+    func addedAudioIsNotHeardYetAndThePositionStays() async throws {
+        let fixture = try MergeFixture()
+        defer { fixture.remove() }
+        let (earlier, later) = try await fixture.pair()
+        try await fixture.store.savePlaybackPosition(MeetingPlaybackPosition(
+            meetingID: earlier.id, seconds: 1.5, isHeard: true, updatedAt: earlier.startedAt))
 
         _ = try await fixture.merge(earlier, later)
-        let merged = try await fixture.store.liveMeeting(earlier.id)
-        #expect(merged?.lifecycleState == .ready)
 
-        // The three spent rename readmissions must not block the merged summary.
-        let queued = try await fixture.store.requeueSummaryJob(
-            for: earlier.id, request: ProcessingJobRequest(kind: .summary, inputFingerprint: "merged"))
-        let summary = try #require(queued)
+        let position = try #require(try await fixture.store.playbackPositions(for: [earlier.id])[earlier.id])
+        #expect(!position.isHeard)
+        #expect(position.seconds == 1.5)
+    }
+
+    @Test
+    func mergedAudioAgesFromTheMergeEvenWhenBothPartsAreOld() async throws {
+        let fixture = try MergeFixture()
+        defer { fixture.remove() }
+        let (earlier, later) = try await fixture.pair()
         try await fixture.store.database.write { db in
-            try db.execute(
-                sql: "UPDATE processingJob SET state = 'succeeded' WHERE id = ?",
-                arguments: [summary.id.rawValue.uuidString])
-            try MeetingStore.reconcileProcessingLifecycle(for: earlier.id, at: Date(), in: db)
+            try db.execute(sql: "UPDATE meeting SET createdAt = ?", arguments: [earlier.startedAt])
         }
-        #expect(try await fixture.store.liveMeeting(earlier.id)?.lifecycleState == .ready)
+        func isExpired(at cutoff: Date) async throws -> Bool {
+            try await !fixture.store.audioRetentionCandidates(olderThan: cutoff).isEmpty
+        }
+        let afterBoth = later.startedAt.addingTimeInterval(3_600)
+        #expect(try await isExpired(at: afterBoth))
+
+        _ = try await fixture.merge(earlier, later)
+
+        #expect(try await !isExpired(at: afterBoth))
+        #expect(try await isExpired(at: Date().addingTimeInterval(60)))
     }
 
     @Test
@@ -177,6 +243,8 @@ struct MeetingMergeSafetyTests {
         await #expect(throws: failure) {
             _ = try await merged { _, _, _ in (.error, failure) }
         }
+        // The earlier part is the converted one here; the silence that pads it
+        // to the offset must not stand in for audio that was never written.
         await #expect(throws: AudioChannelConcatenatorError.verificationFailed("microphone.caf")) {
             _ = try await merged { _, _, _ in (.endOfStream, nil) }
         }
@@ -232,7 +300,7 @@ struct MeetingMergeSafetyTests {
     }
 }
 
-private struct MergeFixture: MeetingAudioFiles, MeetingAudioChannelResolving, MeetingMergeAudioRootResolving {
+struct MergeFixture: MeetingAudioFiles, MeetingAudioChannelResolving, MeetingMergeAudioRootResolving {
     let store: MeetingStore
     let root: URL
     var rootAvailable = true
@@ -282,20 +350,37 @@ private struct MergeFixture: MeetingAudioFiles, MeetingAudioChannelResolving, Me
         return meeting
     }
 
-    func writeAudio(folder: String, seconds: TimeInterval, rate: Double) throws -> URL {
+    func writeAudio(
+        folder: String, seconds: TimeInterval, rate: Double, channels: UInt32 = 1, toneIn tone: Int? = nil
+    ) throws -> URL {
         let directory = root.appendingPathComponent(folder, isDirectory: true)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         let url = directory.appendingPathComponent("microphone.caf")
-        let format = try #require(AVAudioFormat(standardFormatWithSampleRate: rate, channels: 1))
+        let layout = try #require(AVAudioChannelLayout(
+            layoutTag: channels == 1 ? kAudioChannelLayoutTag_Mono : kAudioChannelLayoutTag_DiscreteInOrder | channels))
+        let format = AVAudioFormat(standardFormatWithSampleRate: rate, channelLayout: layout)
         let frames = AVAudioFrameCount(rate * seconds)
         let buffer = try #require(AVAudioPCMBuffer(pcmFormat: format, frameCapacity: frames))
         buffer.frameLength = frames
+        if let tone, let samples = buffer.floatChannelData?[tone] {
+            for frame in 0..<Int(frames) { samples[frame] = 0.5 * sin(Float(frame) * 0.2) }
+        }
         let file = try AVAudioFile(forWriting: url, settings: [
-            AVFormatIDKey: kAudioFormatLinearPCM, AVSampleRateKey: rate, AVNumberOfChannelsKey: 1,
-            AVLinearPCMBitDepthKey: 16, AVLinearPCMIsFloatKey: false, AVLinearPCMIsBigEndianKey: false
+            AVFormatIDKey: kAudioFormatLinearPCM, AVSampleRateKey: rate, AVNumberOfChannelsKey: channels,
+            AVLinearPCMBitDepthKey: 16, AVLinearPCMIsFloatKey: false, AVLinearPCMIsBigEndianKey: false,
+            AVChannelLayoutKey: Data(bytes: layout.layout, count: MemoryLayout<AudioChannelLayout>.size)
         ])
         try file.write(from: buffer)
         return url
+    }
+
+    func peak(of url: URL, channel: Int, from start: AVAudioFramePosition) throws -> Float {
+        let file = try AVAudioFile(forReading: url)
+        file.framePosition = start
+        let buffer = try #require(AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: 8_000))
+        try file.read(into: buffer, frameCount: 8_000)
+        let samples = try #require(buffer.floatChannelData)[channel]
+        return (0..<Int(buffer.frameLength)).map { abs(samples[$0]) }.max() ?? 0
     }
 
     func merge(

@@ -23,6 +23,8 @@ public enum MergeMeetingsError: Error, Equatable, LocalizedError, Sendable {
     case audioUnavailable
     /// This Mac never had a meeting's audio, which does not sync.
     case audioMayBeElsewhere
+    /// An interrupted recording still has to be recovered.
+    case captureUnfinished
     case notEnoughSpace
     /// Reading or writing audio failed; both meetings keep their own files.
     case audioNotCombined
@@ -44,6 +46,8 @@ public enum MergeMeetingsError: Error, Equatable, LocalizedError, Sendable {
             "The audio of one of these meetings cannot be found. Reconnect the recordings folder and try again."
         case .audioMayBeElsewhere:
             "The audio of one of these meetings may be on another Mac. Merge them there."
+        case .captureUnfinished:
+            "One of these recordings is not fully saved yet. Recover it before merging."
         case .notEnoughSpace:
             "There is not enough free space to write the merged audio."
         case .audioNotCombined:
@@ -262,8 +266,12 @@ public struct MergeMeetings: ApplicationUseCase {
                 earlier: targetChannels?.microphone, later: sourceChannels?.microphone, padEarlierTo: offsetSeconds)
                 + AudioChannelConcatenator.estimatedByteCount(
                     earlier: targetChannels?.system, later: sourceChannels?.system, padEarlierTo: offsetSeconds)
-            if let available = availableBytes(root), available < UInt64(max(0, needed)) {
-                throw MergeMeetingsError.notEnoughSpace
+            // The margin a recording asks for is left free: one may be running.
+            if let available = availableBytes(root) {
+                let (left, isShort) = available.subtractingReportingOverflow(UInt64(max(0, needed)))
+                guard !isShort, !RecordingDiskSpacePolicy.isLowAtStart(availableBytes: left) else {
+                    throw MergeMeetingsError.notEnoughSpace
+                }
             }
             let micOutput = try await AudioChannelConcatenator.concatenateChannel(
                 earlier: targetChannels?.microphone,
@@ -337,6 +345,8 @@ public struct MergeMeetings: ApplicationUseCase {
             return MergeMeetingsError.unavailable(reason)
         case .meetingMergeAudioElsewhere:
             return MergeMeetingsError.audioMayBeElsewhere
+        case .meetingMergeCaptureUnfinished:
+            return MergeMeetingsError.captureUnfinished
         case .meetingMergeOverlap:
             return MergeMeetingsError.overlappingMeetings
         case .staleMergeRevision:
@@ -389,6 +399,7 @@ public struct MergeMeetings: ApplicationUseCase {
             channelCount: output.channelCount,
             durationSeconds: output.durationSeconds,
             byteCount: output.byteCount,
+            sha256: output.sha256,
             healthStatus: .healthy,
             createdAt: timestamp,
             updatedAt: timestamp)

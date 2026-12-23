@@ -77,14 +77,32 @@ extension MeetingStore {
         at timestamp: Date = Date()
     ) async throws {
         try await database.write { db in
+            let key = meetingID.rawValue.uuidString
+            let previous = try Date.fetchOne(
+                db, sql: "SELECT systemIndexExclusionChangedAt FROM meeting WHERE id = ?", arguments: [key])
             try db.execute(
                 sql: """
                     UPDATE meeting
                     SET excludeFromSystemIndex = ?, systemIndexExclusionChangedAt = ?, updatedAt = ?
                     WHERE id = ? AND deletedAt IS NULL
                     """,
-                arguments: [excluded, timestamp, timestamp, meetingID.rawValue.uuidString])
+                arguments: [excluded, Self.exclusionDate(timestamp, after: [previous]), timestamp, key])
         }
+    }
+
+    /// A choice made after seeing another one is later, whatever this Mac's
+    /// clock says; dates are stored to the millisecond.
+    static func exclusionDate(_ now: Date, after previous: [Date?]) -> Date {
+        previous.compactMap { $0?.addingTimeInterval(0.001) }.reduce(now, max)
+    }
+
+    /// Emits when the meetings that system search must not show change, however
+    /// the change arrived: here, from another Mac, or from the command line.
+    public func observeMeetingsHiddenFromSystemIndex() -> AsyncThrowingStream<Set<String>, Error> {
+        observedStream(ValueObservation.tracking { db in
+            try String.fetchSet(
+                db, sql: "SELECT id FROM meeting WHERE excludeFromSystemIndex = 1 OR deletedAt IS NOT NULL")
+        }.removeDuplicates())
     }
 
     /// Projects every live meeting for Spotlight from one consistent SQLite

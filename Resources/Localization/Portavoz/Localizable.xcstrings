@@ -953,12 +953,42 @@
         }
       }
     },
+    "1 completed to-do on the second meeting will not carry over.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 pendiente completado de la segunda reunión no se trasladará."
+          }
+        }
+      }
+    },
+    "1 confirmed Radar item from the second meeting will move to the merged meeting.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 elemento confirmado en Radar de la segunda reunión pasará a la reunión unida."
+          }
+        }
+      }
+    },
     "1 conflict": {
       "localizations": {
         "es": {
           "stringUnit": {
             "state": "translated",
             "value": "1 conflicto"
+          }
+        }
+      }
+    },
+    "1 exported issue link on the second meeting will remain archived.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 enlace de issue exportado de la segunda reunión quedará archivado."
           }
         }
       }
@@ -1036,6 +1066,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "1 compromiso abierto"
+          }
+        }
+      }
+    },
+    "1 open to-do on the second meeting will not carry over.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 pendiente abierto de la segunda reunión no se trasladará."
           }
         }
       }
@@ -12991,6 +13031,16 @@
         }
       }
     },
+    "One of these recordings is not fully saved yet. Recover it before merging.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Una de estas grabaciones aún no se guardó por completo. Recupérala antes de unirlas."
+          }
+        }
+      }
+    },
     "One web source could not be read.": {
       "localizations": {
         "es": {
@@ -13604,6 +13654,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Parakeet (multilingüe)"
+          }
+        }
+      }
+    },
+    "Part of the audio has no transcript yet. You can retry it after merging.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Parte del audio aún no tiene transcripción. Puedes reintentarla después de unirlas."
           }
         }
       }

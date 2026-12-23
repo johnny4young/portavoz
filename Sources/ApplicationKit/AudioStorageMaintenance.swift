@@ -1,3 +1,4 @@
+import AudioPlaybackKit
 import Foundation
 import PortavozCore
 import StorageKit
@@ -19,11 +20,15 @@ public protocol AudioRetentionStore: Sendable {
     ) async throws -> Bool
     func expiredAudioDirectoryHolds(at now: Date) async throws -> [String]
     func removeAudioDirectoryHold(_ relativeDirectory: String) async throws
+    /// The audio that must be readable before a held folder may go, or nil when
+    /// its meeting no longer keeps any.
+    func audioReplacing(heldDirectory: String) async throws -> HeldAudioReplacement?
 }
 
 public extension AudioRetentionStore {
     func expiredAudioDirectoryHolds(at now: Date) async throws -> [String] { [] }
     func removeAudioDirectoryHold(_ relativeDirectory: String) async throws {}
+    func audioReplacing(heldDirectory: String) async throws -> HeldAudioReplacement? { nil }
 }
 
 extension MeetingStore: AudioRetentionStore {}
@@ -269,6 +274,7 @@ public struct RunAudioStorageMaintenance: ApplicationUseCase {
                     defer { storageMutex.release(.maintenance) }
                     guard playbackLeases.reserveForRemoval(directory) else { return false }
                     defer { playbackLeases.endRemoval(directory) }
+                    guard try await replacementIsReadable(heldDirectory: directory) else { return false }
                     try await retentionFiles.removeAudioDirectory(directory)
                     try await retentionStore.removeAudioDirectoryHold(directory)
                     return true
@@ -285,6 +291,20 @@ public struct RunAudioStorageMaintenance: ApplicationUseCase {
                 recordFailure(directory, state: &state)
             }
         }
+    }
+
+    /// An original outlives its window while the merged copy is missing or
+    /// unreadable: it may be the only recording left.
+    private func replacementIsReadable(heldDirectory: String) async throws -> Bool {
+        guard let replacement = try await retentionStore.audioReplacing(heldDirectory: heldDirectory)
+        else { return true }
+        let channels = try resolver.resolve(relativeAudioDirectory: replacement.relativeDirectory)
+        func isReadable(_ url: URL?) -> Bool {
+            AudioChannelConcatenator.maxChannelDuration(microphone: url, system: nil) != nil
+        }
+        return replacement.channels.allSatisfy {
+            isReadable($0 == .microphone ? channels.microphone : channels.system)
+        } && !channels.files.isEmpty
     }
 
     private func runRetentionPhase(

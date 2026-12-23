@@ -80,7 +80,8 @@ extension MeetingStore: DataEgressEventRecorder {
             .map { try $0.run }
         return PrivacyReceipt(
             meetingID: meetingID,
-            meetingStoredAt: meeting.createdAt,
+            // A merge can bring runs from a part stored before this meeting.
+            meetingStoredAt: runs.map(\.startedAt).reduce(meeting.createdAt, min),
             trackingStartedAt: trackingStartedAt,
             generationRuns: runs,
             egressEvents: try fetchDataEgressEvents(for: meetingID, in: db),

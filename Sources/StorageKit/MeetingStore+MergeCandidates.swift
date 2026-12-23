@@ -67,9 +67,7 @@ extension MeetingStore {
             guard let ordered = MeetingMergeTimeline.canonicalPair(firstMeeting, secondMeeting) else {
                 throw StorageError.meetingMergeOverlap
             }
-            for id in [firstID, secondID] where try Self.audioMayBeElsewhere(id.rawValue.uuidString, in: db) {
-                throw StorageError.meetingMergeAudioElsewhere
-            }
+            for id in [firstID, secondID] { try Self.requireMergeableAudio(id.rawValue.uuidString, in: db) }
             return try Self.buildPreflightSummary(target: ordered.target, source: ordered.source, in: db)
         }
     }
@@ -107,12 +105,16 @@ extension MeetingStore {
                 """,
                 [sourceKey, isDone])
         }
+        let hasUnfinished = try [targetKey, sourceKey].contains { key in
+            try MeetingRecord.fetchOne(db, key: key).map { try !unfinishedTranscription($0, in: db).isEmpty } ?? false
+        }
         return MeetingMergePreflightSummary(
             targetID: target.id,
             sourceID: source.id,
             targetTitle: target.title,
             sourceTitle: source.title,
             gapSeconds: gap,
+            hasUnfinishedTranscription: hasUnfinished,
             sourceHasEnhancedNotes: try count(
                 "SELECT COUNT(*) FROM enhancedNote WHERE meetingID = ? AND deletedAt IS NULL", [sourceKey]) > 0,
             sourceHasCaptureReport: source.captureReport != nil,
@@ -143,7 +145,6 @@ extension MeetingStore {
             sql: """
                 SELECT meeting.id, title, startedAt, COALESCE(lastSessionEndedAt, endedAt) AS sessionEndedAt,
                        lifecycleState, audioDirectory, calendarEventID, lastProcessingError, captureReport,
-                       \(audioMayBeElsewhereSQL) AS audioMayBeElsewhere,
                        (SELECT COUNT(*) FROM segment s
                         WHERE s.meetingID = meeting.id AND s.deletedAt IS NULL) AS segmentCount
                 FROM meeting
@@ -175,6 +176,6 @@ extension MeetingStore {
             segmentCount: row["segmentCount"],
             calendarEventID: row["calendarEventID"],
             hadInterruptionOrCrash: hadInterruption,
-            audioMayBeElsewhere: row["audioMayBeElsewhere"])
+            refusesMerge: try mergeAudioRefusal(meetingKey, in: db) != nil)
     }
 }

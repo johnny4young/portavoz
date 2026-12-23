@@ -37,6 +37,40 @@ struct MeetingMergeHistoryTests {
     }
 
     @Test
+    func historyOfTheMeetingThatKeepsItsIdentityStaysCurrent() async throws {
+        let fixture = try await HistoryFixture(onEarlier: true)
+        let before = try await fixture.fingerprint()
+
+        try await fixture.merge()
+
+        try await fixture.expectEverythingRelinked()
+        #expect(try await fixture.fingerprint() == before)
+        #expect(try await fixture.revisions() == [1])
+        let store = fixture.store
+        #expect(try await store.decisionContinuity(for: fixture.decisionID).sources.map(\.availability) == [.current])
+    }
+
+    @Test(arguments: [true, false])
+    func aCorrectedLineNeverBecomesCurrentEvidence(onEarlier: Bool) async throws {
+        let fixture = try await HistoryFixture(onEarlier: onEarlier)
+        let owner = onEarlier ? fixture.earlier : fixture.later
+        let store = fixture.store
+        let cited = try #require(try await store.detail(owner.id)).segments
+        for segment in cited {
+            _ = try await store.appendTranscriptCorrection(TranscriptCorrectionEvent(
+                meetingID: owner.id, baseTranscriptRevision: owner.transcriptRevision,
+                targetSegmentIDs: [segment.id], kind: .replaceText(text: "Texto corregido", language: "es"),
+                sourceDeviceID: UUID(), createdAt: owner.startedAt))
+        }
+
+        try await fixture.merge()
+
+        // Topic links cite a decision, not a line.
+        #expect(try await fixture.revisions(except: "decisionTopicLinkSource") == [owner.transcriptRevision])
+        #expect(try await store.decisionContinuity(for: fixture.decisionID).sources.map(\.availability) == [.stale])
+    }
+
+    @Test
     func evidenceThatWasAlreadyStaleKeepsItsOldRevision() async throws {
         let fixture = try await HistoryFixture()
         var later = fixture.later
@@ -48,6 +82,20 @@ struct MeetingMergeHistoryTests {
         let source = try #require(try await fixture.store.commitmentContinuityEnvelope(for: fixture.commitmentID).sources.first)
         #expect(source.meetingID == fixture.earlier.id)
         #expect(source.transcriptRevision == fixture.later.transcriptRevision)
+    }
+
+    @Test
+    func aStaleRevisionNeverMatchesTheMergedOneByChance() async throws {
+        let fixture = try await HistoryFixture(laterRevision: 1)
+        var later = fixture.later
+        later.transcriptRevision = 2
+        try await fixture.store.save(later)
+
+        try await fixture.merge(sourceRevision: 2)
+
+        let merged = try #require(try await fixture.store.liveMeeting(fixture.earlier.id))
+        #expect(try await fixture.revisions() == [1])
+        #expect(merged.transcriptRevision > 2)
     }
 
     @Test
@@ -124,7 +172,7 @@ struct MeetingMergeHistoryTests {
     }
 }
 
-private struct HistoryFixture {
+struct HistoryFixture {
     let store: MeetingStore
     let earlier: Meeting
     let later: Meeting
@@ -135,15 +183,18 @@ private struct HistoryFixture {
 
     private static let base = Date(timeIntervalSince1970: 1_790_000_000)
 
-    init() async throws {
+    /// `onEarlier` confirms everything in the meeting that keeps its identity.
+    init(onEarlier: Bool = false, laterRevision: Int = 0) async throws {
         store = try MeetingStore.inMemory()
         earlier = Meeting(title: "Sync", startedAt: Self.base, endedAt: Self.base.addingTimeInterval(60))
         later = Meeting(
-            title: "Sync", startedAt: Self.base.addingTimeInterval(180), endedAt: Self.base.addingTimeInterval(240))
+            title: "Sync", startedAt: Self.base.addingTimeInterval(180), endedAt: Self.base.addingTimeInterval(240),
+            transcriptRevision: laterRevision)
         try await store.save(earlier)
         try await store.save(later)
         for meeting in [earlier, later] { try await store.recordRemovedAudio(of: meeting) }
-        let texts = [(earlier.id, 0.0), (later.id, 0.0), (later.id, 5.0)]
+        let (owner, other) = onEarlier ? (earlier, later) : (later, earlier)
+        let texts = [(other.id, 0.0), (owner.id, 0.0), (owner.id, 5.0)]
         let segments = texts.map { meetingID, start in
             TranscriptSegment(
                 meetingID: meetingID, channel: .system, text: "Texto de prueba", startTime: start,
@@ -154,11 +205,11 @@ private struct HistoryFixture {
         let action = ActionItem(text: "Publicar notas")
         let observation = SummaryDecisionID()
         _ = try await store.saveSummary(SummaryDraft(
-            meetingID: later.id, recipeID: Recipe.general.id, language: "es",
+            meetingID: owner.id, recipeID: Recipe.general.id, language: "es",
             markdown: "# Resumen\n\n## Decisiones\n- Usar el plan B", actionItems: [action],
             decisionEvidence: [SummaryDecisionEvidence(
                 id: observation, sectionOrdinal: 0, bulletOrdinal: 0,
-                sourceTranscriptRevision: later.transcriptRevision, evidenceSegmentIDs: evidence)],
+                sourceTranscriptRevision: owner.transcriptRevision, evidenceSegmentIDs: evidence)],
             actionItemEvidence: [SummaryActionItemEvidence(actionItemID: action.id, evidenceSegmentIDs: evidence)]))
         func at(_ seconds: TimeInterval) -> Date { Self.base.addingTimeInterval(1_000 + seconds) }
 
@@ -166,12 +217,12 @@ private struct HistoryFixture {
             CommitmentConfirmation(title: action.text, origin: .generatedActionItem(action.id)), at: at(0))
         commitmentID = confirmed.commitment.id
         _ = try await store.applyCommitmentTransition(
-            .complete, to: commitmentID, sourceMeetingID: later.id,
+            .complete, to: commitmentID, sourceMeetingID: owner.id,
             evidence: CommitmentEventEvidence(
-                meetingID: later.id, sourceTranscriptRevision: later.transcriptRevision, segmentIDs: [evidence[1]]),
+                meetingID: owner.id, sourceTranscriptRevision: owner.transcriptRevision, segmentIDs: [evidence[1]]),
             at: at(1))
         let note = ContextItem(
-            meetingID: later.id, kind: .note, content: "Pedir acceso", timestamp: 2)
+            meetingID: owner.id, kind: .note, content: "Pedir acceso", timestamp: 2)
         try await store.save([note])
         noteCommitmentID = try await store.confirmCommitment(
             CommitmentConfirmation(title: note.content, origin: .userNote(note.id)), at: at(2)).commitment.id
@@ -179,12 +230,12 @@ private struct HistoryFixture {
             decisionID: decisionID, observationID: observation, confirmedAt: at(3)))
 
         let topic = try await store.createTopicAndLink(TopicLinkProposal(
-            meetingID: later.id, segmentID: evidence[0], sourceTranscriptRevision: later.transcriptRevision,
+            meetingID: owner.id, segmentID: evidence[0], sourceTranscriptRevision: owner.transcriptRevision,
             observedLabel: "Plan B", language: "es", origin: .manual, confirmedAt: at(4)))
         _ = try await store.confirmDecisionTopicLink(DecisionTopicLinkConfirmation(
             decisionID: decisionID, topicID: topic.canonicalTopic.id, observationID: observation, confirmedAt: at(5)))
         let questionEvidence = MeetingQuestionEvidence(
-            meetingID: later.id, sourceTranscriptRevision: later.transcriptRevision, segmentIDs: evidence)
+            meetingID: owner.id, sourceTranscriptRevision: owner.transcriptRevision, segmentIDs: evidence)
         _ = try await store.confirmMeetingQuestion(MeetingQuestionConfirmation(
             questionID: questionID, topicID: topic.canonicalTopic.id, text: "¿Quién aprueba?",
             evidence: questionEvidence, confirmedAt: at(6)))
@@ -192,7 +243,7 @@ private struct HistoryFixture {
             questionID: questionID, transition: .resolve, evidence: questionEvidence, confirmedAt: at(7)))
         let blockerID = DecisionCommitmentBlockerID()
         let blockerEvidence = DecisionCommitmentBlockerEvidence(
-            meetingID: later.id, sourceTranscriptRevision: later.transcriptRevision, segmentIDs: evidence)
+            meetingID: owner.id, sourceTranscriptRevision: owner.transcriptRevision, segmentIDs: evidence)
         _ = try await store.confirmDecisionCommitmentBlocker(DecisionCommitmentBlockerConfirmation(
             blockerID: blockerID, decisionID: decisionID, commitmentID: noteCommitmentID,
             evidence: blockerEvidence, confirmedAt: at(8)))
@@ -244,6 +295,18 @@ private struct HistoryFixture {
                 UNION ALL SELECT id || status || updatedAt FROM decisionCommitmentBlocker
                 ORDER BY 1
                 """)
+        }
+    }
+
+    /// Every revision that confirmed evidence cites, across the history tables.
+    func revisions(except skipped: String = "") async throws -> Set<Int> {
+        try await store.database.read { db in
+            try Set(MeetingMergeHistory.all.filter { $0.table != skipped }.flatMap { history in
+                try history.revisionColumn.map {
+                    try Int.fetchAll(db, sql: "SELECT \($0) FROM \(history.table) WHERE \($0) IS NOT NULL"
+                        + (history.copiedColumns == ["contextItemID"] ? " AND contextItemID IS NULL" : ""))
+                } ?? []
+            })
         }
     }
 

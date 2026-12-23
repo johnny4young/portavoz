@@ -79,6 +79,7 @@ final class AppServices {
     /// Observes cross-process CLI database writes (Darwin notification + data_version).
     @ObservationIgnored var externalDatabaseChangeMonitor: ExternalDatabaseChangeMonitor?
     @ObservationIgnored var externalDatabaseForegroundObserver: AnyObject?
+    @ObservationIgnored var systemIndexPrivacyMonitor: SystemIndexPrivacyMonitor?
     /// Content-free recording phase readable from non-MainActor residency
     /// callbacks without reaching into the observable controller.
     @ObservationIgnored let resourceCaptureState: AppResourceCaptureState

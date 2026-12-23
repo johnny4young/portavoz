@@ -189,6 +189,7 @@ struct MeetingMergeSheet: View {
                         .contentShape(.rect)
                     }
                     .buttonStyle(.plain)
+                    .accessibilityAddTraits(isSelected ? .isSelected : [])
                     .accessibilityIdentifier("merge-meeting-peer-\(peer.id.rawValue.uuidString)")
                 }
             }
@@ -213,6 +214,10 @@ struct MeetingMergeSheet: View {
 
                 if preflight.hasWarnings {
                     VStack(alignment: .leading, spacing: 3) {
+                        if preflight.hasUnfinishedTranscription {
+                            warningLine(L10n.text(
+                                "Part of the audio has no transcript yet. You can retry it after merging."))
+                        }
                         if preflight.sourceHasEnhancedNotes {
                             warningLine(L10n.text(
                                 "Enhanced notes on the second meeting are not merged automatically."))
@@ -221,31 +226,40 @@ struct MeetingMergeSheet: View {
                             warningLine(L10n.text("The capture report of the second meeting is not kept."))
                         }
                         if preflight.sourceOpenActionItemCount > 0 {
-                            warningLine(L10n.format(
-                                "%d open to-dos on the second meeting will not carry over.",
-                                preflight.sourceOpenActionItemCount))
+                            warningLine(preflight.sourceOpenActionItemCount == 1
+                                ? L10n.text("1 open to-do on the second meeting will not carry over.")
+                                : L10n.format(
+                                    "%d open to-dos on the second meeting will not carry over.",
+                                    preflight.sourceOpenActionItemCount))
                         }
                         if preflight.sourceCompletedActionItemCount > 0 {
-                            warningLine(L10n.format(
-                                "%d completed to-dos on the second meeting will not carry over.",
-                                preflight.sourceCompletedActionItemCount))
+                            warningLine(preflight.sourceCompletedActionItemCount == 1
+                                ? L10n.text("1 completed to-do on the second meeting will not carry over.")
+                                : L10n.format(
+                                    "%d completed to-dos on the second meeting will not carry over.",
+                                    preflight.sourceCompletedActionItemCount))
                         }
                         if preflight.targetCorrectionCount + preflight.sourceCorrectionCount > 0 {
                             warningLine(L10n.text(
                                 "Previous transcript edits will be retired when the merged timeline is created."))
                         }
                         if preflight.sourceExportedIssueLinkCount > 0 {
-                            warningLine(L10n.format(
-                                "%d exported issue links on the second meeting will remain archived.",
-                                preflight.sourceExportedIssueLinkCount))
+                            warningLine(preflight.sourceExportedIssueLinkCount == 1
+                                ? L10n.text("1 exported issue link on the second meeting will remain archived.")
+                                : L10n.format(
+                                    "%d exported issue links on the second meeting will remain archived.",
+                                    preflight.sourceExportedIssueLinkCount))
                         }
                         let confirmed = preflight.sourceConfirmedCommitmentCount
                             + preflight.sourceConfirmedDecisionCount
                             + preflight.sourceConfirmedQuestionCount
                         if confirmed > 0 {
-                            warningLine(L10n.format(
-                                "%d confirmed Radar items from the second meeting will move to the merged meeting.",
-                                confirmed))
+                            warningLine(confirmed == 1
+                                ? L10n.text(
+                                    "1 confirmed Radar item from the second meeting will move to the merged meeting.")
+                                : L10n.format(
+                                    "%d confirmed Radar items from the second meeting will move to the merged meeting.",
+                                    confirmed))
                         }
                     }
                 }

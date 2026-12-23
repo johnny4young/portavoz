@@ -826,6 +826,43 @@ struct AudioStorageMaintenanceTests {
         #expect(try await store.expiredAudioDirectoryHolds(at: .distantFuture).isEmpty)
     }
 
+    @Test
+    func aHeldOriginalStaysWhileItsMergedCopyCannotBeRead() async throws {
+        let store = try MeetingStore.inMemory()
+        let base = try makeScratchRoot()
+        defer { try? FileManager.default.removeItem(at: base) }
+        let expiry = Date(timeIntervalSince1970: 1_790_000_000)
+        let merged = try await seedExpiredMeeting(store: store, base: base, now: expiry, ageDays: 1)
+        let held = "Audio/\(UUID().uuidString)"
+        let folder = base.appendingPathComponent(held, isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try await store.database.write { db in
+            try db.execute(
+                sql: "INSERT INTO audioDirectoryHold (relativeDirectory, meetingID, expiresAt) VALUES (?, ?, ?)",
+                arguments: [held, merged.id.rawValue.uuidString, expiry])
+        }
+        let maintenance = makeMaintenance(
+            store: store, root: base,
+            location: RecordingsLocation(
+                defaultRoot: base, markerURL: base.appendingPathComponent("recordings-root.txt")))
+        func sweep() async throws -> Bool {
+            _ = try await maintenance.execute(RunAudioStorageMaintenanceRequest(
+                autoCompression: .manual, retention: .keep, now: expiry.addingTimeInterval(1)))
+            return FileManager.default.fileExists(atPath: folder.path)
+        }
+        let copy = base.appendingPathComponent(merged.directory).appendingPathComponent("system.caf")
+        let audio = try Data(contentsOf: copy)
+
+        try Data("damaged".utf8).write(to: copy)
+        #expect(try await sweep())
+        try FileManager.default.removeItem(at: copy)
+        #expect(try await sweep())
+        #expect(try await store.expiredAudioDirectoryHolds(at: .distantFuture) == [held])
+
+        try audio.write(to: copy)
+        #expect(try await !sweep())
+    }
+
     private func seedTrashedMeeting(
         store: MeetingStore,
         title: String
