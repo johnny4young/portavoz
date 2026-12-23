@@ -67,6 +67,32 @@ processing admission in between them. Cross-boundary ownership and abrupt
 termination during the multi-file swap remain unqualified; retained recovery
 backups require manual reconciliation rather than automatic deletion.
 
+### Refused incoming meetings are not retried
+
+When applying a fetched meeting fails, the sync delegate records a failure and
+moves on, and the engine state saved afterwards no longer offers that record.
+Retry re-admits outgoing transfers only. A meeting refused by an older build,
+such as one trimmed before the receiving Mac accepted older evidence, therefore
+does not arrive just because that Mac updates.
+
+To recover, update the receiving Mac, then change the meeting on the source Mac,
+for example its title, so it is sent again. Alternatively, remove the receiving
+Mac from sync and turn sync on again, which fetches the records in iCloud from
+the start. Wait for the meeting to arrive before choosing **Include existing
+library** there: that marks this Mac's older copy as pending, and a pending
+local copy is kept over the incoming one. Neither route has been exercised
+against real iCloud.
+
+### Synced evidence whose segment was removed
+
+A tail trim that removes a segment cited by a summary leaves that citation in
+the exported aggregate without its segment. The receiving Mac refuses the whole
+meeting as partial or foreign evidence. Refine and re-transcription tombstone
+segments the same way while keeping earlier summaries, but that path has not
+been reproduced. On the Mac that trimmed, a speaker rename also cannot rewrite
+that summary, and undoing an automatic name fails. A fix has to decide how the aggregate represents unavailable
+evidence.
+
 ### Device-local action review across meeting sync
 
 Aggregate replay previously cascaded local dismiss/defer decisions away while
