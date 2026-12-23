@@ -5338,8 +5338,9 @@ refunded and runs when capture stops. One held back by pressure spends the
 attempt: it waits 60 seconds, then 10 minutes, and the third refusal fails it
 with `processing.host.pressure`, so the meeting asks for attention and offers
 its retry. The count is the job's durable `attempt`, which an explicit retry
-resets. A refusal holds back only jobs of its kind; others keep draining, and
-the held ones are looked at again after 60 seconds. The third refusal still runs
+resets. Either refusal holds back only jobs of its kind; others keep draining.
+The held ones are looked at again after 60 seconds under pressure, or when
+capture stops. The third refusal still runs
 the post-meeting action, which runs once per meeting (an `outboxEvent` row
 records it), so a later successful retry does not run it again. Speaker naming
 refused by pressure stays owed and waits with that summary. Other families keep

@@ -112,10 +112,10 @@ public struct ProcessPostCaptureJobs: ApplicationUseCase {
             changed = changed || execution.changed
             if let issue = execution.issue { issues.append(issue) }
             if execution.shouldStop { break }
-            // The same kind needs the same model, so it would only spend an
-            // attempt too. Everything else keeps draining.
+            // The same kind needs the refused model too. Everything else keeps
+            // draining; a recording has no wake date, its end wakes the worker.
+            if execution.holdsKind { heldKinds.insert(job.kind) }
             if let delay = execution.pressureDelay {
-                heldKinds.insert(job.kind)
                 heldUntil = now().addingTimeInterval(delay)
             }
         }
@@ -164,6 +164,7 @@ private extension ProcessPostCaptureJobs {
         let issue: PostCaptureProcessingIssue?
         let shouldStop: Bool
         var namingDeferral: SpeakerNamingDeferral?
+        var holdsKind = false
         var pressureDelay: TimeInterval?
     }
 
@@ -187,9 +188,9 @@ private extension ProcessPostCaptureJobs {
             return StepExecution(
                 changed: true, issue: nil, shouldStop: false, namingDeferral: deferral)
         } catch is CancellationError {
-            return await suspendAfterPause(job, request: request)
+            return await suspendAfterPause(job, request: request, stopsDrain: true)
         } catch let error as any PostCaptureDeferrableError where error.postCaptureRetryDelay == nil {
-            return await suspendAfterPause(job, request: request)
+            return await suspendAfterPause(job, request: request, stopsDrain: false)
         } catch let error as StorageError where error.isPostCaptureLeaseLoss {
             await request.progress(.finished(
                 kind: job.kind,
@@ -207,15 +208,17 @@ private extension ProcessPostCaptureJobs {
                 attempt: job.attempt,
                 outcome: .failed,
                 durableStateChanged: preservation.changed))
+            let delay = (error as? any PostCaptureDeferrableError)?.postCaptureRetryDelay
             return StepExecution(
                 changed: preservation.changed, issue: preservation.issue, shouldStop: false,
-                pressureDelay: (error as? any PostCaptureDeferrableError)?.postCaptureRetryDelay)
+                holdsKind: delay != nil, pressureDelay: delay)
         }
     }
 
     private func suspendAfterPause(
         _ job: ProcessingJob,
-        request: ProcessPostCaptureJobsRequest
+        request: ProcessPostCaptureJobsRequest,
+        stopsDrain: Bool
     ) async -> StepExecution {
         let suspension = await suspend(job, owner: request.owner)
         await request.progress(.finished(
@@ -224,7 +227,7 @@ private extension ProcessPostCaptureJobs {
             outcome: suspension.outcome,
             durableStateChanged: suspension.changed))
         return StepExecution(
-            changed: suspension.changed, issue: suspension.issue, shouldStop: true)
+            changed: suspension.changed, issue: suspension.issue, shouldStop: stopsDrain, holdsKind: true)
     }
 
     private func executeOwnedJob(

@@ -1045,10 +1045,47 @@ final class ProcessPostCaptureJobsUseCaseTests: XCTestCase {
             let suspensions = await store.suspensionRecords()
             XCTAssertEqual(suspensions.count, delay == nil ? 1 : 0, "only a capture conflict keeps its attempt")
             let waiting = await store.remainingJobIDs()
-            XCTAssertEqual(waiting.count, delay == nil ? 2 : 1, "only work that needs the refused model waits")
+            XCTAssertEqual(waiting.count, 1, "only work that needs the refused model waits")
             let retries = await store.failureRecords()
             XCTAssertEqual(retries.prefix(1).map(\.retryAt), delay.map { [processPostCaptureNow.addingTimeInterval($0)] } ?? [])
         }
+    }
+
+    func testATranslationRunsWhileARecordingHoldsTheSummaryBack() async throws {
+        let fixture = Fixture(now: now)
+        let store = try await realStoreAwaitingDiarization(fixture)
+        let recording = LockedFlag(true)
+        let workflow = ProcessPostCaptureJobs(
+            store: store,
+            capabilities: WorkflowCapabilitiesFake(
+                provider: PostCaptureSummaryProviderSelection(
+                    provider: PressuredSummaryProvider(
+                        pressured: recording, provider: RecordingSummaryProvider(providerID: "durable-test"),
+                        delay: nil),
+                    providerID: "durable-test", modelID: "test-model", modelRevision: nil),
+                turns: [SpeakerTurn(voiceLabel: "S1", startTime: 0, endTime: 1)]),
+            translation: TranscriptTranslationWorker(store: store, translator: PrefixTranslator()),
+            heartbeatInterval: .seconds(3_600),
+            now: { processPostCaptureNow })
+        func summary() async throws -> ProcessingJob? {
+            try await store.processingJobs(for: fixture.meeting.id).last { $0.kind == .summary }
+        }
+        _ = await workflow.execute(.init(owner: "real-store-owner"))
+        let reading = try await store.transcriptTranslationReading(fixture.meeting.id)
+        _ = try await RequestTranscriptTranslation(store: store)(XCTUnwrap(reading), into: "en", at: now)
+
+        let result = await workflow.execute(.init(owner: "real-store-owner"))
+        let translations = try await store.transcriptTranslations(for: fixture.meeting.id)
+        XCTAssertEqual(translations.count, 1, "the recording refuses the summary's model, not the translation")
+        XCTAssertNil(result.heldUntil, "the end of the recording wakes the summary")
+        let held = try await summary()
+        XCTAssertEqual(held?.state, .pending)
+        XCTAssertEqual(held?.attempt, 0)
+
+        recording.set(false)
+        _ = await workflow.execute(.init(owner: "real-store-owner"))
+        let done = try await summary()
+        XCTAssertEqual(done?.state, .succeeded)
     }
 
     func testHostPressureBacksOffThenAsksForAttentionUntilARetry() async throws {
@@ -1822,9 +1859,10 @@ private struct PressuredNamingFake: PostCaptureSpeakerNaming {
 private struct PressuredSummaryProvider: SummaryProvider {
     let pressured: LockedFlag
     let provider: RecordingSummaryProvider
+    var delay: TimeInterval? = 60
 
     func summarize(_ request: SummaryRequest) async throws -> SummaryDraft {
-        if pressured.get() { throw DeferredLoadError(postCaptureRetryDelay: 60) }
+        if pressured.get() { throw DeferredLoadError(postCaptureRetryDelay: delay) }
         return try await provider.summarize(request)
     }
 }
@@ -1912,6 +1950,10 @@ actor RecordingSummaryProvider: SummaryProvider {
 
 private struct DeferredLoadError: PostCaptureDeferrableError {
     let postCaptureRetryDelay: TimeInterval?
+}
+
+private struct PrefixTranslator: TextTranslating {
+    func translate(_ text: String, from source: String, to target: String) async throws -> String { "EN " + text }
 }
 
 private struct ThrowingSummaryProvider: SummaryProvider {
