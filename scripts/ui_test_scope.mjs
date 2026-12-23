@@ -551,6 +551,12 @@ export function appFeatures(filename) {
     return new Set(['background-work', 'main-shell', 'dictation', 'meeting-chrome', 'window-navigation']);
   }
   if (lowered === 'settingsview.swift') return new Set(['settings-navigation', 'dictation']);
+  if (new Set([
+    'meetingexecutivebriefview.swift',
+    'appservices+longsummaryuitestfixture.swift',
+  ]).has(lowered)) {
+    return new Set(['meeting-chrome', 'meeting-summary']);
+  }
   if (lowered === 'appservices+speakernameproposaluitestfixture.swift') {
     return new Set(['home', 'meeting-commitments', 'meeting-naming']);
   }
