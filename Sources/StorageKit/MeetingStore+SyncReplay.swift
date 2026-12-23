@@ -448,6 +448,7 @@ extension MeetingStore {
                 synced.value.evidence,
                 cardID: synced.value.id,
                 meetingID: meetingID,
+                revisionRule: .currentOrOlder,
                 at: synced.updatedAt,
                 in: db)
         }

@@ -67,6 +67,15 @@ processing admission in between them. Cross-boundary ownership and abrupt
 termination during the multi-file swap remain unqualified; retained recovery
 backups require manual reconciliation rather than automatic deletion.
 
+### Synced evidence whose segment was removed
+
+A tail trim that removes a segment cited by a summary leaves that citation in
+the exported aggregate without its segment. The receiving Mac refuses the whole
+meeting as partial or foreign evidence. Refine and re-transcription tombstone
+segments the same way while keeping earlier summaries, but that path has not
+been reproduced. A fix has to decide how the aggregate represents unavailable
+evidence.
+
 ### Device-local action review across meeting sync
 
 Aggregate replay previously cascaded local dismiss/defer decisions away while

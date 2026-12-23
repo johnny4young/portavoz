@@ -2,11 +2,29 @@ import Foundation
 import GRDB
 import PortavozCore
 
+/// Which transcript revisions stored evidence may name.
+enum EvidenceRevisionRule {
+    /// Local writes describe the transcript as it is now.
+    case current
+    /// Synced evidence may predate the meeting's revision and stays stale.
+    case currentOrOlder
+
+    /// The revision to store, or nil when the source revision is not allowed.
+    func storedRevision(source: Int?, current: Int) -> Int? {
+        guard let source else { return current }
+        switch self {
+        case .current: return source == current ? source : nil
+        case .currentOrOlder: return (0...current).contains(source) ? source : nil
+        }
+    }
+}
+
 extension MeetingStore {
     static func insertSummaryDecisionEvidence(
         _ decisions: [SummaryDecisionEvidence],
         summaryID: String,
         draft: SummaryDraft,
+        revisionRule: EvidenceRevisionRule,
         at timestamp: Date,
         in db: Database
     ) throws {
@@ -32,6 +50,7 @@ extension MeetingStore {
                 decision.evidenceSegmentIDs,
                 unavailableCount: decision.unavailableEvidenceCount,
                 sourceRevision: decision.sourceTranscriptRevision,
+                revisionRule: revisionRule,
                 meetingID: draft.meetingID,
                 in: db)
             let decisionKey = decision.id.rawValue.uuidString
@@ -95,6 +114,7 @@ extension MeetingStore {
         _ evidenceIDs: [UUID],
         unavailableCount: Int,
         sourceRevision: Int?,
+        revisionRule: EvidenceRevisionRule,
         meetingID: MeetingID,
         in db: Database
     ) throws -> (ids: [UUID], revision: Int) {
@@ -109,7 +129,10 @@ extension MeetingStore {
         guard let meeting = try MeetingRecord.fetchOne(db, key: meetingKey) else {
             throw StorageError.meetingNotFound(meetingID)
         }
-        if let sourceRevision, sourceRevision != meeting.transcriptRevision {
+        guard let revision = revisionRule.storedRevision(
+            source: sourceRevision,
+            current: meeting.transcriptRevision)
+        else {
             throw StorageError.invalidSummaryClaim(
                 "source transcript revision does not match the meeting")
         }
@@ -123,7 +146,7 @@ extension MeetingStore {
                     "evidence must reference a live segment in the same meeting")
             }
         }
-        return (evidenceIDs, meeting.transcriptRevision)
+        return (evidenceIDs, revision)
     }
 }
 

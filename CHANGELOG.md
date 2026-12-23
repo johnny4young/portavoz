@@ -134,6 +134,10 @@ catchy entry for every user-visible change — feature name + what it gives you.
 - **⚙️ Settings, seven panes and a window you can resize** — voice and Apuntador live with Intelligence, sync and background activity with Your data; every automation shows its switch and when it last ran.
 - **🎯 Plainer words, one icon per idea, warnings unlike errors** — "sources" instead of "evidence", "activity" instead of "receipts", one privacy line instead of five, a single icon for each concept, and an orange circle for "keep an eye on it" versus a red triangle for "stopped".
 
+## December 22, 2026
+
+- **🔄 Trimmed meetings sync again** — removing a long silent tail from a meeting no longer stops it from syncing to your other Mac when its summary or Apuntador cards cite the part you kept.
+
 ## December 21, 2026
 
 - **🧹 Clean up leftover audio folders** — Settings › Data & privacy › Recordings now finds meeting audio that no meeting in this Mac's library uses and moves it to the macOS Trash once you confirm; other files and anything from the last 24 hours stay put. If another Mac shares the folder, its recordings can be included.

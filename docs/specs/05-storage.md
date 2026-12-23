@@ -1049,6 +1049,15 @@ person link and has no audio asset, embedding, generation run, job, receipt,
 model, secret, or voiceprint type. Format-1 decoding remains supported and
 cannot carry corrections.
 
+Synced summary evidence (claims, decisions, sections, action items) and
+Apuntador-card evidence keep the transcript revision they were written from. A
+tail trim raises the meeting's revision without rewriting earlier evidence, so
+replay accepts any revision from 0 through the meeting's own and stores it
+unchanged; older evidence then reads as stale on both Macs. A newer or negative
+revision is refused. Local writes and bundle imports still require the current
+revision. Replay also still refuses evidence whose segment is absent from the
+aggregate.
+
 `applyRemoteMeetingSyncEnvelope(_:)` validates format, identity, ownership,
 uniqueness, evidence completeness, immutable-summary identity, portable
 correction history, immutable correction material, and monotonic tombstones
