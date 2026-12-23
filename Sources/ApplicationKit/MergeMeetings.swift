@@ -6,16 +6,10 @@ import StorageKit
 public struct MergeMeetingsRequest: Equatable, Sendable {
     public let firstMeetingID: MeetingID
     public let secondMeetingID: MeetingID
-    public let enqueueSummaryRegeneration: Bool
 
-    public init(
-        firstMeetingID: MeetingID,
-        secondMeetingID: MeetingID,
-        enqueueSummaryRegeneration: Bool = true
-    ) {
+    public init(firstMeetingID: MeetingID, secondMeetingID: MeetingID) {
         self.firstMeetingID = firstMeetingID
         self.secondMeetingID = secondMeetingID
-        self.enqueueSummaryRegeneration = enqueueSummaryRegeneration
     }
 }
 
@@ -25,6 +19,11 @@ public enum MergeMeetingsError: Error, Equatable, LocalizedError, Sendable {
     case meetingNotFound(MeetingID)
     case sharedAudioDirectory
     case audioInUse
+    /// A meeting has audio, but this Mac cannot read it right now.
+    case audioUnavailable
+    case notEnoughSpace
+    /// Reading or writing audio failed; both meetings keep their own files.
+    case audioNotCombined
     case unavailable(String)
 
     public var errorDescription: String? {
@@ -39,6 +38,12 @@ public enum MergeMeetingsError: Error, Equatable, LocalizedError, Sendable {
             "Both meetings reference the same audio directory."
         case .audioInUse:
             "Meeting audio is currently in use. Stop playback or export and try again."
+        case .audioUnavailable:
+            "The audio of one of these meetings cannot be found. Reconnect the recordings folder and try again."
+        case .notEnoughSpace:
+            "There is not enough free space to write the merged audio."
+        case .audioNotCombined:
+            "The audio could not be combined. Both meetings are unchanged."
         case .unavailable(let reason):
             "Meetings cannot be merged right now: \(reason)"
         }
@@ -46,7 +51,9 @@ public enum MergeMeetingsError: Error, Equatable, LocalizedError, Sendable {
 }
 
 public protocol MeetingMergeAudioRootResolving: Sendable {
-    func currentAudioRoot() -> URL
+    /// Nil while the configured recordings folder is missing: its audio would
+    /// look absent, and new files would land in the default folder.
+    func availableAudioRoot() -> URL?
 }
 
 public struct RecordingsLocationMergeAudioRoot: MeetingMergeAudioRootResolving {
@@ -56,20 +63,15 @@ public struct RecordingsLocationMergeAudioRoot: MeetingMergeAudioRootResolving {
         self.location = location
     }
 
-    public func currentAudioRoot() -> URL {
-        location.currentRoot()
+    public func availableAudioRoot() -> URL? {
+        location.unavailableConfiguredRoot() == nil ? location.currentRoot() : nil
     }
 }
 
 public protocol MeetingMergeStore: Sendable {
     func liveMeeting(_ id: MeetingID) async throws -> Meeting?
+    func admitMeetingMerge(targetID: MeetingID, sourceID: MeetingID) async throws -> TimeInterval?
     func mergeMeeting(_ request: MeetingMergeCommitRequest) async throws -> MeetingMergeResult
-    @discardableResult
-    func enqueueProcessingJobs(
-        for meetingID: MeetingID,
-        requests: [ProcessingJobRequest],
-        at timestamp: Date
-    ) async throws -> [ProcessingJob]
 }
 
 extension MeetingStore: MeetingMergeStore {}
@@ -78,8 +80,8 @@ extension MeetingStore: MeetingMergeStore {}
 /// playback leases on both directories, acquires directory locks in strict
 /// lexicographic order, acquires `.audioMerge` exclusive storage access,
 /// concatenates dual-channel audio with exact `delta` silence padding into a
-/// fresh sibling `"Audio/<uuid>"` directory, commits atomically with fresh
-/// CloudKit-safe UUIDs, and queues summary regeneration.
+/// fresh sibling `"Audio/<uuid>"` directory, and commits atomically with fresh
+/// CloudKit-safe UUIDs. The caller requeues the summary of the merged meeting.
 public struct MergeMeetings: ApplicationUseCase {
     private let store: any MeetingMergeStore
     private let resolver: any MeetingAudioChannelResolving
@@ -89,6 +91,8 @@ public struct MergeMeetings: ApplicationUseCase {
     private let directoryLock: MeetingAudioDirectoryLock
     private let storageMutex: RecordingStorageOperationMutex
     private let audioDirectoryHoldDuration: TimeInterval
+    private let continuityNote: @Sendable (TimeInterval) -> String
+    private let availableBytes: @Sendable (URL) -> UInt64?
     private let now: @Sendable () -> Date
 
     public init(
@@ -101,6 +105,12 @@ public struct MergeMeetings: ApplicationUseCase {
         directoryLock: MeetingAudioDirectoryLock = .shared,
         storageMutex: RecordingStorageOperationMutex,
         audioDirectoryHoldDuration: TimeInterval = 7 * 24 * 3_600,
+        continuityNote: @escaping @Sendable (TimeInterval) -> String = {
+            "Session resumed after a gap of \(MeetingMergeTimeline.gapDescription($0))"
+        },
+        availableBytes: @escaping @Sendable (URL) -> UInt64? = {
+            RecordingDiskSpacePolicy.availableBytesAtStart(for: $0)
+        },
         now: @escaping @Sendable () -> Date = Date.init
     ) {
         self.store = store
@@ -113,6 +123,8 @@ public struct MergeMeetings: ApplicationUseCase {
         self.directoryLock = directoryLock
         self.storageMutex = storageMutex
         self.audioDirectoryHoldDuration = audioDirectoryHoldDuration
+        self.continuityNote = continuityNote
+        self.availableBytes = availableBytes
         self.now = now
     }
 
@@ -155,8 +167,7 @@ public struct MergeMeetings: ApplicationUseCase {
                     target: pair.target,
                     source: pair.source,
                     targetDir: targetDir,
-                    sourceDir: sourceDir,
-                    enqueueSummaryRegeneration: request.enqueueSummaryRegeneration)
+                    sourceDir: sourceDir)
             }
         }
     }
@@ -172,23 +183,33 @@ public struct MergeMeetings: ApplicationUseCase {
         target: Meeting,
         source: Meeting,
         targetDir: String?,
-        sourceDir: String?,
-        enqueueSummaryRegeneration: Bool
+        sourceDir: String?
     ) async throws -> MeetingMergeResult {
-        try await reconcileAudioDirectories([targetDir, sourceDir].compactMap { $0 })
+        let transcriptEnd: TimeInterval?
+        do {
+            transcriptEnd = try await store.admitMeetingMerge(targetID: target.id, sourceID: source.id)
+        } catch {
+            throw Self.mapStorageError(error)
+        }
+        let directories = [targetDir, sourceDir].compactMap { $0 }
+        let root = audioRoot.availableAudioRoot()
+        guard directories.isEmpty || root != nil else { throw MergeMeetingsError.audioUnavailable }
+        try await reconcileAudioDirectories(directories)
 
-        let targetChannels = try targetDir.map { try resolver.resolve(relativeAudioDirectory: $0) }
-        let sourceChannels = try sourceDir.map { try resolver.resolve(relativeAudioDirectory: $0) }
+        let targetChannels = try targetDir.map(requireChannels)
+        let sourceChannels = try sourceDir.map(requireChannels)
         let earlierAudioDuration = targetChannels.flatMap {
             AudioChannelConcatenator.maxChannelDuration(microphone: $0.microphone, system: $0.system)
         }
         let offsetSeconds = MeetingMergeTimeline.offsetSeconds(
             earlierAudioDuration: earlierAudioDuration,
-            earlierMetadataDuration: target.endedAt.map { $0.timeIntervalSince(target.startedAt) })
+            earlierMetadataDuration: target.endedAt.map { $0.timeIntervalSince(target.startedAt) },
+            earlierTranscriptEnd: transcriptEnd)
 
         let timestamp = now()
         let audio = try await concatenateAudioIfPresent(
             targetID: target.id,
+            root: root,
             targetChannels: targetChannels,
             sourceChannels: sourceChannels,
             offsetSeconds: offsetSeconds,
@@ -199,8 +220,14 @@ public struct MergeMeetings: ApplicationUseCase {
             source: source,
             offsetSeconds: offsetSeconds,
             audio: audio,
-            enqueueSummaryRegeneration: enqueueSummaryRegeneration,
             at: timestamp)
+    }
+
+    /// A folder with no readable channel is lost or offline audio, never a text-only meeting.
+    private func requireChannels(_ directory: String) throws -> MeetingAudioChannels {
+        let channels = try resolver.resolve(relativeAudioDirectory: directory)
+        guard !channels.files.isEmpty else { throw MergeMeetingsError.audioUnavailable }
+        return channels
     }
 
     private func reconcileAudioDirectories(_ directories: [String]) async throws {
@@ -214,19 +241,26 @@ public struct MergeMeetings: ApplicationUseCase {
 
     private func concatenateAudioIfPresent(
         targetID: MeetingID,
+        root: URL?,
         targetChannels: MeetingAudioChannels?,
         sourceChannels: MeetingAudioChannels?,
         offsetSeconds: TimeInterval,
         at timestamp: Date
     ) async throws -> MergedAudioArtifact {
-        let hasAnyAudio = (targetChannels?.files.isEmpty == false) || (sourceChannels?.files.isEmpty == false)
-        guard hasAnyAudio else {
+        guard let root, targetChannels != nil || sourceChannels != nil else {
             return MergedAudioArtifact(relativeDirectory: nil, absoluteDirectory: nil, assets: [], duration: nil)
         }
 
         let relative = "Audio/\(UUID().uuidString)"
-        let destination = audioRoot.currentAudioRoot().appendingPathComponent(relative, isDirectory: true)
+        let destination = root.appendingPathComponent(relative, isDirectory: true)
         do {
+            let needed = try AudioChannelConcatenator.estimatedByteCount(
+                earlier: targetChannels?.microphone, later: sourceChannels?.microphone, padEarlierTo: offsetSeconds)
+                + AudioChannelConcatenator.estimatedByteCount(
+                    earlier: targetChannels?.system, later: sourceChannels?.system, padEarlierTo: offsetSeconds)
+            if let available = availableBytes(root), available < UInt64(max(0, needed)) {
+                throw MergeMeetingsError.notEnoughSpace
+            }
             let micOutput = try await AudioChannelConcatenator.concatenateChannel(
                 earlier: targetChannels?.microphone,
                 later: sourceChannels?.microphone,
@@ -255,7 +289,10 @@ public struct MergeMeetings: ApplicationUseCase {
                 relativeDirectory: relative, absoluteDirectory: destination, assets: assets, duration: duration)
         } catch {
             AudioChannelConcatenator.discardDirectory(destination)
-            throw error
+            if error is CancellationError || error is MergeMeetingsError { throw error }
+            throw DiskSpaceErrorClassifier.isOutOfSpace(error)
+                ? MergeMeetingsError.notEnoughSpace
+                : MergeMeetingsError.audioNotCombined
         }
     }
 
@@ -264,11 +301,11 @@ public struct MergeMeetings: ApplicationUseCase {
         source: Meeting,
         offsetSeconds: TimeInterval,
         audio: MergedAudioArtifact,
-        enqueueSummaryRegeneration: Bool,
         at timestamp: Date
     ) async throws -> MeetingMergeResult {
         do {
-            let result = try await store.mergeMeeting(MeetingMergeCommitRequest(
+            let gap = max(0, source.startedAt.timeIntervalSince(target.endedAt ?? target.startedAt))
+            return try await store.mergeMeeting(MeetingMergeCommitRequest(
                 sourceID: source.id,
                 targetID: target.id,
                 offsetSeconds: offsetSeconds,
@@ -278,28 +315,24 @@ public struct MergeMeetings: ApplicationUseCase {
                 expectedTargetRevision: target.transcriptRevision,
                 expectedSourceRevision: source.transcriptRevision,
                 audioDirectoryHoldDuration: audioDirectoryHoldDuration,
+                continuityNote: continuityNote(gap),
                 timestamp: timestamp))
-            if enqueueSummaryRegeneration {
-                let fingerprint = "merge-summary:\(target.id.rawValue.uuidString):r\(result.newTranscriptRevision)"
-                _ = try? await store.enqueueProcessingJobs(
-                    for: target.id,
-                    requests: [ProcessingJobRequest(kind: .summary, inputFingerprint: fingerprint)],
-                    at: timestamp)
-            }
-            return result
         } catch {
             if let destination = audio.absoluteDirectory {
                 AudioChannelConcatenator.discardDirectory(destination)
             }
-            throw Self.mapCommitError(error)
+            throw Self.mapStorageError(error)
         }
     }
 
-    private static func mapCommitError(_ error: any Error) -> any Error {
+    /// Storage reasons are English diagnostics; the app words these cases itself.
+    public static func mapStorageError(_ error: any Error) -> any Error {
         guard let storageError = error as? StorageError else { return error }
         switch storageError {
         case .meetingMergeUnavailable(let reason):
             return MergeMeetingsError.unavailable(reason)
+        case .meetingMergeOverlap:
+            return MergeMeetingsError.overlappingMeetings
         case .staleMergeRevision:
             return MergeMeetingsError.unavailable("meeting changed while merging")
         case .meetingNotFound(let missing):

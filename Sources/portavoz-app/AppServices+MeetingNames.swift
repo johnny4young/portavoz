@@ -99,7 +99,7 @@ extension AppServices {
     }
 
     /// Queues a meeting's summary again and wakes the worker that writes it.
-    func requeueSummaryAfterRename(_ meetingID: MeetingID) async throws -> Bool {
+    func requeueSummary(of meetingID: MeetingID) async throws -> Bool {
         let queued = try await processPostCaptureJobs.requeueSummary(for: meetingID)
         if queued { kickPostCaptureProcessing() }
         return queued
@@ -157,7 +157,7 @@ struct AppSummaryRegeneration: SummaryRegenerationQueueing {
 
     func requeueSummary(for meetingID: MeetingID) async throws -> Bool {
         guard let services else { return false }
-        return try await services.requeueSummaryAfterRename(meetingID)
+        return try await services.requeueSummary(of: meetingID)
     }
 }
 

@@ -8,7 +8,8 @@ import Foundation
 /// and falls back to `localizedDescription` for everything unmapped.
 enum UseCaseErrorMessages {
     static func describe(_ error: any Error) -> String {
-        audioCompressionMessage(error)
+        (error as? MergeMeetingsError).map(describeMergeError)
+            ?? audioCompressionMessage(error)
             ?? documentAndPublishingMessage(error)
             ?? describeOtherUseCase(error)
     }
@@ -60,8 +61,6 @@ enum UseCaseErrorMessages {
             L10n.text("There is no long silence at the end to remove.")
         case TrimMeetingAudioTailError.unavailable:
             L10n.text("Wait for processing to finish before removing silence.")
-        case let mergeError as MergeMeetingsError:
-            describeMergeError(mergeError)
         default: nil
         }
     }
@@ -74,12 +73,19 @@ enum UseCaseErrorMessages {
             L10n.text("Meetings that overlap in time cannot be merged.")
         case .audioInUse:
             L10n.text("Audio is currently in use. Stop playback or export and try again.")
+        case .audioUnavailable:
+            L10n.text(
+                "The audio of one of these meetings cannot be found. Reconnect the recordings folder and try again.")
+        case .notEnoughSpace:
+            L10n.text("There is not enough free space to write the merged audio.")
+        case .audioNotCombined:
+            L10n.text("The audio could not be combined. Both meetings are unchanged.")
         case .sharedAudioDirectory:
             L10n.text("These meetings share the same audio folder and cannot be merged.")
         case .meetingNotFound:
             L10n.text("One of the selected meetings no longer exists.")
         case .unavailable:
-            L10n.text("Wait for recording and background processing to finish before merging.")
+            L10n.text("Finish recording, recovery, and background processing before merging.")
         }
     }
 

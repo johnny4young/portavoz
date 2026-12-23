@@ -8194,6 +8194,16 @@
         }
       }
     },
+    "Finish recording, recovery, and background processing before merging.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Espera a que terminen la grabación, la recuperación y el procesamiento en segundo plano antes de unir."
+          }
+        }
+      }
+    },
     "Finish the current recording before cleaning up leftover audio folders.": {
       "localizations": {
         "es": {
@@ -17688,6 +17698,16 @@
         }
       }
     },
+    "Session resumed after a gap of %@": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La sesión se reanudó tras una pausa de %@"
+          }
+        }
+      }
+    },
     "Settings": {
       "localizations": {
         "es": {
@@ -19460,6 +19480,16 @@
         }
       }
     },
+    "The audio could not be combined. Both meetings are unchanged.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se pudo unir el audio. Las dos reuniones quedaron igual."
+          }
+        }
+      }
+    },
     "The audio could not be finalized, but its recovery file was preserved.": {
       "localizations": {
         "es": {
@@ -19476,6 +19506,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "El audio es demasiado grande para un solo archivo de reunión. Comprímelo y vuelve a exportar."
+          }
+        }
+      }
+    },
+    "The audio of one of these meetings cannot be found. Reconnect the recordings folder and try again.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se encuentra el audio de una de estas reuniones. Vuelve a conectar la carpeta de grabaciones e inténtalo de nuevo."
           }
         }
       }
@@ -20257,6 +20297,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "No queda espacio en el disco. Detén la grabación para conservar lo grabado."
+          }
+        }
+      }
+    },
+    "There is not enough free space to write the merged audio.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No hay espacio libre suficiente para guardar el audio unido."
           }
         }
       }
@@ -22013,16 +22063,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Espera a que termine el procesamiento antes de quitar el silencio."
-          }
-        }
-      }
-    },
-    "Wait for recording and background processing to finish before merging.": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Espera a que terminen la grabación y el procesamiento en segundo plano antes de unir."
           }
         }
       }

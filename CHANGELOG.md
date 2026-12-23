@@ -8,7 +8,7 @@ catchy entry for every user-visible change — feature name + what it gives you.
 
 ### 2026-12-22
 
-- **🔗 Merge split meetings** — combine two recordings from the same event into one continuous meeting with synchronized dual-channel audio, shifted timestamps, preserved confirmed Radar items, and automatic summary regeneration; Portavoz also suggests merges when a meeting resumes within 30 minutes.
+- **🔗 Merge split meetings** — a call that dropped or crashed becomes one meeting again: audio, transcript and notes joined in order, with a fresh summary. Portavoz offers it when the same meeting resumes within 30 minutes.
 
 ## 2.5.0 — December 17, 2026
 

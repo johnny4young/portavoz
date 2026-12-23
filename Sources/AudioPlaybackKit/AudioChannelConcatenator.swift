@@ -38,6 +38,12 @@ public struct ConcatenatedChannelOutput: Equatable, Sendable {
 /// silence to `offsetSeconds` so both channels stay aligned with shifted
 /// transcript timestamps.
 public enum AudioChannelConcatenator {
+    /// One conversion pass; tests replace it to make Core Audio fail midway.
+    typealias ConvertStep = (AVAudioConverter, AVAudioPCMBuffer, ConverterInput)
+        -> (status: AVAudioConverterOutputStatus, error: NSError?)
+
+    /// Seconds an output may differ from its inputs: resampler rounding, not lost audio.
+    private static let durationTolerance: TimeInterval = 0.1
     private static let readCapacity: AVAudioFrameCount = 1 << 15
     private static let silenceChunkFrames: AVAudioFrameCount = 1 << 15
 
@@ -58,6 +64,34 @@ public enum AudioChannelConcatenator {
         padEarlierTo offsetSeconds: TimeInterval,
         outputDirectory: URL,
         channelName: String
+    ) async throws -> ConcatenatedChannelOutput? {
+        try await concatenateChannel(
+            earlier: earlier, later: later, padEarlierTo: offsetSeconds,
+            outputDirectory: outputDirectory, channelName: channelName, convertStep: convert)
+    }
+
+    /// Upper bound of the bytes `concatenateChannel` writes for one channel.
+    public static func estimatedByteCount(
+        earlier: URL?,
+        later: URL?,
+        padEarlierTo offsetSeconds: TimeInterval
+    ) throws -> Int64 {
+        let files = try [earlier, later].map { try $0.map { try AVAudioFile(forReading: $0) } }
+        let inputs = files.compactMap { $0 }
+        guard let first = inputs.first else { return 0 }
+        let channels = inputs.map(\.processingFormat.channelCount).max() ?? 1
+        let seconds = expectedDuration(earlier: files[0], later: files[1], offsetSeconds: offsetSeconds)
+        let bytesPerFrame = Double(channels) * Double(outputBitDepth(for: inputs) / 8)
+        return Int64((seconds * first.processingFormat.sampleRate * bytesPerFrame).rounded(.up))
+    }
+
+    static func concatenateChannel(
+        earlier: URL?,
+        later: URL?,
+        padEarlierTo offsetSeconds: TimeInterval,
+        outputDirectory: URL,
+        channelName: String,
+        convertStep: ConvertStep
     ) async throws -> ConcatenatedChannelOutput? {
         guard earlier != nil || later != nil else { return nil }
         try Task.checkCancellation()
@@ -83,12 +117,16 @@ public enum AudioChannelConcatenator {
         let destination = outputDirectory.appendingPathComponent(filename)
         try FileManager.default.createDirectory(at: outputDirectory, withIntermediateDirectories: true)
 
-        let expectedDuration = try writeCombinedChannel(
+        // The originals are deleted later, so the output is checked against them.
+        let expectedDuration = expectedDuration(
+            earlier: earlierFile, later: laterFile, offsetSeconds: offsetSeconds)
+        try writeCombinedChannel(
             earlierFile: earlierFile,
             laterFile: laterFile,
             offsetSeconds: max(0, offsetSeconds),
             destination: destination,
-            outputFormat: outputFormat)
+            outputFormat: outputFormat,
+            convertStep: convertStep)
 
         return try finalizeOutput(
             at: destination,
@@ -97,24 +135,41 @@ public enum AudioChannelConcatenator {
             format: outputFormat)
     }
 
+    private static func expectedDuration(
+        earlier: AVAudioFile?,
+        later: AVAudioFile?,
+        offsetSeconds: TimeInterval
+    ) -> TimeInterval {
+        func seconds(_ file: AVAudioFile?) -> TimeInterval {
+            file.map { Double($0.length) / $0.processingFormat.sampleRate } ?? 0
+        }
+        return max(seconds(earlier), offsetSeconds, 0) + seconds(later)
+    }
+
+    /// Captures are 16-bit; only a deeper PCM import needs the full float width.
+    private static func outputBitDepth(for inputs: [AVAudioFile]) -> Int {
+        inputs.contains { $0.fileFormat.streamDescription.pointee.mBitsPerChannel > 16 } ? 32 : 16
+    }
+
     private static func writeCombinedChannel(
         earlierFile: AVAudioFile?,
         laterFile: AVAudioFile?,
         offsetSeconds: TimeInterval,
         destination: URL,
-        outputFormat: AVAudioFormat
-    ) throws -> TimeInterval {
+        outputFormat: AVAudioFormat,
+        convertStep: ConvertStep
+    ) throws {
+        let bitDepth = outputBitDepth(for: [earlierFile, laterFile].compactMap { $0 })
         let outputSettings: [String: Any] = [
             AVFormatIDKey: kAudioFormatLinearPCM,
             AVSampleRateKey: outputFormat.sampleRate,
             AVNumberOfChannelsKey: Int(outputFormat.channelCount),
-            AVLinearPCMBitDepthKey: 32,
-            AVLinearPCMIsFloatKey: true,
+            AVLinearPCMBitDepthKey: bitDepth,
+            AVLinearPCMIsFloatKey: bitDepth == 32,
             AVLinearPCMIsBigEndianKey: false,
             AVLinearPCMIsNonInterleaved: false
         ]
         var writtenEarlierFrames: AVAudioFramePosition = 0
-        var writtenLaterFrames: AVAudioFramePosition = 0
 
         do {
             let outputFile = try AVAudioFile(
@@ -124,7 +179,7 @@ public enum AudioChannelConcatenator {
                 interleaved: outputFormat.isInterleaved)
             if let earlierFile {
                 writtenEarlierFrames = try writeConverted(
-                    from: earlierFile, to: outputFile, outputFormat: outputFormat)
+                    from: earlierFile, to: outputFile, outputFormat: outputFormat, convertStep: convertStep)
             }
             let targetOffsetFrames = AVAudioFramePosition((offsetSeconds * outputFormat.sampleRate).rounded())
             if writtenEarlierFrames < targetOffsetFrames {
@@ -132,16 +187,13 @@ public enum AudioChannelConcatenator {
                     frames: targetOffsetFrames - writtenEarlierFrames, to: outputFile, format: outputFormat)
             }
             if let laterFile {
-                writtenLaterFrames = try writeConverted(
-                    from: laterFile, to: outputFile, outputFormat: outputFormat)
+                _ = try writeConverted(
+                    from: laterFile, to: outputFile, outputFormat: outputFormat, convertStep: convertStep)
             }
         } catch {
             try? FileManager.default.removeItem(at: destination)
             throw error
         }
-
-        let expectedEarlier = max(Double(writtenEarlierFrames) / outputFormat.sampleRate, offsetSeconds)
-        return expectedEarlier + (Double(writtenLaterFrames) / outputFormat.sampleRate)
     }
 
     private static func finalizeOutput(
@@ -154,7 +206,7 @@ public enum AudioChannelConcatenator {
         guard let actualDuration = AudioFileDuration.seconds(of: destination),
               actualDuration.isFinite,
               actualDuration > 0,
-              abs(actualDuration - expectedDuration) <= 0.5
+              abs(actualDuration - expectedDuration) <= durationTolerance
         else {
             try? FileManager.default.removeItem(at: destination)
             throw AudioChannelConcatenatorError.verificationFailed(filename)
@@ -173,13 +225,15 @@ public enum AudioChannelConcatenator {
     private static func writeConverted(
         from input: AVAudioFile,
         to output: AVAudioFile,
-        outputFormat: AVAudioFormat
+        outputFormat: AVAudioFormat,
+        convertStep: ConvertStep
     ) throws -> AVAudioFramePosition {
         let inputFormat = input.processingFormat
         if matchesFormat(inputFormat, outputFormat) {
             return try copyUnconverted(from: input, to: output)
         }
-        return try convertAndWrite(from: input, to: output, outputFormat: outputFormat)
+        return try convertAndWrite(
+            from: input, to: output, outputFormat: outputFormat, convertStep: convertStep)
     }
 
     private static func matchesFormat(_ lhs: AVAudioFormat, _ rhs: AVAudioFormat) -> Bool {
@@ -211,7 +265,8 @@ public enum AudioChannelConcatenator {
     private static func convertAndWrite(
         from input: AVAudioFile,
         to output: AVAudioFile,
-        outputFormat: AVAudioFormat
+        outputFormat: AVAudioFormat,
+        convertStep: ConvertStep
     ) throws -> AVAudioFramePosition {
         let inputFormat = input.processingFormat
         guard let converter = AVAudioConverter(from: inputFormat, to: outputFormat) else {
@@ -225,54 +280,67 @@ public enum AudioChannelConcatenator {
             throw AudioChannelConcatenatorError.unsupportedFormat(input.url.lastPathComponent)
         }
 
+        let source = ConverterInput(file: input, buffer: inputBuffer)
         var total: AVAudioFramePosition = 0
         while true {
             try Task.checkCancellation()
-            var readError: (any Error)?
-            var didExhaust = false
             outputBuffer.frameLength = 0
-            let status = converter.convert(to: outputBuffer, error: nil) { _, outStatus in
-                Self.supplyInputBuffer(
-                    input: input, buffer: inputBuffer,
-                    outStatus: outStatus, didExhaust: &didExhaust, readError: &readError)
+            let result = convertStep(converter, outputBuffer, source)
+            if let readError = source.readError { throw readError }
+            if result.status == .error {
+                throw result.error ?? AudioChannelConcatenatorError.verificationFailed(input.url.lastPathComponent)
             }
-            if let readError { throw readError }
             if outputBuffer.frameLength > 0 {
                 try output.write(from: outputBuffer)
                 total += AVAudioFramePosition(outputBuffer.frameLength)
             }
-            if status == .endOfStream || status == .error || (didExhaust && outputBuffer.frameLength == 0) {
+            if result.status == .endOfStream || (source.didExhaust && outputBuffer.frameLength == 0) {
                 return total
             }
         }
     }
 
-    private static func supplyInputBuffer(
-        input: AVAudioFile,
-        buffer: AVAudioPCMBuffer,
-        outStatus: UnsafeMutablePointer<AVAudioConverterInputStatus>,
-        didExhaust: inout Bool,
-        readError: inout (any Error)?
-    ) -> AVAudioBuffer? {
-        if input.framePosition >= input.length {
-            didExhaust = true
-            outStatus.pointee = .endOfStream
-            return nil
+    static func convert(
+        _ converter: AVAudioConverter,
+        into output: AVAudioPCMBuffer,
+        from source: ConverterInput
+    ) -> (status: AVAudioConverterOutputStatus, error: NSError?) {
+        var error: NSError?
+        let status = converter.convert(to: output, error: &error) { _, inputStatus in
+            source.next(inputStatus)
         }
-        do {
+        return (status, error)
+    }
+
+    /// `AVAudioConverter` calls its input block synchronously inside `convert`,
+    /// so this state never crosses threads despite the block's Sendable type.
+    final class ConverterInput: @unchecked Sendable {
+        private let file: AVAudioFile
+        private let buffer: AVAudioPCMBuffer
+        private(set) var didExhaust = false
+        private(set) var readError: (any Error)?
+
+        init(file: AVAudioFile, buffer: AVAudioPCMBuffer) {
+            self.file = file
+            self.buffer = buffer
+        }
+
+        func next(_ status: UnsafeMutablePointer<AVAudioConverterInputStatus>) -> AVAudioBuffer? {
             buffer.frameLength = 0
-            try input.read(into: buffer, frameCount: readCapacity)
-            guard buffer.frameLength > 0 else {
-                didExhaust = true
-                outStatus.pointee = .endOfStream
+            do {
+                if file.framePosition < file.length { try file.read(into: buffer) }
+            } catch {
+                readError = error
+                status.pointee = .noDataNow
                 return nil
             }
-            outStatus.pointee = .haveData
+            guard buffer.frameLength > 0 else {
+                didExhaust = true
+                status.pointee = .endOfStream
+                return nil
+            }
+            status.pointee = .haveData
             return buffer
-        } catch {
-            readError = error
-            outStatus.pointee = .noDataNow
-            return nil
         }
     }
 

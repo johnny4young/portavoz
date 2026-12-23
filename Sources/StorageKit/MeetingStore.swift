@@ -11,6 +11,7 @@ public enum StorageError: Error, LocalizedError {
     case invalidTrimCutoff(TimeInterval)
     case audioTrimUnavailable(MeetingID)
     case meetingMergeUnavailable(String)
+    case meetingMergeOverlap
     case staleMergeRevision(meetingID: MeetingID, expected: Int, actual: Int)
     case invalidSemanticEmbedding(String)
     case invalidDerivedMaintenanceJob(String)
@@ -62,6 +63,8 @@ public enum StorageError: Error, LocalizedError {
             return "audio can only be trimmed when the meeting is ready and has no active processing jobs"
         case .meetingMergeUnavailable(let reason):
             return "meetings cannot be merged: \(reason)"
+        case .meetingMergeOverlap:
+            return "meetings cannot be merged: they overlap in time"
         case .staleMergeRevision(let meetingID, let expected, let actual):
             return "merge for \(meetingID.rawValue.uuidString) expected transcript revision "
                 + "\(expected), current revision is \(actual)"

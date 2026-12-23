@@ -5,12 +5,15 @@ import SwiftUI
 /// Subtle banner shown on Meeting Detail when a nearby session appears to be
 /// part of the same event. Uses a bordered surface with no leading accent bar.
 struct MeetingMergeBanner: View {
-    let candidate: MeetingMergeCandidate
-    let isMerging: Bool
-    let onMerge: () -> Void
+    let merge: MeetingDetailMeetingMerge
     let onDismiss: () -> Void
+    let onMerge: (MeetingID) -> Void
 
     var body: some View {
+        if let candidate = merge.candidate { banner(candidate) }
+    }
+
+    private func banner(_ candidate: MeetingMergeCandidate) -> some View {
         HStack(alignment: .center, spacing: 10) {
             Image(systemName: "arrow.triangle.merge")
                 .font(.caption.weight(.semibold))
@@ -25,16 +28,16 @@ struct MeetingMergeBanner: View {
                     .lineLimit(2)
             }
             Spacer(minLength: 8)
-            Button(L10n.text("Merge meetings"), action: onMerge)
+            Button(L10n.text("Merge meetings"), action: { onMerge(candidate.otherMeetingID) })
                 .buttonStyle(.pvSecondary)
                 .controlSize(.small)
-                .disabled(isMerging)
+                .disabled(merge.isMerging)
                 .accessibilityIdentifier("detail-merge-banner-confirm")
             Button(L10n.text("Dismiss"), action: onDismiss)
                 .buttonStyle(.plain)
                 .font(.caption)
                 .foregroundStyle(PVDesign.ink3)
-                .disabled(isMerging)
+                .disabled(merge.isMerging)
                 .accessibilityIdentifier("detail-merge-banner-dismiss")
         }
         .padding(.horizontal, 12)
@@ -136,9 +139,13 @@ struct MeetingMergeSheet: View {
                 preflight = nil
                 return
             }
+            // A slower answer for the previous peer must not describe this one.
+            preflight = nil
             isLoadingPreflight = true
             errorMessage = nil
-            switch await loadPreflight(peerID) {
+            let loaded = await loadPreflight(peerID)
+            guard !Task.isCancelled else { return }
+            switch loaded {
             case .success(let summary):
                 preflight = summary
             case .failure(let error):

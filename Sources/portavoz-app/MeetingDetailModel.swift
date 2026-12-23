@@ -36,10 +36,9 @@ final class MeetingDetailModel {
         fileprivate(set) var playback: PreparedMeetingPlayback?
         fileprivate(set) var isCompressingAudio = false
         fileprivate(set) var audioCompressionMessage: String?
-        var isTrimmingAudio = false
-        var audioTrimMessage: String?
-        var mergeCandidate: MeetingMergeCandidate?
-        var isMergingMeeting = false
+        fileprivate(set) var isTrimmingAudio = false
+        fileprivate(set) var audioTrimMessage: String?
+        fileprivate(set) var meetingMerge = MeetingDetailMeetingMerge()
         fileprivate(set) var revision = 0
         fileprivate(set) var lastActionError: String?
         fileprivate(set) var decisionConfirmations:
@@ -49,7 +48,7 @@ final class MeetingDetailModel {
         fileprivate(set) var skillReceipts: [MeetingSkillReceipt] = []
     }
 
-    var state = State()
+    private(set) var state = State()
     let meetingID: MeetingID
 
     let client: any MeetingDetailModelClient
@@ -95,6 +94,10 @@ final class MeetingDetailModel {
 
     func mutateVoiceMerges<T>(_ mutate: (inout MeetingDetailVoiceMerges) -> T) -> T {
         mutate(&state.voiceMerges)
+    }
+
+    func mutateMeetingMerge(_ mutate: (inout MeetingDetailMeetingMerge) -> Void) {
+        mutate(&state.meetingMerge)
     }
 
     func dismissThinSummarySuggestion(version: Int) { state.dismissedThinSummaryVersion = version }

@@ -104,22 +104,33 @@ extension AppServices {
         firstID: MeetingID,
         secondID: MeetingID
     ) async throws -> MeetingMergePreflightSummary {
-        try await store.mergePreflightSummary(firstID: firstID, secondID: secondID)
+        do {
+            return try await store.mergePreflightSummary(firstID: firstID, secondID: secondID)
+        } catch {
+            throw MergeMeetings.mapStorageError(error)
+        }
     }
 
     func mergeMeetings(
         firstID: MeetingID,
         secondID: MeetingID
     ) async throws -> MeetingMergeResult {
-        try await MergeMeetings(
+        let result = try await MergeMeetings(
             store: store,
             resolver: AppMeetingAudioChannelResolver(),
             audioRoot: RecordingsLocationMergeAudioRoot(),
             compressor: AudioTranscoderMeetingCompressor(),
             assetStore: store,
             playbackLeases: audioPlaybackLeases,
-            storageMutex: recordingStorageMutex
+            storageMutex: recordingStorageMutex,
+            continuityNote: {
+                L10n.format("Session resumed after a gap of %@", MeetingMergeTimeline.gapDescription($0))
+            }
         ).execute(MergeMeetingsRequest(firstMeetingID: firstID, secondMeetingID: secondID))
+        // The merge is committed: without a summary provider the old one stays
+        // and Regenerate writes the new one.
+        _ = try? await requeueSummary(of: result.targetMeetingID)
+        return result
     }
 }
 

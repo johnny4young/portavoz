@@ -91,12 +91,9 @@ private extension MeetingDetailView {
                 ScrollView(.vertical) {
                     VStack(alignment: .leading, spacing: 12) {
                         headerSection(detail, title: title, transcript: transcript)
-                        if let candidate = model.state.mergeCandidate {
-                            MeetingMergeBanner(
-                                candidate: candidate, isMerging: model.state.isMergingMeeting,
-                                onMerge: { flow.presentMergeMeeting(preselectedPeerID: candidate.otherMeetingID) },
-                                onDismiss: coordinator.dismissMergeCandidate)
-                        }
+                        MeetingMergeBanner(
+                            merge: model.state.meetingMerge, onDismiss: coordinator.dismissMergeCandidate,
+                            onMerge: { flow.presentMergeMeeting(preselectedPeerID: $0) })
                         if let report = detail.meeting.captureReport, report.requiresAttention {
                             CaptureReportNotice(report: report)
                         }
@@ -115,7 +112,9 @@ private extension MeetingDetailView {
                             ).layoutValue(
                                 key: MeetingTranscriptHoldsMarginNotes.self, value: !marginNotes.byRow.isEmpty)
                         }
-                    }.padding(.vertical, 16).meetingPageColumn()
+                    }
+                    .padding(.vertical, 16)
+                    .meetingPageColumn()
                 }
                 .accessibilityIdentifier("detail-page-scroll")
             }

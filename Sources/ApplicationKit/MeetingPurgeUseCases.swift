@@ -6,11 +6,19 @@ import StorageKit
 public struct MeetingPurgeCandidate: Equatable, Sendable {
     public let meetingID: MeetingID
     public let audioDirectory: String?
+    /// Folders a merge superseded and still keeps for recovery.
+    public let heldAudioDirectories: [String]
     public let deletedAt: Date
 
-    public init(meetingID: MeetingID, audioDirectory: String?, deletedAt: Date) {
+    public init(
+        meetingID: MeetingID,
+        audioDirectory: String?,
+        heldAudioDirectories: [String] = [],
+        deletedAt: Date
+    ) {
         self.meetingID = meetingID
         self.audioDirectory = audioDirectory
+        self.heldAudioDirectories = heldAudioDirectories
         self.deletedAt = deletedAt
     }
 }
@@ -25,8 +33,11 @@ public protocol MeetingPurgeStore: Sendable {
 extension MeetingStore: MeetingPurgeStore {
     public func meetingPurgeCandidate(_ id: MeetingID) async throws -> MeetingPurgeCandidate? {
         guard let entry = try await deletedMeeting(id) else { return nil }
-        return MeetingPurgeCandidate(meetingID: id, audioDirectory: entry.meeting.audioDirectory,
-                                     deletedAt: entry.deletedAt)
+        return MeetingPurgeCandidate(
+            meetingID: id,
+            audioDirectory: entry.meeting.audioDirectory,
+            heldAudioDirectories: try await heldAudioDirectories(for: id),
+            deletedAt: entry.deletedAt)
     }
 
     public func meetingPurgeCandidates() async throws -> [MeetingPurgeCandidate] {
@@ -89,7 +100,8 @@ public struct PurgeMeeting: ApplicationUseCase {
               request.deletedBefore.map({ candidate.deletedAt < $0 }) ?? true else {
             return PurgeMeetingResult(audioRemovalSucceeded: true)
         }
-        if let relativePath = candidate.audioDirectory {
+        // A removed folder's hold row stays; its expiry finds nothing to delete.
+        for relativePath in candidate.heldAudioDirectories + [candidate.audioDirectory].compactMap({ $0 }) {
             do {
                 try await audioFiles.removeAudioDirectory(relativePath)
             } catch {

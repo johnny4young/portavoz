@@ -2385,7 +2385,7 @@
     {
       "path": "Sources/portavoz-app/MeetingMergeViews.swift",
       "category": "control",
-      "source": "Button(L10n.text(\"Merge meetings\"), action: onMerge)",
+      "source": "Button(L10n.text(\"Merge meetings\"), action: { onMerge(candidate.otherMeetingID) })",
       "occurrences": 1
     },
     {

@@ -537,6 +537,7 @@ export function appFeatures(filename) {
   }
   if (lowered.startsWith('productionsyncqualification')) return new Set(['production-sync']);
   if (lowered === 'meetingdetailbreadcrumbbar.swift') return new Set(['meeting-chrome']);
+  if (['meetingmergeviews.swift', 'meetingdetailmodel+merge.swift'].includes(lowered)) return new Set(['meeting-chrome']);
   if (lowered === 'detailnavigationhistory.swift') return new Set(['meeting-chrome', 'window-navigation']);
   if (lowered === 'librarycommands.swift') return new Set(['library', 'window-navigation']);
   if (lowered === 'pvsegmentedcontrol.swift') {

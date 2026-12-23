@@ -5456,7 +5456,8 @@ only after the pasteboard write succeeds.
 ### Merge meetings (`MeetingMergeBanner` & `MeetingMergeSheet`)
 
 When `MeetingMergeCandidatePolicy` finds an undismissed same-event peer within
-30 minutes (matching local `meeting.calendarEventID` or normalized title),
+30 minutes (matching local `meeting.calendarEventID` or `MeetingBriefLines.titleKey`,
+which keeps the time of default titles so unrelated recordings never match),
 `MeetingDetailView` renders `MeetingMergeBanner` (`detail-merge-banner`,
 `detail-merge-banner-confirm`, `detail-merge-banner-dismiss`) with a bordered
 surface and no leading accent bar. The `…` More menu in `MeetingDetailActionSection`
@@ -5469,6 +5470,12 @@ issue links, and preserved confirmed Radar items. `MeetingDetailModel.mergeWithM
 releases the active playback lease synchronously before invoking `MergeMeetings`
 (which reserves both directories, acquires `MeetingAudioDirectoryLock` in
 lexicographic order, acquires `.audioMerge` exclusive storage access, pads both
-channels to exact `delta` via `AudioChannelConcatenator`, commits atomically,
-and queues summary regeneration), navigating to `target` when started from `source`
-or restoring playback on failure.
+channels to exact `delta` via `AudioChannelConcatenator`, and commits atomically),
+then `AppServices.requeueSummary(of:)` queues the new summary and wakes its
+worker. It navigates to `target` when started from `source`, or restores playback
+on failure. `MergeMeetings` refuses, leaving both meetings unchanged, when the
+configured recordings folder is missing, when a meeting's audio folder holds no
+readable channel, when the volume lacks room for the merged channels, or when a
+written channel is shorter than its inputs. `delta` is never earlier than the end
+of the first transcript. Merged channels are 16-bit unless an imported PCM input
+is deeper.

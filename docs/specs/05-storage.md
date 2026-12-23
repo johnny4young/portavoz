@@ -2643,30 +2643,39 @@ Migration `v75` (`Schema+MeetingMerge.swift`) adds two local, unsynced tables:
 
 - `meetingMergeDismissal(pairKey TEXT PRIMARY KEY, dismissedAt DATETIME)` stores
   dismissed same-event merge pairs keyed canonically as `min(a,b):max(a,b)`.
-- `audioDirectoryHold(relativeDirectory TEXT PRIMARY KEY, expiresAt DATETIME)`
+- `audioDirectoryHold(relativeDirectory TEXT PRIMARY KEY, meetingID TEXT, expiresAt DATETIME)`
   retains a merged meeting's superseded `Audio/<uuid>` directory for a bounded
-  recovery window (7 days by default). `MeetingStore.referencedAudioDirectories(at:)`
-  unions live/tombstoned `meeting.audioDirectory`, live `audioAsset` parent
-  directories, and unexpired holds; once `expiresAt <= now`, `RunAudioStorageMaintenance`
-  reclaims the directory and deletes the hold row.
+  recovery window (7 days by default). `MeetingStore.referencedAudioDirectories()`
+  counts every hold as a reference, so orphan cleanup never offers a held
+  folder; once `expiresAt <= now`, `RunAudioStorageMaintenance` reclaims the
+  directory and deletes the hold row. Permanently deleting the meeting deletes
+  its held folders first. `meetingID` has no foreign key: a hold outlives its
+  meeting's row until the folder is gone.
 
 `MeetingStore.mergeMeeting(_:)` (`MeetingStore+Merge.swift`) executes inside one
 revision-fenced SQLite transaction:
 
 - Orders chronologically (`earlier -> target`, `later -> source`), refusing
-  active recordings, pending/running processing jobs, or overlapping sessions.
+  active recordings, pending/running processing jobs, overlapping sessions, or
+  audio `settledAudioOwner` does not admit (an interrupted capture still owns
+  its only files). `admitMeetingMerge` runs the same check before any file is
+  repaired or written.
 - Copies `source` rows into `target` with **fresh UUIDs** (never reparenting rows
   in-place) so CloudKit `MeetingStore+SyncReplay` never encounters primary-key
   collisions regardless of whether `target` or tombstoned `source` arrives first.
 - Unifies `isMe == 1` and matching `personID` speakers, mints sequential labels
   for anonymous speakers, shifts copied `segment`, `SegmentWordsCodec` word
   timings, `contextItem` (plus a continuity gap note), and `companionCard` /
-  `companionCardEvidence` timestamps by `+delta`.
+  `companionCardEvidence` timestamps by `+delta`. The gap note arrives already
+  localized from the app.
+- Excludes the result from Spotlight and Siri when either meeting was excluded.
 - Preserves all confirmed user records (`commitment`, `decisionContinuity`,
   `meetingQuestion`, `blockerGraph`, `topicContinuity`), invalidates only derived
   projections (`voiceColumns`, `meetingBriefSource`, `speakerNameProposal`,
   `skillOfferProposal`, `meetingMemoryGraph*` edges, corrected search projection),
   replaces `target`'s `audioAsset` rows atomically with the new sibling
-  `"Audio/<uuid>"` directory, increments `target.transcriptRevision`, recovers
-  transcription-error `needsAttention` back to `.ready`, and tombstones `source`
-  (`deletedAt = timestamp`).
+  `"Audio/<uuid>"` directory, retires `target`'s import authority (the merged
+  file is not the imported copy), increments `target.transcriptRevision`,
+  recovers transcription-error `needsAttention` back to `.ready` while
+  cancelling the failed job behind it, resets the summary readmission count, and
+  tombstones `source` (`deletedAt = timestamp`).

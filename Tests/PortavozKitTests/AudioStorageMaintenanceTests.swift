@@ -795,6 +795,37 @@ struct AudioStorageMaintenanceTests {
         #expect(!FileManager.default.fileExists(atPath: audio.path))
     }
 
+    @Test
+    func reclaimsASupersededFolderOnlyAfterItsHoldExpires() async throws {
+        let store = try MeetingStore.inMemory()
+        let base = try makeScratchRoot()
+        defer { try? FileManager.default.removeItem(at: base) }
+        let relativeDir = "Audio/\(UUID().uuidString)"
+        let folder = base.appendingPathComponent(relativeDir, isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let expiry = Date(timeIntervalSince1970: 1_790_000_000)
+        try await store.database.write { db in
+            try db.execute(
+                sql: "INSERT INTO audioDirectoryHold (relativeDirectory, meetingID, expiresAt) VALUES (?, ?, ?)",
+                arguments: [relativeDir, UUID().uuidString, expiry])
+        }
+        let location = RecordingsLocation(
+            defaultRoot: base, markerURL: base.appendingPathComponent("recordings-root.txt"))
+        let maintenance = makeMaintenance(store: store, root: base, location: location)
+        func sweep(at now: Date) async throws -> AudioStorageMaintenanceResult {
+            try await maintenance.execute(RunAudioStorageMaintenanceRequest(
+                autoCompression: .manual, retention: .keep, now: now))
+        }
+
+        _ = try await sweep(at: expiry.addingTimeInterval(-1))
+        #expect(FileManager.default.fileExists(atPath: folder.path))
+
+        let result = try await sweep(at: expiry.addingTimeInterval(1))
+        #expect(result.deletedAudioCount == 1)
+        #expect(!FileManager.default.fileExists(atPath: folder.path))
+        #expect(try await store.expiredAudioDirectoryHolds(at: .distantFuture).isEmpty)
+    }
+
     private func seedTrashedMeeting(
         store: MeetingStore,
         title: String

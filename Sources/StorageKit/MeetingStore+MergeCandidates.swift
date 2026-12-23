@@ -65,7 +65,7 @@ extension MeetingStore {
             let firstMeeting = try Self.requireLiveMeeting(firstID, in: db)
             let secondMeeting = try Self.requireLiveMeeting(secondID, in: db)
             guard let ordered = MeetingMergeTimeline.canonicalPair(firstMeeting, secondMeeting) else {
-                throw StorageError.meetingMergeUnavailable("meetings are identical or overlap in time")
+                throw StorageError.meetingMergeOverlap
             }
             return try Self.buildPreflightSummary(target: ordered.target, source: ordered.source, in: db)
         }

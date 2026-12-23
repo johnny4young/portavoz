@@ -188,13 +188,11 @@ final class MergeMeetingsTests: XCTestCase {
         XCTAssertEqual(micDur, 5.5, accuracy: 0.15)
         XCTAssertEqual(sysDur, 5.5, accuracy: 0.2)
 
-        // Verify DB state of target (cleared needsAttention, summary job queued -> .processing) and tombstoned source.
+        // Verify DB state of target (cleared needsAttention) and tombstoned source.
         let loadedDetail = try await store.detail(earlier.id)
         let detail = try XCTUnwrap(loadedDetail)
-        XCTAssertEqual(detail.meeting.lifecycleState, .processing)
+        XCTAssertEqual(detail.meeting.lifecycleState, .ready)
         XCTAssertNil(detail.meeting.lastProcessingError)
-        let queuedJobs = try await store.processingJobs(for: earlier.id)
-        XCTAssertTrue(queuedJobs.contains { $0.kind == .summary && $0.state == .pending })
         XCTAssertEqual(detail.meeting.transcriptRevision, 2)
         XCTAssertEqual(detail.meeting.endedAt!.timeIntervalSince(detail.meeting.startedAt), mergedDuration, accuracy: 0.01)
         let liveSource = try await store.liveMeeting(later.id)
@@ -225,15 +223,10 @@ final class MergeMeetingsTests: XCTestCase {
         let contextItems = try await store.contextItems(for: earlier.id)
         XCTAssertTrue(contextItems.contains { $0.content.contains("Session resumed after") })
 
-        // audioDirectoryHold protects old dir1 before expiry and releases it after expiry.
-        let referencedBefore = try await store.referencedAudioDirectories(at: mergeNow.addingTimeInterval(600))
-        XCTAssertTrue(referencedBefore.contains(dir1))
-        XCTAssertTrue(referencedBefore.contains(newRelDir))
+        // Maintenance may reclaim old dir1 only after its hold expires.
         let expiredBefore = try await store.expiredAudioDirectoryHolds(at: mergeNow.addingTimeInterval(600))
         XCTAssertTrue(expiredBefore.isEmpty)
 
-        let referencedAfter = try await store.referencedAudioDirectories(at: mergeNow.addingTimeInterval(4_000))
-        XCTAssertFalse(referencedAfter.contains(dir1))
         let expiredAfter = try await store.expiredAudioDirectoryHolds(at: mergeNow.addingTimeInterval(4_000))
         XCTAssertEqual(expiredAfter, [dir1])
     }
@@ -279,7 +272,7 @@ final class MergeMeetingsTests: XCTestCase {
 
         // Text-only merge succeeds using metadata duration (120s).
         let textOnlyResult = try await useCase.execute(
-            MergeMeetingsRequest(firstMeetingID: m1.id, secondMeetingID: m2.id, enqueueSummaryRegeneration: false))
+            MergeMeetingsRequest(firstMeetingID: m1.id, secondMeetingID: m2.id))
         XCTAssertEqual(textOnlyResult.offsetSeconds, 120, accuracy: 0.01)
         XCTAssertNil(textOnlyResult.newAudioDirectory)
 
@@ -418,5 +411,5 @@ private struct TestAudioResolver: MeetingAudioChannelResolving {
 
 private struct TestAudioRoot: MeetingMergeAudioRootResolving {
     let root: URL
-    func currentAudioRoot() -> URL { root }
+    func availableAudioRoot() -> URL? { root }
 }

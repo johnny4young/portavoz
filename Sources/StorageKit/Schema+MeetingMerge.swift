@@ -11,6 +11,9 @@ extension StorageSchema {
             }
             try db.create(table: "audioDirectoryHold") { table in
                 table.primaryKey("relativeDirectory", .text).notNull()
+                // No foreign key: the hold must outlive its meeting's row until
+                // the folder is really gone.
+                table.column("meetingID", .text).notNull()
                 table.column("expiresAt", .datetime).notNull()
             }
             try db.create(

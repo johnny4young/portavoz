@@ -5,19 +5,19 @@ import Foundation
 public enum MeetingMergeTimeline {
     /// Computes the exact timeline offset (`delta`) added to the later
     /// meeting's audio and transcript timestamps. Prefers the maximum real
-    /// audio channel duration of the earlier meeting and falls back to metadata
-    /// duration only when no audio files exist.
+    /// audio channel duration of the earlier meeting, falls back to metadata
+    /// duration when no audio files exist, and never starts the later meeting
+    /// before the earlier transcript ends.
     public static func offsetSeconds(
         earlierAudioDuration: TimeInterval?,
-        earlierMetadataDuration: TimeInterval?
+        earlierMetadataDuration: TimeInterval?,
+        earlierTranscriptEnd: TimeInterval?
     ) -> TimeInterval {
-        if let audio = earlierAudioDuration, audio.isFinite, audio > 0 {
-            return audio
+        func positive(_ value: TimeInterval?) -> TimeInterval? {
+            value.flatMap { $0.isFinite && $0 > 0 ? $0 : nil }
         }
-        if let metadata = earlierMetadataDuration, metadata.isFinite, metadata > 0 {
-            return metadata
-        }
-        return 0
+        let recorded = positive(earlierAudioDuration) ?? positive(earlierMetadataDuration) ?? 0
+        return max(recorded, positive(earlierTranscriptEnd) ?? 0)
     }
 
     /// Orders two meetings chronologically (`earlier -> target`, `later -> source`),
@@ -39,7 +39,7 @@ public enum MeetingMergeTimeline {
         return (target: ordered.0, source: ordered.1)
     }
 
-    /// Human-readable English gap text stored in the continuity context note.
+    /// Unit symbols read the same in English and Spanish.
     public static func gapDescription(_ seconds: TimeInterval) -> String {
         let clamped = max(0, Int(seconds.rounded()))
         let minutes = clamped / 60
@@ -158,21 +158,6 @@ public enum MeetingMergeCandidatePolicy {
         return lhs < rhs ? "\(lhs):\(rhs)" : "\(rhs):\(lhs)"
     }
 
-    /// Normalizes a meeting title for same-event matching by stripping common
-    /// date/time prefixes and folding case, diacritics, and whitespace.
-    public static func normalizedTitle(_ title: String) -> String {
-        var working = title.trimmingCharacters(in: .whitespacesAndNewlines)
-        let prefixPattern = #"^(?:\d{4}-\d{2}-\d{2}|\d{1,2}[:.]\d{2})\s+"#
-        while let range = working.range(of: prefixPattern, options: .regularExpression) {
-            working.removeSubrange(range)
-            working = working.trimmingCharacters(in: .whitespacesAndNewlines)
-        }
-        return working
-            .folding(options: [.caseInsensitive, .diacriticInsensitive], locale: Locale(identifier: "en_US_POSIX"))
-            .split(whereSeparator: \.isWhitespace)
-            .joined(separator: " ")
-    }
-
     public static func suggestedCandidate(
         for subject: MeetingMergeCandidateInput,
         from peers: [MeetingMergeCandidateInput],
@@ -212,8 +197,9 @@ public enum MeetingMergeCandidatePolicy {
            !leftEvent.isEmpty, leftEvent == rightEvent {
             matchReason = .sameCalendarEvent
         } else {
-            let leftTitle = normalizedTitle(earlier.title)
-            let rightTitle = normalizedTitle(later.title)
+            // The key keeps a default title's time, so two unrelated "Meeting"s never match.
+            let leftTitle = MeetingBriefLines.titleKey(earlier.title)
+            let rightTitle = MeetingBriefLines.titleKey(later.title)
             guard !leftTitle.isEmpty, leftTitle == rightTitle else { return nil }
             matchReason = .sameNormalizedTitle
         }
