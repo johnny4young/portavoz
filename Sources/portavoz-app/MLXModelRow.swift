@@ -6,11 +6,17 @@ import SwiftUI
 /// running download instead of waiting for it.
 struct MLXModelRow: View {
     let library: MLXModelLibrary
+    let answersAvailable: Bool
+    var freeDiskGB: Int?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
+            if library.shouldSuggestMigration(freeDiskGB: freeDiskGB) {
+                migrationBanner
+            }
             ForEach(ModelCatalog.mlxSummaryProfiles) { profile in
-                MLXProfileRow(library: library, profile: profile)
+                MLXProfileRow(
+                    library: library, profile: profile, answersAvailable: answersAvailable, freeDiskGB: freeDiskGB)
                     .task { await library.refresh(profile.descriptor) }
             }
             ForEach(library.retiredInstalled) { legacy in
@@ -30,6 +36,33 @@ struct MLXModelRow: View {
                 await library.refresh(legacy)
             }
         }
+    }
+
+    private var migrationBanner: some View {
+        HStack(alignment: .center, spacing: 10) {
+            PVStatusIcon(.warning)
+            Text(L10n.format(
+                "Your active model uses too much memory for this Mac. %@ fits better.",
+                library.recommendedProfile(freeDiskGB: freeDiskGB).modelLabel))
+                .font(.caption)
+                .foregroundStyle(PVDesign.ink2)
+                .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 8)
+            Button("Switch to Recommended") {
+                library.applyRecommendation(freeDiskGB: freeDiskGB)
+            }
+            .controlSize(.small)
+            .accessibilityIdentifier("settings-mlx-switch-recommended")
+        }
+        .padding(10)
+        .background(
+            PVDesign.caution.opacity(0.08),
+            in: RoundedRectangle(cornerRadius: PVDesign.radiusSmall, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: PVDesign.radiusSmall, style: .continuous)
+                .strokeBorder(PVDesign.caution.opacity(0.25), lineWidth: 1))
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("settings-mlx-migration-banner")
     }
 
     private func retiredRow(_ legacy: ModelDescriptor) -> some View {
@@ -57,6 +90,8 @@ struct MLXModelRow: View {
 private struct MLXProfileRow: View {
     let library: MLXModelLibrary
     let profile: MLXSummaryProfile
+    let answersAvailable: Bool
+    let freeDiskGB: Int?
 
     private var suffix: String { profile.accessibilitySuffix }
     private var installed: Bool { library.installedIDs.contains(profile.id) }
@@ -75,7 +110,7 @@ private struct MLXProfileRow: View {
                         Text(verbatim: "\(L10n.text(profile.titleKey)) — \(profile.modelLabel)")
                             .font(.callout)
                             .foregroundStyle(PVDesign.ink)
-                        if library.recommendedProfile.id == profile.id {
+                        if library.recommendedProfile(freeDiskGB: freeDiskGB).id == profile.id {
                             Text("Recommended")
                                 .font(.caption2.weight(.semibold))
                                 .foregroundStyle(PVDesign.green)
@@ -97,6 +132,14 @@ private struct MLXProfileRow: View {
                 HStack(spacing: 8) {
                     radio(false).hidden()
                     status
+                }
+                if library.activeProfile?.id == profile.id,
+                   library.showsCompactNote(answersAvailable: answersAvailable) {
+                    HStack(spacing: 8) {
+                        radio(false).hidden()
+                        caption(L10n.text("Live answers need Compact"))
+                            .accessibilityIdentifier("settings-mlx-live-needs-compact")
+                    }
                 }
             }
 
@@ -218,14 +261,20 @@ private struct MLXProfileRow: View {
         case .failed(let message):
             return message
         case .idle:
+            let fit = library.memoryFit(profile)
             if !checked {
                 return L10n.text("Verifying model integrity…")
             } else if installed {
+                if fit != .normal {
+                    return L10n.format("Downloaded · high memory use · %@", sizeText)
+                }
                 return L10n.text("Downloaded · ") + sizeText
-            } else if !library.fitsMemory(profile) {
-                return L10n.format("Needs more memory than this Mac has · %@", sizeText)
+            } else if fit == .blocked {
+                return L10n.format("Leaves too little free memory · %@", sizeText)
             } else if library.targetID == profile.id {
                 return L10n.format("Becomes active after download · %@", sizeText)
+            } else if fit == .selectableWithWarning {
+                return L10n.format("High memory use · %@", sizeText)
             } else {
                 return L10n.text("Not downloaded · ") + sizeText
             }

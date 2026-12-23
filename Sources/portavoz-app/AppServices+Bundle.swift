@@ -226,7 +226,7 @@ private struct AppImportMeetingBundleDocuments: ImportMeetingBundleDocuments {
     }
 }
 
-private struct AppImportMeetingBundleFiles: ImportMeetingBundleFiles {
+struct AppImportMeetingBundleFiles: ImportMeetingBundleFiles {
     let root: URL
 
     func stageBundleAudio(
@@ -234,7 +234,7 @@ private struct AppImportMeetingBundleFiles: ImportMeetingBundleFiles {
         meetingID: MeetingID
     ) async throws -> ImportedMeetingBundleAudio {
         let root = root
-        return try await Task.detached(priority: .utility) {
+        let task = Task.detached(priority: .utility) {
             let relativeDirectory = "Audio/\(meetingID.rawValue.uuidString)"
             let directory = root.appendingPathComponent(
                 relativeDirectory,
@@ -251,11 +251,13 @@ private struct AppImportMeetingBundleFiles: ImportMeetingBundleFiles {
                     relativeDirectory)
             }
             do {
+                try Task.checkCancellation()
                 try files.createDirectory(
                     at: directory,
                     withIntermediateDirectories: true,
                     attributes: [.posixPermissions: 0o700])
                 for attachment in attachments {
+                    try Task.checkCancellation()
                     let filename =
                         "\(attachment.channel.rawValue).\(attachment.fileExtension)"
                     let file = directory.appendingPathComponent(filename)
@@ -266,22 +268,26 @@ private struct AppImportMeetingBundleFiles: ImportMeetingBundleFiles {
                     }
                     try? files.setAttributes([.posixPermissions: 0o600], ofItemAtPath: file.path)
                 }
+                try Task.checkCancellation()
                 return ImportedMeetingBundleAudio(
                     relativeDirectory: relativeDirectory)
             } catch {
                 try? files.removeItem(at: directory)
                 throw error
             }
-        }.value
+        }
+        return try await withTaskCancellationHandler {
+            try await task.value
+        } onCancel: {
+            task.cancel()
+        }
     }
 
     func discardBundleAudio(_ audio: ImportedMeetingBundleAudio) async throws {
-        let directory = root.appendingPathComponent(
-            audio.relativeDirectory,
-            isDirectory: true)
+        let root = root
+        let relativeDirectory = audio.relativeDirectory
         try await Task.detached(priority: .utility) {
-            guard FileManager.default.fileExists(atPath: directory.path) else { return }
-            try FileManager.default.removeItem(at: directory)
+            try RecordingsLocation.removeAudioDirectory(relativeDirectory, in: [root])
         }.value
     }
 }

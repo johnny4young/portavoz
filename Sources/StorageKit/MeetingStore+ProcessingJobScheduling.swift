@@ -3,6 +3,27 @@ import GRDB
 import PortavozCore
 
 extension MeetingStore {
+    /// True for the first caller only: the external action for a finished
+    /// meeting runs once, whatever its jobs do later.
+    public func claimPostMeetingAction(
+        for meetingID: MeetingID,
+        at timestamp: Date = Date()
+    ) async throws -> Bool {
+        let key = meetingID.rawValue.uuidString
+        return try await database.write { db in
+            try db.execute(
+                sql: """
+                    INSERT INTO outboxEvent (
+                        id, aggregateID, kind, idempotencyKey, payloadJSON,
+                        state, attempts, createdAt, deliveredAt
+                    ) VALUES (?, ?, 'post-meeting-action', ?, '{}', 'delivered', 1, ?, ?)
+                    ON CONFLICT(idempotencyKey) DO NOTHING
+                    """,
+                arguments: [UUID().uuidString, key, "post-meeting-action:\(key)", timestamp, timestamp])
+            return db.changesCount > 0
+        }
+    }
+
     /// Earliest durable wake-up for the worker's supported kinds. Deadlines
     /// that became due after the last claim request an immediate wake.
     /// Unscheduled pending work stays signal-driven, including suspension.

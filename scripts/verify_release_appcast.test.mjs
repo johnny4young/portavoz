@@ -1,12 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {spawnSync} from 'node:child_process';
+import {generateKeyPairSync, sign} from 'node:crypto';
 import {mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join, resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {
   AppcastValidationError,
+  BUNDLE_IDENTIFIER,
   MAXIMUM_APPCAST_BYTES,
   MINIMUM_SYSTEM_VERSION,
   SPARKLE_NAMESPACE,
@@ -16,7 +18,30 @@ import {
 
 const ROOT = resolve(fileURLToPath(new URL('..', import.meta.url)));
 const SCRIPT = join(ROOT, 'scripts', 'verify_release_appcast.mjs');
-const VALID_SIG = Buffer.alloc(64, 0x73).toString('base64');
+const SIGN_WARNING =
+  '<!-- sparkle-sign-warning:\n'
+  + 'IMPORTANT: This file was signed by Sparkle. Any modifications to this file requires re-signing this file with generate_appcast or sign_update! The signed signature will be embedded at the end of this file.\n'
+  + '-->';
+
+function createEd25519KeyPair() {
+  const {privateKey, publicKey} = generateKeyPairSync('ed25519');
+  const rawPublicKey = publicKey.export({format: 'der', type: 'spki'}).subarray(-32);
+  return {privateKey, publicKey, publicKeyBase64: rawPublicKey.toString('base64')};
+}
+
+function appendSignatureBlock(payloadBytes, privateKey, {lengthOverride, signatureOverride, trailing = '\n'} = {}) {
+  const sig = signatureOverride ?? sign(null, payloadBytes, privateKey).toString('base64');
+  const len = lengthOverride ?? payloadBytes.length;
+  const block = Buffer.from(
+    `<!-- sparkle-signatures:\nedSignature: ${sig}\nlength: ${len}\n-->${trailing}`,
+    'utf8',
+  );
+  return Buffer.concat([payloadBytes, block]);
+}
+
+function validate(fx) {
+  return validateAppcast(fx.appcastPath, fx.version, fx.build, fx.dmgPath, fx.notesPath, fx.publicKeyPath);
+}
 
 function buildFixture(overrides = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'verify-appcast-'));
@@ -29,26 +54,49 @@ function buildFixture(overrides = {}) {
     overrides.url ??
     `https://github.com/johnny4young/portavoz/releases/latest/download/${dmgName}`;
   const length = overrides.length ?? String(dmgBytes.length);
-  const signature = overrides.signature === undefined ? VALID_SIG : overrides.signature;
   const minSys = overrides.minimumSystem ?? MINIMUM_SYSTEM_VERSION;
   const prefix = overrides.prefix ?? 'sparkle';
   const description =
     overrides.description ?? `<description><![CDATA[${notesText}]]></description>`;
+  const keyPair = overrides.keyPair ?? createEd25519KeyPair();
+  const signature = overrides.signature === undefined
+    ? sign(null, dmgBytes, keyPair.privateKey).toString('base64')
+    : overrides.signature;
 
   const dmgPath = join(dir, dmgName);
   const notesPath = join(dir, `Portavoz-${version}.html`);
   const appcastPath = join(dir, 'appcast.xml');
+  const publicKeyPath = join(dir, 'sparkle-public-key');
 
   writeFileSync(dmgPath, dmgBytes);
   writeFileSync(notesPath, overrides.rawNotes ?? Buffer.from(notesText, 'utf8'));
+  if (overrides.symlinkPublicKey) {
+    const target = join(dir, 'outside-key');
+    writeFileSync(target, `${keyPair.publicKeyBase64}\n`, 'utf8');
+    symlinkSync(target, publicKeyPath);
+  } else {
+    writeFileSync(
+      publicKeyPath,
+      overrides.rawPublicKey !== undefined ? overrides.rawPublicKey : `${keyPair.publicKeyBase64}\n`,
+    );
+  }
+
+  let bundleIdXml;
+  if (overrides.bundleIdentifierXml !== undefined) {
+    bundleIdXml = overrides.bundleIdentifierXml;
+  } else if (overrides.bundleIdentifier === null) {
+    bundleIdXml = '';
+  } else {
+    const value = overrides.bundleIdentifier ?? BUNDLE_IDENTIFIER;
+    bundleIdXml = `    <${prefix}:bundleIdentifier>${value}</${prefix}:bundleIdentifier>\n`;
+  }
 
   const sigAttr = signature === null ? '' : ` ${prefix}:edSignature="${signature}"`;
   const xml =
     overrides.xml ??
-    `<?xml version="1.0" standalone="yes"?>
-<rss xmlns:${prefix}="${SPARKLE_NAMESPACE}" version="2.0">
+    `<?xml version="1.0" standalone="yes"?>${SIGN_WARNING}<rss xmlns:${prefix}="${SPARKLE_NAMESPACE}" version="2.0">
   <channel>
-    <item>
+${bundleIdXml}    <item>
       <${prefix}:version>${overrides.xmlBuild ?? build}</${prefix}:version>
       <${prefix}:shortVersionString>${overrides.xmlVersion ?? version}</${prefix}:shortVersionString>
       <${prefix}:minimumSystemVersion>${minSys}</${prefix}:minimumSystemVersion>
@@ -56,18 +104,41 @@ function buildFixture(overrides = {}) {
       <enclosure url="${url}" length="${length}" type="application/octet-stream"${sigAttr}/>
     </item>
   </channel>
-</rss>
-`;
+</rss>`;
+
+  const payloadBytes = Buffer.from(xml, 'utf8');
+  const signingKey = overrides.signingPrivateKey ?? keyPair.privateKey;
+  let finalBytes;
+  if (overrides.unsigned) {
+    finalBytes = payloadBytes;
+  } else {
+    finalBytes = appendSignatureBlock(payloadBytes, signingKey, {
+      lengthOverride: overrides.feedLength,
+      signatureOverride: overrides.feedSignature,
+      trailing: overrides.trailingAfterSignature ?? '\n',
+    });
+  }
 
   if (overrides.symlinkAppcast) {
     const target = join(dir, 'outside.xml');
-    writeFileSync(target, xml, 'utf8');
+    writeFileSync(target, finalBytes);
     symlinkSync(target, appcastPath);
   } else {
-    writeFileSync(appcastPath, xml, 'utf8');
+    writeFileSync(appcastPath, finalBytes);
   }
 
-  return {dir, appcastPath, version, build, dmgPath, notesPath};
+  const signBytes = bytes => appendSignatureBlock(bytes, signingKey);
+  return {
+    dir,
+    appcastPath,
+    version,
+    build,
+    dmgPath,
+    notesPath,
+    publicKeyPath,
+    keyPair,
+    signBytes,
+  };
 }
 
 test('accepts a valid signed appcast with CDATA or entity-escaped notes and custom namespace prefix', () => {
@@ -91,6 +162,8 @@ test('accepts a valid signed appcast with CDATA or entity-escaped notes and cust
           fx.dmgPath,
           '--notes',
           fx.notesPath,
+          '--public-key',
+          fx.publicKeyPath,
         ],
         {encoding: 'utf8'},
       );
@@ -99,6 +172,33 @@ test('accepts a valid signed appcast with CDATA or entity-escaped notes and cust
     } finally {
       rmSync(fx.dir, {recursive: true, force: true});
     }
+  }
+});
+
+test('CLI requires --public-key', () => {
+  const fx = buildFixture();
+  try {
+    const result = spawnSync(
+      process.execPath,
+      [
+        SCRIPT,
+        '--appcast',
+        fx.appcastPath,
+        '--version',
+        fx.version,
+        '--build',
+        fx.build,
+        '--dmg',
+        fx.dmgPath,
+        '--notes',
+        fx.notesPath,
+      ],
+      {encoding: 'utf8'},
+    );
+    assert.equal(result.status, 64);
+    assert.match(result.stderr, /missing required option --public-key/);
+  } finally {
+    rmSync(fx.dir, {recursive: true, force: true});
   }
 });
 
@@ -122,8 +222,102 @@ test('rejects mismatched version, minimum system version, URL, length, signature
     const fx = buildFixture(overrides);
     try {
       assert.throws(
-        () => validateAppcast(fx.appcastPath, fx.version, fx.build, fx.dmgPath, fx.notesPath),
+        () => validate(fx),
         error => error instanceof AppcastValidationError && pattern.test(error.message),
+      );
+    } finally {
+      rmSync(fx.dir, {recursive: true, force: true});
+    }
+  }
+});
+
+test('rejects missing, malformed, or tampered feed signatures, public keys, and bundle identifiers', () => {
+  const otherKey = createEd25519KeyPair();
+  const cases = [
+    [{rawPublicKey: ''}, /Sparkle public key/],
+    [{rawPublicKey: 'not-base64!!!'}, /Sparkle public key/],
+    [{rawPublicKey: Buffer.alloc(16, 0x11).toString('base64')}, /Sparkle public key/],
+    [{symlinkPublicKey: true}, /must not be a symbolic link/],
+    [{bundleIdentifier: null}, /bundleIdentifier/],
+    [{bundleIdentifier: 'com.other.app'}, /bundleIdentifier/],
+    [
+      {
+        bundleIdentifierXml:
+          `    <sparkle:bundleIdentifier>${BUNDLE_IDENTIFIER}</sparkle:bundleIdentifier>\n`
+          + `    <sparkle:bundleIdentifier>${BUNDLE_IDENTIFIER}</sparkle:bundleIdentifier>\n`,
+      },
+      /bundleIdentifier/,
+    ],
+    [{unsigned: true}, /sparkle-signatures/],
+    [{feedSignature: 'not-base64!!!'}, /edSignature/],
+    [{feedSignature: Buffer.alloc(32, 0x73).toString('base64')}, /edSignature/],
+    [{feedLength: 1}, /length/],
+    [{feedLength: 'not-a-number'}, /exactly one sparkle-signatures/],
+    [{trailingAfterSignature: '\nextra'}, /exactly one sparkle-signatures/],
+    [{signingPrivateKey: otherKey.privateKey}, /signature verification failed/],
+  ];
+
+  for (const [overrides, pattern] of cases) {
+    const fx = buildFixture(overrides);
+    try {
+      assert.throws(
+        () => validate(fx),
+        error => error instanceof AppcastValidationError && pattern.test(error.message),
+        String(pattern),
+      );
+    } finally {
+      rmSync(fx.dir, {recursive: true, force: true});
+    }
+  }
+
+  // Tampered XML after signing (preserving exact byte length) fails signature verification.
+  {
+    const fx = buildFixture();
+    try {
+      const signed = readFileSync(fx.appcastPath);
+      const tampered = Buffer.from(signed);
+      const pos = tampered.indexOf('Fixes');
+      tampered[pos] = 'X'.charCodeAt(0);
+      writeFileSync(fx.appcastPath, tampered);
+      assert.throws(
+        () => validate(fx),
+        error => error instanceof AppcastValidationError && /signature verification failed/.test(error.message),
+      );
+    } finally {
+      rmSync(fx.dir, {recursive: true, force: true});
+    }
+  }
+
+  // Unsigned bytes appended between a validly signed prefix and the signature block fail on length mismatch.
+  {
+    const fx = buildFixture();
+    try {
+      const signed = readFileSync(fx.appcastPath);
+      const sigIdx = signed.indexOf('<!-- sparkle-signatures:');
+      const withUnsignedGap = Buffer.concat([
+        signed.subarray(0, sigIdx),
+        Buffer.from('<!-- unsigned -->', 'utf8'),
+        signed.subarray(sigIdx),
+      ]);
+      writeFileSync(fx.appcastPath, withUnsignedGap);
+      assert.throws(
+        () => validate(fx),
+        error => error instanceof AppcastValidationError && /length does not match signed byte count/.test(error.message),
+      );
+    } finally {
+      rmSync(fx.dir, {recursive: true, force: true});
+    }
+  }
+
+  // Duplicate sparkle-signatures block fails closed even when the outer block is validly signed.
+  {
+    const fx = buildFixture();
+    try {
+      const firstSigned = readFileSync(fx.appcastPath);
+      writeFileSync(fx.appcastPath, fx.signBytes(firstSigned));
+      assert.throws(
+        () => validate(fx),
+        error => error instanceof AppcastValidationError && /exactly one sparkle-signatures/.test(error.message),
       );
     } finally {
       rmSync(fx.dir, {recursive: true, force: true});
@@ -154,12 +348,22 @@ test('parseXml rejects what an XML parser would, and accepts an empty comment', 
 });
 
 test('rejects an appcast whose structure or size the release must not ship', () => {
-  const rewrite = (fx, transform) => writeFileSync(fx.appcastPath, transform(readFileSync(fx.appcastPath, 'utf8')));
+  const rewrite = (fx, transform) => {
+    const raw = readFileSync(fx.appcastPath, 'latin1');
+    const sigIdx = raw.indexOf('<!-- sparkle-signatures:');
+    const unsigned = raw.slice(0, sigIdx);
+    writeFileSync(fx.appcastPath, fx.signBytes(Buffer.from(transform(unsigned), 'latin1')));
+  };
   const cases = [
     [fx => rewrite(fx, xml => xml.replace(/<item>[\s\S]*<\/item>/, match => match + match)), /exactly one item/],
     [fx => rewrite(fx, xml => xml.replace(/<enclosure[^>]*\/>/, match => match + match)), /exactly one enclosure/],
     [fx => rewrite(fx, xml => xml.replace('<item>', '<group><item>').replace('</item>', '</item></group>')), /exactly one item/],
-    [fx => rewrite(fx, xml => xml.replace(SPARKLE_NAMESPACE, 'http://example.com/not-sparkle')), /version\/build does not match/],
+    [fx => rewrite(fx, xml => xml.replace(SPARKLE_NAMESPACE, 'http://example.com/not-sparkle')), /bundleIdentifier/],
+    [fx => rewrite(fx, xml => xml.replace('<rss ', '<feed ').replace('</rss>', '</feed>')), /root element must be rss/],
+    [fx => rewrite(fx, xml => xml.replace('</channel>', '</channel><channel/>')), /exactly one channel/],
+    // A signed 0xff byte inside a comment: only the fatal UTF-8 decoding rejects it.
+    [fx => rewrite(fx, xml => xml.replace('<channel>', '<!-- \xff --><channel>')), /not valid XML/],
+    [fx => writeFileSync(fx.dmgPath, 'dmh'), /does not match the release DMG/],
     [fx => writeFileSync(fx.appcastPath, ''), /invalid byte size/],
     [fx => writeFileSync(fx.appcastPath, Buffer.alloc(MAXIMUM_APPCAST_BYTES + 1, 0x20)), /invalid byte size/],
   ];
@@ -168,7 +372,7 @@ test('rejects an appcast whose structure or size the release must not ship', () 
     try {
       mutate(fx);
       assert.throws(
-        () => validateAppcast(fx.appcastPath, fx.version, fx.build, fx.dmgPath, fx.notesPath),
+        () => validate(fx),
         error => error instanceof AppcastValidationError && pattern.test(error.message),
         String(pattern),
       );
@@ -183,7 +387,7 @@ test('rejects an appcast whose structure or size the release must not ship', () 
     const fx = buildFixture(overrides);
     try {
       assert.throws(
-        () => validateAppcast(fx.appcastPath, fx.version, fx.build, fx.dmgPath, fx.notesPath),
+        () => validate(fx),
         error => error instanceof AppcastValidationError && pattern.test(error.message),
       );
     } finally {

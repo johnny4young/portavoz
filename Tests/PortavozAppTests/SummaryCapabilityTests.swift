@@ -165,6 +165,42 @@ final class SummaryCapabilityTests: XCTestCase {
         XCTAssertEqual(operation, .askAnswerGeneration)
     }
 
+    func testAskAnswersWithTheCaptureModelWhileRecording() async {
+        func model(_ name: String) -> AppMLXSummaryModel {
+            AppMLXSummaryModel(descriptor: ModelCatalog.mlxQwen35, directory: URL(fileURLWithPath: "/\(name)"))
+        }
+        for (capture, expected) in [("compact", "/compact"), (nil, "/selected")] as [(String?, String)] {
+            let live = capture.map(model)
+            let selected = model("selected")
+            let resolver = AppSummaryRegenerationProviderResolver(
+                defaultEngine: .mlx,
+                ollamaModel: nil,
+                mlxModel: { selected },
+                captureMLXModel: { live },
+                mlxProvider: { _, _ in SummaryCapabilityProviderStub() },
+                foundationModelsCapability: .unavailable("unused"),
+                gateway: TestDataEgressGateway())
+            guard case .available = await resolver.resolveAsk(mlxProvider: { directory, _ in
+                XCTAssertEqual(directory.path, expected)
+                return RAGCapabilityProviderStub()
+            }) else { return XCTFail("an installed model answers") }
+            let imported = AppSummaryRegenerationProviderResolver(
+                defaultEngine: .mlx,
+                ollamaModel: nil,
+                mlxModel: { selected },
+                captureMLXModel: { live },
+                mlxProvider: { model, _ in
+                    XCTAssertEqual(model.directory.path, expected, "an import cannot wait for the recording")
+                    return SummaryCapabilityProviderStub()
+                },
+                foundationModelsCapability: .unavailable("unused"),
+                gateway: TestDataEgressGateway())
+            guard case .available = await imported.yieldingToCapture.resolve(override: nil) else {
+                return XCTFail("an installed model summarizes")
+            }
+        }
+    }
+
     func testManualAskResolvesVerifiedMLXWithoutAppleIntelligenceOrFallback() async throws {
         let directory = URL(fileURLWithPath: "/verified/model", isDirectory: true)
         let provider = RAGCapabilityProviderStub()

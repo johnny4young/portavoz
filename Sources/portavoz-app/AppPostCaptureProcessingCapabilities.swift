@@ -135,21 +135,31 @@ final class AppPostCaptureProcessingCapabilities:
         CustomRecipeStore.byID(id)
     }
 
+    func hasPostMeetingAction() async -> Bool {
+        !ProcessInfo.processInfo.arguments.contains("-use-temp-store") && PostMeetingShortcut.configuredName != nil
+    }
+
     func runPostMeetingAction(for meetingID: MeetingID) async {
-        guard !ProcessInfo.processInfo.arguments.contains("-use-temp-store"),
-              let services
-        else { return }
+        guard let services else { return }
         do {
-            guard let detail = try await services.store.detail(meetingID) else { return }
-            let summary = try await services.store.summary(meetingID)?.draft
-            PostMeetingShortcut.runIfConfigured(markdown: MeetingExporter.markdown(
-                meeting: detail.meeting,
-                speakers: detail.speakers,
-                segments: detail.segments,
-                summary: summary))
+            guard let markdown = try await Self.postMeetingMarkdown(for: meetingID, store: services.store)
+            else { return }
+            PostMeetingShortcut.runIfConfigured(markdown: markdown)
         } catch {
             PostCaptureProcessingCoordinator.logPostMeetingActionFailure(error)
         }
+    }
+
+    /// The transcript with the corrections the summary beside it was written from.
+    static func postMeetingMarkdown(for meetingID: MeetingID, store: MeetingStore) async throws -> String? {
+        guard let detail = try await QueryMeetingLibrary.local(store: store).detail(meetingID)?.asSummarized()
+        else { return nil }
+        return MeetingExporter.markdown(
+            meeting: detail.meeting,
+            speakers: detail.activeSpeakers,
+            segments: try detail.transcriptGenerationMaterial().segments,
+            summary: detail.summary,
+            actionItemOwners: detail.speakers)
     }
 
     func schedulePostCaptureIdleRelease() {

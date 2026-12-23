@@ -862,10 +862,10 @@ final class SettingsUITests: PortavozUITestCase {
 
     @MainActor
     func testMLXDownloadPausesResumesAndCancelsWhileTheInstalledModelStaysActive() throws {
-        let app = try XCUIApplication.portavoz(openSettings: true)
+        let app = try XCUIApplication.portavoz(simulateNoAppleIntelligence: true, openSettings: true)
         app.launchArguments.append("-enable-mlx-download-fixture")
         app.launchEnvironment["PORTAVOZ_UI_TEST_DEFAULTS"] =
-            #"{"summaryEngine":"mlx"}"#
+            #"{"summaryEngine":"mlx","selectedMLXModelID":"qwen3.5-35b-a3b-4bit"}"#
         app.launchPortavoz()
         defer { finishUITestApplication(app) }
 
@@ -873,13 +873,18 @@ final class SettingsUITests: PortavozUITestCase {
             "settings-category-intelligence",
             revealing: "settings-mlx-select-compact",
             in: app)
-        let compact = app.buttons["settings-mlx-select-compact"]
+        let maximum = app.buttons["settings-mlx-select-pro-max"]
         let balanced = app.buttons["settings-mlx-select-balanced"]
-        XCTAssertTrue(compact.waitForSelection(timeout: 5), "the installed model stays active")
+        XCTAssertTrue(maximum.waitForSelection(timeout: 5), "the installed model stays active")
         XCTAssertTrue(app.buttons["settings-mlx-delete-compact"].waitForExistenceFast(timeout: 5))
 
-        balanced.click()
+        // Automation pins a 16 GB Mac, so the installed Maximum asks to move.
+        XCTAssertTrue(app.control(withIdentifier: "settings-mlx-migration-banner").waitForExistenceFast(timeout: 5))
+        attachScreenshot(of: app, named: "pr-settings-mlx-migration")
+        let switchModel = app.buttons["settings-mlx-switch-recommended"]
+        switchModel.click()
         XCTAssertTrue(balanced.waitForSelection(timeout: 5))
+        XCTAssertTrue(waitForUITestCondition(timeout: 5) { !switchModel.exists })
         XCTAssertTrue(app.control(withIdentifier: "settings-mlx-pending-balanced").waitForExistenceFast(timeout: 5))
 
         app.buttons["settings-mlx-download-balanced"].click()
@@ -904,8 +909,15 @@ final class SettingsUITests: PortavozUITestCase {
         app.buttons["settings-mlx-cancel-balanced"].click()
         let download = app.buttons["settings-mlx-download-balanced"]
         XCTAssertTrue(download.waitForExistenceFast(timeout: 5))
-        XCTAssertTrue(compact.waitForSelection(timeout: 5), "cancel returns to the active model")
+        XCTAssertTrue(maximum.waitForSelection(timeout: 5), "cancel returns to the active model")
         XCTAssertTrue(waitForUITestCondition(timeout: 5) { download.isEnabled })
+
+        // Maximum is over the live cap; without Apple Intelligence only Compact answers live.
+        let liveNote = app.control(withIdentifier: "settings-mlx-live-needs-compact")
+        XCTAssertFalse(liveNote.exists)
+        app.buttons["settings-mlx-delete-compact"].click()
+        XCTAssertTrue(liveNote.waitForExistenceFast(timeout: 5))
+        attachScreenshot(of: app, named: "pr-settings-mlx-live-note")
     }
 
     @MainActor
@@ -1146,6 +1158,84 @@ final class SettingsUITests: PortavozUITestCase {
         XCTAssertFalse(
             confirm.exists,
             "switching back to Keep audio must not ask for confirmation")
+    }
+
+    @MainActor
+    func testRecordingsPaneAuditsAndCleansUpOldOrphanAudioFolder() throws {
+        let app = try XCUIApplication.portavoz(seedDemo: true)
+        app.launchArguments.append("-age-leftover-audio")
+        let audioRoot = URL(
+            fileURLWithPath: try XCTUnwrap(app.launchEnvironment["PORTAVOZ_AUDIO_ROOT"]))
+        app.launchPortavoz()
+        defer { finishUITestApplication(app) }
+
+        // Wait for demo seeding first so prepareSeedAudio creates its own demo
+        // folder instead of adopting our unreferenced orphan folder.
+        XCTAssertTrue(app.waitForSeededLibraryToSettle())
+
+        let agedOrphanDir = audioRoot.appendingPathComponent(
+            "Audio/\(UUID().uuidString)", isDirectory: true)
+        let freshUnreferencedDir = audioRoot.appendingPathComponent(
+            "Audio/\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: agedOrphanDir, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: freshUnreferencedDir, withIntermediateDirectories: true)
+
+        let agedFile = agedOrphanDir.appendingPathComponent("system.caf")
+        try Data(repeating: 0x0B, count: 256_000).write(to: agedFile)
+
+        let freshFile = freshUnreferencedDir.appendingPathComponent("system.caf")
+        try Data(repeating: 0x0C, count: 64_000).write(to: freshFile)
+        // The app audits two days ahead, so a recent file is dated there too.
+        try FileManager.default.setAttributes(
+            [.modificationDate: Date().addingTimeInterval(48 * 3_600)], ofItemAtPath: freshFile.path)
+
+        XCTAssertTrue(app.openSettingsWindow())
+        openCategory(
+            "settings-category-data",
+            revealing: "settings-recordings-clean-orphans",
+            in: app)
+
+        let cleanButton = app.buttons["settings-recordings-clean-orphans"]
+        XCTAssertTrue(
+            cleanButton.waitForExistenceFast(timeout: 10),
+            "aged unreferenced audio folder must surface the orphan cleanup button")
+
+        let settingsWindow = app.windows.containing(
+            .any, identifier: "settings-category-list"
+        ).firstMatch
+        let settingsForm = settingsWindow.scrollViews.element(boundBy: 1)
+        XCTAssertTrue(
+            app.buttons["settings-recordings-change"].revealVertically(
+                in: settingsForm,
+                maximumStep: max(settingsForm.frame.height, 240)),
+            "Recordings orphan cleanup control must be scrolled into view before capturing UI evidence")
+        attachScreenshot(of: app, named: "pr-settings-recordings-orphans-before")
+
+        cleanButton.click()
+        let confirm = app.buttons["settings-recordings-clean-orphans-confirm"]
+        XCTAssertTrue(
+            confirm.waitForExistenceFast(timeout: 5),
+            "cleaning leftover audio folders must require explicit confirmation")
+        XCTAssertTrue(app.buttons["settings-recordings-clean-orphans-cancel"].exists)
+        attachScreenshot(of: app, named: "pr-settings-recordings-orphans-confirm")
+
+        confirm.click()
+        let status = app.staticTexts["settings-recordings-orphans-status"]
+        XCTAssertTrue(status.waitForExistenceFast(timeout: 15))
+        XCTAssertTrue(cleanButton.waitForDisappearance(timeout: 10))
+        attachScreenshot(of: app, named: "pr-settings-recordings-orphans-after")
+
+        XCTAssertFalse(
+            FileManager.default.fileExists(atPath: agedOrphanDir.path),
+            "confirmed cleanup must move the aged orphan folder out of Audio")
+        let trashed = audioRoot.appendingPathComponent(
+            "scratch-trash/\(agedOrphanDir.lastPathComponent)/system.caf")
+        XCTAssertTrue(
+            FileManager.default.fileExists(atPath: trashed.path),
+            "cleanup must keep the audio in the Trash instead of deleting it")
+        XCTAssertTrue(
+            FileManager.default.fileExists(atPath: freshFile.path),
+            "folders modified within the 24-hour grace window must remain untouched")
     }
 
     /// Settings lives in its own macOS window, so a category can exist while

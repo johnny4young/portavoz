@@ -1,6 +1,8 @@
+import AppKit
 import ApplicationKit
 import Foundation
 import PortavozCore
+import SwiftUI
 import XCTest
 
 @testable import portavoz_app
@@ -106,6 +108,32 @@ final class HomeWorkRowsTests: XCTestCase {
         XCTAssertNil(MeetingEvidenceSources.speakerLabel(line, name: nil))
         XCTAssertEqual(MeetingEvidenceSources.speakerLabel(line) { _ in nil }, L10n.text("Other"))
         XCTAssertEqual(MeetingEvidenceSources.speakerLabel(line) { _ in "Marta" }, "Marta")
+    }
+
+    /// The choice lives in the Library model, so without this a teammate's next
+    /// to-do would switch a Mine list to Team hours later.
+    @MainActor
+    func testTheTeamChoiceEndsWithItsLastToDo() async {
+        let open = item("Standup")
+        func choice(owner: OpenItemSource.Voice) async -> HomeYoursToDo.OwnerFilter {
+            var filter = HomeYoursToDo.OwnerFilter.team
+            let view = HomeYoursToDo(
+                items: [open], sources: [open.id: OpenItemSource(saidBy: nil, time: nil, owner: owner, dueAt: nil)],
+                page: TodayPageCast(day: nil, hero: nil, meetings: []), userName: nil, suggestionsToReview: 0,
+                filter: Binding(get: { filter }, set: { filter = $0 }),
+                onToggle: { _, _ in }, onOpen: { _, _ in }, onOpenRadar: {})
+            let hosting = NSHostingView(rootView: view)
+            hosting.frame = NSRect(x: 0, y: 0, width: 600, height: 300)
+            for _ in 0..<5 {
+                hosting.layoutSubtreeIfNeeded()
+                try? await Task.sleep(for: .milliseconds(10))
+            }
+            return filter
+        }
+        let withTeam = await choice(owner: marta)
+        XCTAssertEqual(withTeam, .team)
+        let withoutTeam = await choice(owner: me)
+        XCTAssertEqual(withoutTeam, .mine)
     }
 
     func testTeamGivesWayToMineOnceItsLastToDoIsDone() {

@@ -81,7 +81,8 @@ public protocol RecordingStorageFootprintScanning: Sendable {
     func unavailableCustomRootPath() async -> String?
 }
 
-/// Summary of meeting audio on disk and estimated AAC compression savings.
+/// Summary of meeting audio on disk, estimated AAC compression savings, and
+/// audited leftover audio directories past the safety grace window.
 public struct RecordingStorageFootprint: Equatable, Sendable {
     public let totalAudioBytes: Int64
     public let compressibleMeetingCount: Int
@@ -89,6 +90,10 @@ public struct RecordingStorageFootprint: Equatable, Sendable {
     public let estimatedReclaimableBytes: Int64
     public let unavailableCustomRootPath: String?
     public let compressibleDirectories: [String]
+    public let orphanDirectories: Set<String>
+    public let orphanBytes: Int64
+
+    public var orphanDirectoryCount: Int { orphanDirectories.count }
 
     public var isCustomRootUnavailable: Bool {
         unavailableCustomRootPath != nil
@@ -100,7 +105,9 @@ public struct RecordingStorageFootprint: Equatable, Sendable {
         compressibleRawBytes: Int64,
         estimatedReclaimableBytes: Int64,
         unavailableCustomRootPath: String? = nil,
-        compressibleDirectories: [String] = []
+        compressibleDirectories: [String] = [],
+        orphanDirectories: Set<String> = [],
+        orphanBytes: Int64 = 0
     ) {
         self.totalAudioBytes = totalAudioBytes
         self.compressibleMeetingCount = compressibleMeetingCount
@@ -108,6 +115,8 @@ public struct RecordingStorageFootprint: Equatable, Sendable {
         self.estimatedReclaimableBytes = estimatedReclaimableBytes
         self.unavailableCustomRootPath = unavailableCustomRootPath
         self.compressibleDirectories = compressibleDirectories
+        self.orphanDirectories = orphanDirectories
+        self.orphanBytes = orphanBytes
     }
 }
 
@@ -116,13 +125,22 @@ public struct RecordingStorageFootprint: Equatable, Sendable {
 public struct InspectRecordingStorageFootprint: ApplicationUseCase {
     private let candidates: any AudioCompressionCandidateListing
     private let scanner: any RecordingStorageFootprintScanning
+    private let referencedDirectories: (any AudioReferencedDirectoryListing)?
+    private let orphanFiles: (any OrphanAudioFiles)?
+    private let now: @Sendable () -> Date
 
     public init(
         candidates: any AudioCompressionCandidateListing,
-        scanner: any RecordingStorageFootprintScanning
+        scanner: any RecordingStorageFootprintScanning,
+        referencedDirectories: (any AudioReferencedDirectoryListing)? = nil,
+        orphanFiles: (any OrphanAudioFiles)? = nil,
+        now: @escaping @Sendable () -> Date = Date.init
     ) {
         self.candidates = candidates
         self.scanner = scanner
+        self.referencedDirectories = referencedDirectories
+        self.orphanFiles = orphanFiles
+        self.now = now
     }
 
     public func execute(_ request: Void = ()) async throws -> RecordingStorageFootprint {
@@ -145,13 +163,28 @@ public struct InspectRecordingStorageFootprint: ApplicationUseCase {
             }
         }
 
+        var orphanAudit = OrphanAudioAudit()
+        if raw.unavailableCustomRootPath == nil,
+           let referencedDirectories,
+           let orphanFiles {
+            try Task.checkCancellation()
+            let referenced = try await referencedDirectories.referencedAudioDirectories()
+            try Task.checkCancellation()
+            orphanAudit = try await orphanFiles.auditOrphanAudioDirectories(
+                referencedDirectories: referenced,
+                now: now(),
+                graceInterval: RecordingsLocation.defaultOrphanGraceInterval)
+        }
+
         return RecordingStorageFootprint(
             totalAudioBytes: max(0, raw.totalAudioBytes),
             compressibleMeetingCount: compressibleDirectories.count,
             compressibleRawBytes: totalRawBytes,
             estimatedReclaimableBytes: max(0, totalRawBytes - totalEstimatedCompressedBytes),
             unavailableCustomRootPath: raw.unavailableCustomRootPath,
-            compressibleDirectories: compressibleDirectories)
+            compressibleDirectories: compressibleDirectories,
+            orphanDirectories: Set(orphanAudit.orphans.map(\.relativePath)),
+            orphanBytes: orphanAudit.totalOrphanBytes)
     }
 
     public static func estimatedCompressedBytes(for channel: ScannedLosslessChannel) -> Int64 {

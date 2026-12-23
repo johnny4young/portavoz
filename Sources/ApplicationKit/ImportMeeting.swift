@@ -332,7 +332,7 @@ public struct ImportMeeting: ApplicationUseCase {
             let finishedAt = now()
             // A save failure after generation is storage, not a summary failure.
             let category = generatedDraft == nil ? SummaryGenerationFailureCategory.classify(error) : nil
-            let cancelled = category == .cancelled || error is CancellationError || Task.isCancelled
+            let cancelled = category?.outcome == .cancelled || error is CancellationError || Task.isCancelled
             let outcome: GenerationRunOutcome = cancelled ? .cancelled : .failed
             if let category {
                 onSummaryFailure?(SummaryGenerationFailureEvent(

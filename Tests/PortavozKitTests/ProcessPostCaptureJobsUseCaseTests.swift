@@ -1019,7 +1019,7 @@ final class ProcessPostCaptureJobsUseCaseTests: XCTestCase {
     }
 
     func testSummaryGenerationFailureRecordsItsCategoryAndReportsIt() async throws {
-        let (runs, reported) = await runFailingSummary(SummaryGenerationError.truncated)
+        let (runs, reported, _) = await runFailingSummary(SummaryGenerationError.truncated)
         XCTAssertEqual(runs.map(\.outcome), [.failed])
         XCTAssertEqual(runs.first?.metricsJSON, #"{"failureCategory":"truncated"}"#)
         XCTAssertEqual(reported, [SummaryGenerationFailureEvent(
@@ -1031,15 +1031,126 @@ final class ProcessPostCaptureJobsUseCaseTests: XCTestCase {
     }
 
     func testCancelledCategoryRecordsACancelledRun() async throws {
-        let (runs, reported) = await runFailingSummary(URLError(.cancelled))
+        let (runs, reported, _) = await runFailingSummary(URLError(.cancelled))
         XCTAssertEqual(runs.map(\.outcome), [.cancelled])
         XCTAssertEqual(runs.first?.metricsJSON, #"{"failureCategory":"cancelled"}"#)
         XCTAssertEqual(reported.map(\.category), [.cancelled])
     }
 
+    func testDeferredSummaryWaitsWithoutRecordingAFailure() async throws {
+        for delay in [60, nil] as [TimeInterval?] {
+            let (runs, reported, store) = await runFailingSummary(DeferredLoadError(postCaptureRetryDelay: delay))
+            XCTAssertEqual(runs.map(\.outcome), [.cancelled])
+            XCTAssertEqual(reported.map(\.category), [.resourcesUnavailable])
+            let suspensions = await store.suspensionRecords()
+            XCTAssertEqual(suspensions.count, delay == nil ? 1 : 0, "only a capture conflict keeps its attempt")
+            let waiting = await store.remainingJobIDs()
+            XCTAssertEqual(waiting.count, 1, "only work that needs the refused model waits")
+            let retries = await store.failureRecords()
+            XCTAssertEqual(retries.prefix(1).map(\.retryAt), delay.map { [processPostCaptureNow.addingTimeInterval($0)] } ?? [])
+        }
+    }
+
+    func testATranslationRunsWhileARecordingHoldsTheSummaryBack() async throws {
+        let fixture = Fixture(now: now)
+        let store = try await realStoreAwaitingDiarization(fixture)
+        let recording = LockedFlag(true)
+        let workflow = ProcessPostCaptureJobs(
+            store: store,
+            capabilities: WorkflowCapabilitiesFake(
+                provider: PostCaptureSummaryProviderSelection(
+                    provider: PressuredSummaryProvider(
+                        pressured: recording, provider: RecordingSummaryProvider(providerID: "durable-test"),
+                        delay: nil),
+                    providerID: "durable-test", modelID: "test-model", modelRevision: nil),
+                turns: [SpeakerTurn(voiceLabel: "S1", startTime: 0, endTime: 1)]),
+            translation: TranscriptTranslationWorker(store: store, translator: PrefixTranslator()),
+            heartbeatInterval: .seconds(3_600),
+            now: { processPostCaptureNow })
+        func summary() async throws -> ProcessingJob? {
+            try await store.processingJobs(for: fixture.meeting.id).last { $0.kind == .summary }
+        }
+        _ = await workflow.execute(.init(owner: "real-store-owner"))
+        let reading = try await store.transcriptTranslationReading(fixture.meeting.id)
+        _ = try await RequestTranscriptTranslation(store: store)(XCTUnwrap(reading), into: "en", at: now)
+
+        let result = await workflow.execute(.init(owner: "real-store-owner"))
+        let translations = try await store.transcriptTranslations(for: fixture.meeting.id)
+        XCTAssertEqual(translations.count, 1, "the recording refuses the summary's model, not the translation")
+        XCTAssertNil(result.heldUntil, "the end of the recording wakes the summary")
+        let held = try await summary()
+        XCTAssertEqual(held?.state, .pending)
+        XCTAssertEqual(held?.attempt, 0)
+
+        recording.set(false)
+        _ = await workflow.execute(.init(owner: "real-store-owner"))
+        let done = try await summary()
+        XCTAssertEqual(done?.state, .succeeded)
+    }
+
+    func testHostPressureBacksOffThenAsksForAttentionUntilARetry() async throws {
+        for holdsNaming in [false, true] {
+            let fixture = Fixture(now: now)
+            let store = try await realStoreAwaitingDiarization(fixture)
+            let pressured = LockedFlag(true)
+            let provider = RecordingSummaryProvider(providerID: "durable-test")
+            var actions = 0
+            var heldUntil: Date?
+            // A new workflow each time, as after a relaunch: only the store remembers.
+            func run(after delay: TimeInterval) async throws -> ProcessingJob {
+                let date = processPostCaptureNow.addingTimeInterval(delay)
+                let capabilities = WorkflowCapabilitiesFake(
+                        provider: PostCaptureSummaryProviderSelection(
+                            provider: PressuredSummaryProvider(
+                                pressured: holdsNaming ? LockedFlag(false) : pressured, provider: provider),
+                            providerID: "durable-test", modelID: "test-model", modelRevision: nil),
+                        turns: [SpeakerTurn(voiceLabel: "S1", startTime: 0, endTime: 1)])
+                let workflow = ProcessPostCaptureJobs(
+                    store: store,
+                    capabilities: capabilities,
+                    naming: holdsNaming ? PressuredNamingFake(pressured: pressured) : nil,
+                    heartbeatInterval: .seconds(3_600),
+                    now: { date })
+                let result = await workflow.execute(.init(owner: "real-store-owner"))
+                heldUntil = result.heldUntil
+                actions += await capabilities.actionMeetingIDs().count
+                let jobs = try await store.processingJobs(for: fixture.meeting.id)
+                return try XCTUnwrap(jobs.last { $0.kind == .summary })
+            }
+
+            let first = try await run(after: 0)
+            XCTAssertEqual(first.state, .pending)
+            XCTAssertEqual(first.notBefore, now.addingTimeInterval(60))
+            let early = try await run(after: 59)
+            XCTAssertEqual(early.attempt, 1, "nothing runs before the wait ends")
+            let second = try await run(after: 60)
+            XCTAssertEqual(second.notBefore, now.addingTimeInterval(660), "the wait grows")
+            XCTAssertEqual(heldUntil, now.addingTimeInterval(120), "other summaries wait for one minute only")
+            XCTAssertEqual(actions, 0, "the action waits while a retry is due")
+            let last = try await run(after: 660)
+            XCTAssertEqual(last.state, .failed)
+            XCTAssertEqual(actions, 1, "giving up still runs the user's Shortcut")
+            let held = try await store.detail(fixture.meeting.id)?.meeting
+            XCTAssertEqual(held?.lifecycleState, .needsAttention)
+            XCTAssertEqual(held?.lastProcessingError, "processing.host.pressure")
+            let refused = await provider.requests()
+            XCTAssertTrue(refused.isEmpty)
+
+            let retried = try await store.retryFailedProcessingJobs(
+                for: fixture.meeting.id, at: now.addingTimeInterval(700))
+            XCTAssertEqual(retried.map(\.attempt), [0])
+            pressured.set(false)
+            let done = try await run(after: 700)
+            XCTAssertEqual(done.state, .succeeded)
+            XCTAssertEqual(actions, 1, "the Shortcut already ran for this meeting")
+            let ready = try await store.detail(fixture.meeting.id)?.meeting
+            XCTAssertEqual(ready?.lifecycleState, .ready)
+        }
+    }
+
     private func runFailingSummary(
         _ error: any Error & Sendable
-    ) async -> ([GenerationRun], [SummaryGenerationFailureEvent]) {
+    ) async -> ([GenerationRun], [SummaryGenerationFailureEvent], WorkflowStoreFake) {
         let fixture = Fixture(now: now)
         let segment = fixture.segment(
             channel: .system, text: "Current", language: "en", start: 0)
@@ -1055,7 +1166,10 @@ final class ProcessPostCaptureJobsUseCaseTests: XCTestCase {
             transcriptRevision: fixture.meeting.transcriptRevision)
         let job = fixture.job(kind: .summary, fingerprint: fingerprint)
         let store = WorkflowStoreFake(
-            jobs: [job],
+            jobs: [
+                job, fixture.job(kind: .summary, fingerprint: "next"),
+                fixture.job(kind: .diarization, fingerprint: "unrelated")
+            ],
             details: [fixture.meeting.id: fixture.detail(segments: [segment])])
         let capabilities = WorkflowCapabilitiesFake(provider: PostCaptureSummaryProviderSelection(
             provider: ThrowingSummaryProvider(error: error),
@@ -1072,7 +1186,7 @@ final class ProcessPostCaptureJobsUseCaseTests: XCTestCase {
 
         _ = await workflow.execute(.init(owner: "test-owner"))
 
-        return (await store.generationRuns(), reported.withLock { $0 })
+        return (await store.generationRuns(), reported.withLock { $0 }, store)
     }
 
     func testCancellationSuspendsOwnedJobInsteadOfWaitingForLeaseExpiry() async throws {
@@ -1477,8 +1591,8 @@ private actor WorkflowStoreFake: PostCaptureProcessingStore {
         at timestamp: Date
     ) throws -> ProcessingJob? {
         if let claimError { throw claimError }
-        guard !jobs.isEmpty else { return nil }
-        let job = jobs.removeFirst()
+        guard let next = jobs.firstIndex(where: { kinds.contains($0.kind) }) else { return nil }
+        let job = jobs.remove(at: next)
         claimed[job.id] = job
         return job
     }
@@ -1728,6 +1842,31 @@ actor WorkflowCapabilitiesFake:
     func releaseCount() -> Int { releases }
 }
 
+/// Naming the host holds back while `pressured` is up.
+private struct PressuredNamingFake: PostCaptureSpeakerNaming {
+    let pressured: LockedFlag
+
+    func nameSpeakersBeforeSummary(_ meetingID: MeetingID) async -> SpeakerNamingDeferral? {
+        pressured.get() ? SpeakerNamingDeferral(postCaptureRetryDelay: 60) : nil
+    }
+
+    func resumeSpeakerNamingIfPending(_ meetingID: MeetingID) async -> SpeakerNamingDeferral? {
+        await nameSpeakersBeforeSummary(meetingID)
+    }
+}
+
+/// Refuses like the host under critical pressure while `pressured` is up.
+private struct PressuredSummaryProvider: SummaryProvider {
+    let pressured: LockedFlag
+    let provider: RecordingSummaryProvider
+    var delay: TimeInterval? = 60
+
+    func summarize(_ request: SummaryRequest) async throws -> SummaryDraft {
+        if pressured.get() { throw DeferredLoadError(postCaptureRetryDelay: delay) }
+        return try await provider.summarize(request)
+    }
+}
+
 /// Names every unnamed remote voice through the real rename path and notes
 /// what already existed when it ran.
 private actor NamingBeforeSummaryFake: PostCaptureSpeakerNaming {
@@ -1748,34 +1887,40 @@ private actor NamingBeforeSummaryFake: PostCaptureSpeakerNaming {
     }
 
     @discardableResult
-    func nameSpeakersBeforeSummary(_ meetingID: MeetingID) async -> Bool {
+    func nameSpeakersBeforeSummary(_ meetingID: MeetingID) async -> SpeakerNamingDeferral? {
         let hadSummary = (try? await store.summary(meetingID)) != nil
         observed.append(Observation(
             hadSummary: hadSummary, actionsBefore: await capabilities.actionMeetingIDs().count))
         guard let detail = try? await QueryMeetingLibrary.local(store: store).detail(meetingID) else {
-            return false
+            return nil
         }
         for speaker in detail.speakers where !speaker.isMe && speaker.displayName == nil {
             _ = try? await RenameMeetingSpeaker.local(store: store).execute(.init(
                 meetingID: meetingID, speakerID: speaker.id, expectedLabel: speaker.label,
                 expectedDisplayName: nil, newName: name, ownerName: nil))
         }
-        return false
+        return nil
     }
 
     @discardableResult
-    func resumeSpeakerNamingIfPending(_ meetingID: MeetingID) async -> Bool { false }
+    func resumeSpeakerNamingIfPending(_ meetingID: MeetingID) async -> SpeakerNamingDeferral? { nil }
 
     func observations() -> [Observation] { observed }
 }
 
 actor RecordingSummaryProvider: SummaryProvider {
     private let providerID: String
+    private let citesEveryLine: Bool
     private var recorded: [SummaryRequest] = []
     private var whileFirstRuns: (@Sendable (SummaryRequest) async throws -> Void)?
 
-    init(providerID: String, whileFirstRuns: (@Sendable (SummaryRequest) async throws -> Void)? = nil) {
+    init(
+        providerID: String,
+        citesEveryLine: Bool = false,
+        whileFirstRuns: (@Sendable (SummaryRequest) async throws -> Void)? = nil
+    ) {
         self.providerID = providerID
+        self.citesEveryLine = citesEveryLine
         self.whileFirstRuns = whileFirstRuns
     }
 
@@ -1795,10 +1940,20 @@ actor RecordingSummaryProvider: SummaryProvider {
             actionItems: [],
             fingerprint: SummaryFingerprint.compute(
                 request: request,
-                providerID: providerID))
+                providerID: providerID),
+            claims: citesEveryLine
+                ? [SummaryClaim(kind: .overview, evidenceSegmentIDs: request.segments.map(\.id))] : [])
     }
 
     func requests() -> [SummaryRequest] { recorded }
+}
+
+private struct DeferredLoadError: PostCaptureDeferrableError {
+    let postCaptureRetryDelay: TimeInterval?
+}
+
+private struct PrefixTranslator: TextTranslating {
+    func translate(_ text: String, from source: String, to target: String) async throws -> String { "EN " + text }
 }
 
 private struct ThrowingSummaryProvider: SummaryProvider {
@@ -1840,7 +1995,7 @@ private struct EmptyNameCandidatesFake: MeetingNameCandidateProviding {
     }
 }
 
-private final class LockedFlag: @unchecked Sendable {
+final class LockedFlag: @unchecked Sendable {
     private let lock = NSLock()
     private var value: Bool
     init(_ value: Bool) { self.value = value }

@@ -27,6 +27,9 @@ struct MeetingDetailSectionJumpBar: View {
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("detail-section-jump-bar")
+        .padding(.vertical, 8)
+        .meetingPageColumn()
+        .background(PVDesign.paper)
     }
 
     private func jumpButton(_ title: String, id: String, action: @escaping () -> Void) -> some View {

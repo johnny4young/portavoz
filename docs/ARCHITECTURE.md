@@ -289,6 +289,18 @@ paused on unavailable custom roots, disabled under `-use-temp-store`) across
 launch, wake, post-capture completion, capture end, policy change, and a
 6-hour interval, reusing `RecordingsLocation.removeAudioDirectory` (shared with
 `PurgeMeeting`, which keeps the tombstone when removal fails) and the single `audioSettledAnchorDate` clock in `StorageKit`.
+`InspectRecordingStorageFootprint` and `CleanOrphanAudioDirectories` audit
+both active roots against `MeetingStore.referencedAudioDirectories()` (live
+meetings, trashed meetings, import inputs, and audio assets) and offer only
+UUID-named folders that hold nothing but finished meeting audio, are free of
+symlinks, and have been unchanged for 24 hours by modification and change time.
+They pause while the custom root is unavailable, and cleanup re-audits under
+`RecordingStorageOperationMutex` (`.orphanCleanup`, preempting maintenance)
+before moving the folders the user confirmed to the macOS Trash. Discarded recording starts,
+unstarted stops, and discarded recovery shells remove their audio folder only
+when it is empty; failed import copies, cancelled bundle stages, and aborted
+folder relocations clean up what they staged. A disposable `-use-temp-store`
+database never audits the real library root.
 The directory-owner lookup uses a nonunique index while retaining the two-owner
 refusal. Permission reads remain awaited within the review observation consumer;
 they do not write storage or recreate the player.
@@ -1725,7 +1737,7 @@ names undone or dismissed per meeting, which outlive re-diarized speaker IDs;
 naming pass finishes, so the summary job resumes only a pass a quit
 interrupted; and
 `summaryNameReadmission`, which caps the summaries a meeting gets back because
-its speakers' names changed. Version 67 adds optional action-item metadata
+its speakers' names changed since its last transcript correction. Version 67 adds optional action-item metadata
 (`ownerHint`, `deadlineText`, `suggestedDueDate`) and analytical section bullet
 evidence (`summarySectionEvidence`, `summarySectionEvidenceSegment`) without
 modifying existing rows or conflating analytical citations with typed decision
@@ -3821,15 +3833,20 @@ protected capture, that unknown tier fails closed only for the
 quality-speech/language-intelligence pair: loading a second member evicts the
 idle peer or defers until capture stops if the peer is loading or has an active
 lease. Loading ledger records are projected as non-idle governor occupancy, so
-two concurrent cross-family acquisitions cannot both pass before either
-runtime becomes resident. If both already had active leases before Start,
-capture remains audio-first and releases a member only after its final borrower
+two concurrent cross-family acquisitions cannot both pass before either runtime
+becomes resident. If both already had active leases before Start, capture
+remains audio-first and releases a member only after its final borrower
 finishes. The existing constrained-tier rule remains stricter, while standard
 and large tiers retain the pure policy's existing behavior. This categorical
 protection invents no RAM threshold and does not activate broader scheduler,
-power, or storage admission. Semantic maintenance independently consumes the
-same protected-capture mirror through its ApplicationKit checkpoint gate; it
-does not change the Whisper/MLX pair rule.
+power, or storage admission. Two rules apply to language models on every tier:
+weights above 4.5 GB neither start loading nor accept a new inference during
+capture (a resident model under that size is not a second load), and critical host pressure refuses the first load of a durable
+post-capture job; callers nothing would run again are admitted. A post-capture job held
+back by capture returns to pending with its attempt refunded; one held back by
+pressure spends the attempt, so its retries are bounded. Semantic maintenance independently consumes the same
+protected-capture mirror through its ApplicationKit checkpoint gate; it does not
+change the Whisper/MLX pair rule.
 
 Whisper checks admission before verified preparation, so a blocked Refine or
 Import does not start a model download or checksum sweep. After preparation,
@@ -6577,10 +6594,15 @@ After those checks succeed, it can atomically emit the signed-build receipt
 consumed by the reliability ledger; it never emits a receipt for a
 partially verified artifact.
 The one-command release owner also fails before the signed build when Sparkle's
-appcast signer is unavailable. After signing, a separate bounded parser requires
-one regular XML feed item whose short version, build, enclosure URL, and byte
-length match the exact DMG and whose enclosure carries a valid-base64 64-byte
-EdDSA signature. Cask rendering and the final readiness message occur
+appcast signer is unavailable, predates Sparkle 2.11.0 (lacking `sparkle:bundleIdentifier`
+support), or `assets/sparkle-public-key` is missing or not a base64 32-byte key. After signing, a
+separate bounded verifier cryptographically checks the trailing
+`<!-- sparkle-signatures -->` Ed25519 feed signature and exact signed byte length
+against `assets/sparkle-public-key` before decoding/parsing XML, then requires
+`<rss><channel>` to declare `<sparkle:bundleIdentifier>app.portavoz.mac</sparkle:bundleIdentifier>`
+and one regular XML feed item whose short version, build, enclosure URL, and byte
+length match the exact DMG and whose enclosure EdDSA signature
+verifies against the DMG bytes. Cask rendering and the final readiness message occur
 only after that contract passes; signer exit status or a merely present XML
 file is not release evidence.
 The script-built app also carries native App Intents metadata extracted

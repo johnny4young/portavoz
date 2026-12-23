@@ -83,7 +83,7 @@ public enum CompanionAnswer {
     /// RAG answerer is told to add ("[2]", "… in passage 3") — meaningless on a
     /// card — and treats a hedge / non-answer ("not in the context", "I
     /// apologize…") as no answer, so the card is dropped instead of showing it.
-    public static func usable(_ raw: String) -> String? {
+    public static func usable(_ raw: String, question: String? = nil) -> String? {
         // A trailing clause that only cites a passage ("… in passage 14.",
         // "… se confirma en el pasaje 3."). No accents in the pattern — the
         // "English source" gate scans this file. swiftlint:disable line_length
@@ -110,8 +110,9 @@ public enum CompanionAnswer {
             .trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else { return nil }
         let low = text.folding(options: .diacriticInsensitive, locale: nil).lowercased()
-        // Role drift ("as an AI…") joins the hedges: a card that talks about
-        // being a model instead of answering is worse than no card.
+        // Role drift ("as an AI…") and transcript meta-commentary join the
+        // hedges: a card that narrates the log or refuses physical items is
+        // worse than no card.
         let hedges = [
             "not mentioned in the context", "not mentioned in the notes",
             "not in the context", "not in the passages", "not in the notes",
@@ -121,10 +122,26 @@ public enum CompanionAnswer {
             "no se menciona", "no aparece", "no puedo determinar", "no puedo responder",
             "necesito mas informacion", "mas contexto", "aclara tu pregunta", "no encuentro",
             "as an ai", "as a language model", "i cannot help with",
-            "como ia", "como modelo de lenguaje", "no puedo ayudar con"
+            "como ia", "como modelo de lenguaje", "no puedo ayudar con",
+            "appears as a spoken segment", "spoken segment in the meeting",
+            "i cannot accept physical", "i can't accept physical",
+            "aparece como un segmento", "no puedo aceptar objetos"
         ]
         if hedges.contains(where: { low.contains($0) }) { return nil }
+        if let question, isEchoOfQuestion(answer: low, question: question) {
+            return nil
+        }
         return text
+    }
+
+    /// Only a whole repeat counts: a short answer often quotes one option of
+    /// the question ("Postgres or MySQL?" -> "Postgres").
+    private static func isEchoOfQuestion(answer: String, question: String) -> Bool {
+        func words(_ value: String) -> [Substring] {
+            value.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: nil)
+                .split { !$0.isLetter && !$0.isNumber }
+        }
+        return words(answer) == words(question)
     }
 }
 
@@ -486,7 +503,7 @@ public struct LiveCompanion: Sendable {
         question: String, rawAnswer: String, kind: CompanionCard.Kind,
         source: String, directed: Bool, askedAt: TimeInterval
     ) -> CompanionCard? {
-        if let answer = CompanionAnswer.usable(rawAnswer) {
+        if let answer = CompanionAnswer.usable(rawAnswer, question: question) {
             return CompanionCard(
                 question: question, answer: answer, kind: kind, source: source,
                 directed: directed, askedAt: askedAt)

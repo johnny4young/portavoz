@@ -5,7 +5,6 @@ import {mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync} from 'node:
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {
-  FORBIDDEN_HOST_KEYS,
   HOST_IDENTIFIER_KEY,
   HOST_IN_PRODUCTS,
   HOST_IN_TEST_ROOT,
@@ -172,7 +171,7 @@ test('a runner with the app target or a package is refused', () => {
 });
 
 test('a host key that acts like the shipping app is refused', () => {
-  for (const key of FORBIDDEN_HOST_KEYS) {
+  for (const key of ['CFBundleDocumentTypes', 'SUFeedURL', 'SURequireSignedFeed']) {
     const [project, runner] = specs();
     project.targets.Portavoz.info.properties[key] = 'x';
     assert.deepEqual(contractProblems(project, runner), [`the host must not declare ${key}`]);

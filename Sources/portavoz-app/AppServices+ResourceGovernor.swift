@@ -1,15 +1,29 @@
 import ApplicationKit
 import Foundation
+import ModelStoreKit
 import PortavozCore
 
-enum AppResourceGovernorAdmissionError: Error, Equatable, LocalizedError {
+enum AppResourceGovernorAdmissionError: Error, Equatable, LocalizedError, PostCaptureDeferrableError {
     case activeCaptureModelConflict
+    case hostPressureDeferred
+
+    /// The end of the recording resumes a capture conflict; pressure has no
+    /// such event, and the pause keeps a load that causes it from looping.
+    var postCaptureRetryDelay: TimeInterval? {
+        switch self {
+        case .activeCaptureModelConflict: nil
+        case .hostPressureDeferred: 60
+        }
+    }
 
     var errorDescription: String? {
         switch self {
         case .activeCaptureModelConflict:
             L10n.text(
                 "Finish the recording before starting another large on-device AI task.")
+        case .hostPressureDeferred:
+            L10n.text(
+                "This Mac is low on memory or too hot for this model. Try again in a few minutes.")
         }
     }
 }
@@ -135,18 +149,29 @@ extension AppServices {
         }
     }
 
+    /// `heedsHostPressure` belongs to work that runs again later; any other
+    /// caller would lose what it was doing. A resident model asks to `.execute`:
+    /// nothing loads, so the pair rule for a second load does not apply.
     func admitModelRuntimeLoad(
-        _ family: ResourceModelFamily
+        _ family: ResourceModelFamily,
+        operation: ResourceWorkloadOperation = .load,
+        workloadClass: ResourceWorkloadClass = .userInitiated,
+        requestedFootprintBytes: UInt64? = nil,
+        heedsHostPressure: Bool = false
     ) async throws {
         _ = try await reconcileModelRuntimeLoadAdmission(
             family,
+            operation: operation,
+            workloadClass: workloadClass,
+            requestedFootprintBytes: requestedFootprintBytes,
+            heedsHostPressure: heedsHostPressure,
             reservesLoad: false)
     }
 
-    /// Content-free admission for optional live-summary refinement. The
-    /// extractive checkpoint has already published before this runs, so any
-    /// deferral simply skips refinement and can never stall recording.
-    func admitLiveLanguageInference() async -> Bool {
+    /// Content-free admission for the optional live-summary refinement, whose
+    /// deterministic checkpoint is already on screen. Enforces the live capture
+    /// MLX footprint cap and real host pressure.
+    func admitLiveLanguageInference(for model: ModelDescriptor?) async -> Bool {
         let pressure = resourcePressureMonitor?.current ?? .nominal
         let decision = ResourceGovernorPolicy().evaluate(
             request: ResourceGovernorRequest(
@@ -154,7 +179,8 @@ extension AppServices {
                     workloadClass: .liveInteractive,
                     kind: .languageInference,
                     operation: .execute),
-                phase: .admission),
+                phase: .admission,
+                requestedFootprintBytes: model.map { UInt64($0.totalSizeBytes) }),
             snapshot: ResourceGovernorSnapshot(
                 capture: ResourceCaptureSnapshot(
                     state: resourceCaptureState.current,
@@ -179,32 +205,50 @@ extension AppServices {
     }
 
     func beginAdmittedModelRuntimeLoad(
-        _ family: ResourceModelFamily
+        _ family: ResourceModelFamily,
+        workloadClass: ResourceWorkloadClass = .userInitiated,
+        requestedFootprintBytes: UInt64? = nil,
+        heedsHostPressure: Bool = false
     ) async throws -> ResourceModelLoadTicket? {
         try await reconcileModelRuntimeLoadAdmission(
             family,
+            operation: .load,
+            workloadClass: workloadClass,
+            requestedFootprintBytes: requestedFootprintBytes,
+            heedsHostPressure: heedsHostPressure,
             reservesLoad: true)
     }
 
     private func reconcileModelRuntimeLoadAdmission(
         _ family: ResourceModelFamily,
+        operation: ResourceWorkloadOperation,
+        workloadClass: ResourceWorkloadClass,
+        requestedFootprintBytes: UInt64?,
+        heedsHostPressure: Bool,
         reservesLoad: Bool
     ) async throws -> ResourceModelLoadTicket? {
+        let pressure = heedsHostPressure ? resourcePressureMonitor?.current ?? .nominal : .nominal
         var decision = AppResourceGovernorModelLoadPlan.decision(
             target: family,
+            operation: operation,
+            workloadClass: workloadClass,
+            requestedFootprintBytes: requestedFootprintBytes,
             captureState: resourceCaptureState.current,
+            pressure: pressure,
             residencyRecords: modelResidencyLedger.records)
         await releaseIdleModels(decision.evictIdleModels)
         decision = AppResourceGovernorModelLoadPlan.decision(
             target: family,
+            operation: operation,
+            workloadClass: workloadClass,
+            requestedFootprintBytes: requestedFootprintBytes,
             captureState: resourceCaptureState.current,
+            pressure: pressure,
             residencyRecords: modelResidencyLedger.records)
-        guard !AppResourceGovernorModelLoadPlan.blocks(
+        if let admissionError = AppResourceGovernorModelLoadPlan.blockingError(
             decision: decision,
-            target: family)
-        else {
-            throw AppResourceGovernorAdmissionError
-                .activeCaptureModelConflict
+            target: family) {
+            throw admissionError
         }
         // Keep the final decision and ledger transition in one MainActor turn.
         // Returning to the caller first would let two cross-family tasks both
@@ -265,26 +309,34 @@ extension AppServices {
 enum AppResourceGovernorModelLoadPlan {
     static func decision(
         target: ResourceModelFamily,
+        operation: ResourceWorkloadOperation = .load,
+        workloadClass: ResourceWorkloadClass = .userInitiated,
+        requestedFootprintBytes: UInt64? = nil,
         captureState: ResourceCaptureState,
+        pressure: AppResourcePressureSnapshot = .nominal,
         residencyRecords: [ResourceModelResidencyRecord]
     ) -> ResourceGovernorDecision {
+        // Only critical pressure holds a load back, and only a language one: a
+        // transcription refused here would fail its import for good.
+        let pressure = target == .languageIntelligence && pressure.isCritical ? pressure : .nominal
         let request = ResourceGovernorRequest(
             descriptor: ResourceWorkloadDescriptor(
-                workloadClass: .userInitiated,
+                workloadClass: workloadClass,
                 kind: workloadKind(for: target),
-                operation: .load),
-            phase: .admission)
+                operation: operation),
+            phase: .admission,
+            requestedFootprintBytes: requestedFootprintBytes)
         let snapshot = ResourceGovernorSnapshot(
             capture: ResourceCaptureSnapshot(
                 state: captureState,
                 sourceHealth: .healthy),
             memoryTier: .unknown,
             diskState: .unknown,
-            memoryPressure: .nominal,
-            thermalState: .nominal,
+            memoryPressure: pressure.memory,
+            thermalState: pressure.thermal,
             residentModels: governorOccupancy(
                 from: residencyRecords),
-            hasForegroundAction: true,
+            hasForegroundAction: workloadClass == .userInitiated,
             durableBacklog: .empty,
             powerSource: .unknown,
             isLowPowerModeEnabled: false)
@@ -297,11 +349,34 @@ enum AppResourceGovernorModelLoadPlan {
         decision: ResourceGovernorDecision,
         target: ResourceModelFamily
     ) -> Bool {
-        if case .defer(until: .captureStops) = decision.disposition {
-            return true
+        blockingError(decision: decision, target: target) != nil
+    }
+
+    static func blockingError(
+        decision: ResourceGovernorDecision,
+        target: ResourceModelFamily
+    ) -> AppResourceGovernorAdmissionError? {
+        switch decision.disposition {
+        case .defer(let condition):
+            switch condition {
+            case .hostRecovers:
+                return .hostPressureDeferred
+            case .captureStops, .storageAvailable, .externalPower, .lowPowerModeDisabled:
+                return .activeCaptureModelConflict
+            }
+        case .reject(let recovery):
+            return recovery == .waitForSystemToRecover
+                ? .hostPressureDeferred
+                : .activeCaptureModelConflict
+        case .pauseAfterCheckpoint:
+            return .hostPressureDeferred
+        case .admitNow, .admitWithReducedConcurrency:
+            break
         }
-        guard let peer = peer(for: target) else { return false }
+        guard let peer = peer(for: target) else { return nil }
         return decision.evictIdleModels.contains(peer)
+            ? .activeCaptureModelConflict
+            : nil
     }
 
     private static func workloadKind(

@@ -59,6 +59,72 @@ struct AppAudioRetentionFiles: AudioRetentionFiles {
     }
 }
 
+/// Filesystem adapter for orphan audio folder auditing and moves to the Trash.
+struct AppOrphanAudioFiles: OrphanAudioFiles {
+    private let location: RecordingsLocation
+    private let trash: @Sendable (URL) throws -> Void
+
+    init(
+        location: RecordingsLocation = .shared,
+        trash: @escaping @Sendable (URL) throws -> Void = {
+            try FileManager.default.trashItem(at: $0, resultingItemURL: nil)
+        }
+    ) {
+        self.location = location
+        self.trash = trash
+    }
+
+    /// UI automation must never fill the user's real Trash.
+    static func moveToScratchTrash(_ folder: URL) throws {
+        let trash = folder.deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("scratch-trash", isDirectory: true)
+        try FileManager.default.createDirectory(at: trash, withIntermediateDirectories: true)
+        try FileManager.default.moveItem(at: folder, to: trash.appendingPathComponent(folder.lastPathComponent))
+    }
+
+    /// A disposable database references none of the real library's audio, so
+    /// every recording there would look like a leftover.
+    static func canAudit(usesTemporaryStore: Bool, location: RecordingsLocation = .shared) -> Bool {
+        let libraryRoot = MeetingStore.defaultDatabaseURL.deletingLastPathComponent()
+        return !usesTemporaryStore
+            || location.defaultRoot.standardizedFileURL.path != libraryRoot.standardizedFileURL.path
+    }
+
+    func unavailableCustomRootPath() async -> String? {
+        location.unavailableConfiguredRoot()?.path
+    }
+
+    func auditOrphanAudioDirectories(
+        referencedDirectories: Set<String>,
+        now: Date,
+        graceInterval: TimeInterval
+    ) async throws -> OrphanAudioAudit {
+        try Task.checkCancellation()
+        let currentLocation = location
+        let auditTask = Task.detached(priority: .utility) {
+            try Task.checkCancellation()
+            return try currentLocation.auditOrphanAudioDirectories(
+                referencedDirectories: referencedDirectories,
+                now: now,
+                graceInterval: graceInterval)
+        }
+        return try await withTaskCancellationHandler {
+            try await auditTask.value
+        } onCancel: {
+            auditTask.cancel()
+        }
+    }
+
+    func moveAudioDirectoryToTrash(_ relativePath: String) async throws -> AudioTrashOutcome {
+        try Task.checkCancellation()
+        let currentLocation = location
+        let trash = trash
+        return try await Task.detached(priority: .utility) {
+            try currentLocation.trashAudioDirectory(relativePath, using: trash)
+        }.value
+    }
+}
+
 extension AppServices {
     var audioStoragePolicyStore: AppAudioStoragePolicyStore {
         AppAudioStoragePolicyStore(usesTemporaryStore: usesTemporaryMeetingStore)
@@ -67,8 +133,35 @@ extension AppServices {
     func inspectRecordingStorageFootprint() async throws -> RecordingStorageFootprint {
         try await InspectRecordingStorageFootprint(
             candidates: store,
-            scanner: AppRecordingStorageFootprintScanner()
+            scanner: AppRecordingStorageFootprintScanner(),
+            referencedDirectories: store,
+            orphanFiles: AppOrphanAudioFiles.canAudit(usesTemporaryStore: usesTemporaryMeetingStore)
+                ? AppOrphanAudioFiles() : nil,
+            now: { [orphanAuditDate] in orphanAuditDate }
         ).execute(())
+    }
+
+    /// XCUITest cannot backdate a file's change time, so a disposable library
+    /// moves the audit clock instead.
+    private var orphanAuditDate: Date {
+        let ages = usesTemporaryMeetingStore
+            && ProcessInfo.processInfo.arguments.contains("-age-leftover-audio")
+        return Date().addingTimeInterval(ages ? 2 * RecordingsLocation.defaultOrphanGraceInterval : 0)
+    }
+
+    func cleanOrphanAudioDirectories(_ confirmed: Set<String>) async throws -> CleanOrphanAudioResult {
+        guard AppOrphanAudioFiles.canAudit(usesTemporaryStore: usesTemporaryMeetingStore) else {
+            return CleanOrphanAudioResult()
+        }
+        return try await CleanOrphanAudioDirectories(
+            referencedDirectories: store,
+            files: usesTemporaryMeetingStore
+                ? AppOrphanAudioFiles(trash: AppOrphanAudioFiles.moveToScratchTrash)
+                : AppOrphanAudioFiles(),
+            activity: AppRecordingStorageActivity(recording: recording),
+            playbackLeases: audioPlaybackLeases,
+            storageMutex: recordingStorageMutex
+        ).execute(CleanOrphanAudioRequest(confirmedDirectories: confirmed, now: orphanAuditDate))
     }
 
     func countExpiredAudioCandidates(
@@ -289,6 +382,10 @@ struct AppAudioStorageSettingsClient: AudioStorageSettingsClient {
         progress: @escaping @MainActor (AudioBatchCompressionProgress) -> Void
     ) async throws -> AudioBatchCompressionResult {
         try await services.compressMeetingLibraryBatch(progress: progress)
+    }
+
+    func cleanOrphanAudioDirectories(_ confirmed: Set<String>) async throws -> CleanOrphanAudioResult {
+        try await services.cleanOrphanAudioDirectories(confirmed)
     }
 
     func loadAutoCompression() -> AudioAutoCompressionSetting {

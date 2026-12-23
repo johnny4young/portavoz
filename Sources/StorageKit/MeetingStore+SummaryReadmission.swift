@@ -3,14 +3,19 @@ import GRDB
 import PortavozCore
 
 extension MeetingStore {
-    /// Summaries one meeting may get back because its speakers' names changed.
-    /// The fingerprint guard allows one replacement per kind; names may change
-    /// a few times, but no automatic renamer may keep the summary chasing them.
+    /// Summaries one meeting may get back because its speakers' names or voices
+    /// changed. The fingerprint guard allows one replacement per kind; names may
+    /// change a few times, but no automatic renamer may keep the summary chasing
+    /// them. Each correction starts the count over: only a person makes those.
     public static let maxSummaryNameReadmissions = 3
 
     /// Error code recorded when a summary attempt is cancelled because speaker
     /// names changed; excluded from the one-slot generic drift guard.
     public static let summarySpeakersChangedCode = "processing.summary.speakers_changed"
+
+    /// Error code of a job another summary replaced; it repaired nothing, so the
+    /// drift guard excludes it too.
+    static let summaryReplacedCode = "processing.summary.replaced"
 
     /// Cancels an owned summary whose speakers were renamed while it ran and
     /// admits the summary of the current cast in the same transaction, unless

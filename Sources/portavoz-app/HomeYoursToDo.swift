@@ -97,6 +97,10 @@ struct HomeYoursToDo: View {
                 row(open)
             }
         }
+        // The choice outlives this view, so a later Team to-do must not switch the list by itself.
+        .onChange(of: isAttributed && teamItems.isEmpty, initial: true) { _, teamIsGone in
+            if teamIsGone, filter == .team { filter = .mine }
+        }
     }
 
     private var ownerFilterControl: some View {

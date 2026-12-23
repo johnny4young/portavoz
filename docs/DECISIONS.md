@@ -4273,6 +4273,12 @@ context), so two seconds of delta silence implies the speaker stopped at
 least 0.6 s ago — the same sentence pause that would have closed the row had
 anyone kept talking.
 
+**2026-12 refinement:** a second gate that dropped short or dangling-tail
+fragments on silence was tried and removed: transcripts carry unpunctuated
+questions ("who is this feature for") that no tail-word rule separates from a
+fragment, and the bundled classifier already rejects most fragments before any
+model runs.
+
 **The model this stage was researched around stays out, with a revisit
 trigger.** pipecat smart-turn v3 (8.7 MB int8, BSD-2, ~12 ms, 23 languages
 incl. ES, sha256-pinnable from HF) is a real candidate for the cases a
@@ -5312,6 +5318,40 @@ Architecture ratchets prohibit verified model lifecycle, model stores,
 Whisper, MLX, and their release owners in `AudioCaptureKit`. Verified assets
 remain independent from loaded weights and are never deleted by capture
 admission.
+
+**2026-12 refinement:** two language-model rules join the pair rule. During
+capture, MLX weights above 4.5 GB (`liveCaptureMaxMLXWeightsBytes`) neither
+start loading nor accept a new inference, and an idle runtime above that size
+is released. An inference already running at Start finishes, but a load still in
+flight is discarded and a summary made of several passes stops at its next one.
+A resident model under that size is not a second load, so the pair rule does not
+apply to it. Post-capture language work of any size waits for capture to stop.
+Host pressure never silences Apuntador; moderate pressure skips only the optional
+live-summary refinement. Critical host
+pressure refuses only the first model acquisition of a durable post-capture job:
+its summary, or the naming pass a queued summary runs again. Every other caller
+(a later pass of a running summary, an import, naming after Re-transcribe, a
+manual action) keeps nominal pressure, because refusing it loses work that
+nothing repeats. A load that started is never discarded for pressure.
+A post-capture job held back by capture returns to pending with its attempt
+refunded and runs when capture stops. One held back by pressure spends the
+attempt: it waits 60 seconds, then 10 minutes, and the third refusal fails it
+with `processing.host.pressure`, so the meeting asks for attention and offers
+its retry. The count is the job's durable `attempt`, which an explicit retry
+resets. Either refusal holds back only jobs of its kind; others keep draining.
+The held ones are looked at again after 60 seconds under pressure, or when
+capture stops. The third refusal still runs
+the post-meeting action, which runs once per meeting (an `outboxEvent` row
+records it), so a later successful retry does not run it again. Speaker naming
+refused by pressure stays owed and waits with that summary. Other families keep
+nominal pressure because an import has no such retry. Ask, Interview Assist,
+Apuntador, the live summary and import summaries resolve to an installed model
+under the live size, when there is one, while a capture is active. That model can
+differ from the one still finishing an inference, so a request for another model
+waits up to 60 seconds before it fails as in use. A load that post-capture work
+started is judged by the class of a live or manual request that joins it. A
+refused manual summary or note enhancement shows the refusal's own message. The
+memory tier stays `.unknown`.
 
 **Rationale:** a categorical pairwise gate protects audio-first recording now
 without claiming unsupported hardware precision. Counting in-flight loads and
@@ -24355,10 +24395,18 @@ voice or model step the resource governor held back past its deadline (a
 back-to-back capture) keeps the marker and suspends the summary job until
 capture ends; after three such passes it settles and the rest stay chips.
 
+Post-capture summaries, and the document the post-meeting Shortcut receives, read the
+transcript as corrected, like manual regeneration (D233), and cite accepted lines. That
+document keeps the corrections its summary was written from. A voice
+merged while the summary is pending or being written no longer cancels it for good: the
+same input fingerprint publishes the finished draft, and a different one replaces the job. A
+draft with tasks is written again when the voices those tasks were matched against changed.
+
 A summary written with names that changed meanwhile is replaced by the current
 cast's, which may revive a job an earlier cast already ran; that bypasses the
 fingerprint guard's one replacement per kind. Name-driven readmissions are
-therefore capped at three per meeting. Past the cap the renamed job ends
+therefore capped at three per meeting, counted since the last transcript correction: only a
+person corrects, so automatic names alone still stop at three. Past the cap the renamed job ends
 without a replacement, like an exhausted optional summary, and an Undo rewrites
 the summary text instead of queueing it.
 
@@ -25358,3 +25406,28 @@ Turbo/Compact than as a silent default replacement.
 6. Expose `settings-recordings-auto-compress` and `settings-recordings-retention` in Settings › Data & privacy › Recordings, showing an exact-count confirmation dialog (`settings-recordings-retention-confirm` / `settings-recordings-retention-cancel`) only when enabling or shortening retention; lengthening or returning to *Keep audio* applies immediately without confirmation.
 
 **Rationale:** Automates ongoing disk hygiene safely without risking freshly imported historical calls, unmounted external drives, active recordings, open playback sessions, or Spanish diarization fidelity on recent meetings.
+
+## D733 — Upgrade Sparkle to 2.11.0 and enforce package-update blocking, signed feeds, and feed bundle-identifier pinning (Dec 2026)
+
+**Context:** Sparkle `2.11.0` adds defense-in-depth protections against installer-package abuse (`GHSA-gcjm-h3jh-p2vc`) and unsigned or cross-app appcast feeds (`SUVerifyUpdateBeforeExtraction`, `SURequireSignedFeed`, `SURequireFeedBundleIdentifier`, trailing `<!-- sparkle-signatures -->` comments, and `<sparkle:bundleIdentifier>`). Portavoz ships exclusively as signed, notarized `.dmg` bundles using its dedicated `portavoz` Keychain EdDSA account (D23) and already enforces a fail-closed release appcast gate (D445).
+
+**Decision:**
+1. Upgrade the Sparkle dependency floor to `2.11.0` in both `Package.swift` and `project.yml` and pin `Package.resolved` to `2.11.0` stable.
+2. In `scripts/make-app.sh`, always write `SUAllowsPackageUpdates = false`. Trim `assets/sparkle-public-key`, fail closed (`exit 64`) on `--release` builds when missing or empty, and write `SUPublicEDKey`, `SUVerifyUpdateBeforeExtraction = true`, `SURequireSignedFeed = true`, and `SURequireFeedBundleIdentifier = true` strictly inside the non-empty key guard so Sparkle never aborts with `SUNoPublicDSAFoundError` or `SUInvalidUpdaterError` in keyless local dev builds. Keep `SUSignedFeedFailureExpirationInterval` (20 days) and `SUAllowsKeyRotationBeforeExtraction` (`true`) at Sparkle's defaults so Developer ID notarized-DMG key rotation remains a recovery failsafe if the EdDSA key is lost. Forbid every `SU*` key in the UI test host (`scripts/ui_host.mjs`).
+3. In `scripts/make-release.sh`, fail closed before the build if `generate_appcast` lacks `sparkle:bundleIdentifier` support (pre-2.11 binary) or if `assets/sparkle-public-key` is missing or not a base64 32-byte key, and pass `--public-key assets/sparkle-public-key` to `scripts/verify_release_appcast.mjs`.
+4. In `scripts/verify_release_appcast.mjs`, require `--public-key`, extract and cryptographically verify the trailing `<!-- sparkle-signatures -->` Ed25519 signature and exact signed byte length on raw bytes before UTF-8 decoding or XML parsing, require `<rss><channel>` with `<sparkle:bundleIdentifier>app.portavoz.mac</sparkle:bundleIdentifier>`, and verify the enclosure signature against the DMG bytes.
+5. Preserve `make install`'s `app.portavoz.mac.dev` rewrite: because `SURequireFeedBundleIdentifier = true`, `Portavoz Dev.app` rejects validly signed production `app.portavoz.mac` feeds by design. Sparkle applies that check only after the feed signature validates, so it is skipped once signature failures have lasted the 20-day expiration (for example, while `latest` is still an unsigned release). Existing installed `<= 2.5.0` clients (Sparkle `2.10.1`) safely ignore the signature comments and `<sparkle:bundleIdentifier>`; once the first signed release ships, never revert `latest` to an unsigned release or hand-edit `appcast.xml`.
+
+**Rationale:** Closes `.pkg` installer escalation and unsigned/cross-app feed tampering end-to-end across both the client updater and the release pipeline without breaking backwards upgrades for existing users or losing Developer ID key-rotation recovery.
+
+## D735 — Safe orphan audio directory auditing, leak closures, and confirmed cleanup (Dec 2026)
+
+**Context:** Prior crash, rollback, and discard paths (`StartRecording`, `StopRecording`, `RecoverInterruptedMeetings`, `LocalAudioImportFiles`, `AppImportMeetingBundleFiles`, and `RecordingsLocation.performMigration`) could leave unreferenced `Audio/` directories behind on disk, consuming space invisibly with no safe way to audit or reclaim them.
+
+**Decision:**
+1. Add `MeetingStore.referencedAudioDirectories()` returning every `meeting.audioDirectory` across both live and trashed meetings, `Audio/<meetingID>` for every `audioImportInput` row (import copies always live beneath it, so undecodable rows are protected too), and every `audioAsset` parent directory.
+2. Add `RecordingsLocation.auditOrphanAudioDirectories(referencedDirectories:now:graceInterval:)` across deduplicated active roots, pausing immediately when a configured custom root is unavailable. The chosen root may already hold the user's own `Audio/` files, so a folder qualifies only when its name is a UUID no reference uses (nested `Audio/<meeting>/Imports/<copy>` paths protect their meeting folder) and it holds nothing but finished meeting audio: `<channel>.<known extension>`, `Imports/<uuid>/<channel>.<extension>`, and `.DS_Store`. Any other file, capture staging, or symlink disqualifies it. A 24-hour grace window uses the later of each entry's modification and change time, so a date-preserving copy counts as recent. The walk stops when its task is cancelled.
+3. Close orphan-creating leaks across `StartRecording` (`discardFailedRecordingStart`), `StopRecording` (`discardUnstartedRecording`), `RecoverInterruptedMeetings` (`discardRecoveryShell`) with `RecordingsLocation.removeEmptyAudioDirectory`, which only ever removes an empty folder so a discard that missed a capture file cannot delete it, plus `LocalAudioImportFiles` (pruning empty `Imports/` and `<meetingID>/` parents on copy failure), `AppImportMeetingBundleFiles` (propagating cancellation during staging and using hardened `RecordingsLocation.removeAudioDirectory` on discard), and `RecordingsLocation.performMigration` (pruning an empty destination `Audio/` shell after rollback).
+4. Add `CleanOrphanAudioDirectories` (`ApplicationKit`) serialized through `RecordingStorageOperationMutex` (`.orphanCleanup`, preempting background maintenance), re-auditing references inside the mutex (anti-TOCTOU) and acting only on the folders the confirmation dialog offered, reserving playback removal locks (`reserveForRemoval`) and per-meeting `MeetingAudioDirectoryLock.withLockIfAvailable`, and moving each folder to the macOS Trash through `RecordingsLocation.trashAudioDirectory`, which shares the symlink and containment checks of `removeAudioDirectory`. A database that was lost, restored from an older copy, or shares its root with another Mac cannot prove that unreferenced audio belongs to nobody, so cleanup stays reversible: when a volume has no Trash or the move fails, the folder stays in place and is reported, never deleted. A folder present in both roots is tried in each, so the result counts what moved and what stayed separately. The confirmation claims only that no meeting in this Mac's library uses the folders, and warns that recordings from another Mac sharing the root, or missing from a restored library, can be included. Space is freed only when the user empties the Trash, and the UI says so. Surface a conditional confirmed action (`settings-recordings-clean-orphans` / `settings-recordings-clean-orphans-confirm` / `settings-recordings-clean-orphans-cancel`) in Settings › Data & privacy › Recordings whenever aged leftover folders exist and the custom root is mounted. A disposable `-use-temp-store` database never audits the real library root, where every recording would look unreferenced.
+
+**Rationale:** Makes unreferenced disk space reclaimable without an irreversible step, with defense-in-depth (meeting-audio-only folders, Trash/import coverage, 24 h recursive grace window, symlink rejection, confirmed-folder re-audit) while preventing new leftover folders from forming.

@@ -132,9 +132,7 @@ public struct SuggestMeetingSpeakerNames: ApplicationUseCase {
         guard let detail = try await library.detail(request.meetingID) else {
             throw SuggestMeetingSpeakerNamesError.meetingNotFound
         }
-        let unnamedLabels = Set(detail.speakers.lazy.filter {
-            !$0.isMe && $0.displayName == nil
-        }.map(\.label))
+        let unnamedLabels = Self.unnamedLabels(detail.speakers)
         guard !unnamedLabels.isEmpty else { return [] }
 
         let matched = await candidates.candidates(around: detail.meeting.startedAt)
@@ -151,19 +149,27 @@ public struct SuggestMeetingSpeakerNames: ApplicationUseCase {
             excludedEntityNames: request.excludedEntityNames) {
             return [oneOnOne]
         }
-        guard request.allowsModel else { return [] }
+        // Only the model's reading leaves out voices without a line.
+        let activeSpeakers = detail.activeSpeakers
+        let activeUnnamed = Self.unnamedLabels(activeSpeakers)
+        guard request.allowsModel, !activeUnnamed.isEmpty else { return [] }
+        let segments = try detail.transcriptGenerationMaterial().segments
         let proposals = try await proposer.proposeNames(
-            segments: detail.segments,
-            speakers: detail.speakers,
+            segments: segments,
+            speakers: activeSpeakers,
             attendeeCandidates: attendeeCandidates)
         return Self.verified(
             proposals,
-            transcriptLines: detail.segments.map(\.text),
-            unnamedLabels: unnamedLabels,
+            transcriptLines: segments.map(\.text),
+            unnamedLabels: activeUnnamed,
             attendeeCandidates: attendeeCandidates,
             ownerName: request.ownerName,
             takenNames: takenNames,
             excludedEntityNames: request.excludedEntityNames)
+    }
+
+    private static func unnamedLabels(_ speakers: [Speaker]) -> Set<String> {
+        Set(speakers.lazy.filter { !$0.isMe && $0.displayName == nil }.map(\.label))
     }
 
     /// Deterministic 1:1 calendar shortcut: when exactly one remote speaker is

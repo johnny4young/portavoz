@@ -27,10 +27,36 @@ public struct TranscriptCorrectionRevision: RawRepresentable, Hashable, Sendable
         baseTranscriptRevision: Int,
         history: [TranscriptCorrectionEvent]
     ) throws -> TranscriptCorrectionRevision {
+        try digest(
+            meetingID: meetingID, baseTranscriptRevision: baseTranscriptRevision, history: history,
+            including: { _ in true })
+    }
+
+    /// Same digest restricted to text and structural edits (excluding speaker-only
+    /// `.changeSpeaker` overrides).
+    public static func currentTextOrStructure(
+        meetingID: MeetingID,
+        baseTranscriptRevision: Int,
+        history: [TranscriptCorrectionEvent]
+    ) throws -> TranscriptCorrectionRevision {
+        try digest(
+            meetingID: meetingID, baseTranscriptRevision: baseTranscriptRevision, history: history,
+            including: { event in
+                if case .changeSpeaker = event.kind { return false }
+                return true
+            })
+    }
+
+    private static func digest(
+        meetingID: MeetingID,
+        baseTranscriptRevision: Int,
+        history: [TranscriptCorrectionEvent],
+        including isIncluded: (TranscriptCorrectionEvent) -> Bool
+    ) throws -> TranscriptCorrectionRevision {
         let effective = try TranscriptCorrectionPolicy.effectiveCorrections(
             in: history,
             meetingID: meetingID,
-            baseTranscriptRevision: baseTranscriptRevision)
+            baseTranscriptRevision: baseTranscriptRevision).filter(isIncluded)
         guard !effective.isEmpty else { return .accepted }
         let value = OperationFingerprint.make(
             version: "transcript-correction-revision-v1",

@@ -268,7 +268,7 @@ XCUITest journey and cannot redirect or fail a production authority.
 - The **real-app production-sync qualification** mode (D404) admits only the wrapper's two inert AppKit key/value pairs, one `-use-temp-store`, and one exact hidden manifest/workspace/role/stage/timeout tuple; every additional or reordered argument fails closed. Its synchronous watchdog also requires the wrapper-sanitized environment to contain no inherited `PORTAVOZ_*` override and exactly one UUID-named role-local shell database path. The manifest and each stage bind the main executable, outer code-resource seal, embedded production provisioning profile, and contract digests, so either Mac rejects a copied or post-initialization variant before app launch. It starts from an inert SwiftUI shell without installing notification/App Intent launch plumbing or constructing ordinary `AppServices`, then uses the real CloudKit lifecycle/platform over role-local scratch stores and the fixed public EN/ES corpus before exiting after one owner-written receipt. Role B's push stage registers for APNs, writes a content-free live-stage marker, and waits without polling; role A must consume that marker before publishing, and only the delegate's remote-notification path initiates the qualifying synchronization. Normal app launches never parse a manifest, construct this scratch lifecycle, or write qualification evidence.
 - `make-dmg.sh`: with `PORTAVOZ_NOTARY_PROFILE`, first verifies the embedded CloudKit profile and exact signed production capabilities, then archives the app, notarizes/staples/validates it, creates the UDZO DMG + `/Applications` symlink, and separately signs/notarizes/staples the image. Apple-issued direct-distribution profiles may authorize iCloud services with `*`; the verifier accepts that profile form but still requires the signed app to narrow its service to exactly `CloudKit`. `verify-distribution.sh` mounts the final DMG, copies the app out like Homebrew Cask, independently requires codesign, stapler, Gatekeeper, and CloudKit-profile acceptance, and can emit a content-free distribution receipt only after every boundary passes (D147).
 - `make-release.sh <v>`: requires a Developer ID identity, notary profile, and Developer ID CloudKit/APNs provisioning profile; stamps version, DMG, `generate_appcast --account portavoz` (dedicated EdDSA key — the default from Keychain is for ANOTHER project), cask with sha256 → `dist/release/`.
-- Sparkle 2.10: menu "Buscar actualizaciones…" (`SPUStandardUpdaterController`); `SUFeedURL` points to GitHub release; public key in `assets/sparkle-public-key`.
+- Sparkle 2.11 (`D733`): menu "Check for Updates…" / "Buscar actualizaciones…" (`SPUStandardUpdaterController`); `SUFeedURL` points to the GitHub release appcast; `SUAllowsPackageUpdates = false` is always written (Portavoz ships only `.dmg` bundles, never `.pkg` installers); when `assets/sparkle-public-key` is non-empty (required for `--release` builds), `make-app.sh` writes `SUPublicEDKey`, `SUVerifyUpdateBeforeExtraction = true`, `SURequireSignedFeed = true`, and `SURequireFeedBundleIdentifier = true`, keeping Sparkle's default 20-day signed-feed expiration and Developer ID key-rotation fallback. Because `make install` rewrites `CFBundleIdentifier` to `app.portavoz.mac.dev`, `Portavoz Dev.app` rejects validly signed production `app.portavoz.mac` feeds by design; Sparkle skips that check once feed signatures have failed for the 20-day expiration.
 
 ### Verified model composition (D113)
 
@@ -482,7 +482,8 @@ D288 adds a fourth child on the same boundary. `MeetingDetailSummaryPlaceholder`
 receives the meeting's durable jobs plus one generation action and owns what a
 meeting without a summary offers. When the newest `summary` job ended
 `cancelled` it states why above **Generate summary** (`detail-summary-abandoned`),
-distinguishing a superseded input from an unavailable engine. This is the only
+distinguishing a superseded input from an unavailable engine, unless another
+summary is pending or running, as when merged voices replace the job. This is the only
 surface that can say so: a cancelled job is not a failure, so the meeting stays
 `ready`, `lastProcessingError` stays cleared, and neither the trust section nor
 the library row mentions it. `needsAttention` is deliberately not reused —
@@ -1110,15 +1111,27 @@ not.
 The app submits only `.load` requests for the quality-speech and
 language-intelligence families. Its memory tier remains `.unknown` until
 accepted hardware evidence supports classification. On an unknown host during
-protected capture, the pure policy requests release of an idle peer and defers
-a second pair-member load if that peer is loading or still has an active lease.
+protected capture, the pure policy requests release of an idle peer and defers a
+second pair-member load if that peer is loading or still has an active lease.
 The adapter projects a loading ledger record as non-idle governor occupancy,
 without making it releasable, so concurrent cross-family acquisitions cannot
 both pass. Two tasks already active before Start are never interrupted; their
-final-use callbacks make each newly idle member eligible for reconciliation.
-The existing constrained policy remains stricter; standard and large tiers are
-unchanged. The adapter executes only the pair's release/defer contract and does
-not activate broader policy dispositions.
+final-use callbacks make each newly idle member eligible for reconciliation. The
+existing constrained policy remains stricter; standard and large tiers are
+unchanged. The adapter executes the pair's release/defer contract and two rules
+for language models: above 4.5 GB they neither start loading nor accept a new
+inference during capture (a resident model under that size asks to `.execute`, so
+the pair rule does not apply), and critical host pressure refuses the first load of a
+durable post-capture job (`hostPressureDeferred`, `MLXFirstLoadPressureGate`).
+Later passes of that job, imports, naming without a queued summary and manual
+actions are admitted. A post-capture job held back by capture is suspended
+with its attempt refunded until capture stops, while jobs of other kinds keep draining. One held back by pressure spends
+its attempt: it retries after 60 seconds and then after 10 minutes, and the third
+refusal fails it as `processing.host.pressure`, which moves the meeting to
+`needsAttention` with **Retry processing** and still runs the post-meeting
+action, once per meeting. Other summary jobs wait for `heldUntil` (60 seconds)
+without spending an attempt, and jobs of other kinds keep draining. A refused request restores the idle deadline of the model that stays
+resident.
 
 Whisper checks before verified preparation, atomically rechecks and reserves
 its load ticket immediately before engine loading, and checks before publishing
@@ -2638,9 +2651,33 @@ Settings never cancels an active batch compression or folder relocation.
 `InspectRecordingStorageFootprint` walks both deduplicated `activeRoots()`
 (skipping symlinks), surfaces `settings-recordings-audio-usage` (*Audio on
 disk*) with duration-based reclaimable savings computed from
-`AudioTranscoder.admittedBitrate`, and warns via
+`AudioTranscoder.admittedBitrate`, audits aged unreferenced `Audio/` folders
+past the 24-hour grace window when the custom root is mounted
+(D735), and warns via
 `settings-recordings-root-unavailable` when the configured custom recordings
-folder is unmounted. Two device-local `UserDefaults` pickers —
+folder is unmounted. When aged unreferenced folders are found, Settings renders
+a conditional cleanup action (`settings-recordings-clean-orphans`) requiring
+explicit confirmation (`settings-recordings-clean-orphans-confirm` /
+`settings-recordings-clean-orphans-cancel`) that runs
+`CleanOrphanAudioDirectories` under `RecordingStorageOperationMutex`
+(`.orphanCleanup`, preempting background maintenance), re-auditing references
+inside the mutex, acting only on the folders the dialog offered, reserving
+playback removal locks, and moving each folder to the macOS Trash through
+`RecordingsLocation.trashAudioDirectory`. A folder that cannot be moved stays in
+place and is counted in `settings-recordings-orphans-status`, which also says
+that space is freed only once the Trash is emptied. The confirmation belongs to
+the section, not the conditional button, and is withdrawn when a refresh finds no
+leftovers or fails. It says that no meeting in this Mac's library uses the
+folders and warns that recordings from another Mac sharing the root, or missing
+from a restored library, can be included. Copy always says "macOS
+Trash" because "Recently deleted" is the app's own. A `-use-temp-store` run moves
+folders to `scratch-trash` beside its redirected `Audio/` instead. Failed
+recording starts (`StartRecording`), unstarted stops (`StopRecording`),
+discarded recovery shells (`RecoverInterruptedMeetings`), failed or cancelled
+audio import acquisitions (`LocalAudioImportFiles`), cancelled or rolled-back
+bundle audio stages (`AppImportMeetingBundleFiles`), and aborted folder
+relocations (`RecordingsLocation.performMigration`) clean up their empty or
+staged directories so new orphans do not accumulate. Two device-local `UserDefaults` pickers —
 `settings-recordings-auto-compress` (`AudioAutoCompressionSetting`: `.manual`
 default, `.after7Days`, `.after30Days`) and `settings-recordings-retention`
 (`AudioRetentionSetting`: `.keep` default, `.after30Days`, `.after90Days`,
@@ -3847,7 +3884,7 @@ named people share a hue only once all five are taken; with nothing recorded
 today the invitees seed the page. Sidebar strips keep each meeting's own cast. The **Later today** card stays beside
 the hero because it carries tomorrow and each event's Record and Brief buttons.
 Between the agenda and that section, a divider leads to **Yours to do**
-(`HomeYoursToDo`: defaults to `Mine` — confirmed/proposed `You` or unowned; an unconfirmed `ownerHint` that is not your name counts as Team; until every listed to-do's owner has loaded, or if that read fails, one unsplit "Open to-dos" list — with a compact `Mine` / `Team · N` pill (`home-todo-filter-mine`, `home-todo-filter-team`; `LibraryModel.State.todoOwnerFilter`, so the choice survives a resize or a visit to another page) when teammates have open items, showing up to five items per tab with their checkbox, each
+(`HomeYoursToDo`: defaults to `Mine` — confirmed/proposed `You` or unowned; an unconfirmed `ownerHint` that is not your name counts as Team; until every listed to-do's owner has loaded, or if that read fails, one unsplit "Open to-dos" list — with a compact `Mine` / `Team · N` pill (`home-todo-filter-mine`, `home-todo-filter-team`; `LibraryModel.State.todoOwnerFilter`, so the choice survives a resize or a visit to another page, and returns to `Mine` with the last Team to-do) when teammates have open items, showing up to five items per tab with their checkbox, each
 saying who said it, "You said it" / "Marta said it" when the effective owner spoke the
 evidence line and "You asked" / "Marta asked" when someone else did, beside
 that voice's dot, then the source meeting (including its short date on recurring titles or meetings from another day) and the line's time; a chip names
@@ -4253,7 +4290,7 @@ exercises this same production path in the durable-resume XCUITest (D63).
   through ApplicationKit; SwiftUI does not render the canonical document, read
   the publishing credential, or construct the publisher/network gateway.
 
-**SettingsView (⌘,)**: Language (use system language or force English/Spanish, saved in `@AppStorage("app-language")`, applies `\.locale` live to `ContentView` and `SettingsView`) · Audio & Intelligence language policies (`transcriptionLanguage` in Audio & transcription: "Auto-detect" / "English" / "Español" for recognition only; `summaryLanguage` in Intelligence: "Meeting language" / "English" / "Español" for generated output only) · capability-aware Summary engine selection whose localized recommendation action is prominent and whose unavailable Apple state names Ollama/MLX recovery · embedded MLX profile rows (`settings-mlx-select-*` with the selected trait, `-download-`, `-pause-`, `-resume-`, `-cancel-`, `-delete-`) rendered from the app-scoped `MLXModelLibrary`: titles name their memory tier ("Compact (8 GB+)" … "Maximum (32 GB+)"), a not-downloaded choice stays pending while summaries keep the active model, and disposable automation keeps both selection keys in the volatile argument domain; `-enable-mlx-download-fixture` (temporary store only) installs Compact and parks any other download at a quarter so XCUITest exercises pause/resume/cancel without network · proactive Whisper Turbo/Compact rows with select/download/retry/delete, background preparation progress that says download occurs only when needed, stable `settings-whisper-*` accessibility identifiers, and full catalog-integrity verification before any model is shown as downloaded (D71/D113). Whisper artifacts live under user Application Support rather than either app bundle, so Dev reinstall and normal application updates preserve them · Audio (always-on call-safe raw capture status, preferred mic with visible fallback, capture mode auto/app/system and disclosure of scope; no VPIO/AEC recording toggle, D125) · Recordings (configurable folder with migration and progress) · Titles (template with help popover of tokens, insertable chips, `Reset` button, and live preview) · Vocabulary (list editor: Enter adds, − removes; below it, "Learned from corrections" lists each learned `wrong → right` rule as verbatim text with a − button, `settings-learned-correction-<wrong>` / `settings-learned-correction-remove-<wrong>`, observed through `LearnedVocabularyLibrary` so remember and remove show at once; spec 02) · My voice (enroll 12 s / delete — destroys file+key) · Apuntador activation/status (the bundled detector is enabled with or without Apple Intelligence; without it, cards show the question only unless a provider answers) · External model BYOK (endpoint/model in defaults, key through the async application secret boundary into this-device-only Keychain, answer-provider opt-in disabled until everything and the Apuntador classifier are available; a remote `http://` endpoint shows an inline HTTPS notice, `settings-byok-endpoint-insecure`; deleting key turns it off — spec 04) · GitHub (same injected secret boundary) · explicit local redacted support export in Data & privacy (`settings-export-diagnostics`, D76) · whole-library Markdown backup with the native `NSOpenPanel`, visible progress, localized complete/partial/fatal status, bounded bookmark access plus a private publication/failure journal, and no Store or IntegrationsKit coordination in SwiftUI (`settings-export-all-button`, `settings-backup-progress`, `settings-backup-status`, D99/D180–D189). A one-shot app route lets any feature open an existing or new Settings window at an exact category (D72). `AppServices` is the sole app constructor of PlatformKit security and permission adapters; onboarding renders permission state and invokes app adapters rather than importing AVFoundation or EventKit.
+**SettingsView (⌘,)**: Language (use system language or force English/Spanish, saved in `@AppStorage("app-language")`, applies `\.locale` live to `ContentView` and `SettingsView`) · Audio & Intelligence language policies (`transcriptionLanguage` in Audio & transcription: "Auto-detect" / "English" / "Español" for recognition only; `summaryLanguage` in Intelligence: "Meeting language" / "English" / "Español" for generated output only) · capability-aware Summary engine selection whose localized recommendation action is prominent and whose unavailable Apple state names Ollama/MLX recovery · embedded MLX profile rows (`settings-mlx-select-*` with the selected trait, `-download-`, `-pause-`, `-resume-`, `-cancel-`, `-delete-`) rendered from the app-scoped `MLXModelLibrary`: titles name their memory tier ("Compact (8 GB+)" … "Maximum (64 GB+)"), weights above 45% show a high-memory post-capture warning (`settings-mlx-migration-banner` / `settings-mlx-switch-recommended` when active) and above 55% block new downloads, an active model above the live cap says "Live answers need Compact" while Compact is not installed and `companionAnswersAvailable()` finds no other live answerer (`settings-mlx-live-needs-compact`), a not-downloaded choice stays pending while summaries keep the active model, and disposable automation keeps both selection keys in the volatile argument domain; `-enable-mlx-download-fixture` (temporary store only) installs Compact and parks any other download at a quarter so XCUITest exercises pause/resume/cancel without network · proactive Whisper Turbo/Compact rows with select/download/retry/delete, background preparation progress that says download occurs only when needed, stable `settings-whisper-*` accessibility identifiers, and full catalog-integrity verification before any model is shown as downloaded (D71/D113). Whisper artifacts live under user Application Support rather than either app bundle, so Dev reinstall and normal application updates preserve them · Audio (always-on call-safe raw capture status, preferred mic with visible fallback, capture mode auto/app/system and disclosure of scope; no VPIO/AEC recording toggle, D125) · Recordings (configurable folder with migration and progress) · Titles (template with help popover of tokens, insertable chips, `Reset` button, and live preview) · Vocabulary (list editor: Enter adds, − removes; below it, "Learned from corrections" lists each learned `wrong → right` rule as verbatim text with a − button, `settings-learned-correction-<wrong>` / `settings-learned-correction-remove-<wrong>`, observed through `LearnedVocabularyLibrary` so remember and remove show at once; spec 02) · My voice (enroll 12 s / delete — destroys file+key) · Apuntador activation/status (the bundled detector is enabled with or without Apple Intelligence; without it, cards show the question only unless a provider answers) · External model BYOK (endpoint/model in defaults, key through the async application secret boundary into this-device-only Keychain, answer-provider opt-in disabled until everything and the Apuntador classifier are available; a remote `http://` endpoint shows an inline HTTPS notice, `settings-byok-endpoint-insecure`; deleting key turns it off — spec 04) · GitHub (same injected secret boundary) · explicit local redacted support export in Data & privacy (`settings-export-diagnostics`, D76) · whole-library Markdown backup with the native `NSOpenPanel`, visible progress, localized complete/partial/fatal status, bounded bookmark access plus a private publication/failure journal, and no Store or IntegrationsKit coordination in SwiftUI (`settings-export-all-button`, `settings-backup-progress`, `settings-backup-status`, D99/D180–D189). A one-shot app route lets any feature open an existing or new Settings window at an exact category (D72). `AppServices` is the sole app constructor of PlatformKit security and permission adapters; onboarding renders permission state and invokes app adapters rather than importing AVFoundation or EventKit.
 
 ## Portable settings contract
 

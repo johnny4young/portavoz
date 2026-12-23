@@ -64,6 +64,14 @@ if [[ ! -x "$GENERATE_APPCAST" ]]; then
   echo "A release requires an executable generate_appcast at $GENERATE_APPCAST." >&2
   exit 64
 fi
+if ! LC_ALL=C grep -aqF 'sparkle:bundleIdentifier' "$GENERATE_APPCAST"; then
+  echo "A release requires Sparkle 2.11.0+ generate_appcast (with sparkle:bundleIdentifier support) at $GENERATE_APPCAST." >&2
+  exit 64
+fi
+if [[ -L assets/sparkle-public-key || ! -f assets/sparkle-public-key || ! "$(cat assets/sparkle-public-key)" =~ ^[A-Za-z0-9+/]{43}=$ ]]; then
+  echo "A release requires a base64 32-byte Ed25519 key in assets/sparkle-public-key." >&2
+  exit 64
+fi
 
 PORTAVOZ_RELEASE_COMMIT="$SOURCE_COMMIT" \
   PORTAVOZ_REQUIRE_CLOUDKIT_PROFILE=1 \
@@ -100,7 +108,8 @@ node scripts/verify_release_appcast.mjs \
   --version "$VERSION" \
   --build "$BUILD" \
   --dmg "$RELEASE_DIR/Portavoz-$VERSION.dmg" \
-  --notes "$NOTES"
+  --notes "$NOTES" \
+  --public-key assets/sparkle-public-key
 
 # Homebrew cask with real version + sha256.
 SHA256="$(shasum -a 256 "$RELEASE_DIR/Portavoz-$VERSION.dmg" | cut -d' ' -f1)"

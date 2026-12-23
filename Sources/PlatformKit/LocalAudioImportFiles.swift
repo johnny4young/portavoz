@@ -1,3 +1,4 @@
+import Darwin
 import Foundation
 import PortavozCore
 
@@ -86,6 +87,13 @@ public struct LocalAudioImportFiles: AudioImportFiles {
                 return AudioImportCopy(fileURL: destination, relativeDirectory: relative, digest: digest)
             } catch {
                 try? files.removeItem(at: directory)
+                // Prune empty `Imports/` and `<meetingID>/` parents so a failed or
+                // cancelled import never leaves empty folders behind under `Audio/`.
+                let importsParent = directory.deletingLastPathComponent()
+                let meetingParent = importsParent.deletingLastPathComponent()
+                if rmdir(importsParent.path) == 0 {
+                    _ = rmdir(meetingParent.path)
+                }
                 throw error
             }
         }
