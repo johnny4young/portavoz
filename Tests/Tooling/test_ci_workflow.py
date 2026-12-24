@@ -283,9 +283,10 @@ class CIWorkflowTests(unittest.TestCase):
         self.assertEqual(ci.count("run: scripts/check-repository-hygiene.sh"), 1)
         self.assertEqual(ci.count("needs: [repository-hygiene, scope, build-and-test]\n"), 1)
         self.assertEqual(ci.count("    needs: scope\n"), 1)
-        # scope is skipped on a main push, and macOS jobs skip push (PRs already ran unit tests).
+        # scope is skipped on a main push; same-repo PRs skip macOS build-and-test
+        # while external forks and manual dispatches keep it.
         self.assertIn(
-            "if: ${{ !cancelled() && github.event_name != 'push' && needs.scope.result != 'failure' && (github.event_name != 'pull_request' || needs.scope.outputs.swift_required != 'false') }}\n",
+            "if: ${{ !cancelled() && github.event_name != 'push' && needs.scope.result != 'failure' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name != github.repository && needs.scope.outputs.swift_required != 'false')) }}\n",
             ci,
         )
         self.assertNotIn("python3 -m unittest Tests.Tooling", ui)
@@ -437,7 +438,8 @@ class UIPrerequisiteTests(unittest.TestCase):
         import os
         import subprocess
 
-        environment = dict(os.environ, EVENT_NAME="workflow_dispatch", HYGIENE_RESULT="success", LINT_RESULT="success",
+        environment = dict(os.environ, EVENT_NAME="workflow_dispatch", PR_IS_SAME_REPO="false",
+                           HYGIENE_RESULT="success", LINT_RESULT="success",
                            SWIFT_REQUIRED="true",
                            BUILD_RESULT="success", IOS_REQUIRED="true", IOS_RESULT="success", SCOPE_SUMMARY="reason",
                            SCOPE_RESULT="success", UI_REQUIRED="true",
@@ -502,13 +504,15 @@ class UIPrerequisiteTests(unittest.TestCase):
         self.assertEqual(run.returncode, 0, run.stderr)
 
     def test_no_swift_change_allows_skipped_build_only_on_pull_request_without_other_macos_lanes(self):
-        base = dict(EVENT_NAME="pull_request", SWIFT_REQUIRED="false", BUILD_RESULT="skipped", IOS_REQUIRED="false", IOS_RESULT="skipped",
+        base = dict(EVENT_NAME="pull_request", PR_IS_SAME_REPO="false", SWIFT_REQUIRED="false", BUILD_RESULT="skipped", IOS_REQUIRED="false", IOS_RESULT="skipped",
                     UI_REQUIRED="false", CONTROLS_REQUIRED="false", CONTROLS_RESULT="skipped",
                     UI_RESULT="skipped", UI_VERIFIED="", UI_STATE="")
         self.assertEqual(self.run_gate(**base).returncode, 0)
         for overrides in (
             {"BUILD_RESULT": "success"},
             {"BUILD_RESULT": "failure"},
+            {"PR_IS_SAME_REPO": ""},
+            {"PR_IS_SAME_REPO": "TRUE"},
             {"SWIFT_REQUIRED": ""},
             {"SWIFT_REQUIRED": "TRUE"},
             {"UI_REQUIRED": "true", "UI_RESULT": "success", "UI_VERIFIED": "true", "UI_STATE": "passed"},
@@ -519,15 +523,38 @@ class UIPrerequisiteTests(unittest.TestCase):
                 run = self.run_gate(**{**base, **overrides})
                 self.assertNotEqual(run.returncode, 0, run.stdout)
 
-    def test_pull_request_gate_requires_build_and_skips_manual_only_macos_lanes(self):
-        pr_base = dict(EVENT_NAME="pull_request", SWIFT_REQUIRED="true", BUILD_RESULT="success",
-                       IOS_RESULT="skipped", CONTROLS_RESULT="skipped", UI_RESULT="skipped")
-        self.assertEqual(self.run_gate(**pr_base).returncode, 0)
-        for lane in ("IOS_RESULT", "CONTROLS_RESULT", "UI_RESULT"):
-            with self.subTest(lane=lane):
-                run = self.run_gate(**{**pr_base, lane: "success"})
+    def test_pull_request_gate_skips_macos_on_same_repo_and_requires_build_on_forks(self):
+        same_repo_base = dict(EVENT_NAME="pull_request", PR_IS_SAME_REPO="true", SWIFT_REQUIRED="true",
+                              BUILD_RESULT="skipped", IOS_RESULT="skipped", CONTROLS_RESULT="skipped", UI_RESULT="skipped")
+        self.assertEqual(self.run_gate(**same_repo_base).returncode, 0)
+        for overrides in (
+            {"BUILD_RESULT": "success"},
+            {"BUILD_RESULT": "failure"},
+            {"HYGIENE_RESULT": "failure"},
+            {"LINT_RESULT": "failure"},
+            {"SCOPE_RESULT": "failure"},
+            {"IOS_RESULT": "success"},
+            {"CONTROLS_RESULT": "success"},
+            {"UI_RESULT": "success"},
+        ):
+            with self.subTest(same_repo=True, **overrides):
+                run = self.run_gate(**{**same_repo_base, **overrides})
                 self.assertNotEqual(run.returncode, 0, run.stdout)
-                self.assertIn("Manual-only lane ran unexpectedly", run.stderr)
+
+        fork_base = dict(EVENT_NAME="pull_request", PR_IS_SAME_REPO="false", SWIFT_REQUIRED="true",
+                         BUILD_RESULT="success", IOS_RESULT="skipped", CONTROLS_RESULT="skipped", UI_RESULT="skipped")
+        self.assertEqual(self.run_gate(**fork_base).returncode, 0)
+        for overrides in (
+            {"BUILD_RESULT": "skipped"},
+            {"BUILD_RESULT": "failure"},
+            {"PR_IS_SAME_REPO": ""},
+            {"IOS_RESULT": "success"},
+            {"CONTROLS_RESULT": "success"},
+            {"UI_RESULT": "success"},
+        ):
+            with self.subTest(same_repo=False, **overrides):
+                run = self.run_gate(**{**fork_base, **overrides})
+                self.assertNotEqual(run.returncode, 0, run.stdout)
 
     def test_no_ui_selection_rejects_unexpected_native_work(self):
         run = self.run_gate(UI_REQUIRED="false")

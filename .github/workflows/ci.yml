@@ -144,7 +144,9 @@ jobs:
 
   build-and-test:
     needs: scope
-    if: ${{ !cancelled() && github.event_name != 'push' && needs.scope.result != 'failure' && (github.event_name != 'pull_request' || needs.scope.outputs.swift_required != 'false') }}
+    # Same-repository pull requests run Swift tests locally and skip hosted macOS
+    # compilation; external forks and manual dispatches keep the hosted lane.
+    if: ${{ !cancelled() && github.event_name != 'push' && needs.scope.result != 'failure' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name != github.repository && needs.scope.outputs.swift_required != 'false')) }}
     runs-on: ${{ vars.USE_LOCAL_MACOS_RUNNER == 'true' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && 'tart-macos-26' || 'macos-26' }}
     # A pull request on hosted macOS never saves the cache, so its limit holds the slowest cold build plus a minute.
     # Main, manual runs, and local Tart runners (which build cold without remote cache) keep 30.
@@ -715,6 +717,7 @@ jobs:
         if: always()
         env:
           EVENT_NAME: ${{ github.event_name }}
+          PR_IS_SAME_REPO: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository }}
           HYGIENE_RESULT: ${{ needs.repository-hygiene.result }}
           LINT_RESULT: ${{ needs.lint.result }}
           SCOPE_RESULT: ${{ needs.scope.result }}
@@ -739,8 +742,19 @@ jobs:
           done
           expected_build="success"
           if [[ "$EVENT_NAME" == "pull_request" ]]; then
+            case "$PR_IS_SAME_REPO" in
+              true|false) ;;
+              *)
+                echo "Pull request did not declare whether it is from the same repository: ${PR_IS_SAME_REPO:-none}" >&2
+                exit 1
+                ;;
+            esac
             case "$SWIFT_REQUIRED" in
-              true) ;;
+              true)
+                if [[ "$PR_IS_SAME_REPO" == "true" ]]; then
+                  expected_build="skipped"
+                fi
+                ;;
               false)
                 if [[ "$IOS_REQUIRED" != "false" || "$UI_REQUIRED" != "false" || "$CONTROLS_REQUIRED" != "false" ]]; then
                   echo "A no-Swift selection cannot require iOS, UI, or native controls." >&2
@@ -755,7 +769,7 @@ jobs:
             esac
           fi
           if [[ "$BUILD_RESULT" != "$expected_build" ]]; then
-            echo "build-and-test contradicts selection: $EVENT_NAME/$SWIFT_REQUIRED/$BUILD_RESULT" >&2
+            echo "build-and-test contradicts selection: $EVENT_NAME/$SWIFT_REQUIRED/$PR_IS_SAME_REPO/$BUILD_RESULT" >&2
             exit 1
           fi
           if [[ "$EVENT_NAME" == "pull_request" ]]; then
@@ -765,7 +779,7 @@ jobs:
                 exit 1
               fi
             done
-            echo "Gate passed (pull_request, swift=$SWIFT_REQUIRED, build=$BUILD_RESULT; UI/iOS/interruption run locally or via workflow_dispatch)."
+            echo "Gate passed (pull_request, same_repo=$PR_IS_SAME_REPO, swift=$SWIFT_REQUIRED, build=$BUILD_RESULT; macOS lanes run locally or via workflow_dispatch)."
             exit 0
           fi
           if [[ "$IOS_RESULT" != "success" ]]; then

@@ -617,9 +617,12 @@ selection rather than falling back to the parent (D542). `full_ui=true` on a man
 the complete English catalog.
 
 `gate` is the one check a merge needs. It runs with `if: always()`, needs every lane and refuses
-whatever it cannot prove: hygiene, lint and scope must succeed, and `build-and-test` must succeed, or skip on a
-PR whose scope says no Swift is required; `ios-portability`, the interruption controls and the UI lane are
-manual-dispatch lanes, so a PR run requires them skipped and a manual run requires `ios-portability` to succeed; a skipped UI lane needs scope's explicit `required=false` and
+whatever it cannot prove: hygiene, lint and scope must succeed; on a same-repository pull request
+`build-and-test` must be skipped (local verification or manual `workflow_dispatch` owns Swift/macOS
+checks), while on an external fork pull request `build-and-test` must succeed unless scope says no
+Swift is required; `ios-portability`, the interruption controls and the UI lane are
+manual-dispatch lanes, so a PR run requires them skipped and a manual run requires `build-and-test`
+and `ios-portability` to succeed; a skipped UI lane needs scope's explicit `required=false` and
 reason; the interruption controls must match the selection. A required UI lane needs its job's success,
 the classifier's `passed`, and a lane receipt of this head and of the attempt that ran, with tests executed,
 none missing, and the same cases as the runtime receipt. The known automation-mode timeout therefore leaves the PR red instead of green with no
@@ -2009,7 +2012,7 @@ that write preferences use their own suite domain rather than
 batching, the per-class accounting, crashes, hangs, a process failing after its
 suites, targeted passthrough and the process-group stop. A documentation, CI-configuration or tooling
 pull request runs only the classes that locate the checkout through `#filePath`
-or a repository root — ignoring the `file: StaticString = #filePath, line: UInt = #line` assertion defaults (D600, D620) — while a pull request touching only root metadata/prose (`CHANGELOG.md`, `README.md`, `AGENTS.md`, `CLAUDE.md`, `CONTRIBUTING.md`, `LICENSE`, `SECURITY.md`) or `site/**` emits `swift_required=false` and skips `build-and-test` on pull requests only (verified by `gate`, with `scripts/check_english_source.mjs` owning English prose checks on Linux and `scripts/swift_test_scope.test.mjs` proving no Swift test reads those paths): `scripts/swift_test_scope.test.mjs` checks
+or a repository root — ignoring the `file: StaticString = #filePath, line: UInt = #line` assertion defaults (D600, D620) — while a pull request touching only root metadata/prose (`CHANGELOG.md`, `README.md`, `AGENTS.md`, `CLAUDE.md`, `CONTRIBUTING.md`, `LICENSE`, `SECURITY.md`), Linux-only auxiliary workflows (`pages.yml`, `update-cask.yml`, `centinela.yml`, `centinela-execute.yml`, `ci-time-slo.yml`), or `site/**` emits `swift_required=false` and skips `build-and-test` on fork pull requests too (same-repository pull requests always skip `build-and-test`, verified by `gate`, with `scripts/check_english_source.mjs` owning English prose checks on Linux and `scripts/swift_test_scope.test.mjs` proving no Swift test reads those paths): `scripts/swift_test_scope.test.mjs` checks
 that every Swift test naming a repository path is selected, that build, test,
 suite-runner, resource and fixture changes select everything, that a scan
 finding no reader fails, and that the CLI fails closed to the complete suite. `scripts/verify_nightly_for_release.mjs` qualifies a release commit against the latest completed `ui-nightly.yml` run on `main`, accepting either an exact SHA match or a green ancestor whose only diff to the release commit is `CHANGELOG.md`, `README.md`, and `site/**`. A strict `swift build` alone does not compile

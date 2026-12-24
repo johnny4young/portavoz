@@ -57,12 +57,15 @@ library) and asserts against `accessibilityIdentifier`s.
   reports `scope-unknown`. On a dispatched run the canaries always run and candidates
   fit what remains of the job after its build; what does not fit is named as
   `ui-budget-cut` and a full-catalog dispatch owns it.
-  No path selects the full catalog by itself: PR CI runs only `build-and-test`
-  on macOS (skipped on site/metadata-only PRs), and `push: main` skips macOS
-  entirely. Run UI tests, interruption safety (`make test-ui-interruption-safety`),
-  and iOS portability (`scripts/check-ios-portability.sh`) locally before merge,
-  or dispatch them on demand via `gh workflow run ci.yml --ref <branch> -f full_ui=true`
-  or `gh workflow run ui-nightly.yml --ref main` (no daily cron schedule).
+  No path selects the full catalog by itself: same-repository PR CI runs Linux
+  gates only (`repository-hygiene`, `lint`, `scope`, `gate`), fork PRs keep
+  `build-and-test` on macOS (skipped on site/metadata/Linux-workflow-only PRs),
+  and `push: main` skips macOS entirely. Run Swift tests, UI tests, interruption
+  safety (`make test-ui-interruption-safety`), and iOS portability
+  (`scripts/check-ios-portability.sh`) locally before merge, or dispatch macOS
+  CI on demand via `gh workflow run ci.yml --ref <branch>` (add `-f full_ui=true`
+  for the complete English catalog) or `gh workflow run ui-nightly.yml --ref main`
+  (no daily cron schedule).
   `make test-ui-en` and `make test-ui-release` are the explicit local full-suite gates.
   Add a test with its feature, or in `NIGHTLY_ONLY_TESTS` when a unit test owns the contract.
 - XCUITest runs in English only. Spanish is covered by `LocalizationTests`: every
