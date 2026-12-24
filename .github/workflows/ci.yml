@@ -249,12 +249,12 @@ jobs:
             --source .build --keep 2
 
   ios-portability:
-    needs: [repository-hygiene, scope, build-and-test]
-    # Runs locally (scripts/check-ios-portability.sh) and on manual workflow_dispatch only.
+    needs: [repository-hygiene, scope]
+    # Runs locally (scripts/check-ios-portability.sh) and on manual workflow_dispatch only,
+    # in parallel with build-and-test to avoid a second sequential macOS queue wait.
     if: >-
       !cancelled() && github.event_name == 'workflow_dispatch' &&
-      needs.repository-hygiene.result == 'success' &&
-      needs.build-and-test.result == 'success'
+      needs.repository-hygiene.result == 'success'
     # Compile the exact future shared surface in its own current-SDK lane. A
     # failure means an iOS deployment/API break, not a duplicate macOS test or
     # an unavailable signed-container/device assertion.

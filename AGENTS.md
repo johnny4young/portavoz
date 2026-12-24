@@ -34,6 +34,7 @@ make test-recording-stress               # 25 repeated recording/recovery runs
 make test-ui-changed-fast UI_BASE=origin/main  # low-SSD local XCUITest (SwiftPM host + package-free runner, shares .build)
 make test-ui-changed UI_BASE=origin/main  # local feature-level XCUITest selected from the diff
 make test-ui-release                      # explicit full English release gate
+make vm-smoke-sequoia                     # disposable macOS 15 launch smoke test in VMPal CoW clone (0 GB extra SSD)
 ```
 
 ## Verifying UI changes — XCUITest first, computer-use last
