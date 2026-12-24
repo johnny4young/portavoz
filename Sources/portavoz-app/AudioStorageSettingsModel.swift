@@ -393,56 +393,23 @@ final class AudioStorageSettingsModel {
     private static func batchSummary(_ result: AudioBatchCompressionResult) -> String? {
         let freed = ByteCountFormatter.string(fromByteCount: result.bytesFreed, countStyle: .file)
         if result.wasCancelled {
-            return interruptedBatchSummary(
-                prefixCancelled: true,
-                compressed: result.compressedCount,
-                total: result.totalCandidates,
-                freed: freed)
+            return L10n.format(
+                "Cancelled — meetings compressed: %d of %d (%@ freed).",
+                result.compressedCount,
+                result.totalCandidates,
+                freed)
         }
         if result.stoppedForRecording {
-            return interruptedBatchSummary(
-                prefixCancelled: false,
-                compressed: result.compressedCount,
-                total: result.totalCandidates,
-                freed: freed)
+            return L10n.format(
+                "Paused for recording — meetings compressed: %d of %d (%@ freed).",
+                result.compressedCount,
+                result.totalCandidates,
+                freed)
         }
         if result.compressedCount == 0 { return nil }
         if result.compressedCount == 1 {
             return L10n.format("Compressed 1 meeting — %@ freed.", freed)
         }
         return L10n.format("Compressed %d meetings — %@ freed.", result.compressedCount, freed)
-    }
-
-    private static func interruptedBatchSummary(
-        prefixCancelled: Bool,
-        compressed: Int,
-        total: Int,
-        freed: String
-    ) -> String {
-        if prefixCancelled {
-            switch (compressed, total) {
-            case (1, 1):
-                return L10n.format("Cancelled — compressed 1 of 1 meeting (%@ freed).", freed)
-            case (1, _):
-                return L10n.format("Cancelled — compressed 1 of %d meetings (%@ freed).", total, freed)
-            case (_, 1):
-                return L10n.format("Cancelled — compressed %d of 1 meeting (%@ freed).", compressed, freed)
-            default:
-                return L10n.format(
-                    "Cancelled — compressed %d of %d meetings (%@ freed).", compressed, total, freed)
-            }
-        }
-        switch (compressed, total) {
-        case (1, 1):
-            return L10n.format("Paused for recording — compressed 1 of 1 meeting (%@ freed).", freed)
-        case (1, _):
-            return L10n.format("Paused for recording — compressed 1 of %d meetings (%@ freed).", total, freed)
-        case (_, 1):
-            return L10n.format(
-                "Paused for recording — compressed %d of 1 meeting (%@ freed).", compressed, freed)
-        default:
-            return L10n.format(
-                "Paused for recording — compressed %d of %d meetings (%@ freed).", compressed, total, freed)
-        }
     }
 }

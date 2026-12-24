@@ -19,6 +19,11 @@ public struct RecordingsLocation: Equatable, Sendable {
         self.markerURL = markerURL
     }
 
+    /// A root that also holds its own marker.
+    public init(root: URL) {
+        self.init(defaultRoot: root, markerURL: root.appendingPathComponent("recordings-root.txt"))
+    }
+
     /// The location shared by app and CLI: the default root is the folder
     /// that holds the database. `PORTAVOZ_AUDIO_ROOT` overrides it — used by
     /// `make test-ui` to point audio at a throwaway folder so a test run
@@ -26,15 +31,9 @@ public struct RecordingsLocation: Equatable, Sendable {
     public static var shared: RecordingsLocation {
         if let override = ProcessInfo.processInfo.environment["PORTAVOZ_AUDIO_ROOT"],
             !override.isEmpty {
-            let root = URL(fileURLWithPath: override)
-            return RecordingsLocation(
-                defaultRoot: root,
-                markerURL: root.appendingPathComponent("recordings-root.txt"))
+            return RecordingsLocation(root: URL(fileURLWithPath: override))
         }
-        let support = MeetingStore.defaultDatabaseURL.deletingLastPathComponent()
-        return RecordingsLocation(
-            defaultRoot: support,
-            markerURL: support.appendingPathComponent("recordings-root.txt"))
+        return RecordingsLocation(root: MeetingStore.defaultDatabaseURL.deletingLastPathComponent())
     }
 
     /// The active root: the user's chosen folder, or the default. A stale

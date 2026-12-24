@@ -111,23 +111,11 @@ public enum GlossaryStore {
         sanitized(entries + VocabularyNormalizer.parse(typed).map { GlossaryEntry(canonical: $0) })
     }
 
-    /// Validates JSON shape without rejecting unknown future `kind` strings.
+    /// Refuses malformed entries but accepts `kind` values this version does not know.
     public static func isValidEncoding(_ json: String) -> Bool {
-        guard let object = try? JSONSerialization.jsonObject(with: Data(json.utf8)),
-              let array = object as? [Any]
+        guard let entries = try? JSONDecoder().decode([RawGlossaryEntry].self, from: Data(json.utf8))
         else { return false }
-        return array.allSatisfy(isValidRawEntry)
-    }
-
-    private static func isValidRawEntry(_ raw: Any) -> Bool {
-        guard let dict = raw as? [String: Any],
-              let canonical = dict["canonical"] as? String,
-              !sanitizeTerm(canonical).isEmpty
-        else { return false }
-        if let kind = dict["kind"], !(kind is String) { return false }
-        if let aliases = dict["aliases"], !(aliases is [String]) { return false }
-        if let note = dict["roleOrNote"], !(note is NSNull), !(note is String) { return false }
-        return true
+        return entries.allSatisfy { !sanitizeTerm($0.canonical).isEmpty }
     }
 
     /// Imported entries join by canonical name; one only replaces a bare `.term`
@@ -278,6 +266,13 @@ public enum GlossaryStore {
             .trimmingCharacters(in: .whitespacesAndNewlines)
         guard !collapsed.isEmpty else { return nil }
         return String(collapsed.prefix(maxNoteLength)).trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    private struct RawGlossaryEntry: Decodable {
+        let canonical: String
+        let kind: String?
+        let aliases: [String]?
+        let roleOrNote: String?
     }
 
     private struct LossyGlossaryEntry: Decodable {

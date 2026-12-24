@@ -2807,7 +2807,7 @@ location just like recording reservation, making even unpublished staging
 visible to the existing purge flow. Purge and restore share native exclusion;
 purge reads the current tombstone and automatic expiry rechecks the cutoff.
 The lock uses the root sampled when the purge is composed; removal re-reads
-`RecordingsLocation.shared` on each call. Failed lock acquisition
+the composed `recordingsLocation` on each call. Failed lock acquisition
 leaves the row intact. An admitted filesystem-removal failure, such as a
 symlinked `Audio/` folder, an `Audio/` path that cannot be inspected, or
 audio not found while the custom recordings folder is unplugged, also keeps the tombstone: the meeting stays in

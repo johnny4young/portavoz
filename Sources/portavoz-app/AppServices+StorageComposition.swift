@@ -32,29 +32,18 @@ struct AppStorageIsolationPolicy: Equatable, Sendable {
                 .flatMap { $0.isEmpty ? nil : URL(fileURLWithPath: $0) }
                 ?? FileManager.default.temporaryDirectory.appendingPathComponent(
                     "portavoz-uitest-\(UUID().uuidString).sqlite")
-            if let override = environment["PORTAVOZ_AUDIO_ROOT"], !override.isEmpty {
-                let root = URL(fileURLWithPath: override, isDirectory: true)
-                recordingsLocation = RecordingsLocation(
-                    defaultRoot: root,
-                    markerURL: root.appendingPathComponent("recordings-root.txt"))
-            } else {
-                let stem = meetingStoreURL.deletingPathExtension().lastPathComponent
-                let root = meetingStoreURL.deletingLastPathComponent()
-                    .appendingPathComponent("\(stem)-recordings", isDirectory: true)
-                recordingsLocation = RecordingsLocation(
-                    defaultRoot: root,
-                    markerURL: root.appendingPathComponent("recordings-root.txt"))
-            }
         } else {
             meetingStoreURL = MeetingStore.defaultDatabaseURL
-            if let override = environment["PORTAVOZ_AUDIO_ROOT"], !override.isEmpty {
-                let root = URL(fileURLWithPath: override, isDirectory: true)
-                recordingsLocation = RecordingsLocation(
-                    defaultRoot: root,
-                    markerURL: root.appendingPathComponent("recordings-root.txt"))
-            } else {
-                recordingsLocation = RecordingsLocation.shared
-            }
+        }
+        if let override = environment["PORTAVOZ_AUDIO_ROOT"], !override.isEmpty {
+            recordingsLocation = RecordingsLocation(root: URL(fileURLWithPath: override, isDirectory: true))
+        } else if usesTemporaryMeetingStore {
+            // Beside the disposable database, so no temporary launch reaches the real recordings.
+            let stem = meetingStoreURL.deletingPathExtension().lastPathComponent
+            recordingsLocation = RecordingsLocation(root: meetingStoreURL.deletingLastPathComponent()
+                .appendingPathComponent("\(stem)-recordings", isDirectory: true))
+        } else {
+            recordingsLocation = .shared
         }
         simulatesDatabaseOpenFailure = usesTemporaryMeetingStore
             && arguments.contains("-simulate-database-open-failure")

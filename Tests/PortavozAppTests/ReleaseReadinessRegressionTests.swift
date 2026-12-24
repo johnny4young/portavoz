@@ -331,7 +331,7 @@ final class ReleaseReadinessRegressionTests: XCTestCase {
                 bytesFreed: 1_024,
                 wasCancelled: true,
                 stoppedForRecording: false))
-        XCTAssertTrue(batchSingle.contains("1 of 1 meeting"))
+        XCTAssertTrue(batchSingle.contains("meetings compressed: 1 of 1"))
         XCTAssertTrue(batchSingle.contains("1 meeting skipped."))
         XCTAssertTrue(batchSingle.contains("1 meeting couldn't be compressed."))
         XCTAssertFalse(batchSingle.contains("(s)"))
@@ -351,21 +351,24 @@ final class ReleaseReadinessRegressionTests: XCTestCase {
         XCTAssertEqual(es, "Borrar historial")
     }
 
-    func testSearchQueryTextFieldPreservesAccessibilityLabelAcrossUpdates() async {
-        var text = ""
-        let binding = Binding(get: { text }, set: { text = $0 })
-        let focused = Binding.constant(false)
-        let field = FocusAwareSearchNSTextField(string: "")
-        field.placeholderString = "Search meetings"
-        field.setAccessibilityLabel("Search meetings")
-        XCTAssertEqual(field.accessibilityLabel(), "Search meetings")
+    func testSearchQueryTextFieldExposesItsPlaceholderAsAccessibilityLabel() async throws {
+        func searchField(in view: NSView) -> FocusAwareSearchNSTextField? {
+            (view as? FocusAwareSearchNSTextField)
+                ?? view.subviews.lazy.compactMap { searchField(in: $0) }.first
+        }
+        func field(placeholder: String) -> SearchQueryTextField {
+            SearchQueryTextField(
+                placeholder: placeholder,
+                text: .constant(""),
+                isFocused: .constant(false),
+                identifier: "test-search")
+        }
+        let host = NSHostingView(rootView: field(placeholder: "Search meetings"))
+        host.layoutSubtreeIfNeeded()
+        XCTAssertEqual(try XCTUnwrap(searchField(in: host)).accessibilityLabel(), "Search meetings")
 
-        // Verify SearchQueryTextField wires setAccessibilityLabel in makeNSView & updateNSView.
-        let representable = SearchQueryTextField(
-            placeholder: "Buscar reuniones",
-            text: binding,
-            isFocused: focused,
-            identifier: "test-search")
-        XCTAssertEqual(representable.placeholder, "Buscar reuniones")
+        host.rootView = field(placeholder: "Buscar reuniones")
+        host.layoutSubtreeIfNeeded()
+        XCTAssertEqual(try XCTUnwrap(searchField(in: host)).accessibilityLabel(), "Buscar reuniones")
     }
 }

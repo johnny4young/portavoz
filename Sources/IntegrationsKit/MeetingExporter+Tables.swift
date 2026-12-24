@@ -16,6 +16,16 @@ extension MeetingExporter {
         let emphasis: CTFont
         let code: CTFont
         let codeHeader: CTFont
+
+        static var standard: PDFTableFonts {
+            PDFTableFonts(
+                body: CTFontCreateWithName("Helvetica" as CFString, 9.5, nil),
+                header: CTFontCreateWithName("Helvetica-Bold" as CFString, 9.5, nil),
+                strong: CTFontCreateWithName("Helvetica-Bold" as CFString, 9.5, nil),
+                emphasis: CTFontCreateWithName("Helvetica-Oblique" as CFString, 9.5, nil),
+                code: CTFontCreateWithName("Courier" as CFString, 9, nil),
+                codeHeader: CTFontCreateWithName("Courier-Bold" as CFString, 9, nil))
+        }
     }
 
     static func formatPlainTable(
@@ -263,13 +273,7 @@ extension MeetingExporter {
         state: inout PDFPaginationState
     ) {
         guard !table.headers.isEmpty else { return }
-        let fonts = PDFTableFonts(
-            body: CTFontCreateWithName("Helvetica" as CFString, 9.5, nil),
-            header: CTFontCreateWithName("Helvetica-Bold" as CFString, 9.5, nil),
-            strong: CTFontCreateWithName("Helvetica-Bold" as CFString, 9.5, nil),
-            emphasis: CTFontCreateWithName("Helvetica-Oblique" as CFString, 9.5, nil),
-            code: CTFontCreateWithName("Courier" as CFString, 9, nil),
-            codeHeader: CTFontCreateWithName("Courier-Bold" as CFString, 9, nil))
+        let fonts = PDFTableFonts.standard
         let padX: CGFloat = 6
         let padY: CGFloat = 5
         let colWidths = pdfColumnWidths(
@@ -472,39 +476,19 @@ extension MeetingExporter {
         }
 
         let minimumFloor = min(44, totalWidth / CGFloat(count))
-        var widths = ideals.map { max(minimumFloor, $0 * totalWidth / idealSum) }
-        // Iteratively trim excess across columns above the floor so wide tables
-        // stay within `totalWidth` while keeping equal columns symmetric.
-        for _ in 0..<(count + 2) {
-            let excess = widths.reduce(0, +) - totalWidth
-            guard excess > 0.001 else { break }
-            let slack = widths.map { max(0, $0 - minimumFloor) }
-            let totalSlack = slack.reduce(0, +)
-            guard totalSlack > 0.001 else { break }
-            for index in widths.indices where slack[index] > 0 {
-                let reduction = min(slack[index], excess * (slack[index] / totalSlack))
-                widths[index] -= reduction
-            }
-        }
-        let remainder = totalWidth - widths.reduce(0, +)
-        if remainder < 0, let widest = widths.indices.max(by: { widths[$0] < widths[$1] }) {
-            widths[widest] = max(minimumFloor, widths[widest] + remainder)
-        }
-        return widths
+        let widths = ideals.map { max(minimumFloor, $0 * totalWidth / idealSum) }
+        // Columns raised to the floor push the row past `totalWidth`; the others give that back in proportion.
+        let excess = widths.reduce(0, +) - totalWidth
+        let slack = widths.reduce(0) { $0 + $1 - minimumFloor }
+        guard excess > 0, slack > 0 else { return widths }
+        return widths.map { $0 - excess * ($0 - minimumFloor) / slack }
     }
 
     static func pdfTableColumnWidths(
         for table: MarkdownTable,
         totalWidth: CGFloat
     ) -> [CGFloat] {
-        let fonts = PDFTableFonts(
-            body: CTFontCreateWithName("Helvetica" as CFString, 9.5, nil),
-            header: CTFontCreateWithName("Helvetica-Bold" as CFString, 9.5, nil),
-            strong: CTFontCreateWithName("Helvetica-Bold" as CFString, 9.5, nil),
-            emphasis: CTFontCreateWithName("Helvetica-Oblique" as CFString, 9.5, nil),
-            code: CTFontCreateWithName("Courier" as CFString, 9, nil),
-            codeHeader: CTFontCreateWithName("Courier-Bold" as CFString, 9, nil))
-        return pdfColumnWidths(table: table, fonts: fonts, padX: 6, totalWidth: totalWidth)
+        pdfColumnWidths(table: table, fonts: .standard, padX: 6, totalWidth: totalWidth)
     }
 
     private static func pdfCellStrings(

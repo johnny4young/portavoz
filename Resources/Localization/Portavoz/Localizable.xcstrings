@@ -3495,42 +3495,12 @@
         }
       }
     },
-    "Cancelled — compressed %d of %d meetings (%@ freed).": {
+    "Cancelled — meetings compressed: %d of %d (%@ freed).": {
       "localizations": {
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Cancelado — se comprimieron %d de %d reuniones (%@ liberados)."
-          }
-        }
-      }
-    },
-    "Cancelled — compressed %d of 1 meeting (%@ freed).": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Cancelado — %d de 1 reunión comprimida (%@ liberados)."
-          }
-        }
-      }
-    },
-    "Cancelled — compressed 1 of %d meetings (%@ freed).": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Cancelado — se comprimió 1 de %d reuniones (%@ liberados)."
-          }
-        }
-      }
-    },
-    "Cancelled — compressed 1 of 1 meeting (%@ freed).": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Cancelado — se comprimió 1 de 1 reunión (%@ liberados)."
+            "value": "Cancelado — reuniones comprimidas: %d de %d (%@ liberados)."
           }
         }
       }
@@ -3887,7 +3857,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Verificando %@ ya en este Mac…"
+            "value": "Verificando %@, que ya está en este Mac…"
           }
         }
       }
@@ -14085,42 +14055,12 @@
         }
       }
     },
-    "Paused for recording — compressed %d of %d meetings (%@ freed).": {
+    "Paused for recording — meetings compressed: %d of %d (%@ freed).": {
       "localizations": {
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "En pausa por grabación — se comprimieron %d de %d reuniones (%@ liberados)."
-          }
-        }
-      }
-    },
-    "Paused for recording — compressed %d of 1 meeting (%@ freed).": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "En pausa por grabación — %d de 1 reunión comprimida (%@ liberados)."
-          }
-        }
-      }
-    },
-    "Paused for recording — compressed 1 of %d meetings (%@ freed).": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "En pausa por grabación — se comprimió 1 de %d reuniones (%@ liberados)."
-          }
-        }
-      }
-    },
-    "Paused for recording — compressed 1 of 1 meeting (%@ freed).": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "En pausa por grabación — se comprimió 1 de 1 reunión (%@ liberados)."
+            "value": "En pausa por grabación — reuniones comprimidas: %d de %d (%@ liberados)."
           }
         }
       }

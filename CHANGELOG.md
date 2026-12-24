@@ -136,7 +136,14 @@ catchy entry for every user-visible change — feature name + what it gives you.
 
 ## December 23, 2026
 
-- **🔧 Pre-release polish across storage, PDF tables, Pro & Cohere 2.0** — disconnected recordings folders now block accidental relocation while keeping a confirmed reset to the default folder, batch and background compression skip meetings being re-transcribed instead of stalling, PDF tables fit cleanly across margins and page breaks without orphaned headers, Re-transcribe and Audio Import progress name Cohere Transcribe 2.0 accurately with tighter word-timing alignment, Pro taste slots are never spent when Catch-up, Next question, or iCloud sync are unavailable (with clearer offline-grace verification copy), external notifications/Spotlight/bundle opens reopen a closed window, the floating HUD follows live language changes, and recent-search clearing and singular/plural labels read naturally in English and Spanish.
+- **💽 An unplugged recordings folder stays put** — while your custom folder is disconnected, Portavoz won't move recordings elsewhere, and going back to the default folder asks first.
+- **🗜️ Compression skips busy meetings** — bulk and automatic compression pass over a meeting being re-transcribed instead of waiting for it.
+- **📄 PDF tables that fit** — wide tables stay inside the margins and a header never ends a page alone.
+- **🎟️ Pro tastes only when they work** — Catch me up, Suggest a question and iCloud sync never use a taste slot when they can't run, and a license that needs an online check says so instead of showing prices.
+- **🎯 Cohere 2.0 by name, on time** — Re-transcribe and imports name the model they use, and words keep their timing after a stretch Cohere couldn't align.
+- **🪟 Alerts bring Portavoz back** — reminders, call-ended alerts, Spotlight results and shared meetings reopen a closed window, and the mini panel follows your language right away.
+- **🙈 ⌘K stays private** — the command palette asks macOS to leave it out of shared screens, like the mini panel.
+- **📚 Vocabulary in your order** — typed entries keep the place you gave them, and people, companies and products reach the summary before plain terms.
 - **🙋 Yours to do, Mine or Team** — Today opens on your own to-dos and keeps everyone else's one click away, says "You asked" when you gave the task to someone, and dates to-dos from other days.
 - **📅 A calmer Today** — birthdays, declined meetings, duplicate invites and empty briefs stay out, and today's unheard recordings lead **Pick up where you left off**.
 - **🧹 Dismiss all** — clear every suggested automation from the last 14 days at once, after confirming exactly how many.

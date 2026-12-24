@@ -436,8 +436,6 @@ extension CohereTranscribe2Engine {
     /// neighbours. Lists that do not follow the text word for word, such as
     /// per-character Japanese or Chinese timings, pass through unchanged.
     /// `interpolatedIndices` marks the spread entries.
-    private static let maxAlignmentDPCells = 2_000_000
-
     static func coveredTimings(
         _ text: String,
         timings: [TokenTiming],
@@ -478,6 +476,7 @@ extension CohereTranscribe2Engine {
     }
 
     private static let alignmentUnreachable = Int.min / 4
+    private static let maxAlignmentDPCells = 2_000_000
 
     /// Aligns timed tokens to whitespace-split words while maximizing contiguous
     /// runs, so a common word inside an earlier untimed window cannot steal the

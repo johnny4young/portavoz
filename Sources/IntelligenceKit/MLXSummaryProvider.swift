@@ -569,10 +569,8 @@ public actor MLXSummaryRuntime: MLXSummaryRuntimeClient {
         standaloneIdleGeneration += 1
         container = nil
         directory = nil
-        if didInitializeMLX {
-            didInitializeMLX = false
-            MLX.Memory.clearCache()
-        }
+        // Without a loaded model this would start Metal just to clear an empty cache.
+        if didInitializeMLX { MLX.Memory.clearCache() }
     }
 
     private func scheduleStandaloneIdleRelease(after requestGeneration: Int) {
