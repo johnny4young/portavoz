@@ -1,7 +1,7 @@
 import Foundation
 import XCTest
 
-extension ArchitectureDependencyTests {
+extension ArchitectureDependencyTestCase {
     /// D516/D559/D692: immutable reviewed upstream release plus exact subsystem selection.
     /// Parsing the manifest cannot itself qualify models, UI or resource usage.
     static func requiredFluidAudioVersion() throws -> String {
@@ -17,6 +17,9 @@ extension ArchitectureDependencyTests {
         let match = try XCTUnwrap(matches.first)
         return String(manifest[try XCTUnwrap(Range(match.range(at: 1), in: manifest))])
     }
+}
+
+extension ArchitectureDependencyTests {
 
     func testFluidAudioRequirementAndResolutionStayAtReviewedVersion() throws {
         let requiredVersion = try Self.requiredFluidAudioVersion()

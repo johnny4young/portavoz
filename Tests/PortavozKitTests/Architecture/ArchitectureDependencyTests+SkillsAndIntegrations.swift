@@ -2,7 +2,8 @@ import ApplicationKit
 import Foundation
 import XCTest
 
-extension ArchitectureDependencyTests {
+final class ArchitectureSkillsAndIntegrationsTests: ArchitectureDependencyTestCase {
+    private static var checkoutRoot: URL { repoRoot }
     func testTheDataPaneCreditsEveryCatalogModelWithItsLicense() throws {
         let settings = try Self.contents(of: "Sources/portavoz-app/SettingsView.swift")
         let credits = try Self.contents(of: "Sources/portavoz-app/ModelCreditsSection.swift")

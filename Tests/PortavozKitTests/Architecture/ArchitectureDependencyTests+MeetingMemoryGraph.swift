@@ -2,7 +2,8 @@ import ApplicationKit
 import Foundation
 import XCTest
 
-extension ArchitectureDependencyTests {
+final class ArchitectureMeetingMemoryGraphTests: ArchitectureDependencyTestCase {
+    private static var checkoutRoot: URL { repoRoot }
     func testCommitmentContinuityStoresOnlyExplicitConfirmedTruth() throws {
         let core = try Self.contents(
             of: "Sources/PortavozCore/CommitmentContinuity.swift")

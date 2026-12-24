@@ -13,7 +13,7 @@ XCODE := DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
 PORTAVOZ_SIGN_IDENTITY ?= 8C8B5B1453BB7E3CC48D78FE2D4A47AC6EBB9D17
 PORTAVOZ_LSREGISTER := /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister
 
-.PHONY: build test test-fast check-pr test-ask-quality test-apuntador-validation \
+.PHONY: build test test-fast check-pr check-pr-local install-hooks test-ask-quality test-apuntador-validation \
 	test-live-assist-validation live-assist-baseline live-assist-bundled-question \
 	live-assist-foundation-models test-apuntador-leak-baseline \
 	apuntador-leak-baseline ask-quality-pair \
@@ -39,7 +39,7 @@ PORTAVOZ_LSREGISTER := /System/Library/Frameworks/CoreServices.framework/Framewo
 	test-exact-path-cross-host exact-path-cross-host test-exact-path-baseline exact-path-baseline \
 	test-meeting-detail-baseline meeting-detail-baseline \
 	test-recording-stress test-model-gated test-ui-real-audio test-ui test-ui-en test-ui-es \
-	test-ui-release test-ui-scoped test-ui-build test-ui-host-products test-ui-host-products-mlx test-ui-run test-ui-changed \
+	test-ui-release test-ui-scoped test-ui-build test-ui-host-products test-ui-host-products-mlx test-ui-run test-ui-changed test-ui-changed-fast \
 	test-ui-preflight project app install \
 	production-sync-qualification-app production-sync-qualification-init \
 	production-sync-qualification-stage production-sync-qualification-status \
@@ -66,6 +66,15 @@ check-pr:
 	node --test scripts/perf_ledger.test.mjs
 	swiftlint lint --strict
 	$(XCODE) scripts/run-swift-tests.sh -Xswiftc -warnings-as-errors
+
+## Fast, low-SSD local pre-PR gate: skips MLX in tests, shares .build, and runs iOS portability in ephemeral scratch only when needed.
+check-pr-local:
+	scripts/check-pr-local.sh
+
+## Opt-in local pre-push hook backed by scripts/check-pr-local.sh (bypass with SKIP_LOCAL_PREPUSH=1).
+install-hooks:
+	git config core.hooksPath scripts/git-hooks
+	@echo "Installed git hooks from scripts/git-hooks (pre-push runs scripts/check-pr-local.sh; bypass with SKIP_LOCAL_PREPUSH=1)."
 
 ## Q4/T7 compensating gate: hosted CI cannot provide Apple Intelligence, the
 ## sha256-pinned speech models, or real enrollment audio, so model-dependent
@@ -875,6 +884,12 @@ test-ui-changed:
 	else \
 		echo "No UI tests required for the selected change set."; \
 	fi
+
+## Fast, low-SSD local XCUITest for changed files: builds the SwiftPM host and
+## package-free runner into an ephemeral temp dir instead of inflating DerivedData.
+test-ui-changed-fast:
+	UI_BASE="$(UI_BASE)" UI_HEAD="$(UI_HEAD)" UI_TEST_LOCALES="$(UI_TEST_LOCALES)" \
+		scripts/run-ui-tests-changed-fast.sh
 
 ## XCUITest on macOS shares one host-wide automation service. Quit only our
 ## stale app, then require a bounded read-only quiet-host observation before

@@ -46,7 +46,8 @@ class CIWorkflowTests(unittest.TestCase):
     def test_a_build_without_default_traits_never_rewrites_the_lock_file(self):
         # SwiftPM otherwise drops the pins of every package the traits leave out.
         for path in (".github/workflows/ci.yml", ".github/workflows/ui-nightly.yml",
-                     "scripts/build-ui-host-products.sh", "scripts/check-ios-portability.sh"):
+                     "scripts/build-ui-host-products.sh", "scripts/check-ios-portability.sh",
+                     "scripts/check-pr-local.sh"):
             text = (ROOT / path).read_text(encoding="utf-8")
             self.assertIn("--disable-default-traits", text, path)
             self.assertEqual(
