@@ -13,7 +13,7 @@ XCODE := DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
 PORTAVOZ_SIGN_IDENTITY ?= 8C8B5B1453BB7E3CC48D78FE2D4A47AC6EBB9D17
 PORTAVOZ_LSREGISTER := /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister
 
-.PHONY: build test test-fast check-pr check-pr-local install-hooks test-ask-quality test-apuntador-validation \
+.PHONY: build test test-fast check-pr check-pr-local install-hooks vm-smoke-sequoia test-ask-quality test-apuntador-validation \
 	test-live-assist-validation live-assist-baseline live-assist-bundled-question \
 	live-assist-foundation-models test-apuntador-leak-baseline \
 	apuntador-leak-baseline ask-quality-pair \
@@ -75,6 +75,11 @@ check-pr-local:
 install-hooks:
 	git config core.hooksPath scripts/git-hooks
 	@echo "Installed git hooks from scripts/git-hooks (pre-push runs scripts/check-pr-local.sh; bypass with SKIP_LOCAL_PREPUSH=1)."
+
+## Disposable macOS 15 Sequoia launch smoke test using an existing VMPal golden VM
+## via instant APFS Copy-on-Write clone (zero extra persistent SSD).
+vm-smoke-sequoia:
+	scripts/run-vm-sequoia-smoke.sh
 
 ## Q4/T7 compensating gate: hosted CI cannot provide Apple Intelligence, the
 ## sha256-pinned speech models, or real enrollment audio, so model-dependent

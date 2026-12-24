@@ -21,13 +21,11 @@ class CIWorkflowTests(unittest.TestCase):
         workflow = (ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8")
 
         expected = [
-            "build-and-test",
-            "ios-portability",
             "lint",
             "repository-hygiene",
         ]
         self.assertEqual(contract["hostedCI"]["requiredJobs"], expected)
-        for job in expected:
+        for job in [*expected, "build-and-test", "ios-portability"]:
             self.assertEqual(workflow.count(f"  {job}:\n"), 1, job)
 
     def test_mlx_still_compiles_in_the_nightly_and_every_shipping_build(self):
@@ -282,7 +280,7 @@ class CIWorkflowTests(unittest.TestCase):
         ui = ci.split("\n  scope:\n", 1)[1]
 
         self.assertEqual(ci.count("run: scripts/check-repository-hygiene.sh"), 1)
-        self.assertEqual(ci.count("needs: [repository-hygiene, scope, build-and-test]\n"), 1)
+        self.assertEqual(ci.count("needs: [repository-hygiene, scope]\n"), 1)
         self.assertEqual(ci.count("    needs: scope\n"), 1)
         # scope is skipped on a main push; same-repo PRs skip macOS build-and-test
         # while external forks and manual dispatches keep it.
