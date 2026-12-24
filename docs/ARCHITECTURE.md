@@ -6946,9 +6946,12 @@ reliability evidence retained from 9 Aug, is:
 - the Meeting Detail interaction contract contains 431 signals, 15 feature
   owners, and 30 explicitly owned UI journeys;
 - the complete English XCUITest catalogue is the release UI gate;
-- pull requests run only `build-and-test` on macOS (skipped for no-Swift changes); UI
-  evidence, interruption controls and iOS portability run locally or by manual dispatch,
-  and no path selects the complete English catalogue by itself; it runs only by dispatch
+- same-repository pull requests run only Linux lanes (`repository-hygiene`,
+  `lint`, `scope`, `gate`) so daily merges stay under a minute; external fork
+  pull requests still run `build-and-test` on macOS (skipped for no-Swift
+  changes), while Swift tests, UI evidence, interruption controls and iOS
+  portability run locally or by manual dispatch, and no path selects the
+  complete English catalogue by itself; it runs only by dispatch
   (`ui-nightly.yml`, or `ci.yml` with `full_ui`);
 - hosted UI runs compile once, execute the English selection as a
   first attempt, preserve its result bundle, and then apply one fail-closed
