@@ -287,6 +287,7 @@ final class SettingsUITests: PortavozUITestCase {
         typeText("PORTAVOZ-TEST", in: app)
         app.buttons["settings-pro-activate"].click()
         XCTAssertTrue(app.control(withIdentifier: "settings-pro-error").waitForExistenceFast(timeout: 5))
+        XCTAssertTrue(app.control(withIdentifier: "pro-license-privacy-note").exists)
         XCTAssertFalse(app.control(withIdentifier: "settings-pro-device-label").exists)
     }
 

@@ -272,16 +272,6 @@ final class ReleaseReadinessRegressionTests: XCTestCase {
         XCTAssertNil(free.verificationNotice)
     }
 
-    func testSettingsProSectionIncludesPolarPrivacyDisclosure() async throws {
-        let url = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent()
-            .deletingLastPathComponent()
-            .deletingLastPathComponent()
-            .appendingPathComponent("Sources/portavoz-app/SettingsProSection.swift")
-        let source = try String(contentsOf: url, encoding: .utf8)
-        XCTAssertTrue(source.contains("ProLicensePrivacyNote()"))
-    }
-
     // MARK: - M12, B1, B2, M15: Cohere labels, singular/plural, a11y label, Clear history
 
     func testRefineAndImportProgressNameCohereInsteadOfWhisper() async {

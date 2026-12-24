@@ -681,7 +681,7 @@ struct AudioStorageSettingsModelTests {
 
     @Test
     func defaultFolderAsksWhenTheDriveWasUnpluggedAfterTheLastRefresh() async throws {
-        let (base, location, custom, unplugged, _, model) = try makeCustomRoot()
+        let (base, location, custom, unplugged, client, model) = try makeCustomRoot()
         defer { try? FileManager.default.removeItem(at: base) }
         await model.refresh()
         #expect(!model.isCustomRootUnavailable)
@@ -692,6 +692,13 @@ struct AudioStorageSettingsModelTests {
         #expect(model.disconnectedRootToForget == custom.path)
         #expect(location.configuredCustomRoot() != nil, "nothing changes until the user confirms")
 
+        model.cancelDefaultFolder()
+        await model.refreshIfRootAvailabilityChanged()
+        #expect(client.footprintLoads == 2, "the figures must not describe the connected folder")
+
+        model.requestDefaultFolder()
+        await model.waitForMigration()
+        #expect(client.footprintLoads == 2, "nothing changed since the last scan")
         model.confirmDefaultFolder()
         await model.waitForMigration()
         #expect(location.configuredCustomRoot() == nil)
@@ -748,6 +755,22 @@ struct AudioStorageSettingsModelTests {
     }
 
     @Test
+    func theAppForgetsTheDisconnectedRootOnDisk() async throws {
+        let services = try AppServices(arguments: ["-use-temp-store"], environment: [:])
+        let location = services.recordingsLocation
+        defer { try? FileManager.default.removeItem(at: location.defaultRoot) }
+        try FileManager.default.createDirectory(at: location.defaultRoot, withIntermediateDirectories: true)
+        let missing = location.defaultRoot.appendingPathComponent("Unplugged", isDirectory: true)
+        try location.setRoot(missing)
+
+        #expect(await services.recordingStorageLocation().unavailableCustomRootPath == missing.path)
+
+        let updated = try await services.updateRecordingStorage(.forgetUnavailableRoot) { _ in }
+        #expect(location.configuredCustomRoot() == nil)
+        #expect(updated.location.unavailableCustomRootPath == nil)
+    }
+
+    @Test
     func forgetRootMessageWarnsAboutAutomaticDeletionOnlyWhenItIsOn() {
         let kept = AudioStorageSettingsModel.forgetRootMessage(path: "/Volumes/X", retention: .keep)
         let expiring = AudioStorageSettingsModel.forgetRootMessage(path: "/Volumes/X", retention: .after30Days)
@@ -781,7 +804,8 @@ private final class StubAudioStorageClient: AudioStorageSettingsClient {
     let postBatchFootprint: RecordingStorageFootprint
     let batchHandler: @MainActor (@escaping @MainActor (AudioBatchCompressionProgress) -> Void) async throws -> AudioBatchCompressionResult
     private(set) var completedBatch = false
-    private(set) var footprintLoadStarted = false
+    private(set) var footprintLoads = 0
+    var footprintLoadStarted: Bool { footprintLoads > 0 }
     var footprintFailure: (any Error)?
     var footprintOverride: RecordingStorageFootprint?
     var footprintGate: ContinuationGate?
@@ -825,7 +849,7 @@ private final class StubAudioStorageClient: AudioStorageSettingsClient {
         if let footprintFailure { throw footprintFailure }
         // The scan reads the library before any slow work, as the real scanner does.
         let snapshot = footprintOverride ?? (completedBatch ? postBatchFootprint : initialFootprint)
-        footprintLoadStarted = true
+        footprintLoads += 1
         if let gate = footprintGate {
             footprintGate = nil
             await gate.wait()

@@ -259,7 +259,7 @@ final class AudioStorageSettingsModel {
             disconnectedRootToForget = location?.unavailableCustomRootPath
             isMigrating = false
             migrationTask = nil
-            if disconnectedRootToForget == nil { await refreshAfterChange() }
+            if (disconnectedRootToForget != nil) != showedDisconnectedRoot { await refreshAfterChange() }
         }
     }
 

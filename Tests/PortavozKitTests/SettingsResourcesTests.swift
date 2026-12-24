@@ -164,6 +164,44 @@ final class SettingsResourcesTests: XCTestCase {
         XCTAssertEqual(result, .moved(location: moved, recordingCount: 2))
     }
 
+    func testForgettingADisconnectedRootPassesTheSameGatesAsAMove() async throws {
+        let forgotten = storageLocation("default", custom: false)
+        let fake = RecordingStorageManagerFake(
+            location: storageLocation("disconnected", custom: true), movedLocation: forgotten)
+        let mutex = RecordingStorageOperationMutex()
+        func forget(whileRecording: Bool) async throws -> ManageRecordingStorageResult {
+            try await ManageRecordingStorage(
+                storage: fake,
+                activity: RecordingStorageActivityFake(isBusy: whileRecording),
+                storageMutex: mutex
+            ).execute(ManageRecordingStorageRequest(action: .forgetUnavailableRoot))
+        }
+
+        do {
+            _ = try await forget(whileRecording: true)
+            XCTFail("the root must not change during capture")
+        } catch {
+            XCTAssertEqual(error as? ManageRecordingStorageError, .recordingInProgress)
+        }
+
+        XCTAssertTrue(mutex.tryAcquire(.batchCompression))
+        do {
+            _ = try await forget(whileRecording: false)
+            XCTFail("the root must not change under another storage operation")
+        } catch {
+            XCTAssertEqual(error as? ManageRecordingStorageError, .storageBusy)
+        }
+        mutex.release(.batchCompression)
+        let refused = await fake.forgetCalls
+        XCTAssertEqual(refused, 0)
+
+        let result = try await forget(whileRecording: false)
+        XCTAssertEqual(result, .moved(location: forgotten, recordingCount: 0))
+        let calls = await fake.forgetCalls
+        XCTAssertEqual(calls, 1)
+        XCTAssertTrue(mutex.tryAcquire(.batchCompression), "the gate must be released")
+    }
+
     /// Inspection touches no files, so Settings can still show where
     /// recordings live during a meeting.
     func testInspectionRemainsAvailableWhileBusy() async throws {
@@ -221,6 +259,7 @@ private struct AudioInputListingFake: AudioInputListing {
 private actor RecordingStorageManagerFake: RecordingStorageManaging {
     private(set) var location: RecordingStorageLocation
     private(set) var moves: [URL?] = []
+    private(set) var forgetCalls = 0
     let movedLocation: RecordingStorageLocation
     let movedCount: Int
     let progressUpdates: [RecordingStorageProgress]
@@ -257,7 +296,10 @@ private actor RecordingStorageManagerFake: RecordingStorageManaging {
         return movedCount
     }
 
-    func forgetUnavailableRecordingRoot() async throws {}
+    func forgetUnavailableRecordingRoot() async throws {
+        forgetCalls += 1
+        location = movedLocation
+    }
 }
 
 private actor ProgressRecorder {

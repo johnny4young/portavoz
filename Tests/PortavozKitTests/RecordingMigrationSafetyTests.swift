@@ -250,6 +250,31 @@ final class RecordingMigrationSafetyTests: XCTestCase {
                        Data("new writer".utf8))
     }
 
+    func testACustomRootThatLeavesDuringTheMoveKeepsItsMarker() throws {
+        let workspace = try temporaryDirectory()
+        defer { try? manager.removeItem(at: workspace) }
+        let defaultRoot = workspace.appendingPathComponent("default")
+        let custom = workspace.appendingPathComponent("drive")
+        let location = RecordingsLocation(root: defaultRoot)
+        for destination in [defaultRoot, workspace.appendingPathComponent("other")] {
+            var committed = false
+            XCTAssertThrowsError(try location.performMigration(
+                from: custom, to: destination, commitRoot: { committed = true })) { error in
+                guard case RecordingsMigrationError.customRootUnavailable(let root) = error else {
+                    return XCTFail("Expected customRootUnavailable, got \(error)")
+                }
+                XCTAssertEqual(root.path, custom.path)
+            }
+            XCTAssertFalse(committed)
+        }
+
+        try manager.createDirectory(at: custom, withIntermediateDirectories: true)
+        var committed = false
+        XCTAssertEqual(
+            try location.performMigration(from: custom, to: defaultRoot, commitRoot: { committed = true }), 0)
+        XCTAssertTrue(committed, "a connected folder without audio still changes the root")
+    }
+
     func testResetWithoutMarkerIsIdempotent() throws {
         let workspace = try temporaryDirectory()
         defer { try? manager.removeItem(at: workspace) }

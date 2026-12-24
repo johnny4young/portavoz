@@ -40,12 +40,7 @@ public struct RecordingsLocation: Equatable, Sendable {
     /// marker (folder unplugged or deleted) falls back to the default
     /// instead of breaking every new recording.
     public func currentRoot() -> URL {
-        guard let url = configuredCustomRoot() else { return defaultRoot }
-        var isDirectory: ObjCBool = false
-        guard
-            FileManager.default.fileExists(atPath: url.path, isDirectory: &isDirectory),
-            isDirectory.boolValue
-        else { return defaultRoot }
+        guard let url = configuredCustomRoot(), Self.isReachable(url) else { return defaultRoot }
         return url
     }
 
@@ -65,13 +60,14 @@ public struct RecordingsLocation: Equatable, Sendable {
     /// Non-nil when the user configured a custom folder in `markerURL` that is
     /// currently unavailable (for example an unplugged external volume).
     public func unavailableConfiguredRoot() -> URL? {
-        guard let configured = configuredCustomRoot() else { return nil }
+        guard let configured = configuredCustomRoot(), !Self.isReachable(configured) else { return nil }
+        return configured
+    }
+
+    private static func isReachable(_ root: URL) -> Bool {
         var isDirectory: ObjCBool = false
-        guard
-            FileManager.default.fileExists(atPath: configured.path, isDirectory: &isDirectory),
-            isDirectory.boolValue
-        else { return configured }
-        return nil
+        return FileManager.default.fileExists(atPath: root.path, isDirectory: &isDirectory)
+            && isDirectory.boolValue
     }
 
     /// Deduplicated active roots (`currentRoot` and `defaultRoot`) in lookup order.
@@ -128,14 +124,21 @@ public struct RecordingsLocation: Equatable, Sendable {
         guard reservedDirectoryNames.isEmpty else {
             throw RecordingsMigrationError.recordingsInUse
         }
-        if let unavailable = unavailableConfiguredRoot() {
-            throw RecordingsMigrationError.customRootUnavailable(unavailable)
-        }
+        // Read once: `currentRoot()` would answer the default if the drive left meanwhile.
+        let origin = configuredCustomRoot() ?? defaultRoot
+        try requireReachableCustomRoot(origin)
         return try performMigration(
-            from: currentRoot(),
+            from: origin,
             to: destination ?? defaultRoot,
             commitRoot: { try setRoot(destination) },
             progress: progress)
+    }
+
+    /// The default root may not exist yet; a custom one that is missing was disconnected.
+    private func requireReachableCustomRoot(_ root: URL) throws {
+        guard root.standardizedFileURL.path != defaultRoot.standardizedFileURL.path,
+              !Self.isReachable(root) else { return }
+        throw RecordingsMigrationError.customRootUnavailable(root)
     }
 
     /// Returns to the default root without moving anything. Keeps the configured
@@ -176,6 +179,8 @@ public struct RecordingsLocation: Equatable, Sendable {
         let sourceAudio = origin.appendingPathComponent("Audio", isDirectory: true)
         let targetAudio = destination.appendingPathComponent("Audio", isDirectory: true)
         guard try prepareMigration(from: sourceAudio, to: targetAudio, using: manager) else {
+            // No audio also describes a drive that has just left.
+            try requireReachableCustomRoot(origin)
             try commitRoot()
             return 0
         }
