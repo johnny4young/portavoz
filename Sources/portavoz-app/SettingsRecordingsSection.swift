@@ -1,5 +1,6 @@
 import AppKit
 import ApplicationKit
+import Combine
 import PortavozCore
 import SwiftUI
 
@@ -85,8 +86,30 @@ struct SettingsRecordingsSection: View {
         } message: { offer in
             Text(Self.cleanOrphansConfirmationMessage(for: offer))
         }
+        .confirmationDialog(
+            L10n.text("Use default recordings folder?"),
+            isPresented: Binding(
+                get: { model.disconnectedRootToForget != nil },
+                set: { if !$0 { model.cancelDefaultFolder() } }),
+            titleVisibility: .visible,
+            presenting: model.disconnectedRootToForget
+        ) { _ in
+            Button("Use default folder", role: .destructive) {
+                model.confirmDefaultFolder()
+            }
+            .accessibilityIdentifier("settings-recordings-reset-confirm")
+            Button("Cancel", role: .cancel) {
+                model.cancelDefaultFolder()
+            }
+            .accessibilityIdentifier("settings-recordings-reset-cancel")
+        } message: { path in
+            Text(AudioStorageSettingsModel.forgetRootMessage(path: path, retention: model.retention))
+        }
         .task {
             await model.refresh()
+        }
+        .onReceive(Self.rootAvailabilityEvents) { _ in
+            Task { await model.refreshIfRootAvailabilityChanged() }
         }
     }
 
@@ -121,7 +144,7 @@ struct SettingsRecordingsSection: View {
 
     @ViewBuilder
     private var unavailableRootRow: some View {
-        if let unavailablePath = model.footprint?.unavailableCustomRootPath {
+        if let unavailablePath = model.unavailableCustomRootPath {
             HStack(alignment: .top, spacing: 8) {
                 Image(systemName: PVSymbol.warning)
                     .foregroundStyle(PVDesign.caution)
@@ -240,12 +263,10 @@ struct SettingsRecordingsSection: View {
     private var locationActionsRow: some View {
         HStack {
             Button("Change…") { chooseRecordingsFolder() }
-                .disabled(model.isBusy || model.location == nil)
+                .disabled(!model.canChangeLocation)
                 .accessibilityIdentifier("settings-recordings-change")
-            if model.location?.isCustom == true {
-                Button("Use default folder") {
-                    model.moveRecordings(to: nil)
-                }
+            if model.showsUseDefaultLocationAction {
+                Button("Use default folder") { model.requestDefaultFolder() }
                 .disabled(model.isBusy)
                 .accessibilityIdentifier("settings-recordings-use-default")
             }
@@ -256,6 +277,12 @@ struct SettingsRecordingsSection: View {
             }
         }
     }
+
+    /// App activation covers a folder renamed or restored without a volume change.
+    private static let rootAvailabilityEvents = Publishers.Merge3(
+        NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didMountNotification),
+        NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didUnmountNotification),
+        NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification))
 
     private func chooseRecordingsFolder() {
         let panel = NSOpenPanel()

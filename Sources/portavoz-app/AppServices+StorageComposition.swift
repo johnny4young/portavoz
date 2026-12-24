@@ -12,6 +12,7 @@ struct AppStorageIsolationPolicy: Equatable, Sendable {
     let usesTemporaryModelStore: Bool
     let usesTemporarySensitiveStore: Bool
     let meetingStoreURL: URL
+    let recordingsLocation: RecordingsLocation
     let simulatesDatabaseOpenFailure: Bool
 
     init(
@@ -33,6 +34,16 @@ struct AppStorageIsolationPolicy: Equatable, Sendable {
                     "portavoz-uitest-\(UUID().uuidString).sqlite")
         } else {
             meetingStoreURL = MeetingStore.defaultDatabaseURL
+        }
+        if let override = environment["PORTAVOZ_AUDIO_ROOT"], !override.isEmpty {
+            recordingsLocation = RecordingsLocation(root: URL(fileURLWithPath: override, isDirectory: true))
+        } else if usesTemporaryMeetingStore {
+            // Beside the disposable database, so no temporary launch reaches the real recordings.
+            let stem = meetingStoreURL.deletingPathExtension().lastPathComponent
+            recordingsLocation = RecordingsLocation(root: meetingStoreURL.deletingLastPathComponent()
+                .appendingPathComponent("\(stem)-recordings", isDirectory: true))
+        } else {
+            recordingsLocation = .shared
         }
         simulatesDatabaseOpenFailure = usesTemporaryMeetingStore
             && arguments.contains("-simulate-database-open-failure")

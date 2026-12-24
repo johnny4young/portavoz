@@ -143,7 +143,7 @@ private actor RefineProgressPrinter {
         switch progress {
         case .preparingModels:
             break
-        case .preparingWhisper(let size, let percent, let path, let isDownloading):
+        case .preparingWhisper(let size, let percent, let path, let isDownloading, let modelName):
             if lastPreparationWasDownload != isDownloading {
                 let activity = isDownloading
                     ? "descargando \(size)"
@@ -152,7 +152,7 @@ private actor RefineProgressPrinter {
                     Swift.print("")
                 }
                 Swift.print(
-                    "Preparando Whisper large-v3-turbo (CoreML): "
+                    "Preparando \(modelName) (CoreML): "
                         + "\(activity), sha256-verificado…")
                 lastPreparationWasDownload = isDownloading
             }
@@ -161,13 +161,13 @@ private actor RefineProgressPrinter {
                 "\r  \(percent)%\(suffix)",
                 terminator: percent == 100 ? "\n" : "")
             fflush(stdout)
-        case .transcribingParticipants:
+        case .transcribingParticipants(let modelName):
             if !beganTranscription { Swift.print("") }
             beganTranscription = true
-            Swift.print("Re-transcribiendo canal system con Whisper…")
-        case .transcribingMicrophone:
-            Swift.print("Re-transcribiendo canal microphone con Whisper…")
-        case .transcribed(let channel, let audioDuration, let processingTime, let speedFactor):
+            Swift.print("Re-transcribiendo canal system con \(modelName)…")
+        case .transcribingMicrophone(let modelName):
+            Swift.print("Re-transcribiendo canal microphone con \(modelName)…")
+        case .transcribed(let channel, let audioDuration, let processingTime, let speedFactor, _):
             guard channel == .system else { return }
             Swift.print(String(
                 format: "  %.1fs de audio en %.1fs (%.0fx)",

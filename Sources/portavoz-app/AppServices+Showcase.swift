@@ -16,7 +16,7 @@ extension AppServices {
 
         let day: TimeInterval = 86_400
         let base = Date(timeIntervalSince1970: 1_783_695_600)  // Jul 10, 2026, 10:00 -05:00
-        let audioDirectory = Self.prepareSeedAudio()
+        let audioDirectory = prepareSeedAudio()
 
         // Background meetings so the library looks lived-in.
         await seedShowcasePreviousSync()

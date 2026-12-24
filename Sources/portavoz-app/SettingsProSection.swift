@@ -165,6 +165,8 @@ struct SettingsProSection: View {
                 .accessibilityIdentifier("settings-pro-activate")
             }
 
+            ProLicensePrivacyNote()
+
             feedbackMessages
         }
     }

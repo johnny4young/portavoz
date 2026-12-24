@@ -136,6 +136,14 @@ catchy entry for every user-visible change — feature name + what it gives you.
 
 ## December 23, 2026
 
+- **💽 An unplugged recordings folder stays put** — while your custom folder is disconnected, Portavoz won't move recordings elsewhere, going back to the default folder asks first, and Settings notices as soon as you plug it back in.
+- **🗜️ Compression skips busy meetings** — bulk and automatic compression pass over a meeting being re-transcribed instead of waiting for it.
+- **📄 PDF tables that fit** — wide tables stay inside the margins and a header never ends a page alone.
+- **🎟️ Pro tastes only when they work** — Catch me up and Suggest a question never use a taste slot when they can't run, nor does iCloud sync when it can't be turned on, and a license that needs an online check says so instead of showing prices.
+- **🎯 Cohere 2.0 by name, on time** — Re-transcribe and imports name the model they use, and words keep their timing after a stretch Cohere couldn't align.
+- **🪟 Alerts bring Portavoz back** — reminders, call-ended alerts, Spotlight results and shared meetings reopen a closed window, and the mini panel follows your language right away.
+- **🙈 ⌘K stays private** — the command palette asks macOS to leave it out of shared screens, like the mini panel.
+- **📚 Vocabulary in your order** — typed entries keep the place you gave them, and come before plain terms when a long list has to be cut.
 - **🙋 Yours to do, Mine or Team** — Today opens on your own to-dos and keeps everyone else's one click away, says "You asked" when you gave the task to someone, and dates to-dos from other days.
 - **📅 A calmer Today** — birthdays, declined meetings, duplicate invites and empty briefs stay out, and today's unheard recordings lead **Pick up where you left off**.
 - **🧹 Dismiss all** — clear every suggested automation from the last 14 days at once, after confirming exactly how many.

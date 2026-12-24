@@ -285,6 +285,20 @@ final class LibrarySearchHistoryTests: XCTestCase {
         XCTAssertTrue(model.state.query.isEmpty)
         XCTAssertTrue(model.state.searchHistory.entries.isEmpty)
     }
+
+    func testCommandPaletteQuerySubmittedBeforeHistoryLoadsSurvivesReset() async throws {
+        let historyClient = StubPaletteHistoryClient()
+        let model = CommandPaletteModel(client: StubPaletteAskClient(), historyClient: historyClient)
+        model.startObservingHistory()
+        model.updateQuery("fast submit")
+        model.recordCurrentQuery()
+        model.reset()
+
+        try await waitUntil { historyClient.recorded.count == 1 }
+        XCTAssertEqual(historyClient.recorded.first?.query, "fast submit")
+        // No snapshot was seen, so the store checks its own policy instead of a stale generation.
+        XCTAssertNil(historyClient.recorded.first?.generation)
+    }
 }
 
 private enum StubError: Error {

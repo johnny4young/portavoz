@@ -6,22 +6,24 @@ import StorageKit
 extension AppServices {
     func canCompressMeetingDetailAudio(relativeAudioDirectory: String) async throws -> Bool {
         try await CheckMeetingAudioCompression(
-            resolver: AppMeetingAudioChannelResolver(), admission: store).execute(relativeAudioDirectory)
+            resolver: AppMeetingAudioChannelResolver(location: recordingsLocation), admission: store)
+            .execute(relativeAudioDirectory)
     }
 
     func prepareMeetingDetailPlayback(
         _ request: PrepareMeetingPlaybackRequest
     ) async throws -> PreparedMeetingPlayback? {
+        let resolver = AppMeetingAudioChannelResolver(location: recordingsLocation)
         // Best effort: an interrupted compression heals before files are opened.
         try? await ReconcileMeetingAudio(
-            resolver: AppMeetingAudioChannelResolver(),
+            resolver: resolver,
             compressor: AudioTranscoderMeetingCompressor(),
             compressionAdmission: store,
             assetStore: store,
             storageMutex: recordingStorageMutex).execute(request.relativeAudioDirectory)
         try Task.checkCancellation()
         return try await PrepareMeetingPlayback(
-            resolver: AppMeetingAudioChannelResolver(),
+            resolver: resolver,
             compressionAdmission: store,
             telemetry: workloadTelemetry).execute(request)
     }
@@ -46,7 +48,7 @@ extension AppServices {
         _ request: CompressMeetingAudioRequest
     ) async throws -> MeetingAudioCompressionResult {
         try await CompressMeetingAudio(
-            resolver: AppMeetingAudioChannelResolver(),
+            resolver: AppMeetingAudioChannelResolver(location: recordingsLocation),
             compressor: AudioTranscoderMeetingCompressor(),
             compressionAdmission: store,
             assetStore: store,
@@ -65,7 +67,7 @@ extension AppServices {
                 continueEnvironmentKey: "PORTAVOZ_UI_TEST_AUDIO_TRIM_CONTINUE_PATH")
         }
         return try await TrimMeetingAudioTail(
-            resolver: AppMeetingAudioChannelResolver(),
+            resolver: AppMeetingAudioChannelResolver(location: recordingsLocation),
             trimmer: AudioFileTailTrimmer(),
             store: store,
             compressor: AudioTranscoderMeetingCompressor(),
@@ -77,7 +79,7 @@ extension AppServices {
         _ request: ExportMeetingAudioClipRequest
     ) async throws {
         try await ExportMeetingAudioClip(
-            resolver: AppMeetingAudioChannelResolver(),
+            resolver: AppMeetingAudioChannelResolver(location: recordingsLocation),
             telemetry: workloadTelemetry).execute(request)
     }
 
@@ -122,8 +124,8 @@ extension AppServices {
     ) async throws -> MeetingMergeResult {
         let result = try await MergeMeetings(
             store: store,
-            resolver: AppMeetingAudioChannelResolver(),
-            audioRoot: RecordingsLocationMergeAudioRoot(),
+            resolver: AppMeetingAudioChannelResolver(location: recordingsLocation),
+            audioRoot: RecordingsLocationMergeAudioRoot(location: recordingsLocation),
             compressor: AudioTranscoderMeetingCompressor(),
             assetStore: store,
             playbackLeases: audioPlaybackLeases,
@@ -143,7 +145,7 @@ extension AppServices {
 struct AppMeetingAudioChannelResolver: MeetingAudioChannelResolving {
     private let location: RecordingsLocation
 
-    init(location: RecordingsLocation = RecordingsLocation.shared) {
+    init(location: RecordingsLocation) {
         self.location = location
     }
 

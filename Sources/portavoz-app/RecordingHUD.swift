@@ -41,7 +41,7 @@ final class RecordingHUDController {
         panel.hasShadow = true
         // Keep live Apuntador answers and notes private when sharing screen.
         panel.sharingType = .none
-        let hosting = NSHostingView(rootView: AnyView(content.portavozSurfaceAppearance()))
+        let hosting = NSHostingView(rootView: Self.wrapHUDContent(content))
         hosting.autoresizingMask = [.width, .height]
         panel.contentView = hosting
         self.panel = panel
@@ -51,6 +51,14 @@ final class RecordingHUDController {
         place(height: panel.frame.height)
         panel.orderFrontRegardless()
         observe(panel)
+    }
+
+    static func wrapHUDContent(_ content: some View) -> AnyView {
+        AnyView(
+            content
+                .portavozLocalized()
+                .portavozSurfaceAppearance()
+                .tint(PVDesign.controlTint))
     }
 
     /// Remembers only the user's drops; display changes re-place the panel

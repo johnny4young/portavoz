@@ -32,6 +32,7 @@ struct SearchQueryTextField: NSViewRepresentable {
         field.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         field.setContentHuggingPriority(.required, for: .vertical)
         field.setAccessibilityIdentifier(identifier)
+        field.setAccessibilityLabel(placeholder)
         field.onWindowAttached = { [weak coordinator = context.coordinator, weak field] in
             guard let coordinator, let field else { return }
             coordinator.attachWindowObserver(for: field)
@@ -48,6 +49,7 @@ struct SearchQueryTextField: NSViewRepresentable {
         context.coordinator.parent = self
         if nsView.placeholderString != placeholder {
             nsView.placeholderString = placeholder
+            nsView.setAccessibilityLabel(placeholder)
         }
         if nsView.font != font {
             nsView.font = font

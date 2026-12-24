@@ -54,6 +54,7 @@ final class CommandPaletteModel {
     private var historyTask: Task<Void, Never>?
     /// Tail of the ordered history-write chain, so a remove cannot be undone by an earlier record.
     private var historyWriteTail: Task<Void, Never>?
+    private var hasLoadedHistory = false
     private var generation = 0
 
     /// The palette always asks the whole library, which is Pro.
@@ -77,6 +78,7 @@ final class CommandPaletteModel {
             do {
                 for try await snapshot in historyClient.observeCommandPaletteSearchHistory() {
                     guard let self, !Task.isCancelled else { return }
+                    self.hasLoadedHistory = true
                     self.state.searchHistory = snapshot
                     if let recall = self.state.recall {
                         self.state.recall = recall.reconciled(with: snapshot.recallableEntries)
@@ -87,6 +89,7 @@ final class CommandPaletteModel {
     }
 
     func reset() {
+        hasLoadedHistory = false
         generation += 1
         searchTask?.cancel()
         answerTask?.cancel()
@@ -164,10 +167,11 @@ final class CommandPaletteModel {
 
     func recordCurrentQuery() {
         guard let historyClient,
-              state.searchHistory.isPersistenceEnabled,
               let normalized = SearchQueryNormalizer.normalizeDisplay(state.query)
         else { return }
-        let expectedGeneration = state.searchHistory.generation
+        guard !hasLoadedHistory || state.searchHistory.isPersistenceEnabled else { return }
+        // Before the first snapshot there is no generation to compare; the store still checks the policy.
+        let expectedGeneration = hasLoadedHistory ? state.searchHistory.generation : nil
         enqueueHistoryWrite {
             await historyClient.recordCommandPaletteSearchQuery(
                 normalized,

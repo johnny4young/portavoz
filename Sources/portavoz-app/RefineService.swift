@@ -48,7 +48,9 @@ final class RefineService {
         else { return }
         let runID = UUID()
         runIDs[meetingID] = runID
-        phases[meetingID] = .running(L10n.text("Re-transcribing participants (Whisper)…"))
+        let modelName = AppServices.qualityDisplayName(for: AppServices.preferredWhisperDescriptor())
+        phases[meetingID] = .running(
+            L10n.format("Re-transcribing participants (%@)…", modelName))
         tasks[meetingID] = Task { [weak self] in
             do {
                 try await Task.sleep(for: .seconds(3_600))
@@ -122,26 +124,28 @@ private extension RefineService {
         runIDs[meetingID] = nil
         phases[meetingID] = phase
     }
+}
 
+extension RefineService {
     static func localized(_ progress: RefineMeetingProgress) -> String {
         switch progress {
         case .preparingModels:
             L10n.text("Preparing…")
-        case .preparingWhisper(let size, let percent, _, let isDownloading):
+        case .preparingWhisper(let size, let percent, _, let isDownloading, let modelName):
             if isDownloading {
-                L10n.format("Downloading Whisper (%@)… %d%%", size, percent)
+                L10n.format("Downloading %@ (%@)… %d%%", modelName, size, percent)
             } else {
-                L10n.text("Checking Whisper already on this Mac…")
+                L10n.format("Checking %@ already on this Mac…", modelName)
             }
-        case .transcribingParticipants:
-            L10n.text("Re-transcribing participants (Whisper)…")
-        case .transcribingMicrophone:
-            L10n.text("Re-transcribing your channel (Whisper)…")
-        case .transcribed(let channel, _, _, _):
+        case .transcribingParticipants(let modelName):
+            L10n.format("Re-transcribing participants (%@)…", modelName)
+        case .transcribingMicrophone(let modelName):
+            L10n.format("Re-transcribing your channel (%@)…", modelName)
+        case .transcribed(let channel, _, _, _, let modelName):
             if channel == .microphone {
-                L10n.text("Re-transcribing your channel (Whisper)…")
+                L10n.format("Re-transcribing your channel (%@)…", modelName)
             } else {
-                L10n.text("Re-transcribing participants (Whisper)…")
+                L10n.format("Re-transcribing participants (%@)…", modelName)
             }
         case .identifyingSpeakers:
             L10n.text("Identifying speakers…")

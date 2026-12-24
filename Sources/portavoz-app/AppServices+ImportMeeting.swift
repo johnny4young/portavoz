@@ -96,6 +96,7 @@ private final class AppImportMeetingProcessor: ImportMeetingProcessor {
         guard let services else { throw AppImportMeetingError.servicesUnavailable }
         if whisperRuntime != nil { return }
         let descriptor = AppServices.preferredWhisperDescriptor()
+        let modelName = AppServices.qualityDisplayName(for: descriptor)
         if descriptor.id != ModelCatalog.cohereTranscribe2.id {
             speechDetector = await services.batchSpeechDetector()
         }
@@ -107,7 +108,8 @@ private final class AppImportMeetingProcessor: ImportMeetingProcessor {
                     await progress(.preparingWhisper(
                         size: size,
                         percent: percent,
-                        isDownloading: isDownloading))
+                        isDownloading: isDownloading,
+                        modelName: modelName))
                 }
             })
     }

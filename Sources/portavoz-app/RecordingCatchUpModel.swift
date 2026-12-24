@@ -18,6 +18,20 @@ final class RecordingCatchUpModel {
 
     private(set) var state: State?
     private var task: Task<Void, Never>?
+    @ObservationIgnored private let availabilityCheck: @MainActor () -> Bool
+
+    init(
+        availabilityCheck: @escaping @MainActor () -> Bool = {
+            #if canImport(FoundationModels)
+            if #available(macOS 26.0, *) {
+                return FoundationModelSummaryProvider.unavailabilityReason() == nil
+            }
+            #endif
+            return false
+        }
+    ) {
+        self.availabilityCheck = availabilityCheck
+    }
 
     /// Recap of the last few minutes of CLOSED captions at interactive
     /// priority. Without Apple Intelligence the answer is
@@ -26,13 +40,14 @@ final class RecordingCatchUpModel {
         captions: [TranscriptSegment],
         meetingID: MeetingID,
         vocabulary: [String],
+        admit: @MainActor () -> Bool = { true },
+        onWillPresent: @MainActor () -> Void = {},
         isRecording: @escaping @MainActor () -> Bool
     ) {
         guard isRecording(), state != .generating else { return }
         #if canImport(FoundationModels)
-        guard #available(macOS 26.0, *),
-              FoundationModelSummaryProvider.unavailabilityReason() == nil
-        else {
+        guard #available(macOS 26.0, *), availabilityCheck() else {
+            onWillPresent()
             state = .unavailable(L10n.text(
                 // One-line UI copy.
                 // swiftlint:disable:next line_length
@@ -41,10 +56,13 @@ final class RecordingCatchUpModel {
         }
         let clip = CatchUpPolicy.clip(captions)
         guard !clip.isEmpty else {
+            onWillPresent()
             state = .unavailable(L10n.text(
                 "Not enough conversation yet — try again in a minute."))
             return
         }
+        guard admit() else { return }
+        onWillPresent()
         let me = Speaker(meetingID: meetingID, label: "Me", isMe: true)
         let them = Speaker(meetingID: meetingID, label: "Them")
         let labeled = clip.map { segment -> TranscriptSegment in
@@ -84,6 +102,7 @@ final class RecordingCatchUpModel {
             }
         }
         #else
+        onWillPresent()
         state = .unavailable(L10n.text(
             "Catch-up needs Apple Intelligence on macOS 26. Summaries at Stop still work with your configured engine."))
         #endif

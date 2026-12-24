@@ -397,9 +397,11 @@ public struct CompressMeetingAudioRequest: Sendable {
 
 public struct MeetingAudioCompressionResult: Equatable, Sendable {
     public let bytesFreed: Int64
+    public let didMutateStorage: Bool
 
-    public init(bytesFreed: Int64) {
+    public init(bytesFreed: Int64, didMutateStorage: Bool? = nil) {
         self.bytesFreed = bytesFreed
+        self.didMutateStorage = didMutateStorage ?? (bytesFreed > 0)
     }
 }
 
@@ -471,6 +473,7 @@ public struct CompressMeetingAudio: ApplicationUseCase {
     private let compressionAdmission: any MeetingAudioCompressionChecking
     private let assetStore: (any MeetingCompressedAudioAssetStoring)?
     private let lock: MeetingAudioDirectoryLock
+    private let waitForFolderLock: Bool
     private let playbackLeases: MeetingAudioPlaybackLeaseRegistry?
     private let storageMutex: RecordingStorageOperationMutex?
     private let storageOperation: RecordingStorageOperationKind
@@ -482,6 +485,7 @@ public struct CompressMeetingAudio: ApplicationUseCase {
         compressionAdmission: any MeetingAudioCompressionChecking,
         assetStore: (any MeetingCompressedAudioAssetStoring)? = nil,
         lock: MeetingAudioDirectoryLock = .shared,
+        waitForFolderLock: Bool = true,
         playbackLeases: MeetingAudioPlaybackLeaseRegistry? = nil,
         storageMutex: RecordingStorageOperationMutex? = nil,
         storageOperation: RecordingStorageOperationKind = .meetingCompression,
@@ -492,6 +496,7 @@ public struct CompressMeetingAudio: ApplicationUseCase {
         self.compressionAdmission = compressionAdmission
         self.assetStore = assetStore
         self.lock = lock
+        self.waitForFolderLock = waitForFolderLock
         self.playbackLeases = playbackLeases
         self.storageMutex = storageMutex
         self.storageOperation = storageOperation
@@ -507,7 +512,7 @@ public struct CompressMeetingAudio: ApplicationUseCase {
             ignoring: request.ignoringLeaseToken) == true {
             throw MeetingAudioCompressionError.inUse
         }
-        return try await lock.withLock(request.relativeAudioDirectory) {
+        let body: @Sendable () async throws -> MeetingAudioCompressionResult = {
             if playbackLeases?.isLeased(
                 request.relativeAudioDirectory,
                 ignoring: request.ignoringLeaseToken) == true {
@@ -519,6 +524,15 @@ public struct CompressMeetingAudio: ApplicationUseCase {
                 try await compressLocked(request)
             }
         }
+        if waitForFolderLock {
+            return try await lock.withLock(request.relativeAudioDirectory, body)
+        }
+        guard let result = try await lock.withLockIfAvailable(
+            request.relativeAudioDirectory, body
+        ) else {
+            throw MeetingAudioCompressionError.inUse
+        }
+        return result
     }
 
     private func compressLocked(
@@ -558,7 +572,8 @@ public struct CompressMeetingAudio: ApplicationUseCase {
         let raw = channels.rawFiles
         guard !raw.isEmpty else {
             let after = compressor.totalBytes(of: Self.uniqueFiles(channels.files))
-            return MeetingAudioCompressionResult(bytesFreed: max(0, before - after))
+            let freed = max(0, before - after)
+            return MeetingAudioCompressionResult(bytesFreed: freed, didMutateStorage: freed > 0)
         }
 
         let replacements = try await compressRawChannels(
@@ -572,7 +587,7 @@ public struct CompressMeetingAudio: ApplicationUseCase {
                 + replacements
                 + raw)
         let after = compressor.totalBytes(of: afterURLs)
-        return MeetingAudioCompressionResult(bytesFreed: max(0, before - after))
+        return MeetingAudioCompressionResult(bytesFreed: max(0, before - after), didMutateStorage: true)
     }
 
     private func compressRawChannels(

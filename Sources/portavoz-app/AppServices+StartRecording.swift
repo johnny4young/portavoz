@@ -16,14 +16,14 @@ extension AppServices {
         ) {
             runtime = BenchSyntheticStartRecordingRuntime(
                 services: self,
-                audioRoot: Self.audioRoot,
+                audioRoot: audioRoot,
                 durationSeconds: (try? BenchRecordingResourcePolicy.duration(
                     arguments: ProcessInfo.processInfo.arguments)) ?? 0)
         } else if ProcessInfo.processInfo.arguments.contains("-use-temp-store"),
                   ProcessInfo.processInfo.arguments.contains("-simulate-capture-prefix-failure") {
-            runtime = UITestCaptureFailureRuntime(audioRoot: Self.audioRoot)
+            runtime = UITestCaptureFailureRuntime(audioRoot: audioRoot)
         } else if fixtureRequested("-simulate-clean-capture") {
-            runtime = UITestCleanCaptureRuntime(audioRoot: Self.audioRoot)
+            runtime = UITestCleanCaptureRuntime(audioRoot: audioRoot)
         } else if isRecordingFailureFixture {
             runtime = UITestStartRecordingFailureRuntime()
         } else if isSystemCaptureStallFixture {
@@ -48,11 +48,11 @@ extension AppServices {
         } else {
             runtime = AppStartRecordingRuntime(
                 services: self,
-                audioRoot: Self.audioRoot)
+                audioRoot: audioRoot)
         }
         return StartRecording(
             preferences: AppStartRecordingPreferences(),
-            audioFiles: AppRecordingAudioFiles(root: Self.audioRoot),
+            audioFiles: AppRecordingAudioFiles(location: recordingsLocation),
             store: store,
             runtime: runtime,
             telemetry: workloadTelemetry)

@@ -2714,11 +2714,11 @@ maintenance sweep skips cleanly as busy, and the
 others refuse with `RecordingStorageOperationError.busy` (*Another recording
 storage operation is already running.*). Meeting Detail compression and trim try
 the mutex only after taking the meeting's folder lock, so their wait behind
-Refine never holds it. The batch holds the mutex for its whole run, including
-while waiting on a meeting's folder lock, so a move or a Meeting Detail
-compression during that wait is refused as busy. The maintenance sweep instead
-takes it per meeting, after that meeting's folder lock, and releases it between
-meetings. A move, batch, Meeting Detail compression, or trim that finds the
+Refine never holds it. The batch holds the mutex for its whole run and uses a
+non-blocking folder lock (`waitForFolderLock: false`), so a meeting currently
+locked by Refine is skipped immediately instead of stalling the batch or
+holding the mutex behind Refine. The maintenance sweep likewise takes the mutex
+per meeting with a non-blocking folder lock and releases it between meetings. A move, batch, Meeting Detail compression, or trim that finds the
 sweep holding it asks the sweep to yield (the same cancellation as capture
 start) and retries for up to 2 seconds before reporting busy; the sweep resumes
 30 seconds later. Capture start cancels a running
@@ -2804,7 +2804,7 @@ location just like recording reservation, making even unpublished staging
 visible to the existing purge flow. Purge and restore share native exclusion;
 purge reads the current tombstone and automatic expiry rechecks the cutoff.
 The lock uses the root sampled when the purge is composed; removal re-reads
-`RecordingsLocation.shared` on each call. Failed lock acquisition
+the composed `recordingsLocation` on each call. Failed lock acquisition
 leaves the row intact. An admitted filesystem-removal failure, such as a
 symlinked `Audio/` folder, an `Audio/` path that cannot be inspected, or
 audio not found while the custom recordings folder is unplugged, also keeps the tombstone: the meeting stays in
@@ -3285,8 +3285,15 @@ through the same check:
   Settings passes its own paywall host so a refusal opens over Settings.
 - `MarkdownVaultAutoSyncModel`, `MCPLiveWindowModel` and `MeetingSyncModel`
   spend the day's slot when vault sync, the MCP live window or iCloud sync is
-  turned on, and vault sync again on Sync now. Their `enforcePro()` and the
-  automatic vault pass after a recording ask `allowsFeatureLeftOn(_:)`, which
+  turned on, and vault sync again on Sync now. `MeetingSyncModel` checks
+  `checkChoice(of: .crossMacSync)` first and consumes `checkAccess(to: .crossMacSync, meetingID: nil)`
+  only once `client.enable()` reports `status.isEnabled == true` (rolling back
+  with `client.pause()` if a concurrent consumer exhausted the last slot while
+  enabling), so a Mac where iCloud sync could not be turned on never spends a taste slot. Sync that
+  turns on and then fails its first cycle does spend it, because it stays on and retries.
+  Similarly, `RecordingCatchUpModel` and `RecordingNextQuestionModel` verify
+  engine availability and non-empty captions before spending a Pro taste slot.
+  Their `enforcePro()` and the automatic vault pass after a recording ask `allowsFeatureLeftOn(_:)`, which
   only reads (D712): it runs after launch sync starts and through
   `onPlanChanged`, which fires once the license is first read and whenever Pro
   ends (revalidation, deactivation, or the early-user floor ending); a refusal

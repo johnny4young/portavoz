@@ -119,13 +119,18 @@ final class MeetingSyncModel {
     private func performAction(_ action: Action) async {
         switch action {
         case .enable:
-            guard proAccess?.checkAccess(to: .crossMacSync, meetingID: nil) ?? true else {
+            guard proAccess?.checkChoice(of: .crossMacSync) ?? true else {
                 await drainRequestedWork()
                 return
             }
-            proAccess?.settleEarlyUserGrantEnd(for: .iCloudSync)
             await perform(workloadClass: .userInitiated) {
-                await self.client.enable()
+                let enabled = await self.client.enable()
+                guard enabled.isEnabled else { return enabled }
+                guard self.proAccess?.checkAccess(to: .crossMacSync, meetingID: nil) ?? true else {
+                    return await self.client.pause()
+                }
+                self.proAccess?.settleEarlyUserGrantEnd(for: .iCloudSync)
+                return enabled
             }
         case .synchronize:
             // A queued Sync can become inapplicable after an earlier queued

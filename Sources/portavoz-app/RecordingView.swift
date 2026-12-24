@@ -559,7 +559,7 @@ extension RecordingView {
                         title: L10n.text("Show folder"),
                         identifier: "recording-disk-full-show-folder",
                         prominent: false) {
-                        NSWorkspace.shared.open(AppServices.audioRoot)
+                        NSWorkspace.shared.open(services.audioRoot)
                     }
                 ])
         }

@@ -533,6 +533,7 @@ private struct UnusedStorageManager: RecordingStorageManaging {
     func migrateRecordingStorage(to destination: URL?, progress: @escaping RecordingStorageProgressHandler) async throws -> Int {
         0
     }
+    func forgetUnavailableRecordingRoot() async throws {}
 }
 
 private final class ProgressRecorder: Sendable {

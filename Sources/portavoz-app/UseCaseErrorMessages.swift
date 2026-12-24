@@ -52,15 +52,26 @@ enum UseCaseErrorMessages {
             L10n.text("Finish the current recording before cleaning up leftover audio folders.")
         case RecordingStorageOperationError.busy:
             L10n.text("Another recording storage operation is already running.")
+        case TrimMeetingAudioTailError.nothingToTrim:
+            L10n.text("There is no long silence at the end to remove.")
+        case TrimMeetingAudioTailError.unavailable:
+            L10n.text("Wait for processing to finish before removing silence.")
+        default:
+            storageMigrationMessage(error)
+        }
+    }
+
+    private static func storageMigrationMessage(_ error: any Error) -> String? {
+        switch error {
         case ManageRecordingStorageError.storageBusy:
             L10n.text(
                 "Wait for the current recording storage operation to finish before moving the recordings folder.")
         case ManageRecordingStorageError.recordingInProgress:
             L10n.text("Finish the current recording before moving the recordings folder.")
-        case TrimMeetingAudioTailError.nothingToTrim:
-            L10n.text("There is no long silence at the end to remove.")
-        case TrimMeetingAudioTailError.unavailable:
-            L10n.text("Wait for processing to finish before removing silence.")
+        case ManageRecordingStorageError.customRootUnavailable(let path):
+            L10n.format(
+                "Reconnect your custom recordings folder (%@) before moving recordings to a new folder.",
+                path)
         default: nil
         }
     }

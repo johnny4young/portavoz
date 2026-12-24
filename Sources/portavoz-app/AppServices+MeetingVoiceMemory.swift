@@ -105,7 +105,7 @@ private final class AppMeetingVoiceprintExtractor: MeetingVoiceprintExtracting {
     ) async throws -> [String: Voiceprint] {
         guard let services else { throw CancellationError() }
         guard let relative = detail.meeting.audioDirectory else { return [:] }
-        let directory = RecordingsLocation.shared.resolve(relative)
+        let directory = services.recordingsLocation.resolve(relative)
         guard let systemURL = MeetingAudioLayout.channelFile(
             named: AudioChannel.system.rawValue,
             in: directory)
