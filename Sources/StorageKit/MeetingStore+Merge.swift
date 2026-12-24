@@ -312,6 +312,7 @@ private extension MeetingStore {
         try relinkConfirmedHistory(
             ctx, copies: segmentMap.merging(contextMap) { segment, _ in segment }, corrected: corrected, in: db)
 
+        for key in [sourceKey, targetKey] { try keepCompletedImport(key, at: request.timestamp, in: db) }
         try applyMergedAudioAndHold(
             target: &target,
             newAudioDirectory: request.newAudioDirectory,
@@ -322,6 +323,7 @@ private extension MeetingStore {
         try finalizeMergedMeetings(
             target: &target, source: &source,
             mergedDuration: request.mergedAudioDuration, ctx: ctx, in: db)
+        try carryPostMeetingAction(from: sourceKey, to: targetKey, in: db)
         try invalidateDerivedProjectionsAfterMerge(
             targetKey: targetKey, targetID: request.targetID,
             addedAudio: request.newAudioDirectory != nil, at: request.timestamp, in: db)

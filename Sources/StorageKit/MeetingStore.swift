@@ -684,6 +684,8 @@ public final class MeetingStore: Sendable {
                 try db.execute(
                     sql: "DELETE FROM \(table) WHERE meetingID = ?", arguments: [key])
             }
+            // No foreign key reaches this table, and an import keeps its vocabulary there.
+            try db.execute(sql: "DELETE FROM outboxEvent WHERE aggregateID = ?", arguments: [key])
             try db.execute(sql: "DELETE FROM meeting WHERE id = ?", arguments: [key])
         }
     }

@@ -107,13 +107,14 @@ extension AppServices {
         }
         resourcePressureMonitor = monitor
         let captureState = resourceCaptureState
-        modelResidencyLedger.installIdleObserver { [weak self, weak monitor, captureState] _ in
+        modelResidencyLedger.installIdleObserver { [weak self, weak monitor, captureState] family in
             let pressure = monitor?.current ?? .nominal
             guard pressure.requestsIdleModelRelease
                     || captureState.current != .inactive
             else { return }
             Task { @MainActor [weak self] in
                 await self?.reconcileModelPressure(pressure)
+                if family == .languageIntelligence { self?.audioImports.resumeHeldImports() }
             }
         }
     }
@@ -131,6 +132,7 @@ extension AppServices {
 
     private func captureOwnershipDidChange() {
         guard resourceCaptureState.current != .inactive else {
+            audioImports.resumeHeldImports()
             kickPostCaptureProcessing()
             semanticIndexingSupervisor.kick()
             memoryGraphProjectionSupervisor.kick()

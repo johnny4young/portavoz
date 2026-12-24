@@ -1436,6 +1436,36 @@ after a publish rollback records one truthful operation rather than inventing a
 second call, and the no-provider/no-run rule keeps diagnostics semantically
 honest without changing schema or visible behavior.
 
+**2026-12 refinement:** `ImportMeeting` no longer runs the summary. An attempt
+made inside the import had no retry: pressure, a failure or closing the app lost
+it. `completeAudioImport` now enqueues one ordinary `summary` job in the
+transaction that publishes the transcript, and the post-capture worker owns its
+attempts, provenance (`post-capture`), backoff, cap and `needsAttention` ending.
+There is no second queue, policy or schema change. No engine or no speech still
+means no job. Until that import has a summary, its jobs read the language,
+fallback and vocabulary stored with the import at admission, the General recipe
+and the standard level, so a later Settings change does not reach them. The
+post-meeting action never runs for an import, as before: `completeAudioImport`
+takes that meeting's single claim itself, in an `outboxEvent` row that also keeps
+those preferences. The import's own rows can disappear when its meeting is merged;
+this one does not. A claim that cannot be read runs nothing, for a recording too:
+a missed action is safer than one sent twice. A merge carries the claim of the
+part it absorbs (`carryPostMeetingAction`), so everything a merged meeting is made
+of runs the action at most once: two imports never do, and an earlier import
+keeps its merged meeting from running it. An import from before that row existed
+gets it when it is merged. The row stays on this Mac; sync and
+exports do not read it and purge erases it.
+
+An import's summary runs in the background, so one asked for by hand often finishes
+first. The later one is then not saved: what the person asked for wins, for a
+recorded meeting too.
+
+The summary now runs beside the import queue, so a recording can refuse the next
+file's model while a summary holds its own. That file keeps its attempts and the
+queue stops; the end of the recording or of the summary's model use wakes it.
+Holding summaries until the queue is idle was rejected: it would delay the first
+summary of a long batch and still leave the same refusal from other MLX work.
+
 ## D65 — Refine transcript provenance follows the user's acceptance boundary (Jul 2026)
 
 **Context:** one quality Refine can invoke Whisper once for retained system
@@ -5329,9 +5359,8 @@ apply to it. Post-capture language work of any size waits for capture to stop.
 Host pressure never silences Apuntador; moderate pressure skips only the optional
 live-summary refinement. Critical host
 pressure refuses only the first model acquisition of a durable post-capture job:
-its summary, or the naming pass a queued summary runs again. Every other caller
-(a later pass of a running summary, an import, naming after Re-transcribe, a
-manual action) keeps nominal pressure, because refusing it loses work that
+its summary, or the naming pass a queued summary runs again. The summary of an import is such a job. Every other caller
+(a later pass of a running summary, naming after Re-transcribe, a manual action) keeps nominal pressure, because refusing it loses work that
 nothing repeats. A load that started is never discarded for pressure.
 A post-capture job held back by capture returns to pending with its attempt
 refunded and runs when capture stops. One held back by pressure spends the
@@ -5344,8 +5373,8 @@ capture stops. The third refusal still runs
 the post-meeting action, which runs once per meeting (an `outboxEvent` row
 records it), so a later successful retry does not run it again. Speaker naming
 refused by pressure stays owed and waits with that summary. Other families keep
-nominal pressure because an import has no such retry. Ask, Interview Assist,
-Apuntador, the live summary and import summaries resolve to an installed model
+nominal pressure because an import's transcription has no such retry. Ask,
+Interview Assist, Apuntador and the live summary resolve to an installed model
 under the live size, when there is one, while a capture is active. That model can
 differ from the one still finishing an inference, so a request for another model
 waits up to 60 seconds before it fails as in use. A load that post-capture work

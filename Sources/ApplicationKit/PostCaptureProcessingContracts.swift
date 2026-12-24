@@ -66,12 +66,13 @@ public protocol PostCaptureProcessingStore: Sendable {
         followUps: [ProcessingJobRequest],
         at timestamp: Date
     ) async throws -> ProcessingArtifactCommit
+    /// False when a summary asked for by hand meanwhile made this one unnecessary.
     func publishPostCaptureSummary(
         _ jobID: ProcessingJobID,
         owner: String,
         artifact: SummaryArtifact,
         at timestamp: Date
-    ) async throws
+    ) async throws -> Bool
     func savePostCaptureGenerationRun(_ run: GenerationRun) async throws
     func failPostCaptureJob(
         _ jobID: ProcessingJobID,
@@ -110,13 +111,17 @@ public protocol PostCaptureProcessingStore: Sendable {
     func postCaptureCurrentSummaryStyle(_ meetingID: MeetingID) async throws -> PostCaptureSummaryStyle?
     func postCaptureSummaryJobs(_ meetingID: MeetingID) async throws -> [ProcessingJob]
     func clearPostCaptureSpeakerNaming(_ meetingID: MeetingID) async throws
-    /// True for the first caller only, so a later retry never repeats the action.
+    /// What the user had set when choosing an imported file; nil for a recording.
+    func postCaptureImportPreferences(_ meetingID: MeetingID) async throws -> ImportMeetingPreferencesSnapshot?
+    /// True for the first caller only, so a later retry never repeats the action,
+    /// and never for an import: the action belongs to a meeting that just ended.
     func claimPostMeetingAction(for meetingID: MeetingID, at timestamp: Date) async throws -> Bool
     func postCaptureTranscriptCorrections(_ meetingID: MeetingID) async throws -> [TranscriptCorrectionEvent]
 }
 
 public extension PostCaptureProcessingStore {
     func postCaptureSummaryJobs(_ meetingID: MeetingID) async throws -> [ProcessingJob] { [] }
+    func postCaptureImportPreferences(_ meetingID: MeetingID) async throws -> ImportMeetingPreferencesSnapshot? { nil }
     func clearPostCaptureSpeakerNaming(_ meetingID: MeetingID) async throws {}
     func claimPostMeetingAction(for meetingID: MeetingID, at timestamp: Date) async throws -> Bool { true }
     func postCaptureTranscriptCorrections(_ meetingID: MeetingID) async throws -> [TranscriptCorrectionEvent] { [] }

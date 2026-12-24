@@ -2338,8 +2338,8 @@ single-flight `IntelligenceScheduler` lane governs Apple Foundation Models on
 the ANE, while a second independent lane governs embedded MLX work on the GPU.
 Both lanes use the same interactive/live/background priority policy and emit
 the same content-free queue/execution telemetry, but they never serialize each
-other. Manual and imported MLX summaries default to interactive work; durable
-post-capture MLX generation is explicitly background. IntelligenceKit owns
+other. Manual MLX summaries default to interactive work; durable post-capture
+MLX generation, which includes the summary of an import, is explicitly background. IntelligenceKit owns
 the concrete `MLXSummaryRuntime` actor and container mechanics; AppServices
 owns its single process instance, active-use lifecycle, and idle-release
 boundary. The runtime remains separate from scheduling policy.
@@ -7140,8 +7140,10 @@ by itself exclude a still-running native writer.
 ApplicationKit serializes durable import attempts, drains heartbeat and execution
 together, and reuses `ImportMeeting` for the model pipeline. Cancellation cleanup
 is independently uncancelled and joined so a cancelled database caller cannot
-leave its lease active. Installation returns the accepted transcript revision
-to summary provenance. Existing purge can therefore remove unpublished staging
+leave its lease active. Installation also enqueues the summary the import is
+owed, as an ordinary post-capture job built by `ProcessPostCaptureJobs`
+(`ImportSummaryPlanning`), so pressure, a recording, a failure or a relaunch
+never loses it. Existing purge can therefore remove unpublished staging
 without another queue or database. It re-reads one current tombstone, shares
 native exclusion with restore, and revalidates the cutoff for automatic expiry.
 The native deletion adapter and lock share one sampled audio root. `AppServices` owns one `AudioImportQueueModel` independently of Library windows.

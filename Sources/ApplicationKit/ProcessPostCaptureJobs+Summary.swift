@@ -126,24 +126,29 @@ extension ProcessPostCaptureJobs {
         var current = input
         for remaining in (0 ..< Self.summaryPublicationAttempts).reversed() {
             do {
-                return try await store.publishPostCaptureSummary(
+                let attempt = PostCaptureSummaryGenerationAttempt(job: job, input: current, startedAt: startedAt)
+                let isSaved = try await store.publishPostCaptureSummary(
                     job.id,
                     owner: owner,
                     artifact: SummaryArtifact(
                         inputFingerprint: current.fingerprint,
                         sourceTranscriptRevision: current.detail.meeting.transcriptRevision,
                         draft: draft,
-                        generationRun: PostCaptureSummaryGenerationAttempt(
-                            job: job, input: current, startedAt: startedAt
-                        ).finish(outcome: .succeeded, draft: draft, at: now()),
+                        generationRun: attempt.finish(outcome: .succeeded, draft: draft, at: now()),
                         speakerNames: SummaryArtifact.speakerNames(
                             of: current.detail.speakers, in: current.material.segments)),
                     at: now())
+                if !isSaved {
+                    try? await store.savePostCaptureGenerationRun(
+                        attempt.finish(outcome: .cancelled, draft: draft, at: now()))
+                }
+                return
             } catch StorageError.summarySpeakersChanged where remaining > 0 {
                 current = try await summaryInput(for: job.meetingID)
                 guard current.fingerprint == job.inputFingerprint else {
                     throw PostCaptureProcessingError.speakerNamesChanged(
-                        replacement: Self.summaryJobRequest(fingerprint: current.fingerprint))
+                        replacement: Self.summaryJobRequest(
+                            fingerprint: current.fingerprint, priority: job.priority))
                 }
                 // Merging two voices called "Ana" leaves the prompt alone, not who owns a task.
                 guard generated.actionItems.isEmpty
@@ -161,7 +166,8 @@ extension ProcessPostCaptureJobs {
         segments: [TranscriptSegment],
         speakers: [Speaker],
         spokenLanguage: String?,
-        transcriptRevision: Int
+        transcriptRevision: Int,
+        priority: Int = Self.recordedSummaryPriority
     ) async throws -> [ProcessingJobRequest] {
         guard let selection = await summaries.postCaptureSummaryProvider() else {
             return []
@@ -175,14 +181,21 @@ extension ProcessPostCaptureJobs {
             fingerprint: SummaryOperationFingerprint.compute(
                 request: request,
                 providerID: selection.providerID,
-                transcriptRevision: transcriptRevision))]
+                transcriptRevision: transcriptRevision),
+            priority: priority)]
     }
 
-    static func summaryJobRequest(fingerprint: String) -> ProcessingJobRequest {
+    static let recordedSummaryPriority = 10
+    /// A batch of files never delays the meeting that was just recorded.
+    static let importedSummaryPriority = 5
+
+    static func summaryJobRequest(
+        fingerprint: String, priority: Int = recordedSummaryPriority
+    ) -> ProcessingJobRequest {
         ProcessingJobRequest(
             kind: .summary,
             inputFingerprint: fingerprint,
-            priority: 10,
+            priority: priority,
             maxAttempts: 3)
     }
 
@@ -199,7 +212,7 @@ extension ProcessPostCaptureJobs {
         input: SummaryInput
     ) async throws -> PostCaptureProcessingError {
         let detail = input.detail
-        let replacement = Self.summaryJobRequest(fingerprint: input.fingerprint)
+        let replacement = Self.summaryJobRequest(fingerprint: input.fingerprint, priority: job.priority)
         let prior = try await store.postCaptureSummaryJobs(job.meetingID)
         let unnamed = detail.speakers.map { speaker in
             guard !speaker.isMe else { return speaker }
@@ -261,9 +274,14 @@ extension ProcessPostCaptureJobs {
         speakers: [Speaker],
         spokenLanguage: String?
     ) async throws -> SummaryRequest {
-        let preferences = await summaries.postCaptureSummaryPreferences(
-            spokenLanguage: spokenLanguage)
         let style = try await store.postCaptureCurrentSummaryStyle(meeting.id)
+        let preferences: PostCaptureSummaryPreferences
+        if style == nil, let chosen = try await store.postCaptureImportPreferences(meeting.id) {
+            // The first summary of an import keeps what was set when the file was chosen.
+            preferences = PostCaptureSummaryPreferences(importing: chosen, spokenLanguage: spokenLanguage)
+        } else {
+            preferences = await summaries.postCaptureSummaryPreferences(spokenLanguage: spokenLanguage)
+        }
         var recipe = Recipe.general
         if let style, let current = await summaries.postCaptureSummaryRecipe(id: style.recipeID) {
             recipe = current
@@ -279,6 +297,34 @@ extension ProcessPostCaptureJobs {
             contextItems: try await store.postCaptureContextItems(meeting.id),
             detail: style?.detail ?? preferences.detail,
             meetingDate: meeting.startedAt)
+    }
+}
+
+extension ProcessPostCaptureJobs: ImportSummaryPlanning {
+    public func importedSummaryJobs(
+        meeting: Meeting,
+        speakers: [Speaker],
+        segments: [TranscriptSegment],
+        transcriptRevision: Int
+    ) async throws -> [ProcessingJobRequest] {
+        try await summaryFollowUp(
+            meeting: meeting,
+            segments: segments,
+            speakers: speakers,
+            spokenLanguage: meeting.language,
+            transcriptRevision: transcriptRevision,
+            priority: Self.importedSummaryPriority)
+    }
+}
+
+private extension PostCaptureSummaryPreferences {
+    init(importing chosen: ImportMeetingPreferencesSnapshot, spokenLanguage: String?) {
+        self.init(
+            outputLanguage: chosen.summaryLanguage.resolve(
+                spokenLanguage: spokenLanguage,
+                fallbackLanguage: chosen.summaryFallbackLanguage.identifier).identifier,
+            vocabulary: chosen.vocabulary,
+            glossaryEntries: chosen.glossaryEntries ?? [])
     }
 }
 

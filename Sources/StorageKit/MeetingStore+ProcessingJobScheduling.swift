@@ -4,7 +4,9 @@ import PortavozCore
 
 extension MeetingStore {
     /// True for the first caller only: the external action for a finished
-    /// meeting runs once, whatever its jobs do later.
+    /// meeting runs once, whatever its jobs do later. An import takes the claim
+    /// itself when it completes: its summary does not mean a meeting just ended.
+    /// Imports from before that still have their input row.
     public func claimPostMeetingAction(
         for meetingID: MeetingID,
         at timestamp: Date = Date()
@@ -16,13 +18,69 @@ extension MeetingStore {
                     INSERT INTO outboxEvent (
                         id, aggregateID, kind, idempotencyKey, payloadJSON,
                         state, attempts, createdAt, deliveredAt
-                    ) VALUES (?, ?, 'post-meeting-action', ?, '{}', 'delivered', 1, ?, ?)
+                    )
+                    SELECT ?, ?, 'post-meeting-action', ?, '{}', 'delivered', 1, ?, ?
+                    WHERE NOT EXISTS (SELECT 1 FROM audioImportInput WHERE meetingID = ?)
                     ON CONFLICT(idempotencyKey) DO NOTHING
                     """,
-                arguments: [UUID().uuidString, key, "post-meeting-action:\(key)", timestamp, timestamp])
+                arguments: [UUID().uuidString, key, "post-meeting-action:\(key)", timestamp, timestamp, key])
             return db.changesCount > 0
         }
     }
+
+    /// Takes the action's claim for an import and keeps what the user had set for
+    /// it. Unlike the import's own rows, this one outlives a merge of its meeting.
+    static func recordCompletedImport(
+        _ input: AudioImportRequest, at timestamp: Date, in db: Database
+    ) throws {
+        let key = input.meetingID.rawValue.uuidString
+        try db.execute(
+            sql: """
+                INSERT INTO outboxEvent (
+                    id, aggregateID, kind, idempotencyKey, payloadJSON,
+                    state, attempts, createdAt, deliveredAt
+                ) VALUES (?, ?, '\(importCompletedEvent)', ?, ?, 'delivered', 0, ?, ?)
+                ON CONFLICT(idempotencyKey) DO UPDATE SET kind = excluded.kind, payloadJSON = excluded.payloadJSON
+                """,
+            arguments: [
+                UUID().uuidString, key, "post-meeting-action:\(key)",
+                String(bytes: try JSONEncoder().encode(input.preferences), encoding: .utf8), timestamp, timestamp
+            ])
+    }
+
+    /// Imports from before that row existed only have the input a merge deletes.
+    static func keepCompletedImport(_ meetingKey: String, at timestamp: Date, in db: Database) throws {
+        guard let input = try? AudioImportInputRecord.fetchOne(db, key: meetingKey)?.decoded() else { return }
+        try recordCompletedImport(input, at: timestamp, in: db)
+    }
+
+    /// The merged meeting counts as run when the part it absorbs already ran the
+    /// action. `attempts` tells a real run from the claim an import only holds.
+    static func carryPostMeetingAction(
+        from sourceKey: String, to targetKey: String, in db: Database
+    ) throws {
+        try db.execute(
+            sql: """
+                INSERT INTO outboxEvent (
+                    id, aggregateID, kind, idempotencyKey, payloadJSON,
+                    state, attempts, createdAt, deliveredAt
+                )
+                SELECT ?, ?, 'post-meeting-action', ?, '{}', 'delivered', attempts, createdAt, deliveredAt
+                FROM outboxEvent WHERE idempotencyKey = ? AND attempts > 0
+                ON CONFLICT(idempotencyKey) DO UPDATE SET attempts = MAX(attempts, excluded.attempts)
+                """,
+            arguments: [
+                UUID().uuidString, targetKey, "post-meeting-action:\(targetKey)", "post-meeting-action:\(sourceKey)"
+            ])
+    }
+
+    static let importCompletedEvent = "import-completed"
+
+    /// Work nobody claimed yet counts from when it was queued, except an explicit
+    /// retry, the only one with a `notBefore`.
+    static let owedBeforeRunSQL = """
+        (startedAt <= ? OR (startedAt IS NULL AND notBefore IS NULL AND createdAt < ?))
+        """
 
     /// Earliest durable wake-up for the worker's supported kinds. Deadlines
     /// that became due after the last claim request an immediate wake.

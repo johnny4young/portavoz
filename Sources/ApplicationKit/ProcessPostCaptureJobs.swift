@@ -131,8 +131,8 @@ public struct ProcessPostCaptureJobs: ApplicationUseCase {
         translation == nil ? Self.supportedKinds : Self.supportedKinds.union([.transcriptTranslation])
     }
 
-    /// Queues the summary of the meeting's current cast at the summary lane's
-    /// background priority; the caller wakes the worker.
+    /// Queues the summary of the meeting's current cast at the priority its first
+    /// summary had; the caller wakes the worker.
     public func requeueSummary(for meetingID: MeetingID) async throws -> Bool {
         // A structure deleted since cannot be written again; never fall back to General.
         if let style = try await store.postCaptureCurrentSummaryStyle(meetingID),
@@ -141,7 +141,10 @@ public struct ProcessPostCaptureJobs: ApplicationUseCase {
         }
         let request: ProcessingJobRequest
         do {
-            request = Self.summaryJobRequest(fingerprint: try await summaryInput(for: meetingID).fingerprint)
+            let imported = try await store.postCaptureImportPreferences(meetingID) != nil
+            request = Self.summaryJobRequest(
+                fingerprint: try await summaryInput(for: meetingID).fingerprint,
+                priority: imported ? Self.importedSummaryPriority : Self.recordedSummaryPriority)
         } catch is PostCaptureProcessingError {
             return false
         }
@@ -494,7 +497,8 @@ private extension ProcessPostCaptureJobs {
 private extension ProcessPostCaptureJobs {
     private func runPostMeetingActionOnce(for meetingID: MeetingID) async {
         guard await actions.hasPostMeetingAction(),
-              (try? await store.claimPostMeetingAction(for: meetingID, at: now())) != false
+              // An unanswered claim may belong to an import or to an earlier run.
+              (try? await store.claimPostMeetingAction(for: meetingID, at: now())) == true
         else { return }
         await actions.runPostMeetingAction(for: meetingID)
     }

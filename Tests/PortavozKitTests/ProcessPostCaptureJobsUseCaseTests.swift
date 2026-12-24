@@ -1677,10 +1677,11 @@ private actor WorkflowStoreFake: PostCaptureProcessingStore {
         owner: String,
         artifact: SummaryArtifact,
         at timestamp: Date
-    ) throws {
+    ) throws -> Bool {
         if case .leaseLost(let id) = summaryPublicationError {
             throw StorageError.processingJobLeaseLost(id)
         }
+        return true
     }
 
     func savePostCaptureGenerationRun(_ run: GenerationRun) {

@@ -226,8 +226,8 @@ Singular camelCase tables, 1:1 with Codable records:
 | `companionCard` (v5) | id, meetingID (FK CASCADE), question, answer, kind, source, directed, askedAt, generationRunID? (v6), createdAt/updatedAt/deletedAt — reviewable Apuntador snapshot (D26) |
 | `audioAsset` (v6) | id, meetingID, channel, role, unique relativePath, optional finalized media metadata/checksum/levels, healthStatus, sourceAssetID lineage, createdAt/updatedAt/supersededAt/deletedAt |
 | `processingJob` (v6) | durable job state, priority/progress, retries, scheduling/lease/error timestamps; UNIQUE meetingID+kind+inputFingerprint; equal-timestamp reads use SQLite insertion order rather than random UUID order |
-| `generationRun` (v6) | provider/model/config/input/output/outcome/metrics envelope; nullable `generationRunID` FKs exist on segment, summary, and companionCard. Manual/post-refine, durable post-capture, and external-audio import successful summaries link atomically; accepted Refine links every replacement segment; generated live/post-Refine/explicit-review Apuntador cards link one current-workflow run and record only conservative external destination scope when transfer is attempted; failed/cancelled attempts persist separately (D62–D67/D331) |
-| `outboxEvent` (v6) | idempotent external-side-effect envelope with delivery state, attempts, and retry/delivery timestamps; `claimPostMeetingAction` writes one `post-meeting-action` row per meeting so the Shortcut runs once |
+| `generationRun` (v6) | provider/model/config/input/output/outcome/metrics envelope; nullable `generationRunID` FKs exist on segment, summary, and companionCard. Manual/post-refine and durable post-capture (external-audio imports included) successful summaries link atomically; accepted Refine links every replacement segment; generated live/post-Refine/explicit-review Apuntador cards link one current-workflow run and record only conservative external destination scope when transfer is attempted; failed/cancelled attempts persist separately (D62–D67/D331) |
+| `outboxEvent` (v6) | idempotent external-side-effect envelope with delivery state, attempts, and retry/delivery timestamps; `claimPostMeetingAction` writes one `post-meeting-action` row per meeting, and a completed import writes an `import-completed` row under the same key with the preferences stored for it, which survives a merge, is never synced or exported, and is erased by purge; a merge copies the source's claim when it really ran (`attempts` > 0), so the Shortcut runs once |
 | `meetingPreference` (v6) | one row per meeting for independent transcript/summary language modes and optional recipe/summary/refine engines |
 | `dataEgressEvent` (v7) | immutable content-free attempt: meeting, operation, conservative destination scope/host, classification, consent, provider/model, and attemptedAt; indexed by meeting/time |
 | `globalDataEgressEvent` (v43/v44) | immutable content-free attempt for local whole-library Ask generation or one consented direct-Web source request; checked operation/classification/consent/provider/model/scope matrix, with no meeting, URL path/query, question, page, prompt, citation, or answer column (D385/D387) |
@@ -1200,12 +1200,19 @@ refined cast (`MeetingStore.applyRefinedCast`) cancels the failed
 failed job or a pending capture asset still needs it. `capture.*` errors,
 failed summaries and cancelled imports stay. Any generated summary, by hand or by
 a job, cancels in its own transaction every other `summary` job of the meeting
-that began before that summary's run did and is now failed or waiting for another
-try (`settleReplacedSummaryJobs`, code `processing.summary.replaced`, which does
+that began before that summary's run did, or was queued before it and never
+claimed, and is now failed or waiting (`settleReplacedSummaryJobs`, code `processing.summary.replaced`, which does
 not use up the one repair), and clears only the attention those jobs raised.
 Nothing is cancelled while the meeting owes a naming pass or when a speaker
-changed after that run began. A running job keeps its lease and is settled if it fails later; a job that has not
-started, such as an explicit retry, stays.
+changed after that run began. A running job keeps its lease and is settled if it fails later; an
+explicit retry that has not started stays.
+A running job that finishes also gives way: when a summary no job wrote (its run
+names no `jobID`) finished after the job was queued, `completeSummaryJob` saves
+nothing and ends the job with that same code, for recordings and imports alike, and
+the worker stores the discarded attempt as a cancelled run. An explicit retry or a
+new request for the same summary counts as queued when it is made (`createdAt`), so
+an older summary never ends it. A manual summary still being written when the job
+finishes is saved later and stays on top.
 For a stale content-bearing `recording` shell, ApplicationKit first performs the
 repeat-safe transition to `needsAttention` with
 `capture.publication.failed`, then invokes this same asset transaction in the
@@ -1535,11 +1542,8 @@ that meeting, and rejects segment references outside the supplied cast with
 `StorageError.invalidImportedMeeting`. One GRDB transaction inserts the
 meeting root, speakers, and segments; a duplicate or injected child failure
 rolls back the complete aggregate, so the Library never observes a meeting
-without its required transcript (D46). The optional summary remains a later
-transaction. On success, `saveSummary(_:generationRun:)` atomically inserts its
-terminal run, immutable snapshot, and action items. A provider or publish
-failure stores one standalone failed/cancelled run best effort, while the prior
-imported aggregate cannot roll back (D64).
+without its required transcript (D46). The summary is later, separate
+durable work, so the imported aggregate cannot roll back with it (D64).
 
 `rewriteCurrentSummary(meetingID:_:)` reads the newest live snapshot, applies
 a deterministic rewrite and inserts the result as that recipe's next version
@@ -1752,11 +1756,11 @@ the host Keychain; actual platform availability remains a native integration gat
 2. Manual/post-refine regeneration, durable post-capture generation,
    external-audio import summaries, accepted Refine transcripts, and generated
    live/post-Refine Apuntador cards now write
-   validated terminal `generationRun` records. Manual/import success commits run, immutable
+   validated terminal `generationRun` records. Manual success commits run, immutable
    summary, and actions together; durable success additionally shares the job's
-   lease/revision-fenced completion and lifecycle transaction. Import summary
-   work starts only after its required aggregate transaction. Exact cache hits,
-   unavailable import providers, and pre-attempt durable exits create no run;
+   lease/revision-fenced completion and lifecycle transaction. An import summary
+   is one of those durable jobs, enqueued by its transcript transaction. Exact cache
+   hits and pre-attempt durable exits create no run;
    accepted Refine success additionally shares the source-revision-fenced cast
    and transcript transaction and links every replacement segment. Discarded,
    empty, stale, invalid, and rolled-back drafts leave no orphaned success;
@@ -2159,7 +2163,8 @@ database against an attacker who can rewrite both payload and digest.
 
 `completeAudioImport` reuses transcript validation and publication machinery,
 requires revision zero, empty prior cast/transcript, matching copy digest, live
-meeting and current lease, and commits content, revision and job success together.
+meeting and current lease, and commits content, revision, job success and the
+`summary` job the import is owed (`enqueue`) together.
 It preserves intervening title edits. Silent imports may retain owned audio with
 an empty transcript; existing non-import artifact validators still require text.
 `retryAudioImport` resets only failed/cancelled work under explicit user intent,
@@ -2779,8 +2784,10 @@ revision-fenced SQLite transaction:
   committed, which cancels it (`settleReplacedSummaryJobs`). A summary that waits for a
   recording or for host pressure is active work, so the merge waits for it. A missing
   `language` is taken from the source.
-- Leaves the post-meeting action of the target as it was: claimed, the merged summary
-  does not run it again; unclaimed, it runs once.
+- Runs the post-meeting action at most once in total: a claim the target holds stays,
+  and one the source really used is copied to it (`carryPostMeetingAction`). First,
+  `keepCompletedImport` writes the `import-completed` row of either part that was
+  imported before that row existed, from the `audioImportInput` the merge deletes.
 - Merged assets carry their `sha256`, and stay `silent` when no part of the channel
   has a sample other than zero.
 - Clears `heardAt` when audio was added; the position stays.

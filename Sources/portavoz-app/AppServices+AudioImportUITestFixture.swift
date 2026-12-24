@@ -9,7 +9,7 @@ import TranscriptionKit
 /// Real file/SQLite/controller/UI journeys use deterministic recognition, never
 /// a model-quality claim. Both flags are required; ordinary audio import cannot
 /// select this processor or disable its configured summary provider.
-actor AudioImportUITestFixture: ImportMeetingProcessor, ImportMeetingSummaryProviderResolver {
+actor AudioImportUITestFixture: ImportMeetingProcessor, ImportSummaryPlanning {
     private let holdsFirst: Bool
     private let diarizerUnavailable: Bool
     private var attempts = 0
@@ -85,7 +85,8 @@ actor AudioImportUITestFixture: ImportMeetingProcessor, ImportMeetingSummaryProv
     }
     func diarize(audio: ImportedMeetingAudio) -> [SpeakerTurn] { [] }
     func scheduleIdleRelease() {}
-    func resolveImportMeetingSummaryProvider() -> ImportMeetingSummaryProviderResolution { .unavailable }
+    func importedSummaryJobs(meeting: Meeting, speakers: [Speaker], segments: [TranscriptSegment],
+                             transcriptRevision: Int) -> [ProcessingJobRequest] { [] }
 }
 
 private enum AudioImportFixtureError: Error { case diarizerUnavailable }
