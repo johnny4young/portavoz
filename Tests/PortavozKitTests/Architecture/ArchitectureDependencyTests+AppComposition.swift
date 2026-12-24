@@ -1589,6 +1589,11 @@ extension ArchitectureDependencyTests {
         XCTAssertTrue(view.contains("let model: MeetingDetailModel"))
         XCTAssertTrue(view.contains(".task { await model.observe() }"))
         XCTAssertFalse(view.contains("AppServices"))
+        let jumpBar = try XCTUnwrap(view.range(of: "MeetingDetailSectionJumpBar("))
+        let pageInset = try XCTUnwrap(view.range(of: ".safeAreaInset(edge: .top"))
+        XCTAssertLessThan(
+            pageInset.lowerBound, jumpBar.lowerBound,
+            "the jump bar stays pinned as the page scroll's inset, which keeps the page on the player's column")
         XCTAssertFalse(view.contains("services."))
         XCTAssertEqual(
             presentation.components(separatedBy: .newlines)

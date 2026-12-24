@@ -137,9 +137,16 @@ catchy entry for every user-visible change — feature name + what it gives you.
 ## December 23, 2026
 
 - **🔧 Pre-release polish across storage, PDF tables, Pro & Cohere 2.0** — disconnected recordings folders now block accidental relocation while keeping a confirmed reset to the default folder, batch and background compression skip meetings being re-transcribed instead of stalling, PDF tables fit cleanly across margins and page breaks without orphaned headers, Re-transcribe and Audio Import progress name Cohere Transcribe 2.0 accurately with tighter word-timing alignment, Pro taste slots are never spent when Catch-up, Next question, or iCloud sync are unavailable (with clearer offline-grace verification copy), external notifications/Spotlight/bundle opens reopen a closed window, the floating HUD follows live language changes, and recent-search clearing and singular/plural labels read naturally in English and Spanish.
+- **🙋 Yours to do, Mine or Team** — Today opens on your own to-dos and keeps everyone else's one click away, says "You asked" when you gave the task to someone, and dates to-dos from other days.
+- **📅 A calmer Today** — birthdays, declined meetings, duplicate invites and empty briefs stay out, and today's unheard recordings lead **Pick up where you left off**.
+- **🧹 Dismiss all** — clear every suggested automation from the last 14 days at once, after confirming exactly how many.
+- **🧭 Find your way in a meeting** — jump to Summary, Transcript or Notes from a bar that stays in view, tick to-dos right in the summary, open what was cut with **+N more**, and see why a translation failed.
+- **🎯 To-dos for the right person** — summaries keep who promised what to whom, and list a misheard name only once.
 
 ## December 22, 2026
 
+- **🔗 Merge split meetings** — a call that dropped or crashed becomes one meeting again: audio, transcript and notes joined in order, with a fresh summary. Portavoz offers it when the same meeting resumes within 30 minutes.
+- **🔄 Trimmed meetings keep syncing** — once your other Mac updates, meetings you trim a silent tail from can reach it with their summary and Apuntador cards, as long as those cite only what you kept. Renaming a speaker also updates the summary after a trim.
 - **🛡️ Steadier recording with large local models** — MLX models above 4.5 GB no longer load while you record: an installed Compact answers live, in Ask and Interview Assist too, and your model writes the summary afterwards. Recommendations leave more memory free (Balanced on 16–47 GB Macs), and Re-transcribe clears "Needs attention".
 
 ## December 21, 2026

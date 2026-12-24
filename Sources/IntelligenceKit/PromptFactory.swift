@@ -124,6 +124,7 @@ public enum PromptFactory {
             "An action item must be a concrete future commitment or assigned next step, "
                 + "not a quote, current-state description, explanation, or decision restatement. "
                 + "When no explicit commitment exists, return no action item.")
+        lines.append(commitmentAttributionRules())
         lines.append(
             "When the material has [E#] tags, cite only exact tags that directly support "
                 + "the overview, a decision-bearing bullet, an analytical section bullet, "
@@ -145,6 +146,16 @@ public enum PromptFactory {
             lines.append(decisionDefinition(recipe: recipe, decisionSections: decisionSections))
         }
         return lines.joined(separator: "\n")
+    }
+
+    private static func commitmentAttributionRules() -> String {
+        "Preserve speaker-to-listener direction: when speaker X says \"I will message you\" "
+            + "to Me, X is the owner and Me is the recipient — never assign X an action to contact X. "
+            + "Keep each action item scoped to the turn that states it without merging unrelated "
+            + "deliverables from earlier turns unless explicitly referenced. "
+            + "When a speaker clarifies or corrects a misheard project or product name later in "
+            + "the conversation, consolidate under the clarified canonical name instead of listing "
+            + "both variants as separate items."
     }
 
     /// Models file proposals and debates as decisions unless told what agreement

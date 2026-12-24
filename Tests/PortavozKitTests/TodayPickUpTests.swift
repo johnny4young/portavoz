@@ -68,6 +68,28 @@ final class TodayPickUpTests: XCTestCase {
         XCTAssertEqual(work.positions?[id]?.seconds, 30)
         XCTAssertNil(work.sources, "a failed read must not read as empty")
     }
+
+    func testFreshUnheardMeetingsLeadAheadOfOlderPausedMeetings() {
+        let todayMeeting = meeting("Today standup", hoursAgo: 2, minutes: 30)
+        let oldPaused = meeting("Last week standup", hoursAgo: 24 * 10, minutes: 30)
+        let positions = Dictionary(uniqueKeysWithValues: [
+            (oldPaused.id, MeetingPlaybackPosition(
+                meetingID: oldPaused.id,
+                seconds: 42,
+                isHeard: false,
+                updatedAt: base.addingTimeInterval(-24 * 9 * 3_600)))
+        ])
+
+        let rows = TodayPickUp.rows(
+            meetings: [todayMeeting, oldPaused],
+            positions: positions,
+            limit: 3,
+            now: base)
+
+        XCTAssertEqual(rows.map(\.meeting.title), ["Today standup", "Last week standup"])
+        XCTAssertEqual(rows[0].progress, .unheard)
+        XCTAssertEqual(rows[1].progress, .stopped(at: 42))
+    }
 }
 
 private final class FakeTodayWorkStore: TodayWorkReading, @unchecked Sendable {

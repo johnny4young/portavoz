@@ -4,7 +4,7 @@ import PortavozCore
 
 extension MeetingStore {
     /// Who said each open to-do and who owns it, read on demand for the few
-    /// rows Today shows: attribution needs the meeting's corrected transcript,
+    /// rows Today splits by owner: attribution needs the meeting's corrected transcript,
     /// which an observation would rebuild on every caption.
     public func openItemSources(for itemIDs: [UUID]) async throws -> [UUID: OpenItemSource] {
         let ids = Array(Set(itemIDs.map(\.uuidString)))

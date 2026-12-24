@@ -53,6 +53,7 @@ struct MeetingDetailActionActions {
     let renameMeeting: @MainActor () -> Void
     let toggleSpotlightExclusion: @MainActor () -> Void
     let askToTrimSilence: @MainActor () -> Void
+    let askToMergeMeeting: @MainActor () -> Void
     let compressAudio: @MainActor () -> Void
     let deleteMeeting: @MainActor () -> Void
     let openSkillOffer: @MainActor (MeetingSkillOffer) -> Void
@@ -225,6 +226,8 @@ struct MeetingDetailActionSection: View {
                     .help("Converts audio to AAC to save disk space, with no audible loss for speech")
                     .accessibilityIdentifier("detail-compress-audio")
             }
+            Button("Merge with another meeting…", action: actions.askToMergeMeeting)
+                .accessibilityIdentifier("detail-action-merge")
             Divider()
             Button("Move to Recently deleted", role: .destructive, action: actions.deleteMeeting)
                 .accessibilityIdentifier("detail-delete")

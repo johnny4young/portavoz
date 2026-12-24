@@ -47,6 +47,9 @@ public struct Meeting: Codable, Sendable, Identifiable {
     public var captureReport: CaptureReport?
     /// When true, this meeting is excluded from Spotlight and Siri indexing.
     public var excludeFromSystemIndex: Bool
+    /// When the last session of a merged meeting really ended; `endedAt`
+    /// follows the joined timeline, which drops the gaps.
+    public var lastSessionEndedAt: Date?
 
     public init(
         id: MeetingID = MeetingID(),
@@ -61,7 +64,8 @@ public struct Meeting: Codable, Sendable, Identifiable {
         transcriptRevision: Int = 0,
         lastProcessingError: String? = nil,
         captureReport: CaptureReport? = nil,
-        excludeFromSystemIndex: Bool = false
+        excludeFromSystemIndex: Bool = false,
+        lastSessionEndedAt: Date? = nil
     ) {
         self.id = id
         self.title = title
@@ -76,12 +80,14 @@ public struct Meeting: Codable, Sendable, Identifiable {
         self.lastProcessingError = lastProcessingError
         self.captureReport = captureReport
         self.excludeFromSystemIndex = excludeFromSystemIndex
+        self.lastSessionEndedAt = lastSessionEndedAt
     }
 
     private enum CodingKeys: String, CodingKey {
         case id, title, startedAt, endedAt, language, audioDirectory
         case retention, visibility, lifecycleState, transcriptRevision
         case lastProcessingError, captureReport, excludeFromSystemIndex
+        case lastSessionEndedAt
     }
 
     /// Additive bundle compatibility: meetings exported before schema v6 do
@@ -105,6 +111,7 @@ public struct Meeting: Codable, Sendable, Identifiable {
         captureReport = try container.decodeIfPresent(CaptureReport.self, forKey: .captureReport)
         excludeFromSystemIndex = try container.decodeIfPresent(
             Bool.self, forKey: .excludeFromSystemIndex) ?? false
+        lastSessionEndedAt = try container.decodeIfPresent(Date.self, forKey: .lastSessionEndedAt)
     }
 }
 

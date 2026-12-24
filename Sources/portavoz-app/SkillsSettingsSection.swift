@@ -73,6 +73,9 @@ struct SkillsSettingsSection: View {
                         dismiss: { offer in
                             Task { await dismissProposal(offer) }
                         },
+                        dismissAll: { reviewed in
+                            Task { await dismissAllProposals(reviewed) }
+                        },
                         retry: { Task { await loadProposals() } },
                         refresh: { Task { await refreshProposals() } })
                 }
@@ -527,6 +530,28 @@ private extension SkillsSettingsSection {
 
     var auxiliaryMutationInFlight: Bool {
         proposalMutationInFlight || standingMutationInFlight
+    }
+
+    @MainActor
+    func dismissAllProposals(_ reviewed: SkillOfferReviewSnapshot) async {
+        guard let first = reviewed.offers.first,
+              !proposalsAreLoading,
+              !isMutating,
+              !auxiliaryMutationInFlight
+        else { return }
+
+        proposalReview.clearFailure()
+        // The first row carries the progress and the failure of the whole batch.
+        proposalDismissal.begin(first.id)
+        defer { proposalDismissal.finish(first.id) }
+        do {
+            try await services.dismissSkillOfferReviews(reviewed.offerIDs)
+            await loadProposals()
+        } catch is CancellationError {
+            return
+        } catch {
+            proposalDismissal.fail(first.id)
+        }
     }
 
     @MainActor

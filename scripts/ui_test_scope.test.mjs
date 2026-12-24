@@ -1082,6 +1082,10 @@ test('multi-feature source owners keep exact combined scopes', () => {
     selectPaths(['Sources/portavoz-app/MeetingDetailPresentation.swift']).tests,
     FEATURE_TESTS['meeting-processing'],
   );
+  assertSetsEqual(
+    selectPaths(['Sources/portavoz-app/MeetingMergeViews.swift']).tests,
+    FEATURE_TESTS['meeting-chrome'],
+  );
 
   const detailSections = {
     'Sources/portavoz-app/MeetingDetailHeaderSection.swift': ['meeting-export', 'meeting-naming', 'meeting-processing'],

@@ -8,7 +8,8 @@ import Foundation
 /// and falls back to `localizedDescription` for everything unmapped.
 enum UseCaseErrorMessages {
     static func describe(_ error: any Error) -> String {
-        audioCompressionMessage(error)
+        (error as? MergeMeetingsError).map(describeMergeError)
+            ?? audioCompressionMessage(error)
             ?? documentAndPublishingMessage(error)
             ?? describeOtherUseCase(error)
     }
@@ -71,6 +72,50 @@ enum UseCaseErrorMessages {
             L10n.format(
                 "Reconnect your custom recordings folder (%@) before moving recordings to a new folder.",
                 path)
+        default: nil
+        }
+    }
+
+    private static func describeMergeError(_ error: MergeMeetingsError) -> String {
+        if let refusal = describeMergeRefusal(error) { return refusal }
+        return switch error {
+        case .identicalMeetings:
+            L10n.text("Choose a different meeting to merge.")
+        case .overlappingMeetings:
+            L10n.text("Meetings that overlap in time cannot be merged.")
+        case .audioInUse:
+            L10n.text("Audio is currently in use. Stop playback or export and try again.")
+        case .audioUnavailable:
+            L10n.text(
+                "The audio of one of these meetings cannot be found. Reconnect the recordings folder and try again.")
+        case .notEnoughSpace:
+            L10n.text("There is not enough free space to write the merged audio.")
+        case .audioNotCombined:
+            L10n.text("The audio could not be combined. Both meetings are unchanged.")
+        case .sharedAudioDirectory:
+            L10n.text("These meetings share the same audio folder and cannot be merged.")
+        case .meetingNotFound:
+            L10n.text("One of the selected meetings no longer exists.")
+        default:
+            L10n.text("Finish recording, recovery, and background processing before merging.")
+        }
+    }
+
+    private static func describeMergeRefusal(_ error: MergeMeetingsError) -> String? {
+        switch error {
+        case .mayBeSynced:
+            L10n.text(
+                "Meetings that sync or have synced with iCloud cannot be merged: changes on another Mac could be lost.")
+        case .audioMayBeElsewhere:
+            L10n.text("The audio of one of these meetings may be on another Mac. Merge them there.")
+        case .captureUnfinished:
+            L10n.text("One of these recordings is not fully saved yet. Recover it before merging.")
+        case .transcriptUnfinished:
+            L10n.text(
+                "One of these meetings still lacks its transcript or voices. Let it finish or retry it before merging.")
+        case .transcriptWithoutAudio:
+            L10n.text(
+                "The audio of one of these meetings was removed. Improving the merged meeting would erase that text.")
         default: nil
         }
     }

@@ -41,6 +41,7 @@ struct MeetingRecord: FetchableRecord, PersistableRecord {
     var lastProcessingError: String?
     var captureReport: Data?
     var excludeFromSystemIndex: Bool
+    var lastSessionEndedAt: Date?
     var createdAt: Date
     var updatedAt: Date
     var deletedAt: Date?
@@ -59,6 +60,7 @@ struct MeetingRecord: FetchableRecord, PersistableRecord {
         self.lastProcessingError = meeting.lastProcessingError
         self.captureReport = try meeting.captureReport.map(Self.encodeCaptureReport)
         self.excludeFromSystemIndex = meeting.excludeFromSystemIndex
+        self.lastSessionEndedAt = meeting.lastSessionEndedAt
         self.createdAt = createdAt
         self.updatedAt = updatedAt
         self.deletedAt = deletedAt
@@ -86,7 +88,8 @@ struct MeetingRecord: FetchableRecord, PersistableRecord {
                 transcriptRevision: transcriptRevision,
                 lastProcessingError: lastProcessingError,
                 captureReport: try captureReport.map { try JSONDecoder().decode(CaptureReport.self, from: $0) },
-                excludeFromSystemIndex: excludeFromSystemIndex
+                excludeFromSystemIndex: excludeFromSystemIndex,
+                lastSessionEndedAt: lastSessionEndedAt
             )
         }
     }

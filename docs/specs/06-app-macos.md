@@ -3684,16 +3684,21 @@ Missing languages or an unsupported pair cancel the job with
 `translation.languages-missing` or `translation.unsupported`; a timed-out or failed
 line fails it for one retry. Meeting Detail observes translations as their own
 section; `MeetingTranscriptTranslationState` derives the activity from the latest
-translation job and swaps translated rows into the shown reading. The header
+translation job (mapping `ProcessingJob.errorCode` to a typed `FailureReason`: `.missingLanguages`, `.unsupported`, or `.temporary`) and swaps translated rows into the shown reading. The header
 shows `detail-transcript-language` (Original or a stored language),
 `detail-transcript-translation-stale` for an older reading,
 `detail-transcript-translation-cancel` while it runs,
-`detail-transcript-translation-settings` (Settings › Audio & transcription) for missing languages
-and `detail-transcript-translation-failure` otherwise. A requested translation is
+`detail-transcript-translation-settings` (Settings › Audio & transcription) for missing languages,
+`detail-transcript-translation-unsupported` (the pair is unsupported: Translate stays, without the language that just failed for this reading),
+and `detail-transcript-translation-failure` for retryable failures.
+
+**Meeting Detail clarity controls.** `MeetingDetailView` pins a compact jump bar as the page scroll's top safe-area inset, so it stays in place while the page scrolls and the page keeps the player's column when scroll bars always show (`detail-section-jump-bar`, `detail-jump-summary`, `detail-jump-transcript`, `detail-jump-notes`) jumping to `detail-anchor-summary`, `detail-anchor-transcript`, and `detail-anchor-notes` (focusing the side Notes panel in wide layout). `MeetingExecutiveBriefView` wires real interactive `.pvCheckbox` toggles (`summary-brief-todo-toggle-<uuid>`) with `.accessibilityElement(children: .contain)` and renders explicit `"+N more"` / `"+N more sections"` buttons (`summary-brief-section-N-more`, `summary-brief-todos-more`, `summary-brief-more-sections`) whenever content is truncated. `MeetingVoicesTable` renders labeled counts (`"N questions"` / `"N interruptions"`) instead of bare icons, and `MeetingGeneratedDocumentSection` labels nil-speaker source chips as localized `"Other · 0:00"` (surfaces that look up no speaker show the time alone). A requested translation is
 shown once it is current; a translated reading cannot be corrected. Translation
 jobs are left out of the trust section and labelled in the background work
 center. Disposable launches use `MeetingTranslationFixture`, which tags each line
-with its target; `-seed-meeting-translation-missing` reports missing languages.
+with its target; `-seed-meeting-translation-missing` reports missing languages and
+`-seed-meeting-translation-unsupported` refuses English only. `-seed-long-summary` overflows the
+Executive Brief so each "+N more" button is on screen.
 
 **Translated export (D608).** `MeetingStore.meetingLibrarySnapshot` reads
 translations with the transcript, and `MeetingLibraryDetail.translations` carries
@@ -3887,12 +3892,12 @@ named people share a hue only once all five are taken; with nothing recorded
 today the invitees seed the page. Sidebar strips keep each meeting's own cast. The **Later today** card stays beside
 the hero because it carries tomorrow and each event's Record and Brief buttons.
 Between the agenda and that section, a divider leads to **Yours to do**
-(`HomeYoursToDo`: the first five open action items with their checkbox, each
-saying who said it, "You said it" / "Marta said it" when the owner spoke the
+(`HomeYoursToDo`: defaults to `Mine` — confirmed/proposed `You` or unowned; an unconfirmed `ownerHint` that is not your name counts as Team; until every listed to-do's owner has loaded, or if that read fails, one unsplit "Open to-dos" list — with a compact `Mine` / `Team · N` pill (`home-todo-filter-mine`, `home-todo-filter-team`; `LibraryModel.State.todoOwnerFilter`, so the choice survives a resize or a visit to another page, and returns to `Mine` with the last Team to-do) when teammates have open items, showing up to five items per tab with their checkbox, each
+saying who said it, "You said it" / "Marta said it" when the effective owner spoke the
 evidence line and "You asked" / "Marta asked" when someone else did, beside
-that voice's dot, then the source meeting and the line's time; a chip names
-the owner (a confirmed commitment's assignee when Radar has one), amber when it
-is you, with the weekday of its due date (its date once past); the row opens the meeting at that line. A row whose
+that voice's dot, then the source meeting (including its short date on recurring titles or meetings from another day) and the line's time; a chip names
+`OpenItemSource.owner` only, never an unconfirmed proposal or hint (D687), amber when it
+is you, with the weekday of its due date (its date once past); the row opens the meeting at that line. `CalendarAttendeeSource.upcomingEvents()` leaves out birthday calendars and declined events, then keeps one copy of an occurrence synced to several calendars (same title and time, plus the same invite ID or people, where a copy without named guests matches; meeting link, then attendee count, then ID), so Today, reminders and the menu bar agree, empty brief placeholders stay hidden even in wide layout, and the Automations toolbar button uses muted secondary styling with the real uncapped 14-day total count and a **Dismiss all** control (`settings-skills-dismiss-all`) that confirms with the exact count (`settings-skills-dismiss-all-confirm`, `settings-skills-dismiss-all-cancel`) and dismisses only the counted offers. When the newest-20 read is full and all of it is Team, the empty `Mine` says the latest to-dos are for other people instead of claiming nothing is assigned to you. A row whose
 voice is an unnamed remote speaker adds a "Name S1" pill (`home-speaker-rename-<uuid>`) that opens a popover with
 the speaker's first substantial line (`home-speaker-rename-quote`), the name stored for it after capture first when
 one is still valid (`home-speaker-rename-suggestion`, D694; it is then left out of the candidates), up to six candidates (calendar attendees of the
@@ -3910,10 +3915,8 @@ Saving any name removes that speaker's stored proposal.
 fixed calendar and remembered names through the same prioritization; `-seed-speaker-name-suggestion` stores "Nadia"
 for it. The header links to Radar
 with "N suggestions to review in Radar" when the review queue has any, else
-"N more in Radar" when to-dos did not fit) beside **Pick up where you left off**
-(`HomePickUp`: up to three finished meetings from `TodayPickUp.rows`, those
-stopped part way first with the most recently listened leading, then the never
-played ones newest first; a meeting heard to the end drops out. Each row shows
+"N more in Radar" when neither owner list fits every to-do) beside **Pick up where you left off**
+(`HomePickUp`: up to three finished meetings from `TodayPickUp.rows`, ordering fresh unheard recordings from the last 48 hours alongside partially listened meetings by effective activity date `max(endedAt, playback.updatedAt)`, with older unheard meetings trailing newest first; a meeting heard to the end drops out. Each row shows
 a play glyph, the title, "Tue · 51 min" within the last week or "Tue 15 Sep ·
 51 min" before, the lifecycle badge, "stopped at 31:20" or "unheard", an
 "N open" chip, the full-width `VoiceStrip` at `.resume` size (8 pt, the
@@ -5470,3 +5473,40 @@ only after the pasteboard write succeeds.
 ### Markdown table rendering
 
 `PortavozCore.MarkdownDocument` parses block-level Markdown including GitHub-flavored pipe tables (left/center/right alignment markers, escaped `\|` cells, uneven rows, optional outer pipes, and `<br>` normalization outside code spans). `MarkdownText`, `MarkdownTableView` (`markdown-table`), and `MarkdownInlineRenderer` render tables with header fills, 1 pt dividers, zebra body rows, wrapped cell typography, `[n]` citation substitution inside formatted runs without breaking surrounding emphasis, and bounded horizontal scrolling on narrow panes in Light and Dark appearances. They power meeting summaries (including evidence-backed sections via `MeetingGeneratedEvidenceBody`), Ask responses (completed and streaming), and the Command Palette.
+
+### Merge meetings (`MeetingMergeBanner` & `MeetingMergeSheet`)
+
+When `MeetingMergeCandidatePolicy` finds an undismissed same-event peer within
+30 minutes (matching local `meeting.calendarEventID` or `MeetingBriefLines.titleKey`,
+which keeps the time of default titles so unrelated recordings never match),
+`MeetingDetailView` renders `MeetingMergeBanner` (`detail-merge-banner`,
+`detail-merge-banner-confirm`, `detail-merge-banner-dismiss`) with a bordered
+surface and no leading accent bar. The `…` More menu in `MeetingDetailActionSection`
+also offers **Merge with another meeting…** (`detail-action-merge`), opening
+`MeetingMergeSheet` (`merge-meeting-sheet`, `merge-meeting-peer-<uuid>`,
+`merge-meeting-confirm`, `merge-meeting-cancel`) with a live
+`MeetingMergePreflightSummary` showing chronological order and warnings for
+affected source notes, a capture report that is not kept, open and completed
+to-dos of the current summary, retired transcript edits, archived issue links and
+confirmed Radar items that move to the merged meeting. When either part is still
+owed a transcript or voices, the banner is absent and the sheet asks to finish or
+retry it first. When only one part still has its audio and the other has a
+transcript, the banner is absent and the sheet says that improving the merged
+meeting would erase that transcript. When either meeting is or may be synced, or while
+iCloud sync is on, the banner is absent and the sheet says that synced meetings
+cannot be merged and why. When this Mac never
+had the audio of either meeting, the banner is absent and the sheet says that it
+may be on another Mac. `MeetingDetailModel.mergeWithMeeting`
+releases the active playback lease synchronously before invoking `MergeMeetings`
+(which reserves both directories, acquires `MeetingAudioDirectoryLock` in
+lexicographic order, acquires `.audioMerge` exclusive storage access, pads both
+channels to exact `delta` via `AudioChannelConcatenator`, and commits atomically),
+then `AppServices.requeueSummary(of:)` queues the new summary and wakes its
+worker. It navigates to `target` when started from `source`, or restores playback
+on failure. `MergeMeetings` refuses, leaving both meetings unchanged, when the
+configured recordings folder is missing, when a meeting's audio folder holds no
+readable channel, when an interrupted capture is not recovered, when writing the merged channels
+would leave less space than a recording needs to start, or when a
+written channel is shorter than its inputs, each part checked on its own. `delta` is never earlier than the end
+of the first transcript. Merged channels are 16-bit unless an imported PCM input
+is deeper, and use the higher sample rate and channel count of the two inputs.

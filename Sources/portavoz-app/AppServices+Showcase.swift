@@ -113,6 +113,7 @@ extension AppServices {
                 meetingID: meeting.id, kind: .note,
                 content: "congelar scope sprint 15", timestamp: 280)
         ])
+        await seedMergePeerIfRequested(after: meeting)
         try? await store.recordDataEgressEvent(DataEgressEvent(
             meetingID: meeting.id,
             operation: .summaryGeneration,
@@ -126,6 +127,28 @@ extension AppServices {
         requestSearchReconciliation()
     }
     // swiftlint:enable function_body_length
+
+    /// `-seed-merge-peer`: the same call, resumed five minutes after it dropped.
+    private func seedMergePeerIfRequested(after meeting: Meeting) async {
+        guard ProcessInfo.processInfo.arguments.contains("-seed-merge-peer"), let end = meeting.endedAt else { return }
+        let resumed = Meeting(
+            title: meeting.title,
+            startedAt: end.addingTimeInterval(5 * 60),
+            endedAt: end.addingTimeInterval(13 * 60),
+            language: "es",
+            audioDirectory: "Audio/seed-resumed-call")
+        try? await store.save(resumed)
+        try? await store.save([TranscriptSegment(
+            meetingID: resumed.id, speakerID: nil, channel: .system,
+            text: "Seguimos: falta cerrar la fecha de la beta.", startTime: 0, endTime: 4, isFinal: true)])
+        _ = try? await store.saveSummary(SummaryDraft(
+            meetingID: resumed.id, recipeID: Recipe.general.id, language: "es",
+            markdown: "Falta cerrar la fecha de la beta.",
+            actionItems: [
+                ActionItem(text: "Proponer la fecha de la beta", ownerSpeakerID: nil),
+                ActionItem(text: "Avisar al equipo de pruebas", ownerSpeakerID: nil)
+            ]))
+    }
 
     /// Last week's occurrence of the showcase agenda's weekly sync, clock
     /// relative so Today's brief card always finds it.

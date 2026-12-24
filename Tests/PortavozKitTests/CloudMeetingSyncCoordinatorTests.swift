@@ -52,6 +52,54 @@ final class CloudMeetingSyncCoordinatorTests: XCTestCase {
         XCTAssertEqual(snapshot.recordMetadata.map(\.meetingID), [meeting.id])
     }
 
+    func testStagingMarksTheMeetingForGoodBeforeAnythingLeaves() async throws {
+        let root = temporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let meetingStore = try MeetingStore.inMemory()
+        let start = Date(timeIntervalSince1970: 1_784_330_000)
+        let meetings = [0.0, 180].map {
+            Meeting(
+                title: "Sync", startedAt: start.addingTimeInterval($0), endedAt: start.addingTimeInterval($0 + 60),
+                audioDirectory: "Audio/\(Int($0))")
+        }
+        for meeting in meetings { try await meetingStore.save(meeting) }
+        let transportStore = try await readyTransportStore(at: root)
+        let coordinator = CloudMeetingSyncCoordinator(
+            meetingStore: meetingStore, transportStore: transportStore, localDeviceID: localDeviceID)
+        // Even a transport that cannot take the meeting leaves the mark.
+        try await transportStore.revokeConsent()
+        do {
+            _ = try await coordinator.stagePendingChanges(at: start)
+            XCTFail("staging needs consent")
+        } catch {}
+        try await transportStore.removeThisDeviceState()
+
+        let exposure = await transportStore.currentSnapshot().exposure
+        XCTAssertEqual(exposure, .meetings([]))
+        do {
+            _ = try await meetingStore.mergePreflightSummary(
+                firstID: meetings[0].id, secondID: meetings[1].id, syncExposure: exposure)
+            XCTFail("a meeting handed to sync cannot be merged")
+        } catch StorageError.meetingMergeSynced {}
+    }
+
+    func testAPausedTransportExposesEverythingItStillKnowsAbout() {
+        let ids = (0..<4).map { _ in MeetingID() }
+        var snapshot = CloudMeetingSyncSnapshot()
+        snapshot.attempts = [CloudSyncAttempt(
+            meetingID: ids[0], sourceDeviceID: localDeviceID, generation: 1, changedAt: Date(), payloadFileName: "",
+            payloadSHA256: "", payloadByteCount: 0, phase: .ready, attemptCount: 0)]
+        snapshot.recordMetadata = [CloudSyncRecordMetadata(meetingID: ids[1], systemFields: Data())]
+        snapshot.deferredReplays = [CloudSyncDeferredReplay(
+            meetingID: ids[2], sourceDeviceID: localDeviceID, generation: 1, changedAt: Date(), payloadFileName: "",
+            payloadSHA256: "", payloadByteCount: 0)]
+        snapshot.replayCursors = [CloudSyncReplayCursor(
+            meetingID: ids[3], sourceDeviceID: localDeviceID, generation: 1, payloadSHA256: "")]
+        XCTAssertEqual(snapshot.exposure, .meetings(Set(ids)))
+        snapshot.consentedAccountFingerprint = "account"
+        XCTAssertEqual(snapshot.exposure, .everyMeeting)
+    }
+
     func testLateSaveRequiresNewerGenerationReadmission() async throws {
         let root = temporaryDirectory()
         defer { try? FileManager.default.removeItem(at: root) }
