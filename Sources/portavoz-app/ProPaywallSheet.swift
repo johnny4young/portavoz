@@ -177,10 +177,7 @@ struct ProPaywallSheet: View {
                 .accessibilityIdentifier("paywall-activate-button")
             }
 
-            Text("Sends only your license key and an anonymous Mac label to Polar on activation and every 7 days.")
-                .font(.caption)
-                .foregroundStyle(PVDesign.ink3)
-                .fixedSize(horizontal: false, vertical: true)
+            ProLicensePrivacyNote()
 
             errorText
         }
@@ -338,6 +335,18 @@ enum LaunchSheetOrder {
 
     static func showsLaunchNotice(requested: Bool, onboardingRequested: Bool, earlyUserNoticeOnScreen: Bool) -> Bool {
         requested && !onboardingRequested && !earlyUserNoticeOnScreen
+    }
+}
+
+/// What a license call sends, shown wherever a key is entered.
+struct ProLicensePrivacyNote: View {
+    var body: some View {
+        // swiftlint:disable:next line_length
+        Text("License activation, checks and deactivation send Polar only your key, an anonymous Mac label and Polar IDs.")
+            .font(.caption)
+            .foregroundStyle(PVDesign.ink3)
+            .fixedSize(horizontal: false, vertical: true)
+            .accessibilityIdentifier("pro-license-privacy-note")
     }
 }
 

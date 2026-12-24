@@ -11,6 +11,7 @@ protocol AudioStorageSettingsClient: Sendable {
         to destination: URL?,
         progress: @escaping @MainActor (RecordingStorageProgress) -> Void
     ) async throws -> (location: RecordingStorageLocation, recordingCount: Int)
+    func forgetUnavailableRoot() async throws -> RecordingStorageLocation
     func compressBatch(
         progress: @escaping @MainActor (AudioBatchCompressionProgress) -> Void
     ) async throws -> AudioBatchCompressionResult
@@ -43,6 +44,8 @@ final class AudioStorageSettingsModel {
     private(set) var footprintFailed = false
     private(set) var isMigrating = false
     private(set) var migrationStatus: String?
+    /// Path of the disconnected folder the open "use default folder" dialog describes.
+    private(set) var disconnectedRootToForget: String?
     private(set) var isCompressingBatch = false
     private(set) var batchProgress: AudioBatchCompressionProgress?
     private(set) var batchStatus: String?
@@ -78,7 +81,7 @@ final class AudioStorageSettingsModel {
     var isCustomRootUnavailable: Bool { unavailableCustomRootPath != nil }
     var canChangeLocation: Bool { !isBusy && location != nil && !isCustomRootUnavailable }
     var showsUseDefaultLocationAction: Bool {
-        location?.isCustom == true || location?.unavailableCustomRootPath != nil
+        location?.isCustom == true || isCustomRootUnavailable
     }
 
     /// Runs in its own task, so a cancelled batch still gets a fresh footprint.
@@ -240,6 +243,47 @@ final class AudioStorageSettingsModel {
         }
     }
 
+    /// Checks the disk first: the drive may have come or gone since the last refresh.
+    func requestDefaultFolder() {
+        guard !isBusy else { return }
+        isMigrating = true
+        let showedDisconnectedRoot = isCustomRootUnavailable
+        migrationTask = Task { @MainActor [weak self] in
+            guard let self else { return }
+            location = await client.loadLocation()
+            if location?.unavailableCustomRootPath == nil, !showedDisconnectedRoot {
+                migrationStatus = L10n.text("Preparing…")
+                await performMigration(to: nil)
+                return
+            }
+            disconnectedRootToForget = location?.unavailableCustomRootPath
+            isMigrating = false
+            migrationTask = nil
+            if disconnectedRootToForget == nil { await refreshAfterChange() }
+        }
+    }
+
+    func cancelDefaultFolder() {
+        disconnectedRootToForget = nil
+    }
+
+    func confirmDefaultFolder() {
+        disconnectedRootToForget = nil
+        guard !isBusy else { return }
+        isMigrating = true
+        migrationTask = Task { @MainActor [weak self] in
+            await self?.performForgetRoot()
+        }
+    }
+
+    /// Cheap check for a drive that was connected or disconnected; rescans only when that changed.
+    func refreshIfRootAvailabilityChanged() async {
+        await refreshTask?.value
+        let known = unavailableCustomRootPath
+        guard await client.loadLocation().unavailableCustomRootPath != known else { return }
+        await refreshAfterChange()
+    }
+
     /// Awaits any in-flight batch task (primarily for deterministic tests).
     func waitForBatch() async {
         await batchTask?.value
@@ -255,6 +299,7 @@ final class AudioStorageSettingsModel {
         isLoadingFootprint = true
         defer { isLoadingFootprint = false }
         location = await client.loadLocation()
+        if location?.unavailableCustomRootPath == nil { disconnectedRootToForget = nil }
         do {
             footprint = try await client.loadFootprint()
             footprintFailed = false
@@ -370,7 +415,35 @@ final class AudioStorageSettingsModel {
                 // swiftlint:disable:next line_length
                 "Migration failed: %@. Nothing was lost — recordings that were not moved are still read from the previous folder; you can retry.",
                 UseCaseErrorMessages.describe(error))
+            await refreshIfRootAvailabilityChanged()
         }
+    }
+
+    private func performForgetRoot() async {
+        defer {
+            isMigrating = false
+            migrationTask = nil
+        }
+        do {
+            let updated = try await client.forgetUnavailableRoot()
+            location = updated
+            migrationStatus = updated.isCustom ? nil : L10n.text("Done: folder updated.")
+            client.notifyStorageChanged()
+            await refreshAfterChange()
+        } catch {
+            migrationStatus = UseCaseErrorMessages.describe(error)
+        }
+    }
+
+    static func forgetRootMessage(path: String, retention: AudioRetentionSetting) -> String {
+        let message = L10n.format(
+            // swiftlint:disable:next line_length
+            "Recordings stored on %@ won't be found until you reconnect that folder and choose it again. New recordings will be saved in the default folder.",
+            path)
+        guard retention != .keep else { return message }
+        return message + " " + L10n.text(
+            // swiftlint:disable:next line_length
+            "Automatic audio deletion is on: Portavoz will stop tracking recordings there that pass its limit, even after you reconnect it.")
     }
 
     static func formatBatchResult(_ result: AudioBatchCompressionResult) -> String {

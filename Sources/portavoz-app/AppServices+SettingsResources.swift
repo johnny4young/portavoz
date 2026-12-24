@@ -26,7 +26,7 @@ extension AppServices {
     }
 
     func updateRecordingStorage(
-        to destination: URL?,
+        _ action: ManageRecordingStorageAction,
         progress: @escaping @MainActor (RecordingStorageProgress) -> Void
     ) async throws -> (location: RecordingStorageLocation, recordingCount: Int) {
         try audioImports.beginStorageMove()
@@ -48,7 +48,7 @@ extension AppServices {
             activity: AppRecordingStorageActivity(recording: recording),
             storageMutex: recordingStorageMutex
         ).execute(ManageRecordingStorageRequest(
-            action: .move(to: destination),
+            action: action,
             progress: { update in
                 await MainActor.run { progress(update) }
             }))
@@ -235,6 +235,10 @@ private struct AppRecordingStorageManager: RecordingStorageManaging {
             }
             throw error
         }
+    }
+
+    func forgetUnavailableRecordingRoot() async throws {
+        try location.forgetUnavailableRoot()
     }
 }
 

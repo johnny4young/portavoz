@@ -165,10 +165,7 @@ struct SettingsProSection: View {
                 .accessibilityIdentifier("settings-pro-activate")
             }
 
-            Text("Sends only your license key and an anonymous Mac label to Polar on activation and every 7 days.")
-                .font(.caption)
-                .foregroundStyle(.ink3)
-                .accessibilityIdentifier("settings-pro-privacy-note")
+            ProLicensePrivacyNote()
 
             feedbackMessages
         }

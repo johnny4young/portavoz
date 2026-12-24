@@ -24,7 +24,7 @@ final class PreReleaseQARegressionTests: XCTestCase {
 
     // MARK: - M4: RecordingsLocation.migrateRoot with unavailable custom root
 
-    func testMigrateRootRefusesNewDestinationWhenCustomRootUnavailableButAllowsDefaultReset() throws {
+    func testMigrateRootRefusesEveryDestinationWhileCustomRootIsUnavailable() throws {
         let root = FileManager.default.temporaryDirectory
             .appendingPathComponent("qa-recordings-m4-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
@@ -42,19 +42,25 @@ final class PreReleaseQARegressionTests: XCTestCase {
 
         XCTAssertEqual(location.unavailableConfiguredRoot()?.path, missingCustom.path)
 
-        XCTAssertThrowsError(try location.migrateRoot(to: otherTarget)) { error in
-            guard case RecordingsMigrationError.customRootUnavailable(let unavailable) = error else {
-                return XCTFail("Expected customRootUnavailable, got \(error)")
+        for destination in [otherTarget, nil] {
+            XCTAssertThrowsError(try location.migrateRoot(to: destination)) { error in
+                guard case RecordingsMigrationError.customRootUnavailable(let unavailable) = error else {
+                    return XCTFail("Expected customRootUnavailable, got \(error)")
+                }
+                XCTAssertEqual(unavailable.path, missingCustom.path)
             }
-            XCTAssertEqual(unavailable.path, missingCustom.path)
         }
         // Marker must stay untouched after refusal.
         let preserved = try String(contentsOf: markerURL, encoding: .utf8)
             .trimmingCharacters(in: .whitespacesAndNewlines)
         XCTAssertEqual(preserved, missingCustom.path)
 
-        // Explicit reset to default (nil) must still succeed for dead-drive recovery.
-        _ = try location.migrateRoot(to: nil)
+        // A reachable folder is never forgotten; a missing one is, for dead-drive recovery.
+        try FileManager.default.createDirectory(at: missingCustom, withIntermediateDirectories: true)
+        XCTAssertFalse(try location.forgetUnavailableRoot())
+        XCTAssertEqual(location.currentRoot().path, missingCustom.path)
+        try FileManager.default.removeItem(at: missingCustom)
+        XCTAssertTrue(try location.forgetUnavailableRoot())
         XCTAssertNil(location.unavailableConfiguredRoot())
         XCTAssertFalse(FileManager.default.fileExists(atPath: markerURL.path))
     }
@@ -233,6 +239,14 @@ final class PreReleaseQARegressionTests: XCTestCase {
         XCTAssertTrue(directiveWithManyFlat.contains("Cognosos"))
         XCTAssertTrue(directiveWithManyFlat.contains("Organizations/Products"))
         XCTAssertTrue(directiveWithManyFlat.contains("never assign them as speakers"))
+
+        // Plain terms give way before an alias the user wrote.
+        let aliased = PromptFactory.languageDirective(
+            targetLanguage: "en",
+            glossary: (1...39).map { "PlainTerm\($0)" },
+            glossaryEntries: [GlossaryEntry(canonical: "Srikant", kind: .person, aliases: ["Sri"])])
+        XCTAssertTrue(aliased.contains("Sri → Srikant"))
+        XCTAssertFalse(aliased.contains("PlainTerm39"))
 
         // 40 long organizations > 600 chars: survives within budget and keeps both
         // the terms list and the Organizations/Products rule in lockstep.

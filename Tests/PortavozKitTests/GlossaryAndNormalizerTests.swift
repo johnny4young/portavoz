@@ -287,6 +287,20 @@ final class GlossaryAndNormalizerTests: XCTestCase {
         XCTAssertEqual(GlossaryStore.adding("Nuevo", to: legacy).map(\.isTyped), [false, true])
     }
 
+    func testTypedEntryAtTheEndOfALongListStillCorrects() {
+        let plain = (1...120).map { "Plain\($0)" }
+        let glossary = GlossaryStore.decode(
+            entriesJSON: GlossaryStore.encode([GlossaryEntry(canonical: "FastAPI", kind: .product)]),
+            fallbackFlat: (plain + ["FastAPI"]).joined(separator: ", "))
+        XCTAssertEqual(glossary.last?.canonical, "FastAPI")
+        let segment = TranscriptSegment(
+            meetingID: MeetingID(), channel: .system, text: "fast api ships",
+            language: "en", startTime: 0, endTime: 2, isFinal: true)
+        let result = VocabularyNormalizer.apply(
+            glossary: glossary, corrections: [], to: [segment], lexicon: Self.testLexicon)
+        XCTAssertEqual(result[0].text, "FastAPI ships")
+    }
+
     func testLearnedRulesBeatAliasesAndAliasesKeepZeroShotCasing() {
         let glossary = [
             GlossaryEntry(canonical: "Cognosos", kind: .organization, aliases: ["kognos"]),

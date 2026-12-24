@@ -3292,7 +3292,8 @@ through the same check:
   `checkChoice(of: .crossMacSync)` first and consumes `checkAccess(to: .crossMacSync, meetingID: nil)`
   only once `client.enable()` reports `status.isEnabled == true` (rolling back
   with `client.pause()` if a concurrent consumer exhausted the last slot while
-  enabling), so unavailable iCloud/CloudKit states never spend a taste slot.
+  enabling), so a Mac where iCloud sync could not be turned on never spends a taste slot. Sync that
+  turns on and then fails its first cycle does spend it, because it stays on and retries.
   Similarly, `RecordingCatchUpModel` and `RecordingNextQuestionModel` verify
   engine availability and non-empty captions before spending a Pro taste slot.
   Their `enforcePro()` and the automatic vault pass after a recording ask `allowsFeatureLeftOn(_:)`, which

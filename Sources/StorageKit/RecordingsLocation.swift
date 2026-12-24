@@ -128,7 +128,7 @@ public struct RecordingsLocation: Equatable, Sendable {
         guard reservedDirectoryNames.isEmpty else {
             throw RecordingsMigrationError.recordingsInUse
         }
-        if destination != nil, let unavailable = unavailableConfiguredRoot() {
+        if let unavailable = unavailableConfiguredRoot() {
             throw RecordingsMigrationError.customRootUnavailable(unavailable)
         }
         return try performMigration(
@@ -136,6 +136,15 @@ public struct RecordingsLocation: Equatable, Sendable {
             to: destination ?? defaultRoot,
             commitRoot: { try setRoot(destination) },
             progress: progress)
+    }
+
+    /// Returns to the default root without moving anything. Keeps the configured
+    /// root, and returns false, when that folder is reachable after all.
+    @discardableResult
+    public func forgetUnavailableRoot() throws -> Bool {
+        guard unavailableConfiguredRoot() != nil else { return false }
+        try setRoot(nil)
+        return true
     }
 
     /// Moves audio without changing the marker. Existing destinations are only
@@ -345,7 +354,8 @@ public enum RecordingsMigrationError: LocalizedError {
     case recordingsInUse
 
     /// The previously configured custom folder is unavailable, so migrating to
-    /// another destination would silently drop recordings still on that volume.
+    /// any destination would silently drop recordings still on that volume.
+    /// `forgetUnavailableRoot` is the confirmed way out.
     case customRootUnavailable(URL)
 
     /// A same-name destination is not proof of a completed copy.

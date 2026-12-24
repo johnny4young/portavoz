@@ -522,15 +522,14 @@ extension PromptFactory {
             return parts.joined(separator: " ")
         }
 
-        /// Over budget, drops secondary detail first (aliases, untyped terms, notes)
-        /// and then whole typed entries from the tail so role rules stay in lockstep
-        /// with the surviving terms.
+        /// Over budget, drops plain terms first, then aliases, notes and whole typed
+        /// entries from the tail, so role rules stay in lockstep with the surviving terms.
         mutating func dropLowestPriorityItem() -> Bool {
+            if plainTerms.popLast() != nil { return true }
             if let index = typedEntries.lastIndex(where: { !$0.aliases.isEmpty }) {
                 typedEntries[index].aliases = []
                 return true
             }
-            if plainTerms.popLast() != nil { return true }
             if let index = typedEntries.lastIndex(where: { $0.roleOrNote != nil }) {
                 typedEntries[index].roleOrNote = nil
                 return true

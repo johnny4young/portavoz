@@ -279,8 +279,7 @@ final class ReleaseReadinessRegressionTests: XCTestCase {
             .deletingLastPathComponent()
             .appendingPathComponent("Sources/portavoz-app/SettingsProSection.swift")
         let source = try String(contentsOf: url, encoding: .utf8)
-        XCTAssertTrue(source.contains("settings-pro-privacy-note"))
-        XCTAssertTrue(source.contains("Sends only your license key and an anonymous Mac label to Polar"))
+        XCTAssertTrue(source.contains("ProLicensePrivacyNote()"))
     }
 
     // MARK: - M12, B1, B2, M15: Cohere labels, singular/plural, a11y label, Clear history

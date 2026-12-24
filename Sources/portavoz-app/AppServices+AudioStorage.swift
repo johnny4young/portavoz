@@ -389,7 +389,11 @@ struct AppAudioStorageSettingsClient: AudioStorageSettingsClient {
         to destination: URL?,
         progress: @escaping @MainActor (RecordingStorageProgress) -> Void
     ) async throws -> (location: RecordingStorageLocation, recordingCount: Int) {
-        try await services.updateRecordingStorage(to: destination, progress: progress)
+        try await services.updateRecordingStorage(.move(to: destination), progress: progress)
+    }
+
+    func forgetUnavailableRoot() async throws -> RecordingStorageLocation {
+        try await services.updateRecordingStorage(.forgetUnavailableRoot, progress: { _ in }).location
     }
 
     func compressBatch(

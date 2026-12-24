@@ -66,12 +66,16 @@ public protocol RecordingStorageManaging: Sendable {
         to destination: URL?,
         progress: @escaping RecordingStorageProgressHandler
     ) async throws -> Int
+    /// Returns to the default root without moving audio, only while the custom root is unavailable.
+    func forgetUnavailableRecordingRoot() async throws
 }
 
 public enum ManageRecordingStorageAction: Sendable {
     case inspect
     /// `nil` restores the default root.
     case move(to: URL?)
+    /// Drops a disconnected custom root; a reachable one is kept.
+    case forgetUnavailableRoot
 }
 
 public struct ManageRecordingStorageRequest: Sendable {
@@ -164,20 +168,30 @@ public struct ManageRecordingStorage: ApplicationUseCase {
         case .inspect:
             return .location(await storage.recordingStorageLocation())
         case .move(let destination):
-            if await activity?.recordingStorageIsBusy() == true {
-                throw ManageRecordingStorageError.recordingInProgress
+            let progress = request.progress
+            return try await changeRoot { try await $0.migrateRecordingStorage(to: destination, progress: progress) }
+        case .forgetUnavailableRoot:
+            return try await changeRoot {
+                try await $0.forgetUnavailableRecordingRoot()
+                return 0
             }
-            guard await storageMutex.acquirePreemptingMaintenance(.folderMigration) else {
-                throw ManageRecordingStorageError.storageBusy
-            }
-            defer { storageMutex.release(.folderMigration) }
-            let count = try await storage.migrateRecordingStorage(
-                to: destination,
-                progress: request.progress)
-            return .moved(
-                location: await storage.recordingStorageLocation(),
-                recordingCount: count)
         }
+    }
+
+    private func changeRoot(
+        _ change: (any RecordingStorageManaging) async throws -> Int
+    ) async throws -> ManageRecordingStorageResult {
+        if await activity?.recordingStorageIsBusy() == true {
+            throw ManageRecordingStorageError.recordingInProgress
+        }
+        guard await storageMutex.acquirePreemptingMaintenance(.folderMigration) else {
+            throw ManageRecordingStorageError.storageBusy
+        }
+        defer { storageMutex.release(.folderMigration) }
+        let count = try await change(storage)
+        return .moved(
+            location: await storage.recordingStorageLocation(),
+            recordingCount: count)
     }
 }
 

@@ -2967,6 +2967,16 @@
         }
       }
     },
+    "Automatic audio deletion is on: Portavoz will stop tracking recordings there that pass its limit, even after you reconnect it.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La eliminación automática de audio está activada: Portavoz dejará de registrar las grabaciones de esa carpeta que superen el límite, aunque la vuelvas a conectar."
+          }
+        }
+      }
+    },
     "Automatic local actions": {
       "localizations": {
         "es": {
@@ -10062,6 +10072,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "La activación de licencias no está configurada en esta compilación."
+          }
+        }
+      }
+    },
+    "License activation, checks and deactivation send Polar only your key, an anonymous Mac label and Polar IDs.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La activación, la verificación y la desactivación de la licencia solo envían a Polar tu clave, una etiqueta anónima del Mac e identificadores de Polar."
           }
         }
       }
@@ -18024,16 +18044,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Envía solo la pregunta detectada, nunca audio ni texto de la reunión."
-          }
-        }
-      }
-    },
-    "Sends only your license key and an anonymous Mac label to Polar on activation and every 7 days.": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Solo envía tu clave de licencia y una etiqueta anónima del Mac a Polar al activar y cada 7 días."
           }
         }
       }

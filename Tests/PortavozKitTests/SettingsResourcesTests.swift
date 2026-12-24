@@ -256,6 +256,8 @@ private actor RecordingStorageManagerFake: RecordingStorageManaging {
         location = movedLocation
         return movedCount
     }
+
+    func forgetUnavailableRecordingRoot() async throws {}
 }
 
 private actor ProgressRecorder {
