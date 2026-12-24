@@ -4,6 +4,17 @@ Public releases are summarized first; the dated ledger keeps every
 user-visible change in the order it landed. Contributors: add one short,
 catchy entry for every user-visible change — feature name + what it gives you.
 
+## 2.6.0 — December 24, 2026
+
+**Merge split calls, lighter audio, and macOS 15 Sequoia.**
+
+- **🌲 Now on macOS 15 Sequoia and later** — Portavoz runs natively on macOS 15 Sequoia with local Parakeet/Whisper/Cohere transcription, diarization, search, and Ollama/MLX summaries, while Apple Intelligence, Apple Speech, and live transcript translation stay ready on macOS 26 Tahoe+.
+- **🔗 Merge split meetings & lighter audio lifecycle** — join a dropped or crashed call back into one meeting with audio, transcript, notes, and a fresh summary; compress recordings into voice-tuned crash-safe AAC (~74% smaller), set automatic compression and day-based retention while keeping transcripts and search intact, clean up leftover audio folders to Trash, and keep disconnected custom folders safe.
+- **🎯 Cohere Transcribe 2.0, typed glossary & cleaner calls** — opt into Cohere Transcribe 2.0 FP16 for Re-transcribe and audio imports backed by FluidAudio 0.18.7, tag Vocabulary entries as Term, Person, Organization, or Product in your chosen order, and get word-accurate speaker switches, Bluetooth/dropout alignment, and steadier recording with large local MLX models.
+- **🧭 Calmer Today, Markdown tables & faster navigation** — Today focuses on **Mine** vs **Team** to-dos without calendar clutter, meetings add a sticky section jump bar and reliable import summary retries, Markdown pipe tables render cleanly across summaries, Ask, ⌘K, and PDF/Slack/Notion exports, and **Dismiss all** clears suggested automations in one confirmed click.
+- **🪟 Solid or Glass surfaces, recent search & sharper Settings** — switch between macOS Glass and crisp Solid surfaces, recall and filter recent Library/⌘K searches (with private screen-share exclusion on ⌘K and live language updates on the mini panel), and navigate Settings cleanly in Light Mode and with the keyboard.
+- **🔐 Signed Sparkle updates & polish everywhere** — updates ship with Sparkle 2.11.0 signed appcast feeds, Pro taste slots are never spent when features cannot run, offline-grace verification shows clear recovery copy, trimmed meetings keep syncing, and external alerts reopen a closed window.
+
 ## 2.5.0 — December 17, 2026
 
 **Local-first Pro, encrypted sync, and privacy controls.**

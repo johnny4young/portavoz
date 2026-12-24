@@ -8,7 +8,7 @@ Portavoz records your meetings, transcribes them live, and tells apart every voi
 
 [![CI](https://github.com/johnny4young/portavoz/actions/workflows/ci.yml/badge.svg)](https://github.com/johnny4young/portavoz/actions/workflows/ci.yml)
 [![License: FSL-1.1-MIT](https://img.shields.io/badge/License-FSL--1.1--MIT-blue.svg)](LICENSE)
-![Platform](https://img.shields.io/badge/platform-macOS%2026%2B-lightgrey)
+![Platform](https://img.shields.io/badge/platform-macOS%2015%2B-lightgrey)
 ![Swift](https://img.shields.io/badge/Swift-6-orange)
 
 ![Today: a countdown to the next meeting with who is invited, a brief of what each person said last time, later meetings, your to-dos with who said them, and meetings to pick back up on their voice strips](assets/screenshots/today.png)
@@ -44,7 +44,7 @@ Portavoz records your meetings, transcribes them live, and tells apart every voi
 
 ## Status
 
-**Current release: 2.5.0. Shipping and self-updating on macOS 26 Tahoe.** Releases after 1.2.0 require macOS 26 Tahoe; Macs on macOS 15 Sequoia or earlier keep 1.2.0, and neither Sparkle nor Homebrew offers them a newer version. Global dictation moved to its own companion app (**Secreteo**) in 2.0.0 so Portavoz stays focused exclusively on meetings. Install with Homebrew or grab the notarized DMG from [Releases](https://github.com/johnny4young/portavoz/releases); updates arrive automatically via Sparkle:
+**Current release: 2.6.0. Shipping and self-updating on macOS 15 Sequoia and later.** Releases from 2.6.0 onward run on macOS 15 Sequoia+ (Apple Intelligence, Apple Speech, and transcript translation require macOS 26 Tahoe+); Macs on macOS 14.4 Sonoma keep 1.2.0, and neither Sparkle nor Homebrew offers them a newer version. Global dictation moved to its own companion app (**Secreteo**) in 2.0.0 so Portavoz stays focused exclusively on meetings. Install with Homebrew or grab the notarized DMG from [Releases](https://github.com/johnny4young/portavoz/releases); updates arrive automatically via Sparkle:
 
 ```sh
 brew install --cask johnny4young/tap/portavoz

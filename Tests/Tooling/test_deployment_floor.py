@@ -37,8 +37,8 @@ class DeploymentFloorTests(unittest.TestCase):
         self.assertIn("depends_on macos: :sequoia", read("packaging/Casks/portavoz.rb"))
 
     def test_readme_badge_names_the_released_floor(self):
-        # The badge follows the shipped release until the first Sequoia-capable one.
-        self.assertIn("badge/platform-macOS%2026%2B-", read("README.md"))
+        # The badge follows the shipped macOS 15 Sequoia release floor (D722).
+        self.assertIn("badge/platform-macOS%2015%2B-", read("README.md"))
 
     def test_rendered_cask_has_no_template_header_or_placeholders(self):
         rendered = subprocess.run(
