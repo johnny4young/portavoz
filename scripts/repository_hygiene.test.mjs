@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync, writeFileSync, mkdtempSync, mkdirSync, copyFileSync, rmSync, existsSync} from 'node:fs';
 import {spawnSync} from 'node:child_process';
-import {join} from 'node:path';
+import {dirname, join} from 'node:path';
 import {tmpdir} from 'node:os';
 import {fileURLToPath} from 'node:url';
 const root = new URL('../', import.meta.url);
@@ -15,7 +15,11 @@ function fixture(change, extraEnv = {}) {
     for (const folder of ['scripts', 'bin', '.github/workflows', 'Tests/PortavozUITests', 'Tests/PortavozTestSupport', 'Tests/PortavozAppTests']) mkdirSync(join(dir, folder), {recursive: true});
     writeFileSync(join(dir, 'scripts/check-repository-hygiene.sh'), hygiene);
     copyFileSync(new URL('.gitignore', root), join(dir, '.gitignore'));
-    for (const match of hygiene.matchAll(/^bash -n (scripts\/\S+)$/gm)) writeFileSync(join(dir, match[1]), '#!/bin/bash\ntrue\n');
+    for (const match of hygiene.matchAll(/^bash -n (scripts\/\S+)$/gm)) {
+      const target = join(dir, match[1]);
+      mkdirSync(dirname(target), {recursive: true});
+      writeFileSync(target, '#!/bin/bash\ntrue\n');
+    }
     writeFileSync(join(dir, '.github/workflows/fixture.yml'), `steps:\n  - uses: actions/checkout@${'a'.repeat(40)}\n`);
     writeFileSync(join(dir, 'Tests/PortavozUITests/Fixture.swift'), '// synthetic\n');
     writeFileSync(join(dir, 'Tests/PortavozTestSupport/IsolatedUserDefaults.swift'), 'let d = UserDefaults(suiteName: name)\n');

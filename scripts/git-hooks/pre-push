@@ -1,0 +1,26 @@
+#!/usr/bin/env bash
+# Opt-in pre-push hook (enabled via `make install-hooks`).
+# Set SKIP_LOCAL_PREPUSH=1 to bypass for an urgent or draft push.
+set -euo pipefail
+
+if [[ "${SKIP_LOCAL_PREPUSH:-0}" == "1" ]]; then
+  echo "Skipping local pre-push gate (SKIP_LOCAL_PREPUSH=1)."
+  exit 0
+fi
+
+zero_sha="0000000000000000000000000000000000000000"
+has_non_delete_ref=false
+while read -r _local_ref local_sha _remote_ref _remote_sha; do
+  [[ -z "${local_sha:-}" ]] && continue
+  if [[ "$local_sha" != "$zero_sha" ]]; then
+    has_non_delete_ref=true
+    break
+  fi
+done
+
+if [[ "$has_non_delete_ref" == false ]]; then
+  exit 0
+fi
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+exec "${PORTAVOZ_PREPUSH_GATE:-$ROOT/scripts/check-pr-local.sh}"

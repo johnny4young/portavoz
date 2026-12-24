@@ -2,7 +2,8 @@ import ApplicationKit
 import Foundation
 import XCTest
 
-extension ArchitectureDependencyTests {
+final class ArchitectureAppCompositionTests: ArchitectureDependencyTestCase {
+    private static var checkoutRoot: URL { repoRoot }
     func testResourceWorkloadTelemetryRemainsContentFreeAndOutsideAudioCallbacks() throws {
         let contract = try Self.contents(
             of: "Sources/PortavozCore/ResourceWorkload.swift")

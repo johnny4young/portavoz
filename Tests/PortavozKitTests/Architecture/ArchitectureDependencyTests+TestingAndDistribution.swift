@@ -2,7 +2,8 @@ import ApplicationKit
 import Foundation
 import XCTest
 
-extension ArchitectureDependencyTests {
+final class ArchitectureTestingAndDistributionTests: ArchitectureDependencyTestCase {
+    private static var checkoutRoot: URL { repoRoot }
     func testMainActorXCTestMethodsStayAsyncForSequoiaCompatibility() throws {
         XCTAssertEqual(
             try Self.synchronousMainActorXCTestMethods(),

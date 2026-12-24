@@ -21,7 +21,9 @@ All explanatory tracked documentation under `docs/` is written in **English**. L
 ## Commands
 
 ```sh
-make check-pr                        # full local pre-PR gate (hygiene, legacy tooling, perf ledger, swiftlint, strict tests)
+make check-pr-local                  # fast, low-SSD local pre-PR gate (no MLX in tests, ephemeral iOS portability when needed)
+make check-pr                        # full local pre-PR gate (hygiene, legacy tooling, perf ledger, swiftlint, strict tests with default traits)
+make install-hooks                   # opt-in pre-push hook backed by scripts/check-pr-local.sh (bypass: SKIP_LOCAL_PREPUSH=1)
 scripts/check-repository-hygiene.sh  # Bash/Node only; Node LTS line in .nvmrc
 # CI additionally requires scripts/check-legacy-tooling.sh until migration completes.
 swift build
@@ -29,6 +31,7 @@ swift build -Xswiftc -warnings-as-errors # production-target diagnostics only
 swift test    # if it fails with "no such module": DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer swift test
 scripts/run-swift-tests.sh -Xswiftc -warnings-as-errors # required before commit; same test-target diagnostics as current-SDK CI
 make test-recording-stress               # 25 repeated recording/recovery runs
+make test-ui-changed-fast UI_BASE=origin/main  # low-SSD local XCUITest (SwiftPM host + package-free runner, shares .build)
 make test-ui-changed UI_BASE=origin/main  # local feature-level XCUITest selected from the diff
 make test-ui-release                      # explicit full English release gate
 ```
