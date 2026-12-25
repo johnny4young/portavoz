@@ -65,7 +65,8 @@ struct AppLocalSummaryProviderProbe: LocalSummaryProviderProbing {
     private static func probeOllama() async -> LocalOllamaAvailability {
         guard await OllamaService.isRunning() else { return .unavailable }
         return .running(models: await OllamaService.models().map {
-            LocalSummaryModel(name: $0.name, parameterSize: $0.parameterSize, bytes: $0.bytes)
+            LocalSummaryModel(
+                name: $0.name, parameterSize: $0.parameterSize, bytes: $0.bytes, isRemote: $0.isRemote)
         })
     }
 }

@@ -1958,6 +1958,10 @@ Apple Foundation Models availability, the running Ollama models, physical
 memory, and available disk. The pure policy admits Ollama only when at least
 one nonempty model name is not classified as OCR, embedding, reranking, or
 Whisper work; models in those categories are not presented as summary-ready.
+A model that Ollama runs on its own servers is never offered or recommended
+(D737). When an earlier version saved one, Settings names it
+(`settings-summary-ollama-cloud-model`) and a refused summary opens the setup
+alert instead of a generic failure.
 `ConfigureInitialSummaryProvider` writes only when the preference is absent.
 Its main-actor UserDefaults adapter re-checks at the guarded write and reports
 whether the write won, preserving an explicit user choice made during startup.

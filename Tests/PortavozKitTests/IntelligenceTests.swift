@@ -1280,7 +1280,7 @@ final class OllamaServiceTests: XCTestCase {
         let model: String
         if let env = ProcessInfo.processInfo.environment["PORTAVOZ_OLLAMA_MODEL"] {
             model = env
-        } else if let first = (await OllamaService.models()).map(\.name)
+        } else if let first = (await OllamaService.models()).filter({ !$0.isRemote }).map(\.name)
             .first(where: { !$0.contains("ocr") })
         {
             model = first

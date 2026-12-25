@@ -5,8 +5,9 @@ import PortavozCore
 /// ("a Mac without Apple Intelligence can't summarize locally"). Ollama
 /// exposes an OpenAI-compatible `/v1/chat/completions` that needs no API
 /// key, so summaries run 100% on-device against whatever model the user
-/// pulled. This wraps detection + model listing; the summary itself reuses
-/// `OpenAICompatibleSummaryProvider`.
+/// pulled. Its cloud models share that address: they are marked `isRemote` here
+/// and refused by the egress gateway (D737). This wraps detection + model
+/// listing; the summary itself reuses `OpenAICompatibleSummaryProvider`.
 public enum OllamaService {
     public static let baseURL = URL(string: "http://localhost:11434")!
     /// The OpenAI-compatible endpoint the summary provider talks to.
@@ -22,12 +23,15 @@ public enum OllamaService {
         public let name: String
         public let parameterSize: String
         public let bytes: Int64
+        /// Ollama runs this model on its own servers.
+        public let isRemote: Bool
         public var id: String { name }
 
-        public init(name: String, parameterSize: String, bytes: Int64) {
+        public init(name: String, parameterSize: String, bytes: Int64, isRemote: Bool = false) {
             self.name = name
             self.parameterSize = parameterSize
             self.bytes = bytes
+            self.isRemote = isRemote
         }
     }
 
@@ -42,7 +46,16 @@ public enum OllamaService {
         return true
     }
 
-    /// The models the user has pulled (empty when Ollama is down).
+    /// True when Ollama is up and `model` is not one that it runs on its servers.
+    public static func canRunLocally(_ model: String, session: URLSession = .shared) async -> Bool {
+        guard !OllamaModelLocality.isCloudName(model), await isRunning(session: session) else { return false }
+        var request = URLRequest(url: baseURL.appendingPathComponent("api/tags"))
+        request.timeoutInterval = 3
+        guard let (data, _) = try? await session.data(for: request) else { return false }
+        return OllamaModelLocality.isListedAsRemote(model, inTags: data) == false
+    }
+
+    /// The models Ollama lists, cloud ones included (empty when Ollama is down).
     public static func models(session: URLSession = .shared) async -> [Model] {
         var request = URLRequest(url: baseURL.appendingPathComponent("api/tags"))
         request.timeoutInterval = 3
@@ -58,22 +71,31 @@ public enum OllamaService {
         let name: String
         let size: Int64?
         let details: Details?
+        let remoteHost: String?
+        let remoteModel: String?
     }
-    private struct Details: Decodable { let parameter_size: String? }
+    private struct Details: Decodable { let parameterSize: String? }
 
     /// Pure parse of `/api/tags` (static so it's unit-tested offline).
     static func parseModels(_ data: Data) -> [Model] {
-        guard let tags = try? JSONDecoder().decode(Tags.self, from: data) else { return [] }
+        let decoder = JSONDecoder()
+        decoder.keyDecodingStrategy = .convertFromSnakeCase
+        guard let tags = try? decoder.decode(Tags.self, from: data) else { return [] }
         return tags.models.map {
             Model(
                 name: $0.name,
-                parameterSize: $0.details?.parameter_size ?? "",
-                bytes: $0.size ?? 0)
+                parameterSize: $0.details?.parameterSize ?? "",
+                bytes: $0.size ?? 0,
+                isRemote: OllamaModelLocality.isRemote(
+                    name: $0.name,
+                    remoteHost: $0.remoteHost,
+                    remoteModel: $0.remoteModel))
         }
     }
 
     /// A summary provider backed by a local Ollama model. No key: Ollama
-    /// ignores the bearer, and nothing leaves the machine (D8-clean).
+    /// ignores the bearer. The gateway refuses a cloud model, so nothing leaves
+    /// the machine (D8-clean).
     public static func summaryProvider(
         model: String,
         gateway: any DataEgressGateway,

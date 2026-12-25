@@ -146,7 +146,7 @@ extension AppServices {
         case .appleOnDevice:
             return nil
         case .ollama:
-            guard let ollamaModel, await OllamaService.isRunning() else { return nil }
+            guard let ollamaModel, await OllamaService.canRunLocally(ollamaModel) else { return nil }
             return OllamaService.companionAnswerer(
                 model: ollamaModel,
                 gateway: dataEgressGateway)

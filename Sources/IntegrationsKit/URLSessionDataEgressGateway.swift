@@ -1,4 +1,5 @@
 import Foundation
+import IntelligenceKit
 import PortavozCore
 
 /// Outbound adapter for policy-checked meeting-data transfers. Metadata is
@@ -30,6 +31,7 @@ public struct URLSessionDataEgressGateway: DataEgressGateway {
         metadata: DataEgressRequest
     ) async throws -> DataEgressResponse {
         try Self.validate(networkRequest, metadata: metadata)
+        try await LoopbackModelGuard(session: session).verify(metadata)
         try await receiptRecorder.recordDataEgressEvent(DataEgressEvent(
             id: makeEventID(),
             request: metadata,
@@ -329,6 +331,11 @@ public struct URLSessionDataEgressGateway: DataEgressGateway {
         else {
             throw DataEgressGatewayError.invalidMetadata(
                 "\(label) egress requires a classified non-empty model POST")
+        }
+        // A cloud model behind loopback would earn a local receipt for a remote transfer.
+        if metadata.destination.scope == .localDevice, let modelID,
+           OllamaModelLocality.isCloudName(modelID) {
+            throw DataEgressGatewayError.cloudModel(modelID)
         }
         // Prompts and bearer keys never leave the device over plaintext HTTP.
         guard metadata.destination.scope == .localDevice

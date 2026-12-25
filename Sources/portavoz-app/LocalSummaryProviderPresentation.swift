@@ -62,8 +62,13 @@ extension LocalSummaryProviderDiscovery {
         case .running(let models) where models.isEmpty:
             L10n.text(
                 "Ollama is running but has no models. Download one with “ollama pull llama3.2”.")
-        case .running(let models):
-            L10n.format("%d model(s) available.", models.count)
+        case .running where profile.ollama.localModels.isEmpty:
+            // One localization key; splitting it would create false catalog fragments.
+            L10n.text(
+                // swiftlint:disable:next line_length
+                "Ollama only has cloud models, which Portavoz does not use. Download a local one with “ollama pull llama3.2”.")
+        case .running:
+            L10n.format("%d model(s) available.", profile.ollama.localModels.count)
         }
     }
 }

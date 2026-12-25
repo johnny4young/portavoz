@@ -680,33 +680,89 @@ final class DataEgressGatewayTests: XCTestCase {
         let gateway = URLSessionDataEgressGateway(
             session: session,
             receiptRecorder: recorder)
-        let endpoint = OllamaService.openAIEndpoint
-        let request = try OpenAICompatibleChatCodec.urlRequest(
-            endpoint: endpoint,
-            model: "qwen-local",
-            apiKey: "ollama",
-            system: "grounded",
-            user: "bounded meeting evidence",
-            temperature: 0,
-            maxTokens: 500)
-        let metadata = DataEgressRequest(
-            operation: .askAnswerGeneration,
-            destination: DataEgressDestination(
-                url: try XCTUnwrap(request.url)),
-            dataClassification: .meetingAnswerMaterial,
-            meetingID: nil,
-            consentSource: .summaryEngineSettings,
-            providerDisclosure: DataEgressProviderDisclosure(
-                providerID: "localhost",
-                modelID: "qwen-local"))
+        let (request, metadata) = try loopbackAskRequest(model: "qwen-local")
 
         _ = try await gateway.perform(request, metadata: metadata)
 
-        XCTAssertEqual(state.snapshot().timeline, ["receipt", "transport"])
+        XCTAssertEqual(state.snapshot().timeline, ["model-check", "receipt", "transport"])
         let events = try await store.globalDataEgressEvents()
         XCTAssertEqual(events.count, 1)
         XCTAssertNil(events.first?.meetingID)
         XCTAssertEqual(events.first?.operation, .askAnswerGeneration)
+    }
+
+    func testACloudModelBehindLoopbackIsRefusedBeforeReceiptAndTransport() async throws {
+        let state = ReceiptTransportState.shared
+        let recorder = ReceiptRecorderProbe(state: state)
+        let session = receiptSession()
+        defer { session.invalidateAndCancel(); state.reset() }
+        let gateway = URLSessionDataEgressGateway(session: session, receiptRecorder: recorder)
+        let tags = #"{"models":[{"name":"notes:latest","remote_host":"https://ollama.com:443"}]}"#
+
+        // By name, without asking the server; and by the list, for a renamed copy.
+        let refusals: [(model: String, timeline: [String])] = [
+            ("gemma4:cloud", []), ("gpt-oss:120b-cloud", []), ("notes", ["model-check"])
+        ]
+        for refusal in refusals {
+            state.reset(modelList: tags)
+            let (request, metadata) = try loopbackAskRequest(model: refusal.model)
+            await XCTAssertThrowsErrorAsync(try await gateway.perform(request, metadata: metadata)) { error in
+                XCTAssertEqual(error as? DataEgressGatewayError, .cloudModel(refusal.model))
+            }
+            XCTAssertEqual(state.snapshot().timeline, refusal.timeline, refusal.model)
+            XCTAssertEqual(state.snapshot().requestCount, 0, refusal.model)
+        }
+        let events = await recorder.snapshot()
+        XCTAssertTrue(events.isEmpty)
+    }
+
+    func testOnlyOllamaHasToProveWhereAModelRuns() async throws {
+        let state = ReceiptTransportState.shared
+        let session = receiptSession()
+        defer { session.invalidateAndCancel(); state.reset() }
+        let gateway = URLSessionDataEgressGateway(
+            session: session,
+            receiptRecorder: ReceiptRecorderProbe(state: state))
+        let notOllama = #"{"error":"Unexpected endpoint"}"#
+
+        state.reset(modelList: notOllama)
+        let (request, metadata) = try loopbackAskRequest(model: "qwen-local")
+        await XCTAssertThrowsErrorAsync(try await gateway.perform(request, metadata: metadata)) { error in
+            XCTAssertEqual(error as? DataEgressGatewayError, .unverifiedLocalModel("qwen-local"))
+        }
+        XCTAssertEqual(state.snapshot().requestCount, 0)
+
+        state.reset(modelList: notOllama)
+        let (lmStudio, lmStudioMetadata) = try loopbackAskRequest(
+            model: "qwen-local",
+            endpoint: URL(string: "http://localhost:1234/v1")!)
+        _ = try await gateway.perform(lmStudio, metadata: lmStudioMetadata)
+        XCTAssertEqual(state.snapshot().timeline, ["model-check", "receipt", "transport"])
+    }
+
+    func testACloudNameIsOnlyRefusedOnLoopback() async throws {
+        let state = ReceiptTransportState.shared
+        state.reset()
+        let session = receiptSession()
+        defer { session.invalidateAndCancel(); state.reset() }
+        let gateway = URLSessionDataEgressGateway(
+            session: session,
+            receiptRecorder: ReceiptRecorderProbe(state: state))
+        let (request, _) = try receiptSummaryRequest()
+        let metadata = DataEgressRequest(
+            operation: .summaryGeneration,
+            destination: DataEgressDestination(url: try XCTUnwrap(request.url)),
+            dataClassification: .meetingSummaryMaterial,
+            meetingID: meetingID,
+            consentSource: .explicitSummaryProvider,
+            providerDisclosure: DataEgressProviderDisclosure(
+                providerID: "api.example.com",
+                modelID: "gemma4:cloud"))
+
+        _ = try await gateway.perform(request, metadata: metadata)
+        XCTAssertEqual(
+            state.snapshot().timeline, ["receipt", "transport"],
+            "an explicit remote provider keeps its consent and its remote receipt")
     }
 
     func testReceiptFailurePreventsTransport() async throws {
@@ -872,6 +928,29 @@ final class DataEgressGatewayTests: XCTestCase {
                 consentSource: .summaryEngineSettings))
     }
 
+    private func loopbackAskRequest(
+        model: String,
+        endpoint: URL = OllamaService.openAIEndpoint
+    ) throws -> (URLRequest, DataEgressRequest) {
+        let request = try OpenAICompatibleChatCodec.urlRequest(
+            endpoint: endpoint,
+            model: model,
+            apiKey: "ollama",
+            system: "grounded",
+            user: "bounded meeting evidence",
+            temperature: 0,
+            maxTokens: 500)
+        return (request, DataEgressRequest(
+            operation: .askAnswerGeneration,
+            destination: DataEgressDestination(url: try XCTUnwrap(request.url)),
+            dataClassification: .meetingAnswerMaterial,
+            meetingID: nil,
+            consentSource: .summaryEngineSettings,
+            providerDisclosure: DataEgressProviderDisclosure(
+                providerID: "localhost",
+                modelID: model)))
+    }
+
     private func receiptSession() -> URLSession {
         let configuration = URLSessionConfiguration.ephemeral
         configuration.protocolClasses = [ReceiptURLProtocol.self]
@@ -977,15 +1056,19 @@ private final class ReceiptTransportState: @unchecked Sendable {
     private var error: Error?
     private var responseData = Data(#"{"ok":true}"#.utf8)
     private var responseHeaders = ["Content-Type": "application/json"]
+    private var modelList = ReceiptTransportState.emptyModelList
+    static let emptyModelList = #"{"models":[]}"#
 
     func reset(
         error: Error? = nil,
         responseData: Data = Data(#"{"ok":true}"#.utf8),
         responseHeaders: [String: String] = [
             "Content-Type": "application/json",
-        ]
+        ],
+        modelList: String = ReceiptTransportState.emptyModelList
     ) {
         lock.lock()
+        self.modelList = modelList
         timeline = []
         requestCount = 0
         self.error = error
@@ -998,6 +1081,15 @@ private final class ReceiptTransportState: @unchecked Sendable {
         lock.lock()
         timeline.append("receipt")
         lock.unlock()
+    }
+
+    /// The content-free lookup that precedes a loopback request is not a transfer.
+    func answerModelCheck() -> Data {
+        lock.lock()
+        timeline.append("model-check")
+        let list = Data(modelList.utf8)
+        lock.unlock()
+        return list
     }
 
     func beginTransport() -> Error? {
@@ -1049,11 +1141,17 @@ private final class ReceiptURLProtocol: URLProtocol, @unchecked Sendable {
     override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
 
     override func startLoading() {
-        if let error = ReceiptTransportState.shared.beginTransport() {
+        let fixture: (data: Data, headers: [String: String])
+        if request.url?.path == "/api/tags" {
+            fixture = (
+                ReceiptTransportState.shared.answerModelCheck(),
+                ["Content-Type": "application/json"])
+        } else if let error = ReceiptTransportState.shared.beginTransport() {
             client?.urlProtocol(self, didFailWithError: error)
             return
+        } else {
+            fixture = ReceiptTransportState.shared.responseFixture()
         }
-        let fixture = ReceiptTransportState.shared.responseFixture()
         let response = HTTPURLResponse(
             url: request.url!,
             statusCode: 200,

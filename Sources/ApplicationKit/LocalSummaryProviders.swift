@@ -6,13 +6,16 @@ public struct LocalSummaryModel: Identifiable, Equatable, Sendable {
     public let name: String
     public let parameterSize: String
     public let bytes: Int64
+    /// The provider would run this model on its own servers, not on this Mac.
+    public let isRemote: Bool
 
     public var id: String { name }
 
-    public init(name: String, parameterSize: String, bytes: Int64) {
+    public init(name: String, parameterSize: String, bytes: Int64, isRemote: Bool = false) {
         self.name = name
         self.parameterSize = parameterSize
         self.bytes = bytes
+        self.isRemote = isRemote
     }
 }
 
@@ -27,6 +30,11 @@ public enum LocalOllamaAvailability: Equatable, Sendable {
         case .running(let models):
             models
         }
+    }
+
+    /// The only models that may be offered, recommended, or used.
+    public var localModels: [LocalSummaryModel] {
+        models.filter { !$0.isRemote }
     }
 }
 
@@ -124,7 +132,8 @@ public struct LocalSummaryProviderDiscovery: Equatable, Sendable {
 }
 
 /// Deterministic local-provider policy. A running Ollama process is not enough:
-/// it must expose a nonempty model not screened as a non-summary workload.
+/// it must expose a nonempty model that runs on this Mac and is not screened as
+/// a non-summary workload.
 public enum LocalSummaryProviderPolicy {
     public static func recommendation(
         for profile: LocalSummaryProviderProfile
@@ -137,7 +146,7 @@ public enum LocalSummaryProviderPolicy {
             selection = LocalSummaryProviderSelection(engine: .appleOnDevice)
             headline = .appleOnDevice
             reasons.append(.appleOnDeviceAvailable)
-        } else if let model = profile.ollama.models.first(where: {
+        } else if let model = profile.ollama.localModels.first(where: {
             isEligibleOllamaSummaryModel($0.name)
         }) {
             selection = LocalSummaryProviderSelection(engine: .ollama, ollamaModel: model.name)

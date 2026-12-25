@@ -1,3 +1,4 @@
+import ApplicationKit
 @testable import IntelligenceKit
 import PortavozCore
 import XCTest
@@ -8,6 +9,19 @@ final class SummaryFailureCopyTests: XCTestCase {
         XCTAssertEqual(SummarySetupIssue.localEngineFailed.title, "Summary couldn’t finish")
         XCTAssertTrue(SummarySetupIssue.localEngineFailed.message.contains("shorter detail level"))
         XCTAssertEqual(SummarySetupIssue.mlxModelNotDownloaded.title, "Summary needs setup")
+    }
+
+    func testACloudOllamaModelIsNamedBeforeAndAfterTheRequest() {
+        let listed = [
+            LocalSummaryModel(name: "notes:latest", parameterSize: "", bytes: 0, isRemote: true),
+            LocalSummaryModel(name: "llama3.2:latest", parameterSize: "3.2B", bytes: 1)
+        ]
+        XCTAssertTrue(SummaryEngineCapabilityNotice.runsInCloud("gemma4:cloud", listed: []))
+        XCTAssertTrue(SummaryEngineCapabilityNotice.runsInCloud("notes:latest", listed: listed))
+        XCTAssertFalse(SummaryEngineCapabilityNotice.runsInCloud("llama3.2:latest", listed: listed))
+        XCTAssertFalse(SummaryEngineCapabilityNotice.runsInCloud("", listed: listed))
+        XCTAssertEqual(SummarySetupIssue.ollamaModelInCloud.title, "Summary needs setup")
+        XCTAssertTrue(SummarySetupIssue.ollamaModelInCloud.message.contains("sent nothing"))
     }
 
     func testDetailedAsksToStopInsteadOfEnumerating() throws {

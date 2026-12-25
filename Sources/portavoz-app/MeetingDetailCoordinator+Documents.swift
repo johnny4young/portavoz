@@ -476,6 +476,8 @@ extension MeetingDetailCoordinator {
             flow.alert = .summarySetup(.mlxModelNotDownloaded)
         case .generationFailed(.localModelNotice):
             flow.alert = .summarySetup(.localEngineFailed)
+        case .generationFailed(.cloudModelRefused):
+            flow.alert = .summarySetup(.ollamaModelInCloud)
         case .generationFailed(.resourcesUnavailable(let message)):
             flow.alert = .summaryNotice(message)
         case .generationFailed(.silent):
@@ -506,6 +508,8 @@ extension MeetingDetailCoordinator {
             flow.alert = .summarySetup(.mlxModelNotDownloaded)
         case .generationFailed(.localModelNotice):
             flow.alert = .summarySetup(.localEngineFailed)
+        case .generationFailed(.cloudModelRefused):
+            flow.alert = .summarySetup(.ollamaModelInCloud)
         case .generationFailed(.resourcesUnavailable(let message)):
             flow.notesNotice = message
         case .generationFailed(.silent):

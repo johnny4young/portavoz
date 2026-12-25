@@ -1,13 +1,34 @@
 import ApplicationKit
+import IntelligenceKit
 import SwiftUI
 
 struct SummaryEngineCapabilityNotice: View {
     let engine: String
     let capability: FoundationModelsCapability
+    let ollamaModel: String
+    let ollamaModels: [LocalSummaryModel]
+
+    /// The saved Ollama model runs on Ollama's servers. The name decides before
+    /// the first detection; the list also knows a copy saved under another name.
+    nonisolated static func runsInCloud(_ model: String, listed: [LocalSummaryModel]) -> Bool {
+        OllamaModelLocality.isCloudName(model)
+            || listed.contains { $0.name == model && $0.isRemote }
+    }
 
     @ViewBuilder
     var body: some View {
-        if engine == SummaryEngine.appleOnDevice.rawValue {
+        if engine == SummaryEngine.ollama.rawValue,
+           Self.runsInCloud(ollamaModel, listed: ollamaModels) {
+            Label(
+                L10n.format(
+                    "“%@” runs on Ollama’s servers, so Portavoz won’t send it anything. Choose a local model.",
+                    ollamaModel),
+                systemImage: PVSymbol.error
+            )
+            .font(.caption)
+            .foregroundStyle(PVDesign.caution)
+            .accessibilityIdentifier("settings-summary-ollama-cloud-model")
+        } else if engine == SummaryEngine.appleOnDevice.rawValue {
             switch capability {
             case .available:
                 EmptyView()

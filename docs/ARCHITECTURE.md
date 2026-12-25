@@ -5340,6 +5340,10 @@ It never includes meeting text, generated output, prompts, secrets, checksums,
 full URLs, paths, stable database IDs, raw failure payloads, or reusable
 fingerprints.
 
+Loopback alone does not make a request local, because Ollama answers for its
+cloud models on the same address. The gateway refuses those models by tag and by
+the server's own model list before it records or sends anything.
+
 License checks are the other content-free path outside the gateway.
 `PolarValidator` calls only `https://api.polar.sh`, to activate, validate and
 deactivate a key, over an ephemeral, cookie-less, redirect-blocking session.
@@ -6898,8 +6902,8 @@ behind aspirational diagrams:
 - Settings and Onboarding local summary-provider discovery enters
   ApplicationKit as one coherent typed profile and deterministic
   recommendation. A running Ollama service is eligible only when it exposes a
-  nonempty model whose normalized name is not classified as OCR, embedding,
-  reranking, or Whisper work. A separate use case persists a clean-install
+  nonempty model that runs on this Mac and whose normalized name is not
+  classified as OCR, embedding, reranking, or Whisper work. A separate use case persists a clean-install
   recommendation only while no selection exists; the main-actor adapter
   rechecks UserDefaults at the guarded write and reports whether that write won.
   Existing choices remain authoritative. The app adapter retains Foundation

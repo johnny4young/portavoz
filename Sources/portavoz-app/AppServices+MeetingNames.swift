@@ -237,14 +237,18 @@ private struct AppMeetingSpeakerNameProposer: MeetingSpeakerNameProposing {
                 speakers: speakers,
                 attendeeCandidates: attendeeCandidates)
         case .ollama(let model):
-            suggestions = try await OllamaService.speakerNamer(
-                model: model,
-                gateway: gateway
-            ).suggestNames(
-                segments: segments,
-                speakers: speakers,
-                attendeeCandidates: attendeeCandidates,
-                meetingID: meetingID)
+            do {
+                suggestions = try await OllamaService.speakerNamer(
+                    model: model,
+                    gateway: gateway
+                ).suggestNames(
+                    segments: segments,
+                    speakers: speakers,
+                    attendeeCandidates: attendeeCandidates,
+                    meetingID: meetingID)
+            } catch DataEgressGatewayError.cloudModel {
+                throw SpeakerNamingSetupError.setupRequired(.ollamaModelInCloud)
+            }
         }
         return suggestions.map {
             MeetingNameProposal(label: $0.label, name: $0.name)
