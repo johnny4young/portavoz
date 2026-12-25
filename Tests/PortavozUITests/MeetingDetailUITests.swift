@@ -652,7 +652,9 @@ final class MeetingDetailUITests: PortavozUITestCase {
         XCTAssertFalse(suggestNames.exists, "a shown suggestion replaces the manual button")
         attachScreenshot(of: app, named: "meeting-name-suggestions")
         let dismiss = app.buttons["detail-name-suggestion-dismiss-S1"]
-        XCTAssertTrue(dismiss.waitForExistenceFast(timeout: 5))
+        // Clicking before the header settles makes XCUITest scroll the page to
+        // reach the button, which carries the header itself out of view.
+        XCTAssertTrue(dismiss.waitForStableFrame(timeout: 5))
         dismiss.click()
         XCTAssertTrue(suggestNames.waitForExistenceFast(timeout: 10), "Suggest names returns as a manual retry")
         XCTAssertFalse(
