@@ -10,7 +10,7 @@ struct SummaryEngineCapabilityNotice: View {
 
     /// The saved Ollama model runs on Ollama's servers. The name decides before
     /// the first detection; the list also knows a copy saved under another name.
-    static func runsInCloud(_ model: String, listed: [LocalSummaryModel]) -> Bool {
+    nonisolated static func runsInCloud(_ model: String, listed: [LocalSummaryModel]) -> Bool {
         OllamaModelLocality.isCloudName(model)
             || listed.contains { $0.name == model && $0.isRemote }
     }
