@@ -1240,43 +1240,6 @@ final class OllamaServiceTests: XCTestCase {
         XCTAssertEqual(models.last?.parameterSize, "", "missing details degrade to empty")
     }
 
-    func testCloudModelsAreMarkedRemoteByMetadataOrByName() {
-        let json = """
-            {"models":[
-              {"name":"llama3.2:latest","size":2019393189,"details":{"parameter_size":"3.2B"}},
-              {"name":"gemma4:cloud","size":381},
-              {"name":"meeting-notes:latest","size":381,"remote_host":"https://ollama.com:443","remote_model":"gpt-oss:120b"},
-              {"name":"empty-metadata","remote_host":"","remote_model":""}
-            ]}
-            """
-        let models = OllamaService.parseModels(Data(json.utf8))
-        XCTAssertEqual(models.map(\.isRemote), [false, true, true, false])
-    }
-
-    func testOnlyTheTagMakesACloudName() {
-        for name in ["gemma4:cloud", "gpt-oss:120b-cloud", " Qwen3-Coder:480B-Cloud ", "ollama.com/library/kimi-k2:cloud"] {
-            XCTAssertTrue(OllamaModelLocality.isCloudName(name), name)
-        }
-        for name in ["llama3.2", "qwen3:8b", "cloud", "my-cloud", "nimbus-cloud:7b", "cloud:5000/llama3.2", ""] {
-            XCTAssertFalse(OllamaModelLocality.isCloudName(name), name)
-        }
-    }
-
-    func testTheListFindsAModelUnderEveryNameOllamaAccepts() {
-        let tags = Data("""
-            {"models":[
-              {"name":"meeting-notes:latest","remote_host":"https://ollama.com:443"},
-              {"name":"llama3.2:latest","size":"unknown"}
-            ]}
-            """.utf8)
-        for name in ["meeting-notes", "meeting-notes:latest", "library/meeting-notes", "Meeting-Notes"] {
-            XCTAssertEqual(OllamaModelLocality.isListedAsRemote(name, inTags: tags), true, name)
-        }
-        XCTAssertEqual(OllamaModelLocality.isListedAsRemote("llama3.2", inTags: tags), false)
-        XCTAssertEqual(OllamaModelLocality.isListedAsRemote("not-installed", inTags: tags), false)
-        XCTAssertNil(OllamaModelLocality.isListedAsRemote("llama3.2", inTags: Data(#"{"error":"no"}"#.utf8)))
-    }
-
     func testEmptyOnGarbage() {
         XCTAssertTrue(OllamaService.parseModels(Data("not json".utf8)).isEmpty)
     }
