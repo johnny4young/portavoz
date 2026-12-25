@@ -654,12 +654,8 @@ final class MeetingDetailUITests: PortavozUITestCase {
         let dismiss = app.buttons["detail-name-suggestion-dismiss-S1"]
         // macOS 26 can keep hit-testing the previous page until the resting pointer
         // moves. A click then scrolls the header out of view to reach the button.
-        if !dismiss.waitForStableFrame(timeout: 2) {
-            dismiss.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).hover()
-        }
-        XCTAssertTrue(
-            dismiss.waitForStableFrame(timeout: 5),
-            "button \(dismiss.frame) in page \(app.control(withIdentifier: "detail-page-scroll").frame)")
+        if !dismiss.waitForStableFrame(timeout: 2) { dismiss.coordinate(withNormalizedOffset: .init(dx: 0.5, dy: 0.5)).hover() }
+        XCTAssertTrue(dismiss.waitForStableFrame(timeout: 5), "the dismiss button stays out of reach at \(dismiss.frame)")
         dismiss.click()
         XCTAssertTrue(suggestNames.waitForExistenceFast(timeout: 10), "Suggest names returns as a manual retry")
         XCTAssertFalse(
