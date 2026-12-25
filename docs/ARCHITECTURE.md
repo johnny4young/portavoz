@@ -6608,7 +6608,9 @@ consumed by the reliability ledger; it never emits a receipt for a
 partially verified artifact.
 The one-command release owner also fails before the signed build when Sparkle's
 appcast signer is unavailable, predates Sparkle 2.11.0 (lacking `sparkle:bundleIdentifier`
-support), or `assets/sparkle-public-key` is missing or not a base64 32-byte key. After signing, a
+support), or `assets/sparkle-public-key` is missing or not a base64 32-byte key. After the build
+and before notarization, the signer has to be the same binary that the pinned Sparkle ships, so a
+stale patch release cannot sign a feed. After signing, a
 separate bounded verifier cryptographically checks the trailing
 `<!-- sparkle-signatures -->` Ed25519 feed signature and exact signed byte length
 against `assets/sparkle-public-key` before decoding/parsing XML, then requires

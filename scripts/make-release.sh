@@ -84,6 +84,13 @@ PORTAVOZ_RELEASE_COMMIT="$SOURCE_COMMIT" \
 # Refuse notarization if the long app build observed or ended beside a changed
 # tracked checkout. Otherwise the stamped commit could name adjacent source.
 require_exact_source_checkout "post-build verification"
+# The marker above cannot tell one Sparkle patch release from another. Now that
+# the build has fetched the pinned Sparkle, the signer has to be that exact tool.
+PINNED_APPCAST="${PORTAVOZ_SCRATCH:-.build}/artifacts/sparkle/Sparkle/bin/generate_appcast"
+if ! cmp -s "$GENERATE_APPCAST" "$PINNED_APPCAST"; then
+  echo "$GENERATE_APPCAST is not the generate_appcast of the pinned Sparkle. Copy $PINNED_APPCAST over it." >&2
+  exit 64
+fi
 # The stripped app symbolicates only with this build's dSYM. It stays out of
 # dist/release, which generate_appcast scans and the next release replaces.
 DSYM_ARCHIVE="dist/dsym/Portavoz-$VERSION-$BUILD.app.dSYM"

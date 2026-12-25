@@ -25449,6 +25449,8 @@ Turbo/Compact than as a silent default replacement.
 
 **Rationale:** Closes `.pkg` installer escalation and unsigned/cross-app feed tampering end-to-end across both the client updater and the release pipeline without breaking backwards upgrades for existing users or losing Developer ID key-rotation recovery.
 
+**Update (December 25, 2026):** the floor and the pin are now `2.11.1`, which rejects negative control lengths in binary deltas (`GHSA-gp69-q8j4-86h7`, affects `<= 2.11.0`). The feed settings above stay as they are. Because the `sparkle:bundleIdentifier` marker cannot tell `2.11.0` from `2.11.1`, `scripts/make-release.sh` also requires, after the build and before notarization, that `generate_appcast` is byte-identical to the one in the pinned Sparkle artifact.
+
 ## D735 — Safe orphan audio directory auditing, leak closures, and confirmed cleanup (Dec 2026)
 
 **Context:** Prior crash, rollback, and discard paths (`StartRecording`, `StopRecording`, `RecoverInterruptedMeetings`, `LocalAudioImportFiles`, `AppImportMeetingBundleFiles`, and `RecordingsLocation.performMigration`) could leave unreferenced `Audio/` directories behind on disk, consuming space invisibly with no safe way to audit or reclaim them.

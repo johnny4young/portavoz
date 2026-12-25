@@ -1060,6 +1060,11 @@ final class ArchitectureTestingAndDistributionTests: ArchitectureDependencyTestC
             of: "if [[ -L assets/sparkle-public-key || ! -f assets/sparkle-public-key"))
         let appBuild = try XCTUnwrap(releaseScript.range(
             of: "scripts/make-app.sh --release"))
+        let pinnedSigner = try XCTUnwrap(releaseScript.range(
+            of: "if ! cmp -s \"$GENERATE_APPCAST\" \"$PINNED_APPCAST\"; then"))
+        let diskImage = try XCTUnwrap(releaseScript.range(of: "scripts/make-dmg.sh --skip-build"))
+        XCTAssertLessThan(appBuild.lowerBound, pinnedSigner.lowerBound)
+        XCTAssertLessThan(pinnedSigner.lowerBound, diskImage.lowerBound)
         XCTAssertLessThan(signerPreflight.lowerBound, appBuild.lowerBound)
         XCTAssertLessThan(signerVersionPreflight.lowerBound, appBuild.lowerBound)
         XCTAssertLessThan(publicKeyPreflight.lowerBound, appBuild.lowerBound)

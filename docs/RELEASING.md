@@ -114,7 +114,7 @@ These must exist before a release; verify them (§2) rather than re-creating:
 | **Developer ID Application cert** | in the login keychain, for codesigning |
 | **Developer ID provisioning profile** | macOS Direct Distribution profile for App ID `app.portavoz.mac`, authorizing CloudKit container `iCloud.app.portavoz.mac` and Push Notifications; supplied as `PORTAVOZ_PROVISIONING_PROFILE` and embedded in the app |
 | **`portavoz-notary` notarytool profile** | `xcrun notarytool store-credentials portavoz-notary` (Apple ID + app-specific password + team id) |
-| **`generate_appcast`** at `~/.local/bin/generate_appcast` | Sparkle 2.11.0+ binary copied from `.build/artifacts/sparkle/Sparkle/bin/generate_appcast` (fetched by SwiftPM at the pinned Sparkle version); emits `<sparkle:bundleIdentifier>app.portavoz.mac</sparkle:bundleIdentifier>` and a trailing `<!-- sparkle-signatures -->` block signed with the **`portavoz`** EdDSA key in the keychain (`--account portavoz`). Older pre-2.11 binaries fail closed before the build in `make-release.sh`. |
+| **`generate_appcast`** at `~/.local/bin/generate_appcast` | Sparkle 2.11.1 binary copied from `.build/artifacts/sparkle/Sparkle/bin/generate_appcast` (fetched by SwiftPM at the pinned Sparkle version); emits `<sparkle:bundleIdentifier>app.portavoz.mac</sparkle:bundleIdentifier>` and a trailing `<!-- sparkle-signatures -->` block signed with the **`portavoz`** EdDSA key in the keychain (`--account portavoz`). Copy it again after every Sparkle bump: pre-2.11 binaries fail closed before the build in `make-release.sh`, and any other binary than the pinned one fails after the build and before notarization. |
 | **`gh`** authenticated | `gh auth status` |
 
 The Apple Developer portal is the source of truth for the restricted profile:
@@ -343,9 +343,9 @@ silent overwrite.
 security find-identity -v -p codesigning | grep 8C8B5B1453BB7E3CC48D78FE2D4A47AC6EBB9D17
 # Notary profile works:
 xcrun notarytool history --keychain-profile portavoz-notary | head -3
-# Appcast signer present and supports Sparkle 2.11.0+ signed feeds (update from .build/artifacts/sparkle/Sparkle/bin/generate_appcast if missing):
+# Appcast signer present and the same one as the pinned Sparkle 2.11.1 (otherwise copy .build/artifacts/sparkle/Sparkle/bin/generate_appcast over it):
 ls -l ~/.local/bin/generate_appcast
-LC_ALL=C grep -aqF 'sparkle:bundleIdentifier' ~/.local/bin/generate_appcast
+swift package resolve && cmp ~/.local/bin/generate_appcast .build/artifacts/sparkle/Sparkle/bin/generate_appcast
 # Restricted-capability profile exists and decodes:
 export PORTAVOZ_PROVISIONING_PROFILE="/absolute/path/to/Portavoz.provisionprofile"
 test -f "$PORTAVOZ_PROVISIONING_PROFILE"
@@ -368,7 +368,7 @@ scripts/make-release.sh "$PORTAVOZ_RELEASE_VERSION"
 ```
 
 `scripts/make-release.sh` (see its header) does, in order:
-1. Requires an executable Sparkle 2.11.0+ `generate_appcast` (with `sparkle:bundleIdentifier` support), a base64 32-byte key in `assets/sparkle-public-key`, and a
+1. Requires an executable `generate_appcast` from the pinned Sparkle (2.11.1; older than 2.11 fails before the build, any other mismatch right after it), a base64 32-byte key in `assets/sparkle-public-key`, and a
    `## <version> — <date>` section in `CHANGELOG.md` before starting the expensive
    build. A warning, stale pre-2.11 signer, or manually omitted feed is not a release mode.
 2. `make-app.sh --release --version <v> --build <YYYYMMDDHHMM>` — requires the exported release commit to match a clean `HEAD` before and after the app build, stamps it as `PortavozSourceCommit`, version-stamps, embeds the supplied Developer ID profile, signs the `.app` with the exact production CloudKit/APNs entitlements, and rejects a missing, expired, or mismatched profile. Before signing it writes `dist/Portavoz.app.dSYM`, stops if that dSYM has no debug info, and strips local and debug symbols from the executable (about half its size).
