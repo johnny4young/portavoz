@@ -25,13 +25,18 @@ public enum SummaryRegenerationFailurePresentation: Equatable, Sendable {
     case silent
     /// The model was refused, not broken; the message says what to wait for.
     case resourcesUnavailable(message: String)
+    /// The configured local engine points at a model that runs elsewhere.
+    case cloudModelRefused
 
     static func of(
         _ error: any Error,
         provider: any SummaryRegenerationProvider
     ) -> SummaryRegenerationFailurePresentation {
-        SummaryGenerationFailureCategory.classify(error) == .resourcesUnavailable
-            ? .resourcesUnavailable(message: error.localizedDescription) : provider.failurePresentation
+        switch SummaryGenerationFailureCategory.classify(error) {
+        case .resourcesUnavailable: .resourcesUnavailable(message: error.localizedDescription)
+        case .cloudModelRefused: .cloudModelRefused
+        default: provider.failurePresentation
+        }
     }
 }
 

@@ -24569,6 +24569,36 @@
           }
         }
       }
+    },
+    "“%@” runs on Ollama’s servers, so Portavoz won’t send it anything. Choose a local model.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%@” se ejecuta en los servidores de Ollama, así que Portavoz no le enviará nada. Elige un modelo local."
+          }
+        }
+      }
+    },
+    "The selected Ollama model runs on Ollama’s servers, not on your Mac, so Portavoz sent nothing. Open Intelligence Settings and choose a local model.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El modelo de Ollama elegido se ejecuta en los servidores de Ollama, no en tu Mac, así que Portavoz no envió nada. Abre Ajustes de Inteligencia y elige un modelo local."
+          }
+        }
+      }
+    },
+    "Ollama only has cloud models, which Portavoz does not use. Download a local one with “ollama pull llama3.2”.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ollama solo tiene modelos en la nube, que Portavoz no usa. Descarga uno local con “ollama pull llama3.2”."
+          }
+        }
+      }
     }
   },
   "version": "1.0"

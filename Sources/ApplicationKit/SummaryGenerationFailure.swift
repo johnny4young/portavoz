@@ -20,6 +20,8 @@ public enum SummaryGenerationFailureCategory: String, Equatable, Sendable {
     case unterminated
     case invalidJSONShape = "json_decode"
     case providerFailed = "provider_failed"
+    /// The model runs on the provider's servers, so nothing was sent.
+    case cloudModelRefused = "cloud_model_refused"
     case unknown
 
     /// A stopped or refused run is not a failure on any path, in history or logs.
@@ -41,6 +43,8 @@ public enum SummaryGenerationFailureCategory: String, Equatable, Sendable {
             return classify(error)
         case let error as URLError:
             return classify(error)
+        case DataEgressGatewayError.cloudModel:
+            return .cloudModelRefused
         case is MLXSummaryRuntimeError:
             return .notPrepared
         case let error as IntelligenceError:

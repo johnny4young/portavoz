@@ -275,6 +275,16 @@ gateway, real source `MeetingID`, full-summary classification, exact provider,
 model, destination and operation-specific consent. Only Ollama discovery stays
 direct because those requests contain no meeting material.
 
+A loopback host does not prove that a model runs on this Mac, because Ollama
+answers for its cloud models on the same address (D737). The gateway refuses a
+loopback chat request for a `cloud` or `-cloud` tag, then reads that server's
+`/api/tags` before each request and refuses a model listed with `remote_host` or
+`remote_model`, which also covers a renamed copy. Both checks run before the
+receipt and the transport, and the lookup carries no meeting material. On port
+11434 the list has to answer; other local servers may not have one. The rule
+covers summaries, enhanced notes, Ask, Apuntador, speaker naming, a BYOK endpoint
+that points at localhost, and CLI `summarize --byok`.
+
 Manual Ask is the third gateway-backed model consumer. The app-owned Ollama
 adapter is pinned to `http://localhost:11434/v1`, declares
 `ask-answer-generation` plus `meeting-answer-material`, carries no false single

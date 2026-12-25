@@ -1485,7 +1485,7 @@ final class ArchitectureExactPathEvidenceTests: ArchitectureDependencyTestCase {
             "meeting-detail-interaction-baseline")
         XCTAssertEqual(
             (interactionContract["interactionSignals"] as? [[String: Any]])?.count,
-            661)
+            662)
         XCTAssertEqual(
             (interactionContract["featureOwnership"] as? [[String: Any]])?.count,
             20)

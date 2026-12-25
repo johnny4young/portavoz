@@ -617,7 +617,7 @@ extension AppServices {
         case .appleOnDevice:
             break
         case .ollama:
-            if ollamaModel != nil, await OllamaService.isRunning() { return true }
+            if let ollamaModel, await OllamaService.canRunLocally(ollamaModel) { return true }
         case .mlx:
             if await installedLiveMLXSummaryModel() != nil { return true }
         }

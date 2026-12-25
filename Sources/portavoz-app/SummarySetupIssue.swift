@@ -4,6 +4,7 @@ enum SummarySetupIssue: Equatable {
     case appleRequiresMacOS26
     case appleUnavailable(String)
     case ollamaModelNotSelected
+    case ollamaModelInCloud
     case mlxModelNotDownloaded
     case localEngineFailed
 
@@ -22,6 +23,9 @@ enum SummarySetupIssue: Equatable {
         case .ollamaModelNotSelected:
             return L10n.text(
                 "Ollama is selected, but no chat model is configured. Open Intelligence Settings, detect your local models, and choose one.")
+        case .ollamaModelInCloud:
+            return L10n.text(
+                "The selected Ollama model runs on Ollama’s servers, not on your Mac, so Portavoz sent nothing. Open Intelligence Settings and choose a local model.")
         case .mlxModelNotDownloaded:
             return L10n.text(
                 "The selected built-in summary model has not been downloaded. Open Intelligence Settings and download it once.")

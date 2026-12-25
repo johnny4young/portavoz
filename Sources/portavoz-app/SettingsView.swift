@@ -499,7 +499,9 @@ extension SettingsView {
             }
             SummaryEngineCapabilityNotice(
                 engine: summaryEngine,
-                capability: services.foundationModelsCapability)
+                capability: services.foundationModelsCapability,
+                ollamaModel: ollamaModel,
+                ollamaModels: ollamaModels)
             if summaryEngine == "ollama" {
                 HStack {
                     Button {
@@ -519,10 +521,11 @@ extension SettingsView {
                         Text(ollamaStatus).font(.caption).foregroundStyle(.ink3)
                     }
                 }
-                if !ollamaModels.isEmpty {
+                let localModels = ollamaModels.filter { !$0.isRemote }
+                if !localModels.isEmpty {
                     Picker("Model", selection: $ollamaModel) {
                         Text("Choose a model").tag("")
-                        ForEach(ollamaModels) { model in
+                        ForEach(localModels) { model in
                             Text(
                                 model.parameterSize.isEmpty
                                     ? model.name : "\(model.name) · \(model.parameterSize)"

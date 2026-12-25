@@ -134,6 +134,8 @@ final class SummaryRegenerationUseCaseTests: XCTestCase {
             (URLError(.timedOut), .timeout),
             (URLError(.cannotConnectToHost), .providerUnavailable),
             (MLXSummaryRuntimeError.notPrepared, .notPrepared),
+            (DataEgressGatewayError.cloudModel("gemma4:cloud"), .cloudModelRefused),
+            (DataEgressGatewayError.nonHTTPResponse, .unknown),
             (IntelligenceError.modelUnavailable("off"), .modelUnavailable),
             (SummaryGenerationError.repetitionLoop, .repetitionLoop),
             (SummaryGenerationError.truncated, .truncated),

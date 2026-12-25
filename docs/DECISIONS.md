@@ -25478,3 +25478,16 @@ Turbo/Compact than as a silent default replacement.
    - **Health.** A merge never hides unfinished work, and never leaves a retry that would redo the whole merged file: that retry replaces every line and speaker, so it would drop the names and evidence of the part that was fine. While either part still owes a transcript or voices, the merge refuses and the message says to finish or retry that part first. A transcription that ended without finding speech is finished (`processing.transcription.no_speech`), and so is a silent capture. An interrupted capture refuses too. None of them is suggested or opened in the sheet. A failed summary does not refuse, because the merge requests a new one that replaces it.
 
 **Rationale:** A refused merge leaves two meetings; a wrong one costs a recording or somebody's edits. Refusing synced meetings leaves most sync users without merges for now, which is better than a merge that another Mac can undo. Finishing one part first costs a retry; carrying its failure into the merged meeting costs the other part. Relinking keeps a commitment's evidence reachable without opening a general way to rewrite history.
+
+## D737 — Loopback is not proof of locality: refuse Ollama cloud models (Dec 2026)
+
+**Context:** Ollama runs cloud models (`gemma4:cloud`, `gpt-oss:120b-cloud`) on its own servers but answers for them on `localhost:11434`. Portavoz classified the transfer by host alone, so a signed-in Ollama user could send a transcript away through the engine labelled local, with a local receipt. The recommendation could even pick such a model.
+
+**Decision:**
+1. A model is remote when `/api/tags` gives it a `remote_host` or `remote_model`, or when its tag is `cloud` or ends in `-cloud`. Either is enough. A local model that somebody tagged that way is refused too, and works after `ollama cp` to another tag.
+2. `URLSessionDataEgressGateway` enforces the rule for every loopback chat request, because it is the one path that all consumers share: the name first, then the server's list, both before the receipt. The list is read again for each request, so a model saved by an earlier version or replaced later is covered.
+3. On Ollama's port, a list that cannot be read refuses the request. Another local server (LM Studio, llama.cpp) may not have the list, so its absence does not refuse.
+4. Discovery hides cloud models and never recommends them. Settings names a saved one, and summaries, enhanced notes and speaker naming say why nothing was sent.
+5. Supporting cloud models would mean the remote-provider flow, with its consent and a remote receipt. It is not offered now.
+
+**Rationale:** The privacy receipt has to describe where the text went, not which address took it. One check at the gateway costs a small local request per call and cannot be forgotten by a new feature.

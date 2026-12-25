@@ -43,6 +43,20 @@ final class LocalSummaryProvidersTests: XCTestCase {
         XCTAssertTrue(recommendation.reasons.contains(.builtInEligible))
     }
 
+    func testACloudModelIsNeverRecommendedOrOffered() {
+        let cloud = LocalSummaryModel(name: "gemma4:cloud", parameterSize: "", bytes: 0, isRemote: true)
+        let withLocal = LocalOllamaAvailability.running(models: [cloud, model("llama3.2:latest")])
+        XCTAssertEqual(withLocal.localModels.map(\.name), ["llama3.2:latest"])
+        XCTAssertEqual(
+            LocalSummaryProviderPolicy.recommendation(for: profile(ollama: withLocal)).selection,
+            LocalSummaryProviderSelection(engine: .ollama, ollamaModel: "llama3.2:latest"))
+
+        let onlyCloud = LocalSummaryProviderPolicy.recommendation(
+            for: profile(ollama: .running(models: [cloud])))
+        XCTAssertEqual(onlyCloud.selection, LocalSummaryProviderSelection(engine: .mlx))
+        XCTAssertTrue(onlyCloud.reasons.contains(.ollamaHasNoEligibleModel))
+    }
+
     func testBlankOllamaModelCannotBecomeAConfiguredProvider() {
         let recommendation = LocalSummaryProviderPolicy.recommendation(for: profile(
             ollama: .running(models: [model("  ")])))

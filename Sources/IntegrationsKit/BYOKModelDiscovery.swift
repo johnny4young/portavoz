@@ -82,7 +82,10 @@ public enum BYOKModelDiscovery {
                 summary: OpenAICompatibleChatCodec.providerErrorSummary(data))
         }
         do {
-            return try OpenAICompatibleChatCodec.parseModelIDs(data)
+            let models = try OpenAICompatibleChatCodec.parseModelIDs(data)
+            // A local Ollama also lists the cloud models that the gateway refuses.
+            let isLocal = DataEgressDestination(url: validated).scope == .localDevice
+            return isLocal ? models.filter { !OllamaModelLocality.isCloudName($0) } : models
         } catch {
             throw BYOKModelDiscoveryError.invalidPayload
         }

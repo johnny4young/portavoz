@@ -1198,6 +1198,12 @@
     {
       "path": "Sources/portavoz-app/MeetingDetailCoordinator+Documents.swift",
       "category": "presentation",
+      "source": "flow.alert = .summarySetup(.ollamaModelInCloud)",
+      "occurrences": 2
+    },
+    {
+      "path": "Sources/portavoz-app/MeetingDetailCoordinator+Documents.swift",
+      "category": "presentation",
       "source": "flow.alert = .summarySetup(.ollamaModelNotSelected)",
       "occurrences": 2
     },
