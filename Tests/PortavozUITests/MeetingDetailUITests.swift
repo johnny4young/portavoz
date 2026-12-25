@@ -652,14 +652,15 @@ final class MeetingDetailUITests: PortavozUITestCase {
         XCTAssertFalse(suggestNames.exists, "a shown suggestion replaces the manual button")
         attachScreenshot(of: app, named: "meeting-name-suggestions")
         let dismiss = app.buttons["detail-name-suggestion-dismiss-S1"]
-        XCTAssertTrue(dismiss.waitForExistenceFast(timeout: 5))
+        // The margin follows the summary in a one-column page, so its chips can start below the fold.
+        XCTAssertTrue(dismiss.revealVertically(
+            in: app.control(withIdentifier: "detail-page-scroll"), maxScrolls: 12, maximumStep: 600))
         dismiss.click()
         XCTAssertTrue(suggestNames.waitForExistenceFast(timeout: 10), "Suggest names returns as a manual retry")
         XCTAssertFalse(
             app.control(withIdentifier: "cast-speaker-Me").label.isEmpty,
             "the local speaker remains distinct from remote naming candidates")
-        XCTAssertTrue(app.control(withIdentifier: "detail-header-section").waitForStableFrame(timeout: 5),
-                      "the detail header must finish its navigation transition")
+        XCTAssertTrue(app.revealMeetingDetailSection(.summary), "the detail header must finish its navigation transition")
     }
 
     @MainActor
