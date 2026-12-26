@@ -202,6 +202,29 @@ hidden stage. A main-file or WAL size/modification change across the private
 copy also fails closed rather than publishing a mixed point in time. The source is never opened through `MeetingStore`, so no
 migration/configuration write can occur, and it is never renamed or deleted.
 
+### Pre-migration database backups (D738)
+
+Before running pending migrations on a `.readWrite(backupBeforeMigration: true)`
+open, `MeetingStore` writes a quick-checked online SQLite copy into
+`<parent>/pre-migration/portavoz-vNNNN-<ISO8601>-<8hex>.sqlite` with `0700`
+directory and `0600` file permissions. Pruning runs only after
+`migrator.migrate(pool)` succeeds — a failed migration preserves every backup,
+and the backup created during the current launch is excluded from same-launch
+pruning. On every successful `.readWrite(backupBeforeMigration: true)` open
+(including normal launches without pending migrations), `MeetingStore` prunes
+only Portavoz-managed files (`portavoz-v*.sqlite`, `.portavoz-v*.sqlite.partial`,
+and their `-wal`/`-shm`/`-journal` sidecars), leaving unrelated files untouched:
+abandoned `.partial` stages and orphaned sidecars strictly older than 24 hours
+are removed, managed backups strictly older than 14 days
+(`defaultPreMigrationBackupMaxAge`) are removed even if zero remain (backups
+with unreadable modification and creation timestamps skip age expiry), and any
+remaining copies are capped newest-first at `maxPreMigrationBackups` (default 5).
+Read-only opens (`.readOnly`, CLI/MCP) never create, prune, or delete backups.
+`preMigrationBackupSummary()` and `deletePreMigrationBackups()` expose
+off-main-actor inspection and deletion through `ManagePreMigrationBackups` in
+ApplicationKit for Settings › Data & privacy, including unreadable-folder and
+leftover-file states and strict failure counting on removal errors.
+
 ### Schema (`v1`–`v74` migrations registered in `Sources/StorageKit/Schema.swift`)
 
 Singular camelCase tables, 1:1 with Codable records:
@@ -1784,6 +1807,13 @@ Deletes were ALWAYS tombstones (D4); the trash provides a way back.
 tombstoned, so meeting-scoped detail/search data returns immediately.
 `purge(_:)` hard-deletes every row and REFUSES live meetings; FTS cleans itself
 through GRDB's `synchronize` triggers, while the caller deletes on-disk audio.
+Since D738, both manual `PurgeMeeting` and launch-time 30-day `PurgeExpiredTrash`
+also remove all Portavoz-managed files in `pre-migration/` once at least one
+meeting row is purged (batching once per expired-trash sweep), reporting any
+failed backup removals back to the app (`AudioImportQueueError.preMigrationBackupsRemain`
+or `DatabaseBackupsModel.recordPurgeFailure()`). If a 30-day tombstone expires on
+the same launch that applied a migration, removing the rollback copy takes
+precedence so permanently deleted meetings do not remain in `pre-migration/`.
 The app exposes a collapsed "Recently deleted" section, one-click restore,
 "Delete permanently", and >30-day launch auto-purge. The delete → restore,
 purge, and cross-library projection-conservation paths are covered by storage

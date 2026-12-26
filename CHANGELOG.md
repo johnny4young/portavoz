@@ -147,6 +147,7 @@ catchy entry for every user-visible change — feature name + what it gives you.
 
 ## December 25, 2026
 
+- **🧹 Database backups expire & clear on permanent delete** — pre-update database backups now expire automatically after 14 days, clear when you permanently delete a meeting (or after 30-day trash expiry), and can be inspected or deleted anytime in Settings › Data & privacy.
 - **☁️ Ollama cloud models stay out** — Portavoz no longer lists, recommends, or uses Ollama models that run on Ollama’s servers, so your meeting text can’t leave through a “local” engine. If you had picked one, Settings and your summaries now say so.
 
 ## December 23, 2026

@@ -1258,6 +1258,86 @@ final class SettingsUITests: PortavozUITestCase {
             "folders modified within the 24-hour grace window must remain untouched")
     }
 
+    @MainActor
+    func testDataPaneShowsAndDeletesPreMigrationDatabaseBackups() throws {
+        let storageDir = try UITestStorage.makeDirectory()
+        let dbURL = storageDir.appendingPathComponent("portavoz.sqlite")
+        let backupDir = storageDir.appendingPathComponent("pre-migration", isDirectory: true)
+        try FileManager.default.createDirectory(at: backupDir, withIntermediateDirectories: true)
+
+        let recentBackup = backupDir.appendingPathComponent(
+            "portavoz-v0074-2026-12-23T12-00-00Z-11111111.sqlite")
+        let expiredBackup = backupDir.appendingPathComponent(
+            "portavoz-v0070-2026-12-01T12-00-00Z-22222222.sqlite")
+        try Data(repeating: 0x2A, count: 65_536).write(to: recentBackup)
+        try Data(repeating: 0x2B, count: 65_536).write(to: expiredBackup)
+        try FileManager.default.setAttributes(
+            [.modificationDate: Date().addingTimeInterval(-2 * 86_400)],
+            ofItemAtPath: recentBackup.path)
+        try FileManager.default.setAttributes(
+            [.modificationDate: Date().addingTimeInterval(-20 * 86_400)],
+            ofItemAtPath: expiredBackup.path)
+
+        let app = try XCUIApplication.portavoz(openSettings: true)
+        app.launchEnvironment["PORTAVOZ_UI_TEST_DATABASE_PATH"] = dbURL.path
+        app.launchPortavoz()
+        defer { finishUITestApplication(app) }
+
+        openCategory(
+            "settings-category-data",
+            revealing: "settings-db-backups-summary",
+            in: app)
+
+        let summary = app.staticTexts["settings-db-backups-summary"]
+        XCTAssertTrue(summary.waitForExistenceFast(timeout: 10))
+        XCTAssertTrue(
+            renderedText(of: summary).hasPrefix("1 backup · "),
+            "expired backup must be pruned at launch, leaving only the 1 recent backup")
+        XCTAssertFalse(
+            FileManager.default.fileExists(atPath: expiredBackup.path),
+            "expired 20-day-old backup must be pruned on launch")
+        XCTAssertTrue(
+            FileManager.default.fileExists(atPath: recentBackup.path),
+            "recent 2-day-old backup must stay on disk until deleted")
+        XCTAssertTrue(app.control(withIdentifier: "settings-db-backups-row-0").waitForExistenceFast(timeout: 5))
+
+        let deleteButton = app.buttons["settings-db-backups-delete"]
+        XCTAssertTrue(deleteButton.waitForExistenceFast(timeout: 5))
+        let settingsWindow = app.windows.containing(
+            .any, identifier: "settings-category-list"
+        ).firstMatch
+        let settingsForm = settingsWindow.scrollViews.element(boundBy: 1)
+        let footnote = app.staticTexts["settings-db-backups-footnote"]
+        XCTAssertTrue(
+            footnote.revealVertically(
+                in: settingsForm,
+                maximumStep: max(settingsForm.frame.height, 240)),
+            "Database backups section must be scrolled fully into view before capturing UI evidence")
+        attachScreenshot(of: app, named: "pr-settings-db-backups-populated")
+
+        deleteButton.click()
+        let confirm = app.buttons["settings-db-backups-delete-confirm"]
+        XCTAssertTrue(
+            confirm.waitForExistenceFast(timeout: 5),
+            "deleting pre-migration database backups must ask for confirmation")
+        XCTAssertTrue(app.buttons["settings-db-backups-delete-cancel"].exists)
+        attachScreenshot(of: app, named: "pr-settings-db-backups-confirm")
+
+        confirm.click()
+        let empty = app.staticTexts["settings-db-backups-empty"]
+        XCTAssertTrue(empty.waitForExistenceFast(timeout: 10))
+        XCTAssertTrue(app.staticTexts["settings-db-backups-status"].waitForExistenceFast(timeout: 5))
+        XCTAssertTrue(
+            footnote.revealVertically(
+                in: settingsForm,
+                maximumStep: max(settingsForm.frame.height, 240)),
+            "Database backups empty state and footnote must be visible in UI evidence")
+        XCTAssertFalse(
+            FileManager.default.fileExists(atPath: recentBackup.path),
+            "confirming Delete backups must remove the backup file from disk")
+        attachScreenshot(of: app, named: "pr-settings-db-backups-empty")
+    }
+
     /// Settings lives in its own macOS window, so a category can exist while
     /// another app owns the foreground or its activation frame is still moving.
     @MainActor

@@ -224,6 +224,7 @@ export const FEATURE_TESTS = Object.freeze({
   'settings-data': Object.freeze([
     testId('SettingsUITests', 'testSyncPaneKeepsOptInAndExistingLibrarySeparate'),
     testId('SettingsUITests', 'testDataPaneExportsARedactedSupportFileAndAReadableBackup'),
+    testId('SettingsUITests', 'testDataPaneShowsAndDeletesPreMigrationDatabaseBackups'),
     testId('SettingsUITests', 'testDataPaneSearchHistoryToggleAndClear'),
     testId('SettingsUITests', 'testRecordingsPaneShowsAudioUsageAndCompressesExistingRecordings'),
     testId('SettingsUITests', 'testRecordingsPaneWarnsWhenConfiguredCustomRootIsUnavailable'),

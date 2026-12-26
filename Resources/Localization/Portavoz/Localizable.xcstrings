@@ -24599,6 +24599,206 @@
           }
         }
       }
+    },
+    "%d backups · %@": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%d copias de seguridad · %@"
+          }
+        }
+      }
+    },
+    "%d leftover backup files · %@": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%d archivos residuales de copias de seguridad · %@"
+          }
+        }
+      }
+    },
+    "%d leftover files": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%d archivos residuales"
+          }
+        }
+      }
+    },
+    "1 backup · %@": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 copia de seguridad · %@"
+          }
+        }
+      }
+    },
+    "1 leftover backup file · %@": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 archivo residual de copia de seguridad · %@"
+          }
+        }
+      }
+    },
+    "1 leftover file": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 archivo residual"
+          }
+        }
+      }
+    },
+    "Checking database backups": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Comprobando copias de seguridad de la base de datos"
+          }
+        }
+      }
+    },
+    "Created before database updates. Removed automatically after 14 days or when you permanently delete a meeting.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se crean antes de actualizar la base de datos. Se eliminan automáticamente a los 14 días o al eliminar una reunión de forma permanente."
+          }
+        }
+      }
+    },
+    "Database backups": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copias de seguridad de la base de datos"
+          }
+        }
+      }
+    },
+    "Database backups folder could not be read.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se pudo leer la carpeta de copias de seguridad de la base de datos."
+          }
+        }
+      }
+    },
+    "Database backups removed.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copias de seguridad de la base de datos eliminadas."
+          }
+        }
+      }
+    },
+    "Date unavailable": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fecha no disponible"
+          }
+        }
+      }
+    },
+    "Delete backups": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eliminar copias de seguridad"
+          }
+        }
+      }
+    },
+    "Delete database backups?": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "¿Eliminar las copias de seguridad de la base de datos?"
+          }
+        }
+      }
+    },
+    "Deleting…": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eliminando…"
+          }
+        }
+      }
+    },
+    "No database backups on disk.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No hay copias de seguridad de la base de datos en el disco."
+          }
+        }
+      }
+    },
+    "Older database backups could not be removed after permanent deletion. Try deleting them below.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se pudieron quitar las copias de seguridad anteriores de la base de datos tras la eliminación permanente. Intenta eliminarlas abajo."
+          }
+        }
+      }
+    },
+    "Some database backups could not be removed.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se pudieron eliminar algunas copias de seguridad de la base de datos."
+          }
+        }
+      }
+    },
+    "The meeting was deleted, but older database backups could not be removed. You can remove them in Settings → Data & privacy.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La reunión se eliminó, pero no se pudieron quitar las copias de seguridad anteriores de la base de datos. Puedes eliminarlas en Ajustes → Datos y privacidad."
+          }
+        }
+      }
+    },
+    "This removes automatic pre-update copies of your database from this Mac. Your current meetings stay intact.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Esto elimina las copias automáticas anteriores a actualizaciones de tu base de datos en este Mac. Tus reuniones actuales no cambian."
+          }
+        }
+      }
     }
   },
   "version": "1.0"

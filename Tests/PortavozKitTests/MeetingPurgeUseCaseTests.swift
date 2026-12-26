@@ -20,9 +20,11 @@ final class MeetingPurgeUseCaseTests: XCTestCase {
         let recordedPurges = await store.recordedPurges()
         let operations = await trace.recordedOperations()
         XCTAssertTrue(result.audioRemovalSucceeded)
+        XCTAssertTrue(result.preMigrationBackupRemovalSucceeded)
+        XCTAssertEqual(result.failedPreMigrationBackupCount, 0)
         XCTAssertEqual(recordedPaths, ["Audio/meeting"])
         XCTAssertEqual(recordedPurges, [meetingID])
-        XCTAssertEqual(operations, [.audio, .storage])
+        XCTAssertEqual(operations, [.audio, .storage, .preMigrationBackups])
     }
 
     func testPurgeKeepsTheRowWhenAudioRemovalFailsAndPropagatesStorageFailure() async throws {
@@ -73,13 +75,73 @@ final class MeetingPurgeUseCaseTests: XCTestCase {
             candidates: [boundary, first, second], failingIDs: [first.meetingID])
         let files = MeetingAudioFilesSpy()
 
-        let attempted = try await PurgeExpiredTrash(store: store, audioFiles: files)(cutoff)
+        let result = try await PurgeExpiredTrash(store: store, audioFiles: files)(cutoff)
 
         let recordedPurges = await store.recordedPurges()
         let recordedPaths = await files.recordedPaths()
-        XCTAssertEqual(attempted, 2)
+        let backupDeleteCalls = await store.backupDeleteCallCount()
+        XCTAssertEqual(result.attempted, 2)
+        XCTAssertTrue(result.preMigrationBackupRemovalSucceeded)
         XCTAssertEqual(recordedPurges, [first.meetingID, second.meetingID])
         XCTAssertEqual(recordedPaths, ["Audio/first"])
+        XCTAssertEqual(backupDeleteCalls, 1)
+    }
+
+    func testPurgeReportsFailedPreMigrationBackupRemoval() async throws {
+        let meetingID = MeetingID()
+        let store = MeetingPurgeStoreSpy(
+            candidates: [.init(meetingID: meetingID, audioDirectory: nil, deletedAt: Date())],
+            backupDeletionResult: PreMigrationBackupDeletionResult(removedCount: 1, failedCount: 2))
+        let files = MeetingAudioFilesSpy()
+
+        let result = try await PurgeMeeting(store: store, audioFiles: files)(
+            PurgeMeetingRequest(meetingID: meetingID))
+
+        XCTAssertTrue(result.audioRemovalSucceeded)
+        XCTAssertFalse(result.preMigrationBackupRemovalSucceeded)
+        XCTAssertEqual(result.failedPreMigrationBackupCount, 2)
+    }
+
+    func testPurgeDoesNotDeletePreMigrationBackupsWhenAudioFailsOrCandidateMissing() async throws {
+        let failingID = MeetingID()
+        let failingStore = MeetingPurgeStoreSpy(candidates: [
+            .init(meetingID: failingID, audioDirectory: "Audio/locked", deletedAt: Date())
+        ])
+        let failingFiles = MeetingAudioFilesSpy(failingPaths: ["Audio/locked"])
+
+        let failedResult = try await PurgeMeeting(store: failingStore, audioFiles: failingFiles)(
+            PurgeMeetingRequest(meetingID: failingID))
+        XCTAssertFalse(failedResult.audioRemovalSucceeded)
+        let failedCalls = await failingStore.backupDeleteCallCount()
+        XCTAssertEqual(failedCalls, 0)
+
+        let missingStore = MeetingPurgeStoreSpy(candidates: [])
+        let missingResult = try await PurgeMeeting(store: missingStore, audioFiles: MeetingAudioFilesSpy())(
+            PurgeMeetingRequest(meetingID: MeetingID()))
+        XCTAssertTrue(missingResult.audioRemovalSucceeded)
+        XCTAssertTrue(missingResult.preMigrationBackupRemovalSucceeded)
+        let missingCalls = await missingStore.backupDeleteCallCount()
+        XCTAssertEqual(missingCalls, 0)
+    }
+
+    func testExpiredTrashPurgeDeletesPreMigrationBackupsOnceAndReportsFailure() async throws {
+        let cutoff = Date(timeIntervalSince1970: 10_000)
+        let first = MeetingPurgeCandidate(
+            meetingID: MeetingID(), audioDirectory: nil, deletedAt: cutoff.addingTimeInterval(-10))
+        let second = MeetingPurgeCandidate(
+            meetingID: MeetingID(), audioDirectory: nil, deletedAt: cutoff.addingTimeInterval(-5))
+        let store = MeetingPurgeStoreSpy(
+            candidates: [first, second],
+            backupDeletionResult: PreMigrationBackupDeletionResult(removedCount: 0, failedCount: 3))
+        let files = MeetingAudioFilesSpy()
+
+        let result = try await PurgeExpiredTrash(store: store, audioFiles: files)(cutoff)
+
+        let backupDeleteCalls = await store.backupDeleteCallCount()
+        XCTAssertEqual(result.attempted, 2)
+        XCTAssertFalse(result.preMigrationBackupRemovalSucceeded)
+        XCTAssertEqual(result.failedPreMigrationBackupCount, 3)
+        XCTAssertEqual(backupDeleteCalls, 1)
     }
 
     func testPurgeRemovesRealAggregateAndScratchAudio() async throws {
@@ -116,16 +178,20 @@ private actor MeetingPurgeStoreSpy: MeetingPurgeStore {
     private let candidates: [MeetingPurgeCandidate]
     private let failingIDs: Set<MeetingID>
     private let trace: PurgeOperationTrace?
+    private let backupDeletionResult: PreMigrationBackupDeletionResult
     private var purgedIDs: [MeetingID] = []
+    private var backupDeleteCalls = 0
 
     init(
         candidates: [MeetingPurgeCandidate] = [],
         failingIDs: Set<MeetingID> = [],
-        trace: PurgeOperationTrace? = nil
+        trace: PurgeOperationTrace? = nil,
+        backupDeletionResult: PreMigrationBackupDeletionResult = .none
     ) {
         self.candidates = candidates
         self.failingIDs = failingIDs
         self.trace = trace
+        self.backupDeletionResult = backupDeletionResult
     }
 
     func purge(_ id: MeetingID) async throws {
@@ -142,8 +208,18 @@ private actor MeetingPurgeStoreSpy: MeetingPurgeStore {
         candidates
     }
 
+    func deletePreMigrationBackups() async -> PreMigrationBackupDeletionResult {
+        await trace?.record(.preMigrationBackups)
+        backupDeleteCalls += 1
+        return backupDeletionResult
+    }
+
     func recordedPurges() -> [MeetingID] {
         purgedIDs
+    }
+
+    func backupDeleteCallCount() -> Int {
+        backupDeleteCalls
     }
 }
 
@@ -177,6 +253,7 @@ private actor PurgeOperationTrace {
     enum Operation: Equatable, Sendable {
         case audio
         case storage
+        case preMigrationBackups
     }
 
     private var operations: [Operation] = []
