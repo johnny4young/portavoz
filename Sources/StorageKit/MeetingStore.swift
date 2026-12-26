@@ -310,11 +310,12 @@ public final class MeetingStore: Sendable {
         availableSpaceProvider: ((URL) -> UInt64?)? = nil
     ) throws {
         let manager = FileManager.default
-        let existingSize = (try? manager.attributesOfItem(atPath: databaseURL.path)[.size] as? NSNumber)?
+        let canonicalURL = Self.canonicalDatabaseURL(for: databaseURL)
+        let existingSize = (try? manager.attributesOfItem(atPath: canonicalURL.path)[.size] as? NSNumber)?
             .uint64Value ?? 0
-        let walSize = (try? manager.attributesOfItem(atPath: databaseURL.path + "-wal")[.size] as? NSNumber)?
+        let walSize = (try? manager.attributesOfItem(atPath: canonicalURL.path + "-wal")[.size] as? NSNumber)?
             .uint64Value ?? 0
-        let hasExistingDatabase = manager.fileExists(atPath: databaseURL.path)
+        let hasExistingDatabase = manager.fileExists(atPath: canonicalURL.path)
             && (existingSize > 0 || walSize > 0)
 
         var createdBackup = false
@@ -350,6 +351,8 @@ public final class MeetingStore: Sendable {
             isReadOnly: isReadOnly)
         self.database = pool
         if case .readWrite(_, let maxPreMigrationBackups) = mode {
+            Self.restrictDatabaseFilePermissions(at: databaseURL)
+            defer { Self.restrictDatabaseFilePermissions(at: databaseURL) }
             // Re-check inside a write barrier to close any TOCTOU gap with a newer app.
             let superseded = try pool.barrierWriteWithoutTransaction { db in
                 try migrator.hasBeenSuperseded(db)
@@ -358,20 +361,20 @@ public final class MeetingStore: Sendable {
                 throw MeetingStoreOpenError.schemaNewerThanApp
             }
             try migrator.migrate(pool)
-            Self.restrictDatabaseFilePermissions(at: databaseURL)
             if createdBackup {
                 Self.prunePreMigrationBackups(for: databaseURL, keeping: maxPreMigrationBackups)
             }
         }
     }
 
-    private static func restrictDatabaseFilePermissions(at databaseURL: URL) {
+    static func restrictDatabaseFilePermissions(at databaseURL: URL) {
         let fileManager = FileManager.default
+        let canonicalPath = Self.canonicalDatabaseURL(for: databaseURL).path
         let paths = [
-            databaseURL.path,
-            databaseURL.path + "-wal",
-            databaseURL.path + "-shm",
-            databaseURL.path + "-journal"
+            canonicalPath,
+            canonicalPath + "-wal",
+            canonicalPath + "-shm",
+            canonicalPath + "-journal"
         ]
         for path in paths where fileManager.fileExists(atPath: path) {
             try? fileManager.setAttributes([.posixPermissions: 0o600], ofItemAtPath: path)
@@ -734,7 +737,8 @@ extension MeetingStore {
             where isReadOnly
             && error.resultCode == .SQLITE_CANTOPEN
             && !Self.hasWALSidecars(at: databaseURL)
-            && FileManager.default.isReadableFile(atPath: databaseURL.path) {
+            && FileManager.default.isReadableFile(
+                atPath: Self.canonicalDatabaseURL(for: databaseURL).path) {
             throw MeetingStoreOpenError.needsReopen
         }
     }

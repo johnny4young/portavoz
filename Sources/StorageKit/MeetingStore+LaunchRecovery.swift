@@ -1,5 +1,6 @@
 import Foundation
 import GRDB
+import SQLite3
 
 /// Typed errors thrown when opening a file-backed `MeetingStore` fails a
 /// schema compatibility or pre-migration safety guard.
@@ -117,21 +118,17 @@ extension MeetingStore {
         retryDelay: Duration = .milliseconds(250)
     ) async -> Bool {
         guard !isReadOnly else { return false }
-        enum AttemptOutcome { case cleared, busy, notWAL }
         let attempts = max(1, maxAttempts)
         let restoreMilliseconds = busyTimeoutMilliseconds
         let checkpointTimeout = min(restoreMilliseconds, max(0, attemptBusyTimeoutMilliseconds))
         for attempt in 0..<attempts {
-            let outcome: AttemptOutcome = (try? await database.writeWithoutTransaction { db in
-                try db.execute(sql: "PRAGMA busy_timeout = \(checkpointTimeout)")
-                defer { try? db.execute(sql: "PRAGMA busy_timeout = \(restoreMilliseconds)") }
-                let result = try db.checkpoint(.truncate)
-                if result.walFrameCount < 0 { return .notWAL }
-                return result.walFrameCount == 0 ? .cleared : .busy
-            }) ?? .busy
+            guard !Task.isCancelled else { return false }
+            let outcome = await runCheckpointAttempt(
+                timeoutMilliseconds: checkpointTimeout,
+                restoreMilliseconds: restoreMilliseconds)
             switch outcome {
             case .cleared: return true
-            case .notWAL: return false
+            case .notWAL, .failed: return false
             case .busy:
                 if attempt + 1 < attempts {
                     try? await Task.sleep(for: retryDelay)
@@ -142,27 +139,34 @@ extension MeetingStore {
         return false
     }
 
+    static func canonicalDatabaseURL(for url: URL) -> URL {
+        url.standardizedFileURL.resolvingSymlinksInPath()
+    }
+
     static func hasWALSidecars(at url: URL) -> Bool {
+        let canonical = canonicalDatabaseURL(for: url)
         let manager = FileManager.default
-        return manager.fileExists(atPath: url.path + "-wal")
-            && manager.fileExists(atPath: url.path + "-shm")
+        return manager.fileExists(atPath: canonical.path + "-wal")
+            && manager.fileExists(atPath: canonical.path + "-shm")
     }
 
     static func hasNonEmptyWAL(at url: URL) -> Bool {
-        fileSizeBytes(at: URL(fileURLWithPath: url.path + "-wal"), manager: .default) > 0
+        let canonical = canonicalDatabaseURL(for: url)
+        return fileSizeBytes(at: URL(fileURLWithPath: canonical.path + "-wal"), manager: .default) > 0
     }
 
     static func canUseImmutableFallback(at url: URL, error: any Error) -> Bool {
         guard let databaseError = error as? DatabaseError,
               databaseError.resultCode == .SQLITE_CANTOPEN
         else { return false }
-        return !hasWALSidecars(at: url)
-            && !hasNonEmptyWAL(at: url)
-            && FileManager.default.isReadableFile(atPath: url.path)
+        let canonical = canonicalDatabaseURL(for: url)
+        return !hasWALSidecars(at: canonical)
+            && !hasNonEmptyWAL(at: canonical)
+            && FileManager.default.isReadableFile(atPath: canonical.path)
     }
 
     static func immutableReadOnlyURI(for url: URL) -> String {
-        url.standardizedFileURL.absoluteString + "?immutable=1"
+        canonicalDatabaseURL(for: url).absoluteString + "?immutable=1"
     }
 
     static func withReadOnlyInspectionQueue<T>(
@@ -229,7 +233,8 @@ extension MeetingStore {
             && error.resultCode == .SQLITE_CANTOPEN
             && !Self.hasWALSidecars(at: databaseURL)
             && Self.hasNonEmptyWAL(at: databaseURL)
-            && FileManager.default.isReadableFile(atPath: databaseURL.path) {
+            && FileManager.default.isReadableFile(
+                atPath: Self.canonicalDatabaseURL(for: databaseURL).path) {
             throw MeetingStoreOpenError.needsReopen
         }
 
@@ -278,9 +283,10 @@ extension MeetingStore {
     ) throws -> URL {
         _ = maxBackups
         let manager = FileManager.default
+        let canonicalURL = canonicalDatabaseURL(for: databaseURL)
         let parentDir = databaseURL.deletingLastPathComponent()
-        let dbBytes = fileSizeBytes(at: databaseURL, manager: manager)
-        let walBytes = fileSizeBytes(at: URL(fileURLWithPath: databaseURL.path + "-wal"), manager: manager)
+        let dbBytes = fileSizeBytes(at: canonicalURL, manager: manager)
+        let walBytes = fileSizeBytes(at: URL(fileURLWithPath: canonicalURL.path + "-wal"), manager: manager)
         // Reserve room for both the backup copy and SQLite migration headroom.
         let requiredBytes = requiredBackupBytes(dbBytes: dbBytes, walBytes: walBytes)
         let availableBytes = availableSpaceProvider?(parentDir)
@@ -305,13 +311,13 @@ extension MeetingStore {
         let name = "portavoz-v\(paddedVersion)-\(stamp)-\(UUID().uuidString.prefix(8)).sqlite"
         let stageURL = backupRoot.appendingPathComponent(".\(name).partial")
         let finalURL = backupRoot.appendingPathComponent(name)
-        defer { try? manager.removeItem(at: stageURL) }
+        defer { Self.removeDatabaseFiles(at: stageURL, manager: manager) }
 
         try Self.withReadOnlyInspectionQueue(
             at: databaseURL,
             busyTimeout: defaultBusyTimeout
         ) { source, _ in
-            try? manager.removeItem(at: stageURL)
+            Self.removeDatabaseFiles(at: stageURL, manager: manager)
             guard manager.createFile(
                 atPath: stageURL.path,
                 contents: nil,
@@ -319,20 +325,7 @@ extension MeetingStore {
             else {
                 throw MeetingStoreRecoveryCopyError.destinationUnavailable
             }
-            let destination = try DatabaseQueue(path: stageURL.path)
-            do {
-                try source.backup(to: destination, pagesPerStep: 256)
-                let check = try destination.read { db in
-                    try String.fetchOne(db, sql: "PRAGMA quick_check(1)")
-                }
-                guard check?.lowercased() == "ok" else {
-                    throw MeetingStoreRecoveryCopyError.integrityCheckFailed
-                }
-                try destination.close()
-            } catch {
-                try? destination.close()
-                throw error
-            }
+            try Self.backupAndVerify(from: source, to: stageURL, singleResultQuickCheck: true)
         }
         try manager.setAttributes([.posixPermissions: 0o600], ofItemAtPath: stageURL.path)
         try manager.moveItem(at: stageURL, to: finalURL)
@@ -389,7 +382,7 @@ extension MeetingStore {
             includingPropertiesForKeys: [.contentModificationDateKey],
             options: []
         ) else { return }
-        for url in allURLs where url.lastPathComponent.hasPrefix(".") && url.pathExtension == "partial" {
+        for url in allURLs where Self.isPartialPreMigrationArtifact(url) {
             try? manager.removeItem(at: url)
         }
         let backups = allURLs
@@ -504,6 +497,7 @@ private extension MeetingStore {
         try manager.setAttributes(
             [.posixPermissions: 0o600],
             ofItemAtPath: stagedDatabaseURL.path)
+        Self.restrictDatabaseFilePermissions(at: stagedDatabaseURL)
         try removePrivateSourceSnapshot(
             at: stagedSourceURL,
             manager: manager)
@@ -521,25 +515,12 @@ private extension MeetingStore {
         sourceConfiguration.busyMode = .timeout(5)
 
         func attemptBackup(from sourcePath: String) throws {
-            try? FileManager.default.removeItem(at: stagedDatabaseURL)
+            Self.removeDatabaseFiles(at: stagedDatabaseURL, manager: .default)
             let source = try DatabaseQueue(
                 path: sourcePath,
                 configuration: sourceConfiguration)
             do {
-                let destination = try DatabaseQueue(path: stagedDatabaseURL.path)
-                do {
-                    try source.backup(to: destination, pagesPerStep: 256)
-                    let integrity = try destination.read { database in
-                        try String.fetchAll(database, sql: "PRAGMA quick_check")
-                    }
-                    guard integrity == ["ok"] else {
-                        throw MeetingStoreRecoveryCopyError.integrityCheckFailed
-                    }
-                    try destination.close()
-                } catch {
-                    try? destination.close()
-                    throw error
-                }
+                try Self.backupAndVerify(from: source, to: stagedDatabaseURL, singleResultQuickCheck: false)
                 try source.close()
             } catch {
                 try? source.close()
@@ -552,6 +533,87 @@ private extension MeetingStore {
         } catch where Self.canUseImmutableFallback(at: stagedSourceURL, error: error) {
             try attemptBackup(from: Self.immutableReadOnlyURI(for: stagedSourceURL))
         }
+    }
+
+    enum CheckpointAttemptOutcome: Sendable {
+        case cleared, busy, notWAL, failed
+    }
+
+    func runCheckpointAttempt(
+        timeoutMilliseconds: Int,
+        restoreMilliseconds: Int
+    ) async -> CheckpointAttemptOutcome {
+        do {
+            return try await database.writeWithoutTransaction { db in
+                // Use SQLite's C API directly so restoring busy_timeout in defer
+                // still runs even after GRDB flags the connection cancelled.
+                sqlite3_busy_timeout(db.sqliteConnection, CInt(clamping: timeoutMilliseconds))
+                defer {
+                    sqlite3_busy_timeout(db.sqliteConnection, CInt(clamping: restoreMilliseconds))
+                }
+                let result = try db.checkpoint(.truncate)
+                if result.walFrameCount < 0 { return .notWAL }
+                return result.walFrameCount == 0 ? .cleared : .busy
+            }
+        } catch let error as DatabaseError
+            where error.resultCode == .SQLITE_BUSY || error.resultCode == .SQLITE_LOCKED {
+            return .busy
+        } catch {
+            return .failed
+        }
+    }
+
+    static func backupAndVerify(
+        from source: DatabaseQueue,
+        to destinationURL: URL,
+        singleResultQuickCheck: Bool
+    ) throws {
+        let destination = try DatabaseQueue(path: destinationURL.path)
+        do {
+            try source.backup(to: destination, pagesPerStep: 256)
+            // Switch the copy out of WAL before verification so the backup is a
+            // self-contained single file with no orphaned -wal/-shm sidecars.
+            let journalMode = try destination.writeWithoutTransaction { db in
+                try String.fetchOne(db, sql: "PRAGMA journal_mode = DELETE")
+            }
+            guard journalMode?.lowercased() == "delete" else {
+                throw MeetingStoreRecoveryCopyError.integrityCheckFailed
+            }
+            let passed = try destination.read { db -> Bool in
+                if singleResultQuickCheck {
+                    return try String.fetchOne(db, sql: "PRAGMA quick_check(1)")?.lowercased() == "ok"
+                }
+                return try String.fetchAll(db, sql: "PRAGMA quick_check") == ["ok"]
+            }
+            guard passed else {
+                throw MeetingStoreRecoveryCopyError.integrityCheckFailed
+            }
+            try destination.close()
+            Self.removeDatabaseSidecars(at: destinationURL, manager: .default)
+        } catch {
+            try? destination.close()
+            throw error
+        }
+    }
+
+    static func removeDatabaseSidecars(at url: URL, manager: FileManager) {
+        for suffix in ["-wal", "-shm", "-journal"] {
+            try? manager.removeItem(atPath: url.path + suffix)
+        }
+    }
+
+    static func removeDatabaseFiles(at url: URL, manager: FileManager) {
+        try? manager.removeItem(at: url)
+        removeDatabaseSidecars(at: url, manager: manager)
+    }
+
+    static func isPartialPreMigrationArtifact(_ url: URL) -> Bool {
+        let name = url.lastPathComponent
+        guard name.hasPrefix(".") else { return false }
+        return name.hasSuffix(".partial")
+            || name.hasSuffix(".partial-wal")
+            || name.hasSuffix(".partial-shm")
+            || name.hasSuffix(".partial-journal")
     }
 
     static func availableRecoveryDirectory(

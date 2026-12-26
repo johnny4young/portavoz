@@ -373,6 +373,135 @@ final class MeetingStoreVersionGuardTests: XCTestCase {
         }
     }
 
+    func testSymlinkToNonEmptyWALWithoutSHMInUnwritableDirectoryReportsNeedsReopenWithoutBypassingWAL() async throws {
+        try XCTSkipIf(geteuid() == 0, "root ignores directory write permissions")
+        let manager = FileManager.default
+        let sourceDir = directory.appendingPathComponent("symlink-source", isDirectory: true)
+        let lockedDir = directory.appendingPathComponent("symlink-locked", isDirectory: true)
+        let linkDir = directory.appendingPathComponent("symlink-front", isDirectory: true)
+        try manager.createDirectory(at: sourceDir, withIntermediateDirectories: true)
+        try manager.createDirectory(at: lockedDir, withIntermediateDirectories: true)
+        try manager.createDirectory(at: linkDir, withIntermediateDirectories: true)
+
+        let sourceURL = sourceDir.appendingPathComponent("portavoz.sqlite")
+        let targetURL = lockedDir.appendingPathComponent("portavoz.sqlite")
+        let symlinkURL = linkDir.appendingPathComponent("portavoz.sqlite")
+
+        let sourceStore = try MeetingStore(databaseURL: sourceURL)
+        defer { try? sourceStore.database.close() }
+        try await sourceStore.save(Meeting(title: "Uncheckpointed frame via symlink", startedAt: Date()))
+
+        try manager.copyItem(at: sourceURL, to: targetURL)
+        try manager.copyItem(atPath: sourceURL.path + "-wal", toPath: targetURL.path + "-wal")
+        let copiedWALSize = (try manager.attributesOfItem(
+            atPath: targetURL.path + "-wal")[.size] as? NSNumber)?.uint64Value ?? 0
+        XCTAssertGreaterThan(copiedWALSize, 0)
+        XCTAssertFalse(manager.fileExists(atPath: targetURL.path + "-shm"))
+
+        try manager.createSymbolicLink(at: symlinkURL, withDestinationURL: targetURL)
+        try manager.setAttributes([.posixPermissions: 0o500], ofItemAtPath: lockedDir.path)
+        defer { try? manager.setAttributes([.posixPermissions: 0o700], ofItemAtPath: lockedDir.path) }
+
+        var sawImmutableFallback = false
+        XCTAssertThrowsError(
+            try MeetingStore.withReadOnlyInspectionQueue(
+                at: symlinkURL,
+                busyTimeout: MeetingStore.defaultBusyTimeout
+            ) { queue, usedImmutableFallback in
+                if usedImmutableFallback { sawImmutableFallback = true }
+                _ = try queue.read { db in try Int.fetchOne(db, sql: "SELECT COUNT(*) FROM meeting") }
+            }
+        ) { error in
+            XCTAssertEqual((error as? DatabaseError)?.resultCode, .SQLITE_CANTOPEN)
+        }
+        XCTAssertFalse(sawImmutableFallback, "Symlink to non-empty -wal must never fall back to ?immutable=1")
+
+        XCTAssertThrowsError(try MeetingStore(databaseURL: symlinkURL, mode: .readOnly)) { error in
+            XCTAssertEqual(error as? MeetingStoreOpenError, .needsReopen)
+        }
+    }
+
+    func testFailedMigrationOnSidecarlessWALDatabaseRestrictsPersistedSidecarPermissions() async throws {
+        let dbURL = directory.appendingPathComponent("failed-migration-perms.sqlite")
+        var baseMigrator = DatabaseMigrator()
+        baseMigrator.registerMigration("v1_seed") { db in
+            try db.execute(sql: "CREATE TABLE seedRow (id TEXT PRIMARY KEY)")
+            try db.execute(sql: "INSERT INTO seedRow (id) VALUES ('kept')")
+        }
+        let baseStore = try MeetingStore(
+            databaseURL: dbURL,
+            ownsParentDirectory: false,
+            mode: .readWrite(backupBeforeMigration: false),
+            migrator: baseMigrator)
+        _ = await baseStore.checkpoint()
+        try baseStore.database.close()
+
+        let manager = FileManager.default
+        try? manager.removeItem(atPath: dbURL.path + "-wal")
+        try? manager.removeItem(atPath: dbURL.path + "-shm")
+        try manager.setAttributes([.posixPermissions: 0o644], ofItemAtPath: dbURL.path)
+        XCTAssertFalse(manager.fileExists(atPath: dbURL.path + "-wal"))
+        XCTAssertFalse(manager.fileExists(atPath: dbURL.path + "-shm"))
+
+        var failingMigrator = baseMigrator
+        failingMigrator.registerMigration("v2_fail") { _ in
+            throw DatabaseError(resultCode: .SQLITE_ABORT, message: "simulated migration failure")
+        }
+
+        XCTAssertThrowsError(
+            try MeetingStore(
+                databaseURL: dbURL,
+                ownsParentDirectory: false,
+                mode: .readWrite(backupBeforeMigration: false),
+                migrator: failingMigrator)
+        )
+
+        let walPath = dbURL.path + "-wal"
+        let shmPath = dbURL.path + "-shm"
+        XCTAssertTrue(manager.fileExists(atPath: walPath))
+        XCTAssertTrue(manager.fileExists(atPath: shmPath))
+        let dbMode = (try manager.attributesOfItem(atPath: dbURL.path)[.posixPermissions] as? NSNumber)?.intValue
+        let walMode = (try manager.attributesOfItem(atPath: walPath)[.posixPermissions] as? NSNumber)?.intValue
+        let shmMode = (try manager.attributesOfItem(atPath: shmPath)[.posixPermissions] as? NSNumber)?.intValue
+        XCTAssertEqual(dbMode.map { $0 & 0o777 }, 0o600, "Database file must be 0600 even when migration throws")
+        XCTAssertEqual(walMode.map { $0 & 0o777 }, 0o600, "Persisted -wal must be 0600 even when migration throws")
+        XCTAssertEqual(shmMode.map { $0 & 0o777 }, 0o600, "Persisted -shm must be 0600 even when migration throws")
+    }
+
+    func testPreMigrationBackupProducesSingleSelfContainedFileWithoutOrphanedSidecars() throws {
+        let dbURL = directory.appendingPathComponent("clean-backup.sqlite")
+        var baseMigrator = DatabaseMigrator()
+        baseMigrator.registerMigration("v1_seed") { db in
+            try db.execute(sql: "CREATE TABLE seedRow (id TEXT PRIMARY KEY)")
+            try db.execute(sql: "INSERT INTO seedRow (id) VALUES ('kept')")
+        }
+        let store = try MeetingStore(
+            databaseURL: dbURL,
+            ownsParentDirectory: false,
+            mode: .readWrite(backupBeforeMigration: false),
+            migrator: baseMigrator)
+        try store.database.close()
+
+        let backupURL = try MeetingStore.createPreMigrationBackup(of: dbURL, fromVersion: 1)
+        let backupDir = MeetingStore.preMigrationBackupDirectory(for: dbURL)
+        let allEntries = try FileManager.default.contentsOfDirectory(
+            at: backupDir,
+            includingPropertiesForKeys: nil,
+            options: [])
+
+        XCTAssertEqual(
+            allEntries.map(\.lastPathComponent),
+            [backupURL.lastPathComponent],
+            "pre-migration/ must contain only the single .sqlite backup with no orphaned .partial-wal/-shm sidecars")
+
+        let backupQueue = try DatabaseQueue(path: backupURL.path)
+        let journalMode = try backupQueue.read { db in
+            try String.fetchOne(db, sql: "PRAGMA journal_mode")
+        }
+        try backupQueue.close()
+        XCTAssertEqual(journalMode?.lowercased(), "delete")
+    }
+
     private func sha256(of url: URL) throws -> String {
         let data = try Data(contentsOf: url)
         return SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()

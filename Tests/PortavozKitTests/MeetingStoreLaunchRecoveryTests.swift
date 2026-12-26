@@ -153,6 +153,31 @@ final class MeetingStoreLaunchRecoveryTests: XCTestCase {
         try recovered.database.close()
     }
 
+    func testReadOnlyRecoveryCopyPublishesSingleSelfContainedDatabaseWithoutSidecars() async throws {
+        let workspace = try temporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: workspace) }
+        let sourceURL = workspace.appendingPathComponent("wal-source.sqlite")
+        let destinationRoot = try temporaryDirectory(in: workspace, name: "exports")
+        let source = try MeetingStore(databaseURL: sourceURL)
+        try await source.save(Meeting(title: "Self-contained recovery", startedAt: Date()))
+        try source.database.close()
+
+        let copy = try await MeetingStore.makeReadOnlyRecoveryCopy(
+            of: sourceURL,
+            in: destinationRoot,
+            at: Date(timeIntervalSince1970: 1_790_000_400))
+
+        let entries = try FileManager.default.contentsOfDirectory(
+            at: copy,
+            includingPropertiesForKeys: nil,
+            options: [])
+        XCTAssertEqual(
+            entries.map(\.lastPathComponent),
+            ["portavoz.sqlite"],
+            "Recovery directory must contain only the single self-contained database without orphaned sidecars")
+        XCTAssertEqual(try permissions(of: copy.appendingPathComponent("portavoz.sqlite")), 0o600)
+    }
+
     private func temporaryDirectory(
         in root: URL = FileManager.default.temporaryDirectory,
         name: String = "PortavozLaunchRecovery-\(UUID().uuidString)"

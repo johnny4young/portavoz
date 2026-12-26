@@ -302,6 +302,95 @@ final class MeetingStoreConfigurationTests: XCTestCase {
         XCTAssertEqual(walSize, 0)
     }
 
+    func testCheckpointRestoresBusyTimeoutWhenTaskCancelledMidCheckpoint() async throws {
+        let workspace = try temporaryWorkspace()
+        defer { try? FileManager.default.removeItem(at: workspace) }
+        let databaseURL = workspace.appendingPathComponent("checkpoint-cancel-timeout.sqlite")
+
+        let store = try MeetingStore(databaseURL: databaseURL)
+        defer { try? store.database.close() }
+        try await store.save(Meeting(title: "Cancel timeout seed", startedAt: Date()))
+
+        var readerDB: OpaquePointer?
+        XCTAssertEqual(
+            sqlite3_open_v2(databaseURL.path, &readerDB, SQLITE_OPEN_READONLY, nil),
+            SQLITE_OK)
+        defer {
+            if let readerDB {
+                sqlite3_exec(readerDB, "ROLLBACK", nil, nil, nil)
+                sqlite3_close(readerDB)
+            }
+        }
+        XCTAssertEqual(sqlite3_exec(readerDB, "BEGIN; SELECT COUNT(*) FROM meeting;", nil, nil, nil), SQLITE_OK)
+
+        let task = Task {
+            await store.checkpoint(
+                maxAttempts: 1,
+                attemptBusyTimeoutMilliseconds: 500,
+                retryDelay: .milliseconds(50))
+        }
+        try await Task.sleep(for: .milliseconds(100))
+        task.cancel()
+        let cleared = await task.value
+        XCTAssertFalse(cleared)
+
+        let restoredTimeout = try await store.database.write { db in
+            try Int.fetchOne(db, sql: "PRAGMA busy_timeout")
+        }
+        XCTAssertEqual(
+            restoredTimeout,
+            Int(MeetingStore.defaultBusyTimeout * 1_000),
+            "Cancelling checkpoint() mid-flight must restore writer busy_timeout to 5000ms")
+    }
+
+    func testCheckpointFailsFastOnClosedDatabaseAndPreCancelledTask() async throws {
+        let workspace = try temporaryWorkspace()
+        defer { try? FileManager.default.removeItem(at: workspace) }
+
+        let closedURL = workspace.appendingPathComponent("checkpoint-closed.sqlite")
+        let closedStore = try MeetingStore(databaseURL: closedURL)
+        try closedStore.database.close()
+
+        let closedStart = ContinuousClock.now
+        let closedCleared = await closedStore.checkpoint(
+            maxAttempts: 3,
+            attemptBusyTimeoutMilliseconds: 200,
+            retryDelay: .seconds(5))
+        let closedElapsed = ContinuousClock.now - closedStart
+        XCTAssertFalse(closedCleared)
+        XCTAssertLessThan(
+            closedElapsed,
+            .seconds(1),
+            "checkpoint() must not retry non-busy errors on a closed database")
+
+        let liveURL = workspace.appendingPathComponent("checkpoint-precancelled.sqlite")
+        let liveStore = try MeetingStore(databaseURL: liveURL)
+        defer { try? liveStore.database.close() }
+        try await liveStore.save(Meeting(title: "Pre-cancelled seed", startedAt: Date()))
+        let walSizeBefore = (try FileManager.default.attributesOfItem(
+            atPath: liveURL.path + "-wal")[.size] as? NSNumber)?.uint64Value ?? 0
+        XCTAssertGreaterThan(walSizeBefore, 0)
+
+        let preCancelStart = ContinuousClock.now
+        let preCancelled = Task { () -> Bool in
+            withUnsafeCurrentTask { $0?.cancel() }
+            return await liveStore.checkpoint(
+                maxAttempts: 3,
+                attemptBusyTimeoutMilliseconds: 200,
+                retryDelay: .seconds(5))
+        }
+        let preCancelledCleared = await preCancelled.value
+        let preCancelElapsed = ContinuousClock.now - preCancelStart
+        XCTAssertFalse(preCancelledCleared)
+        XCTAssertLessThan(
+            preCancelElapsed,
+            .seconds(1),
+            "checkpoint() must exit immediately when Task.isCancelled is already true")
+        let walSizeAfter = (try FileManager.default.attributesOfItem(
+            atPath: liveURL.path + "-wal")[.size] as? NSNumber)?.uint64Value ?? 0
+        XCTAssertEqual(walSizeAfter, walSizeBefore, "Pre-cancelled checkpoint() must not run attempt 1")
+    }
+
     private func temporaryWorkspace() throws -> URL {
         let workspace = FileManager.default.temporaryDirectory
             .appendingPathComponent("PortavozWALStore-\(UUID().uuidString)", isDirectory: true)
