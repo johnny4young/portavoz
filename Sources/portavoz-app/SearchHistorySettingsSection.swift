@@ -8,7 +8,7 @@ struct SearchHistorySettingsSection: View {
     var body: some View {
         Section("Search history") {
             Toggle("Save recent searches", isOn: persistenceBinding)
-                .disabled(model.isUpdating)
+                .disabled(!model.canEditPersistence)
                 .accessibilityIdentifier("settings-search-history-toggle")
             HStack {
                 Text(savedCountText)
@@ -19,7 +19,7 @@ struct SearchHistorySettingsSection: View {
                 Button("Clear search history", role: .destructive) {
                     Task { @MainActor in await model.clearAll() }
                 }
-                .disabled(model.totalCount == 0 || model.isUpdating)
+                .disabled(!model.canEditPersistence || model.totalCount == 0)
                 .accessibilityIdentifier("settings-search-history-clear")
             }
             if let errorMessage = model.errorMessage {
@@ -35,6 +35,9 @@ struct SearchHistorySettingsSection: View {
         }
         .onChange(of: model.totalCount) { _, count in
             if count == 0 { confirmingDisable = false }
+        }
+        .onChange(of: model.hasLoadedSnapshot) { _, hasLoaded in
+            if !hasLoaded { confirmingDisable = false }
         }
         .confirmationDialog(
             "Stop saving recent searches?",
@@ -60,12 +63,14 @@ struct SearchHistorySettingsSection: View {
         Binding(
             get: { model.isPersistenceEnabled },
             set: { newValue in
-                guard !model.isUpdating, newValue != model.isPersistenceEnabled else { return }
-                if !newValue && model.totalCount > 0 {
-                    confirmingDisable = true
+                switch model.persistenceToggleDecision(for: newValue) {
+                case .ignore:
                     return
+                case .confirmDisable:
+                    confirmingDisable = true
+                case .apply(let enabled):
+                    Task { @MainActor in await model.setPersistenceEnabled(enabled) }
                 }
-                Task { @MainActor in await model.setPersistenceEnabled(newValue) }
             })
     }
 

@@ -505,6 +505,45 @@ final class SearchQueryHistoryStorageTests: XCTestCase {
             "disable-and-clear sentinel remained on disk after closing store")
     }
 
+    func testCancelledRetryDoesNotOrphanNewerScheduledRetry() async throws {
+        let state = ErasureWALCheckpointState()
+        state.recordResult(completed: false)
+
+        let taskA = Task<Void, Never> {
+            try? await Task.sleep(for: .seconds(60))
+        }
+        let tokenA = try XCTUnwrap(state.scheduleRetryIfNeeded { _ in taskA })
+
+        // A concurrent checkpoint succeeds (cancelling A), then a later busy checkpoint schedules B.
+        state.recordResult(completed: true)
+        XCTAssertTrue(taskA.isCancelled)
+
+        state.recordResult(completed: false)
+        let taskB = Task<Void, Never> {
+            try? await Task.sleep(for: .seconds(60))
+        }
+        let tokenB = try XCTUnwrap(state.scheduleRetryIfNeeded { _ in taskB })
+        XCTAssertNotEqual(tokenA, tokenB)
+
+        // Simulate A waking from Task.sleep right as it was cancelled and attempting to claim execution.
+        XCTAssertFalse(
+            state.beginRetryExecution(token: tokenA),
+            "stale retry A must not claim execution or clear retry B")
+
+        // B must remain tracked: a concurrent busy checkpoint must not spawn C, and cancelRetry must cancel B.
+        var spawnedC = false
+        let tokenC = state.scheduleRetryIfNeeded { _ in
+            spawnedC = true
+            return Task<Void, Never> {}
+        }
+        XCTAssertNil(tokenC)
+        XCTAssertFalse(spawnedC, "cancelled retry A must not clear retry B and allow concurrent retry C")
+
+        state.cancelRetry()
+        XCTAssertTrue(taskB.isCancelled, "cancelRetry must still cancel retry B after stale retry A wakes")
+        XCTAssertFalse(state.beginRetryExecution(token: tokenB), "cancelled retry B must not claim execution")
+    }
+
     private func makeTemporaryDatabaseURL(prefix: String) throws -> (root: URL, dbURL: URL) {
         let root = FileManager.default.temporaryDirectory
             .appendingPathComponent("\(prefix)-\(UUID().uuidString)")

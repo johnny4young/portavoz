@@ -5,6 +5,8 @@ final class ErasureWALCheckpointState: @unchecked Sendable {
     private let lock = NSLock()
     private var pending = false
     private var retryTask: Task<Void, Never>?
+    private var activeRetryToken: UInt64?
+    private var nextRetryToken: UInt64 = 0
     private var storedRetryDelay: Duration = .seconds(5)
 
     var isPending: Bool {
@@ -22,6 +24,7 @@ final class ErasureWALCheckpointState: @unchecked Sendable {
             if completed {
                 let task = retryTask
                 retryTask = nil
+                activeRetryToken = nil
                 return task
             }
             return nil
@@ -29,16 +32,27 @@ final class ErasureWALCheckpointState: @unchecked Sendable {
         taskToCancel?.cancel()
     }
 
-    func beginRetryExecution() {
+    /// Claims execution only if `token` still matches the currently tracked retry,
+    /// preventing a cancelled retry from clearing a newer scheduled retry.
+    @discardableResult
+    func beginRetryExecution(token: UInt64) -> Bool {
         lock.withLock {
+            guard activeRetryToken == token else { return false }
             retryTask = nil
+            activeRetryToken = nil
+            return true
         }
     }
 
-    func scheduleRetryIfNeeded(_ makeTask: () -> Task<Void, Never>) {
+    @discardableResult
+    func scheduleRetryIfNeeded(_ makeTask: (UInt64) -> Task<Void, Never>) -> UInt64? {
         lock.withLock {
-            guard pending, retryTask == nil else { return }
-            retryTask = makeTask()
+            guard pending, retryTask == nil else { return nil }
+            nextRetryToken &+= 1
+            let token = nextRetryToken
+            activeRetryToken = token
+            retryTask = makeTask(token)
+            return token
         }
     }
 
@@ -46,6 +60,7 @@ final class ErasureWALCheckpointState: @unchecked Sendable {
         let taskToCancel: Task<Void, Never>? = lock.withLock {
             let task = retryTask
             retryTask = nil
+            activeRetryToken = nil
             return task
         }
         taskToCancel?.cancel()
@@ -113,15 +128,17 @@ extension MeetingStore {
 
         if !completed && scheduleDelayedRetry {
             let delay = checkpointState.retryDelay
-            checkpointState.scheduleRetryIfNeeded {
+            checkpointState.scheduleRetryIfNeeded { token in
                 Task(priority: .utility) { [weak self, checkpointState, delay] in
                     do {
                         try await Task.sleep(for: delay)
                     } catch {
                         return
                     }
-                    checkpointState.beginRetryExecution()
-                    guard !Task.isCancelled, let self else { return }
+                    guard !Task.isCancelled,
+                          checkpointState.beginRetryExecution(token: token),
+                          let self
+                    else { return }
                     _ = await self.checkpointWALForErasureIfPossible(scheduleDelayedRetry: false)
                 }
             }
