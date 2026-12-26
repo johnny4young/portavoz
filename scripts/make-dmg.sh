@@ -38,18 +38,36 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 
+APP_PATH="dist/Portavoz.app"
 if [[ -n "${PORTAVOZ_NOTARY_PROFILE:-}" ]]; then
   if [[ -z "${PORTAVOZ_SIGN_IDENTITY:-}" || "${PORTAVOZ_SIGN_IDENTITY:-}" == "-" ]]; then
     echo "PORTAVOZ_NOTARY_PROFILE requires PORTAVOZ_SIGN_IDENTITY." >&2
     exit 64
   fi
-  SIGN_VERIFY_ARGS=(--identity "$PORTAVOZ_SIGN_IDENTITY" --mode release)
-  if [[ "${PORTAVOZ_ALLOW_LEGACY_SUB_CA:-0}" == "1" ]]; then
+fi
+if [[ -n "${PORTAVOZ_PROVISIONING_PROFILE:-}" ]]; then
+  if [[ -z "${PORTAVOZ_SIGN_IDENTITY:-}" || "${PORTAVOZ_SIGN_IDENTITY:-}" == "-" ]]; then
+    echo "PORTAVOZ_PROVISIONING_PROFILE requires a real signing identity." >&2
+    exit 64
+  fi
+fi
+if [[ -n "${PORTAVOZ_SIGN_IDENTITY:-}" && "${PORTAVOZ_SIGN_IDENTITY:-}" != "-" ]]; then
+  SIGN_VERIFY_MODE=local
+  if [[ -n "${PORTAVOZ_NOTARY_PROFILE:-}" || -n "${PORTAVOZ_PROVISIONING_PROFILE:-}" || "${PORTAVOZ_REQUIRE_CLOUDKIT_PROFILE:-0}" == "1" ]]; then
+    SIGN_VERIFY_MODE=release
+  fi
+  PREFLIGHT_PROFILE="${PORTAVOZ_PROVISIONING_PROFILE:-}"
+  if [[ -z "$PREFLIGHT_PROFILE" && "$SKIP_BUILD" == true && -f "$APP_PATH/Contents/embedded.provisionprofile" ]]; then
+    PREFLIGHT_PROFILE="$APP_PATH/Contents/embedded.provisionprofile"
+  fi
+  SIGN_VERIFY_ARGS=(--identity "$PORTAVOZ_SIGN_IDENTITY" --mode "$SIGN_VERIFY_MODE")
+  if [[ -n "$PREFLIGHT_PROFILE" ]]; then
+    SIGN_VERIFY_ARGS+=(--provisioning-profile "$PREFLIGHT_PROFILE")
+  fi
+  if [[ "$SIGN_VERIFY_MODE" == "release" && "${PORTAVOZ_ALLOW_LEGACY_SUB_CA:-0}" == "1" ]]; then
     SIGN_VERIFY_ARGS+=(--allow-legacy-sub-ca)
   fi
   node scripts/verify_signing_identity.mjs "${SIGN_VERIFY_ARGS[@]}"
-elif [[ -n "${PORTAVOZ_SIGN_IDENTITY:-}" && "${PORTAVOZ_SIGN_IDENTITY:-}" != "-" ]]; then
-  node scripts/verify_signing_identity.mjs --identity "$PORTAVOZ_SIGN_IDENTITY" --mode local
 fi
 
 if [[ "$SKIP_BUILD" == false ]]; then

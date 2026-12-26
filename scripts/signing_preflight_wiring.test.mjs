@@ -175,7 +175,7 @@ test('make-app.sh preflight handles ad-hoc, local, release, legacy override, and
   });
 });
 
-function makeDmgFixture(root, {entries, certs}) {
+function makeDmgFixture(root, {entries, certs, profileXmlByPath = {}}) {
   const repo = join(root, 'repo');
   const scripts = join(repo, 'scripts');
   const bin = join(root, 'bin');
@@ -213,13 +213,14 @@ printf '<plist/>' > dist/Portavoz.app/Contents/Info.plist
   makeExecutable(join(bin, 'hdiutil'), `#!/bin/sh\necho "hdiutil $*" >> "${log}"\nwhile [ $# -gt 1 ]; do shift; done\ntouch "$1"\n`);
   makeExecutable(join(bin, 'shasum'), `#!/bin/sh\necho "0000000000000000000000000000000000000000  $3"\n`);
 
-  installSecurityStub(bin, {entries, certs});
+  installSecurityStub(bin, {entries, certs, profileXmlByPath});
 
   const baseEnv = {...process.env};
   delete baseEnv.PORTAVOZ_SIGN_IDENTITY;
   delete baseEnv.PORTAVOZ_NOTARY_PROFILE;
   delete baseEnv.PORTAVOZ_ALLOW_LEGACY_SUB_CA;
   delete baseEnv.PORTAVOZ_PROVISIONING_PROFILE;
+  delete baseEnv.PORTAVOZ_REQUIRE_CLOUDKIT_PROFILE;
   baseEnv.PATH = `${bin}:${process.env.PATH}`;
   return {repo, log, baseEnv};
 }
@@ -316,6 +317,147 @@ test('make-dmg.sh enforces preflight before build and signs DMG with --timestamp
       assert.equal(res.status, 0, res.stderr);
       assert.match(res.stdout, /mode=release/);
       assert.match(res.stderr, /legacy Developer ID Sub-CA/);
+    }
+
+    // 4. --skip-build + PORTAVOZ_NOTARY_PROFILE rejects mismatched profile before notarytool (explicit env or embedded).
+    {
+      const sub = mkdtempSync(join(root, 'skip-build-env-mismatch-'));
+      const mismatchedProfile = join(sub, 'mismatched.provisionprofile');
+      writeFileSync(mismatchedProfile, 'stub');
+      const {repo, log, baseEnv} = makeDmgFixture(sub, {
+        entries: [{sha1: g2.sha1, name: g2.name}],
+        certs: [g2],
+        profileXmlByPath: {
+          [mismatchedProfile]: makeProvisioningProfilePlist({developerCertificates: [legacy]}),
+        },
+      });
+      mkdirSync(join(repo, 'dist', 'Portavoz.app', 'Contents'), {recursive: true});
+      const res = spawnSync(join(repo, 'scripts', 'make-dmg.sh'), ['--skip-build'], {
+        cwd: repo,
+        encoding: 'utf8',
+        env: {
+          ...baseEnv,
+          PORTAVOZ_SIGN_IDENTITY: g2.sha1,
+          PORTAVOZ_NOTARY_PROFILE: 'notary-test',
+          PORTAVOZ_PROVISIONING_PROFILE: mismatchedProfile,
+        },
+      });
+      assert.equal(res.status, 1, res.stdout + res.stderr);
+      assert.match(res.stderr, /DeveloperCertificates/);
+      assert.equal(existsSync(log), false, 'notarytool must not run when explicit profile mismatches');
+    }
+
+    {
+      const sub = mkdtempSync(join(root, 'skip-build-embedded-mismatch-'));
+      const embeddedRel = 'dist/Portavoz.app/Contents/embedded.provisionprofile';
+      const {repo, log, baseEnv} = makeDmgFixture(sub, {
+        entries: [{sha1: g2.sha1, name: g2.name}],
+        certs: [g2],
+        profileXmlByPath: {
+          [embeddedRel]: makeProvisioningProfilePlist({developerCertificates: [legacy]}),
+        },
+      });
+      mkdirSync(join(repo, 'dist', 'Portavoz.app', 'Contents'), {recursive: true});
+      writeFileSync(join(repo, embeddedRel), 'stub');
+      const res = spawnSync(join(repo, 'scripts', 'make-dmg.sh'), ['--skip-build'], {
+        cwd: repo,
+        encoding: 'utf8',
+        env: {
+          ...baseEnv,
+          PORTAVOZ_SIGN_IDENTITY: g2.sha1,
+          PORTAVOZ_NOTARY_PROFILE: 'notary-test',
+        },
+      });
+      assert.equal(res.status, 1, res.stdout + res.stderr);
+      assert.match(res.stderr, /DeveloperCertificates/);
+      assert.equal(existsSync(log), false, 'notarytool must not run when embedded profile mismatches');
+    }
+
+    {
+      const sub = mkdtempSync(join(root, 'skip-build-embedded-match-'));
+      const embeddedRel = 'dist/Portavoz.app/Contents/embedded.provisionprofile';
+      const {repo, log, baseEnv} = makeDmgFixture(sub, {
+        entries: [{sha1: g2.sha1, name: g2.name}],
+        certs: [g2],
+        profileXmlByPath: {
+          [embeddedRel]: makeProvisioningProfilePlist({developerCertificates: [g2]}),
+        },
+      });
+      mkdirSync(join(repo, 'dist', 'Portavoz.app', 'Contents'), {recursive: true});
+      writeFileSync(join(repo, 'dist', 'Portavoz.app', 'Contents', 'Info.plist'), '<plist/>');
+      writeFileSync(join(repo, embeddedRel), 'stub');
+      const res = spawnSync(join(repo, 'scripts', 'make-dmg.sh'), ['--skip-build'], {
+        cwd: repo,
+        encoding: 'utf8',
+        env: {
+          ...baseEnv,
+          PORTAVOZ_SIGN_IDENTITY: g2.sha1,
+          PORTAVOZ_NOTARY_PROFILE: 'notary-test',
+        },
+      });
+      assert.equal(res.status, 0, res.stderr);
+      assert.match(res.stdout, /mode=release/);
+      assert.match(readFileSync(log, 'utf8'), /xcrun notarytool submit/);
+    }
+
+    // 5. PORTAVOZ_PROVISIONING_PROFILE or PORTAVOZ_REQUIRE_CLOUDKIT_PROFILE=1 without notary profile still uses --mode release.
+    {
+      const sub = mkdtempSync(join(root, 'profile-without-notary-'));
+      const matchingProfile = join(sub, 'matching.provisionprofile');
+      writeFileSync(matchingProfile, 'stub');
+      const {repo, log, baseEnv} = makeDmgFixture(sub, {
+        entries: [{sha1: legacy.sha1, name: legacy.name}],
+        certs: [legacy],
+        profileXmlByPath: {
+          [matchingProfile]: makeProvisioningProfilePlist({developerCertificates: [legacy]}),
+        },
+      });
+      const blocked = spawnSync(join(repo, 'scripts', 'make-dmg.sh'), [], {
+        cwd: repo,
+        encoding: 'utf8',
+        env: {
+          ...baseEnv,
+          PORTAVOZ_SIGN_IDENTITY: legacy.sha1,
+          PORTAVOZ_PROVISIONING_PROFILE: matchingProfile,
+        },
+      });
+      assert.equal(blocked.status, 1, blocked.stdout + blocked.stderr);
+      assert.match(blocked.stderr, /OU=Apple Certification Authority/);
+      assert.equal(existsSync(log), false, 'make-app.sh must not run when legacy cert is blocked in release mode');
+
+      const allowed = spawnSync(join(repo, 'scripts', 'make-dmg.sh'), [], {
+        cwd: repo,
+        encoding: 'utf8',
+        env: {
+          ...baseEnv,
+          PORTAVOZ_SIGN_IDENTITY: legacy.sha1,
+          PORTAVOZ_PROVISIONING_PROFILE: matchingProfile,
+          PORTAVOZ_ALLOW_LEGACY_SUB_CA: '1',
+        },
+      });
+      assert.equal(allowed.status, 0, allowed.stderr);
+      assert.match(allowed.stdout, /mode=release/);
+      assert.match(allowed.stderr, /legacy Developer ID Sub-CA/);
+    }
+
+    {
+      const sub = mkdtempSync(join(root, 'cloudkit-flag-without-notary-'));
+      const {repo, log, baseEnv} = makeDmgFixture(sub, {
+        entries: [{sha1: legacy.sha1, name: legacy.name}],
+        certs: [legacy],
+      });
+      const blocked = spawnSync(join(repo, 'scripts', 'make-dmg.sh'), [], {
+        cwd: repo,
+        encoding: 'utf8',
+        env: {
+          ...baseEnv,
+          PORTAVOZ_SIGN_IDENTITY: legacy.sha1,
+          PORTAVOZ_REQUIRE_CLOUDKIT_PROFILE: '1',
+        },
+      });
+      assert.equal(blocked.status, 1, blocked.stdout + blocked.stderr);
+      assert.match(blocked.stderr, /OU=Apple Certification Authority/);
+      assert.equal(existsSync(log), false);
     }
   });
 });

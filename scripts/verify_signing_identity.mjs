@@ -11,11 +11,12 @@ import {loadPlist} from './ui_host.mjs';
 
 export const DEFAULT_WARN_DAYS = 30;
 export const MS_PER_DAY = 86_400_000;
+export const LEGACY_SUB_CA_NOT_AFTER = new Date('2027-02-01T22:12:15Z');
 
 const SHA1_REGEX = /^[0-9A-Fa-f]{40}$/;
 const ISO_UTC_REGEX = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?Z$/;
 const NON_NEGATIVE_INT_REGEX = /^\d+$/;
-const IDENTITY_LINE_REGEX = /^\s*\d+\)\s+([0-9A-Fa-f]{40})\s+"([^"]+)"(?:\s+\(([^)]+)\))?\s*$/;
+const IDENTITY_LINE_REGEX = /^\s*\d+\)\s+([0-9A-Fa-f]{40})\s+"(.+)"(?:\s+\(([^()]+)\))?\s*$/;
 const PEM_CERT_REGEX = /-----BEGIN CERTIFICATE-----[\s\S]*?-----END CERTIFICATE-----/g;
 
 export class SigningIdentityError extends Error {
@@ -182,10 +183,11 @@ export function classifyIssuer(issuerDn) {
   return 'other';
 }
 
-export function extractProfileCertificateSha1s(plistXml) {
+export function parseProvisioningProfile(plistData) {
   let profile;
   try {
-    profile = loadPlist(Buffer.from(String(plistXml ?? ''), 'utf8'));
+    const raw = Buffer.isBuffer(plistData) ? plistData : Buffer.from(String(plistData ?? ''), 'utf8');
+    profile = loadPlist(raw);
   } catch (error) {
     throw new SigningIdentityError(
       `failed to parse decoded provisioning profile plist: ${error instanceof Error ? error.message : String(error)}`,
@@ -205,7 +207,7 @@ export function extractProfileCertificateSha1s(plistXml) {
   if (!Array.isArray(certs) || certs.length === 0) {
     throw new SigningIdentityError('provisioning profile contains no DeveloperCertificates entries', 1);
   }
-  const sha1s = new Set();
+  const certificateSha1s = new Set();
   for (const rawCert of certs) {
     if (!Buffer.isBuffer(rawCert) || rawCert.length === 0) {
       throw new SigningIdentityError('provisioning profile DeveloperCertificates contains a non-binary or empty entry', 1);
@@ -219,9 +221,17 @@ export function extractProfileCertificateSha1s(plistXml) {
         1,
       );
     }
-    sha1s.add(cert.fingerprint.replace(/:/g, '').toUpperCase());
+    certificateSha1s.add(cert.fingerprint.replace(/:/g, '').toUpperCase());
   }
-  return sha1s;
+  const expirationDate = profile.ExpirationDate;
+  if (!(expirationDate instanceof Date) || !Number.isFinite(expirationDate.getTime())) {
+    throw new SigningIdentityError('provisioning profile has missing or invalid ExpirationDate', 1);
+  }
+  return {certificateSha1s, expirationDate};
+}
+
+export function extractProfileCertificateSha1s(plistData) {
+  return parseProvisioningProfile(plistData).certificateSha1s;
 }
 
 export function validateSigningCertificate({
@@ -232,6 +242,7 @@ export function validateSigningCertificate({
   allowLegacySubCa = false,
   now = new Date(),
   profileCertificateSha1s = null,
+  profileExpirationDate = null,
 }) {
   if (mode !== 'release' && mode !== 'local') {
     throw new SigningIdentityError(`unsupported verification mode: ${mode}`, 64);
@@ -303,6 +314,12 @@ export function validateSigningCertificate({
     if (issuerKind === 'developer-id-g2') {
       // Valid G2 Sub-CA issuer.
     } else if (issuerKind === 'developer-id-legacy') {
+      if (now.getTime() >= LEGACY_SUB_CA_NOT_AFTER.getTime()) {
+        throw new SigningIdentityError(
+          `signing certificate ${entry.sha1} (${subjectCN}) chains to Apple's legacy Developer ID Sub-CA (OU=Apple Certification Authority) which expired on ${LEGACY_SUB_CA_NOT_AFTER.toISOString()}; rotate to a Developer ID Application certificate issued by Developer ID Certification Authority (OU=G2)`,
+          1,
+        );
+      }
       if (allowLegacySubCa) {
         warnings.push(
           `warning: signing certificate ${entry.sha1} (${subjectCN}) chains to Apple's legacy Developer ID Sub-CA (OU=Apple Certification Authority) expiring 2027-02-01; rotate to a Developer ID Application certificate issued by OU=G2 before 2027-02-01 (PORTAVOZ_ALLOW_LEGACY_SUB_CA=1 is temporary).`,
@@ -320,9 +337,25 @@ export function validateSigningCertificate({
       );
     }
   } else if (issuerKind === 'developer-id-legacy') {
+    if (now.getTime() >= LEGACY_SUB_CA_NOT_AFTER.getTime()) {
+      throw new SigningIdentityError(
+        `signing certificate ${entry.sha1} (${subjectCN}) chains to Apple's legacy Developer ID Sub-CA (OU=Apple Certification Authority) which expired on ${LEGACY_SUB_CA_NOT_AFTER.toISOString()}; rotate to a Developer ID Application certificate issued by Developer ID Certification Authority (OU=G2)`,
+        1,
+      );
+    }
     warnings.push(
       `warning: signing certificate ${entry.sha1} (${subjectCN}) chains to Apple's legacy Developer ID Sub-CA (OU=Apple Certification Authority) expiring 2027-02-01; rotate to a G2-issued Developer ID Application certificate before 2027-02-01.`,
     );
+  }
+
+  if (issuerKind === 'developer-id-legacy') {
+    const legacySubCaRemainingMs = LEGACY_SUB_CA_NOT_AFTER.getTime() - now.getTime();
+    if (legacySubCaRemainingMs < warnDays * MS_PER_DAY) {
+      const legacyRemainingDays = Math.floor(legacySubCaRemainingMs / MS_PER_DAY);
+      warnings.push(
+        `warning: Apple's legacy Developer ID Sub-CA (OU=Apple Certification Authority) expires in ${legacyRemainingDays} day(s) on ${LEGACY_SUB_CA_NOT_AFTER.toISOString()}.`,
+      );
+    }
   }
 
   if (profileCertificateSha1s !== null && !profileCertificateSha1s.has(entry.sha1)) {
@@ -330,6 +363,25 @@ export function validateSigningCertificate({
       `provisioning profile DeveloperCertificates does not authorize signing identity ${entry.sha1}; regenerate and download the Developer ID provisioning profile with this certificate`,
       1,
     );
+  }
+
+  if (profileExpirationDate !== null) {
+    if (!(profileExpirationDate instanceof Date) || !Number.isFinite(profileExpirationDate.getTime())) {
+      throw new SigningIdentityError('provisioning profile has missing or invalid ExpirationDate', 1);
+    }
+    if (now.getTime() >= profileExpirationDate.getTime()) {
+      throw new SigningIdentityError(
+        `provisioning profile expired on ${profileExpirationDate.toISOString()}; regenerate and download a new Developer ID provisioning profile`,
+        1,
+      );
+    }
+    const profileRemainingMs = profileExpirationDate.getTime() - now.getTime();
+    if (profileRemainingMs < warnDays * MS_PER_DAY) {
+      const profileRemainingDays = Math.floor(profileRemainingMs / MS_PER_DAY);
+      warnings.push(
+        `warning: provisioning profile expires in ${profileRemainingDays} day(s) on ${profileExpirationDate.toISOString()}.`,
+      );
+    }
   }
 
   const remainingMs = validTo.getTime() - now.getTime();
@@ -347,15 +399,17 @@ export function validateSigningCertificate({
     issuerOU,
     validFrom,
     validTo,
+    profileExpirationDate,
     warnings,
   };
 }
 
 function defaultExecSecurity(args) {
-  return execFileSync('security', args, {
-    encoding: 'utf8',
-    maxBuffer: 16 * 1024 * 1024,
-  });
+  const options = {maxBuffer: 16 * 1024 * 1024};
+  if (args[0] !== 'cms') {
+    options.encoding = 'utf8';
+  }
+  return execFileSync('security', args, options);
 }
 
 function runSecurity(execSecurity, args) {
@@ -396,9 +450,12 @@ export function verifySigningIdentity({
   const cert = extractCertificateBySha1(pemStream, entry.sha1);
 
   let profileCertificateSha1s = null;
+  let profileExpirationDate = null;
   if (provisioningProfile) {
-    const plistXml = runSecurity(execSecurity, ['cms', '-D', '-i', provisioningProfile]);
-    profileCertificateSha1s = extractProfileCertificateSha1s(plistXml);
+    const plistData = runSecurity(execSecurity, ['cms', '-D', '-i', provisioningProfile]);
+    const parsedProfile = parseProvisioningProfile(plistData);
+    profileCertificateSha1s = parsedProfile.certificateSha1s;
+    profileExpirationDate = parsedProfile.expirationDate;
   }
 
   return validateSigningCertificate({
@@ -409,6 +466,7 @@ export function verifySigningIdentity({
     allowLegacySubCa,
     now,
     profileCertificateSha1s,
+    profileExpirationDate,
   });
 }
 

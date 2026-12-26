@@ -591,3 +591,294 @@ test('pure helpers parse DNs, find-identity output, certificate streams, and pro
     g2.sha1,
   );
 });
+
+test('enforces provisioning profile ExpirationDate (fail closed on expired/missing/invalid, warn within warnDays)', () => {
+  withTempDir(dir => {
+    const g2 = makeSyntheticCertificate({
+      notBefore: '2026-01-01T00:00:00Z',
+      notAfter: '2031-01-01T00:00:00Z',
+    });
+    const expiredProfile = join(dir, 'expired.provisionprofile');
+    const boundaryExpiredProfile = join(dir, 'boundary-expired.provisionprofile');
+    const soonProfile = join(dir, 'soon.provisionprofile');
+    const boundaryOkProfile = join(dir, 'boundary-ok.provisionprofile');
+    const missingDateProfile = join(dir, 'missing-date.provisionprofile');
+    const invalidDateProfile = join(dir, 'invalid-date.provisionprofile');
+    for (const p of [
+      expiredProfile,
+      boundaryExpiredProfile,
+      soonProfile,
+      boundaryOkProfile,
+      missingDateProfile,
+      invalidDateProfile,
+    ]) {
+      writeFileSync(p, 'stub');
+    }
+
+    const baseCertTag = `<data>${g2.der.toString('base64')}</data>`;
+    const execSecurity = makeMockSecurity({
+      entries: [{sha1: g2.sha1, name: g2.name}],
+      certs: [g2],
+      profileXmlByPath: {
+        [expiredProfile]: makeProvisioningProfilePlist({
+          developerCertificates: [g2],
+          expirationDate: '2026-12-01T00:00:00Z',
+        }),
+        [boundaryExpiredProfile]: makeProvisioningProfilePlist({
+          developerCertificates: [g2],
+          expirationDate: '2026-12-26T00:00:00Z',
+        }),
+        [soonProfile]: makeProvisioningProfilePlist({
+          developerCertificates: [g2],
+          expirationDate: '2027-01-10T00:00:00Z',
+        }),
+        [boundaryOkProfile]: makeProvisioningProfilePlist({
+          developerCertificates: [g2],
+          expirationDate: '2027-01-25T00:00:00Z',
+        }),
+        [missingDateProfile]: `<plist version="1.0"><dict><key>DeveloperCertificates</key><array>${baseCertTag}</array></dict></plist>`,
+        [invalidDateProfile]: `<plist version="1.0"><dict><key>DeveloperCertificates</key><array>${baseCertTag}</array><key>ExpirationDate</key><date>not-a-date</date></dict></plist>`,
+      },
+    });
+
+    for (const [profilePath, expectedRe] of [
+      [expiredProfile, /provisioning profile expired on 2026-12-01T00:00:00\.000Z/],
+      [boundaryExpiredProfile, /provisioning profile expired on 2026-12-26T00:00:00\.000Z/],
+      [missingDateProfile, /ExpirationDate/],
+      [invalidDateProfile, /ExpirationDate/],
+    ]) {
+      assert.throws(
+        () =>
+          verifySigningIdentity({
+            identity: g2.sha1,
+            mode: 'release',
+            provisioningProfile: profilePath,
+            now: FIXED_NOW,
+            execSecurity,
+          }),
+        error => error instanceof SigningIdentityError && error.exitCode === 1 && expectedRe.test(error.message),
+      );
+    }
+
+    const soon = verifySigningIdentity({
+      identity: g2.sha1,
+      mode: 'release',
+      provisioningProfile: soonProfile,
+      now: FIXED_NOW,
+      execSecurity,
+    });
+    assert.equal(soon.warnings.length, 1);
+    assert.match(soon.warnings[0], /provisioning profile expires in 15 day\(s\) on 2027-01-10T00:00:00\.000Z/);
+
+    const exact30 = verifySigningIdentity({
+      identity: g2.sha1,
+      mode: 'release',
+      provisioningProfile: boundaryOkProfile,
+      now: new Date('2026-12-26T00:00:00Z'),
+      execSecurity,
+    });
+    assert.deepEqual(exact30.warnings, []);
+
+    const under30 = verifySigningIdentity({
+      identity: g2.sha1,
+      mode: 'release',
+      provisioningProfile: boundaryOkProfile,
+      now: new Date('2026-12-26T00:00:01Z'),
+      execSecurity,
+    });
+    assert.equal(under30.warnings.length, 1);
+    assert.match(under30.warnings[0], /provisioning profile expires in 29 day\(s\)/);
+  });
+});
+
+test('CLI decodes binary plist (bplist00) output from security cms without UTF-8 corruption', () => {
+  withTempDir(dir => {
+    const g2 = makeSyntheticCertificate({
+      notBefore: '2026-01-01T00:00:00Z',
+      notAfter: '2027-06-01T00:00:00Z',
+    });
+    const profilePath = join(dir, 'Portavoz.provisionprofile');
+    const bplistPath = join(dir, 'profile.bplist');
+    const xmlPath = join(dir, 'profile.xml');
+    const findIdPath = join(dir, 'find-identity.txt');
+    const pemPath = join(dir, 'certs.pem');
+    // Raw binary bytes invalid in UTF-8; UTF-8 decoding would rewrite them to U+FFFD.
+    const rawBplist = Buffer.concat([Buffer.from('bplist00', 'ascii'), Buffer.from([0xff, 0xfe, 0x00, 0x80])]);
+    writeFileSync(profilePath, 'cms-stub');
+    writeFileSync(bplistPath, rawBplist);
+    writeFileSync(xmlPath, makeProvisioningProfilePlist({developerCertificates: [g2], expirationDate: '2031-01-01T00:00:00Z'}));
+    writeFileSync(findIdPath, formatFindIdentityOutput([{sha1: g2.sha1, name: g2.name}]));
+    writeFileSync(pemPath, g2.pem);
+
+    const securityStub = join(dir, 'security');
+    writeFileSync(
+      securityStub,
+      `#!/bin/sh
+case "$1" in
+  find-identity) cat "${findIdPath}" ;;
+  find-certificate) cat "${pemPath}" ;;
+  cms) cat "${bplistPath}" ;;
+  *) echo "unexpected security args: $*" >&2; exit 2 ;;
+esac
+`,
+      'utf8',
+    );
+    chmodSync(securityStub, 0o755);
+
+    const plutilStub = join(dir, 'plutil');
+    writeFileSync(
+      plutilStub,
+      `#!${process.execPath}
+const fs = require('node:fs');
+const expected = fs.readFileSync(${JSON.stringify(bplistPath)});
+const received = fs.readFileSync(0);
+if (!received.equals(expected)) {
+  process.stderr.write('bplist bytes were corrupted: got ' + received.toString('hex') + '\\n');
+  process.exit(3);
+}
+process.stdout.write(fs.readFileSync(${JSON.stringify(xmlPath)}, 'utf8'));
+`,
+      'utf8',
+    );
+    chmodSync(plutilStub, 0o755);
+
+    const result = spawnSync(
+      process.execPath,
+      [
+        SCRIPT,
+        '--identity',
+        g2.sha1,
+        '--mode',
+        'release',
+        '--provisioning-profile',
+        profilePath,
+        '--now',
+        '2026-12-26T00:00:00Z',
+      ],
+      {
+        encoding: 'utf8',
+        env: {...process.env, PATH: `${dir}:${process.env.PATH}`},
+      },
+    );
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(result.stderr, '');
+  });
+});
+
+test('enforces legacy Sub-CA expiration ceiling (2027-02-01T22:12:15Z) even when leaf validTo is later', () => {
+  const longLivedLegacy = makeSyntheticCertificate({
+    issuer: LEGACY_ISSUER_RDNS,
+    notBefore: '2026-05-12T03:24:42Z',
+    notAfter: '2028-06-01T00:00:00Z',
+  });
+  const execSecurity = makeMockSecurity({
+    entries: [{sha1: longLivedLegacy.sha1, name: longLivedLegacy.name}],
+    certs: [longLivedLegacy],
+  });
+
+  // Past or at legacy Sub-CA expiry: fail closed in both release (--allow-legacy-sub-ca) and local mode.
+  for (const nowIso of ['2027-02-01T22:12:15Z', '2027-02-02T00:00:00Z']) {
+    for (const opts of [
+      {mode: 'release', allowLegacySubCa: true},
+      {mode: 'local', allowLegacySubCa: false},
+    ]) {
+      assert.throws(
+        () =>
+          verifySigningIdentity({
+            identity: longLivedLegacy.sha1,
+            ...opts,
+            now: new Date(nowIso),
+            execSecurity,
+          }),
+        error =>
+          error instanceof SigningIdentityError
+          && error.exitCode === 1
+          && /2027-02-01T22:12:15\.000Z/.test(error.message)
+          && /OU=Apple Certification Authority/.test(error.message),
+      );
+    }
+  }
+
+  // Within warnDays of legacy Sub-CA expiry: warns with remaining Sub-CA days even though leaf has >1 year left.
+  for (const opts of [
+    {mode: 'release', allowLegacySubCa: true},
+    {mode: 'local', allowLegacySubCa: false},
+  ]) {
+    const soon = verifySigningIdentity({
+      identity: longLivedLegacy.sha1,
+      ...opts,
+      now: new Date('2027-01-15T00:00:00Z'),
+      execSecurity,
+    });
+    assert.ok(
+      soon.warnings.some(w => /expires in 17 day\(s\) on 2027-02-01T22:12:15\.000Z/.test(w)),
+      `expected Sub-CA expiry warning in ${JSON.stringify(soon.warnings)}`,
+    );
+  }
+});
+
+test('parses and detects ambiguity for signing identities whose CN contains embedded double quotes', () => {
+  const quotedName = 'Developer ID Application: Acme "Labs" (T1)';
+  const quotedCert = makeSyntheticCertificate({
+    subject: [
+      ['UID', 'T1'],
+      ['CN', quotedName],
+      ['OU', 'T1'],
+      ['O', 'Acme "Labs"'],
+      ['C', 'US'],
+    ],
+    issuer: G2_ISSUER_RDNS,
+  });
+  const quotedCert2 = makeSyntheticCertificate({
+    subject: [
+      ['UID', 'T1'],
+      ['CN', quotedName],
+      ['OU', 'T1'],
+      ['O', 'Acme "Labs"'],
+      ['C', 'US'],
+    ],
+    issuer: G2_ISSUER_RDNS,
+  });
+
+  const parsedWithStatus = parseFindIdentityOutput(
+    formatFindIdentityOutput([
+      {sha1: quotedCert.sha1, name: quotedName},
+      {sha1: quotedCert2.sha1, name: quotedName, status: 'CSSMERR_TP_CERT_REVOKED'},
+    ]),
+  );
+  assert.equal(parsedWithStatus.matching.length, 2);
+  assert.equal(parsedWithStatus.matching[0].name, quotedName);
+  assert.equal(parsedWithStatus.matching[0].status, null);
+  assert.equal(parsedWithStatus.matching[1].name, quotedName);
+  assert.equal(parsedWithStatus.matching[1].status, 'CSSMERR_TP_CERT_REVOKED');
+
+  const ok = verifySigningIdentity({
+    identity: quotedName,
+    mode: 'release',
+    now: FIXED_NOW,
+    execSecurity: makeMockSecurity({
+      entries: [{sha1: quotedCert.sha1, name: quotedName}],
+      certs: [quotedCert],
+    }),
+  });
+  assert.equal(ok.sha1, quotedCert.sha1);
+  assert.equal(ok.subjectCN, parseDistinguishedName(quotedCert.cert.subject).values.get('CN')[0]);
+
+  // Ambiguous quoted CN must fail closed instead of dropping lines.
+  assert.throws(
+    () =>
+      verifySigningIdentity({
+        identity: quotedName,
+        mode: 'release',
+        now: FIXED_NOW,
+        execSecurity: makeMockSecurity({
+          entries: [
+            {sha1: quotedCert.sha1, name: quotedName},
+            {sha1: quotedCert2.sha1, name: quotedName},
+          ],
+          certs: [quotedCert, quotedCert2],
+        }),
+      }),
+    error => error instanceof SigningIdentityError && error.exitCode === 1 && /ambiguous/.test(error.message),
+  );
+});
