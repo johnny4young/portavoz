@@ -882,3 +882,39 @@ test('parses and detects ambiguity for signing identities whose CN contains embe
     error => error instanceof SigningIdentityError && error.exitCode === 1 && /ambiguous/.test(error.message),
   );
 });
+
+test('runSecurity falls back to error.message when error.stderr is an empty or whitespace-only Buffer', () => {
+  withTempDir(dir => {
+    const g2 = makeSyntheticCertificate();
+    const profilePath = join(dir, 'empty-stderr.provisionprofile');
+    writeFileSync(profilePath, 'cms-stub');
+
+    for (const emptyStderr of [Buffer.alloc(0), Buffer.from('   \n')]) {
+      const baseExec = makeMockSecurity({
+        entries: [{sha1: g2.sha1, name: g2.name}],
+        certs: [g2],
+      });
+      assert.throws(
+        () =>
+          verifySigningIdentity({
+            identity: g2.sha1,
+            mode: 'release',
+            provisioningProfile: profilePath,
+            now: FIXED_NOW,
+            execSecurity(args) {
+              if (args[0] === 'cms') {
+                const err = new Error('Command failed: security cms -D -i profile');
+                err.stderr = emptyStderr;
+                throw err;
+              }
+              return baseExec(args);
+            },
+          }),
+        error =>
+          error instanceof SigningIdentityError
+          && error.exitCode === 1
+          && /security cms failed: Command failed: security cms -D -i profile/.test(error.message),
+      );
+    }
+  });
+});

@@ -12,14 +12,29 @@ import {
   makeProvisioningProfilePlist,
   makeSyntheticCertificate,
 } from './signing_test_fixture.mjs';
+import {LEGACY_SUB_CA_NOT_AFTER} from './verify_signing_identity.mjs';
 
 const ROOT = resolve(fileURLToPath(new URL('..', import.meta.url)));
 const MAKE_APP = readFileSync(join(ROOT, 'scripts', 'make-app.sh'), 'utf8');
 const MAKE_DMG = readFileSync(join(ROOT, 'scripts', 'make-dmg.sh'), 'utf8');
 const DAY_MS = 86_400_000;
+const LEGACY_SUB_CA_CUTOFF_MS = LEGACY_SUB_CA_NOT_AFTER.getTime();
 
 function daysFromNow(days) {
   return new Date(Date.now() + days * DAY_MS).toISOString().replace(/\.\d{3}Z$/, 'Z');
+}
+
+function assertLegacyAllowedOrExpired(res, expectedMode, onAllowed = null, onExpired = null) {
+  if (Date.now() < LEGACY_SUB_CA_CUTOFF_MS) {
+    assert.equal(res.status, 0, res.stderr);
+    assert.match(res.stdout, new RegExp(`mode=${expectedMode}`));
+    assert.match(res.stderr, /legacy Developer ID Sub-CA/);
+    if (onAllowed) onAllowed();
+  } else {
+    assert.equal(res.status, 1, res.stdout + res.stderr);
+    assert.match(res.stderr, /legacy Developer ID Sub-CA.*expired on 2027-02-01T22:12:15\.000Z/);
+    if (onExpired) onExpired();
+  }
 }
 
 function withTempDir(fn) {
@@ -126,13 +141,19 @@ test('make-app.sh preflight handles ad-hoc, local, release, legacy override, and
     assert.match(adHoc.stdout, /preflight-ok/);
     assert.equal(existsSync(logPath), false);
 
-    // 2. Ordinary non-'-' identity runs --mode local (warns on legacy, does not fail).
+    // 2. Ordinary non-'-' identity runs --mode local (G2 passes cleanly; legacy warns before Sub-CA expiry, fails on/after).
+    const localG2 = runMakeAppPreflight(binDir, {
+      PORTAVOZ_SIGN_IDENTITY: g2.sha1,
+    });
+    assert.equal(localG2.status, 0, localG2.stderr);
+    assert.match(localG2.stdout, /mode=local/);
+    assert.match(localG2.stdout, /preflight-ok/);
+    assert.equal(localG2.stderr, '');
+
     const localLegacy = runMakeAppPreflight(binDir, {
       PORTAVOZ_SIGN_IDENTITY: legacy.sha1,
     });
-    assert.equal(localLegacy.status, 0, localLegacy.stderr);
-    assert.match(localLegacy.stdout, /mode=local/);
-    assert.match(localLegacy.stderr, /legacy Developer ID Sub-CA/);
+    assertLegacyAllowedOrExpired(localLegacy, 'local');
 
     // 3. PORTAVOZ_REQUIRE_CLOUDKIT_PROFILE=1 without profile exits 64 before verifier.
     const missingProfileReq = runMakeAppPreflight(binDir, {
@@ -160,9 +181,7 @@ test('make-app.sh preflight handles ad-hoc, local, release, legacy override, and
         PORTAVOZ_ALLOW_LEGACY_SUB_CA: '1',
         ...triggerEnv,
       });
-      assert.equal(allowed.status, 0, allowed.stderr);
-      assert.match(allowed.stdout, /mode=release/);
-      assert.match(allowed.stderr, /legacy Developer ID Sub-CA/);
+      assertLegacyAllowedOrExpired(allowed, 'release');
     }
 
     // 5. Mismatched provisioning profile DeveloperCertificates fails before MLX metallib / swift build.
@@ -257,7 +276,25 @@ test('make-dmg.sh enforces preflight before build and signs DMG with --timestamp
       assert.equal(existsSync(log), false, 'make-app.sh and notarytool must not run when preflight fails');
     }
 
-    // 2. Signed non-notarized DMG runs --mode local and signs DMG with --timestamp.
+    // 2. Signed non-notarized DMG runs --mode local and signs DMG with --timestamp (tested with G2 and legacy).
+    {
+      const sub = mkdtempSync(join(root, 'local-g2-'));
+      const {repo, log, baseEnv} = makeDmgFixture(sub, {
+        entries: [{sha1: g2.sha1, name: g2.name}],
+        certs: [g2],
+      });
+      const res = spawnSync(join(repo, 'scripts', 'make-dmg.sh'), [], {
+        cwd: repo,
+        encoding: 'utf8',
+        env: {...baseEnv, PORTAVOZ_SIGN_IDENTITY: g2.sha1},
+      });
+      assert.equal(res.status, 0, res.stderr);
+      assert.match(res.stdout, /mode=local/);
+      assert.equal(res.stderr, '');
+      const calls = readFileSync(log, 'utf8');
+      assert.match(calls, new RegExp(`codesign --force --timestamp --sign ${g2.sha1} dist/Portavoz-1\\.2\\.3\\.dmg`));
+    }
+
     {
       const sub = mkdtempSync(join(root, 'local-'));
       const {repo, log, baseEnv} = makeDmgFixture(sub, {
@@ -269,11 +306,17 @@ test('make-dmg.sh enforces preflight before build and signs DMG with --timestamp
         encoding: 'utf8',
         env: {...baseEnv, PORTAVOZ_SIGN_IDENTITY: legacy.sha1},
       });
-      assert.equal(res.status, 0, res.stderr);
-      assert.match(res.stdout, /mode=local/);
-      assert.match(res.stderr, /legacy Developer ID Sub-CA/);
-      const calls = readFileSync(log, 'utf8');
-      assert.match(calls, new RegExp(`codesign --force --timestamp --sign ${legacy.sha1} dist/Portavoz-1\\.2\\.3\\.dmg`));
+      assertLegacyAllowedOrExpired(
+        res,
+        'local',
+        () => {
+          const calls = readFileSync(log, 'utf8');
+          assert.match(calls, new RegExp(`codesign --force --timestamp --sign ${legacy.sha1} dist/Portavoz-1\\.2\\.3\\.dmg`));
+        },
+        () => {
+          assert.equal(existsSync(log), false, 'make-app.sh must not run when legacy Sub-CA is expired');
+        },
+      );
     }
 
     // 3. Notarized DMG runs --mode release, accepts G2, and forwards override only when set.
@@ -314,9 +357,7 @@ test('make-dmg.sh enforces preflight before build and signs DMG with --timestamp
           PORTAVOZ_ALLOW_LEGACY_SUB_CA: '1',
         },
       });
-      assert.equal(res.status, 0, res.stderr);
-      assert.match(res.stdout, /mode=release/);
-      assert.match(res.stderr, /legacy Developer ID Sub-CA/);
+      assertLegacyAllowedOrExpired(res, 'release');
     }
 
     // 4. --skip-build + PORTAVOZ_NOTARY_PROFILE rejects mismatched profile before notarytool (explicit env or embedded).
@@ -400,6 +441,79 @@ test('make-dmg.sh enforces preflight before build and signs DMG with --timestamp
       assert.match(readFileSync(log, 'utf8'), /xcrun notarytool submit/);
     }
 
+    // 4b. --skip-build prefers the shipped embedded.provisionprofile over PORTAVOZ_PROVISIONING_PROFILE.
+    {
+      const sub = mkdtempSync(join(root, 'skip-build-embedded-precedence-'));
+      const validEnvProfile = join(sub, 'valid-env.provisionprofile');
+      const embeddedRel = 'dist/Portavoz.app/Contents/embedded.provisionprofile';
+      writeFileSync(validEnvProfile, 'stub');
+      const {repo, log, baseEnv} = makeDmgFixture(sub, {
+        entries: [{sha1: g2.sha1, name: g2.name}],
+        certs: [g2],
+        profileXmlByPath: {
+          [validEnvProfile]: makeProvisioningProfilePlist({developerCertificates: [g2]}),
+          [embeddedRel]: makeProvisioningProfilePlist({developerCertificates: [legacy]}),
+        },
+      });
+      mkdirSync(join(repo, 'dist', 'Portavoz.app', 'Contents'), {recursive: true});
+      writeFileSync(join(repo, 'dist', 'Portavoz.app', 'Contents', 'Info.plist'), '<plist/>');
+      writeFileSync(join(repo, embeddedRel), 'stub');
+      const res = spawnSync(join(repo, 'scripts', 'make-dmg.sh'), ['--skip-build'], {
+        cwd: repo,
+        encoding: 'utf8',
+        env: {
+          ...baseEnv,
+          PORTAVOZ_SIGN_IDENTITY: g2.sha1,
+          PORTAVOZ_NOTARY_PROFILE: 'notary-test',
+          PORTAVOZ_PROVISIONING_PROFILE: validEnvProfile,
+        },
+      });
+      assert.equal(res.status, 1, res.stdout + res.stderr);
+      assert.match(res.stderr, /DeveloperCertificates/);
+      assert.equal(existsSync(log), false, 'notarytool must not run when embedded profile mismatches despite matching env var');
+    }
+
+    // 4c. --skip-build with embedded.provisionprofile and no release env vars still promotes to --mode release.
+    {
+      const sub = mkdtempSync(join(root, 'skip-build-embedded-promotes-release-'));
+      const embeddedRel = 'dist/Portavoz.app/Contents/embedded.provisionprofile';
+      const {repo, log, baseEnv} = makeDmgFixture(sub, {
+        entries: [
+          {sha1: g2.sha1, name: g2.name},
+          {sha1: legacy.sha1, name: legacy.name},
+        ],
+        certs: [g2, legacy],
+        profileXmlByPath: {
+          [embeddedRel]: makeProvisioningProfilePlist({developerCertificates: [g2, legacy]}),
+        },
+      });
+      mkdirSync(join(repo, 'dist', 'Portavoz.app', 'Contents'), {recursive: true});
+      writeFileSync(join(repo, 'dist', 'Portavoz.app', 'Contents', 'Info.plist'), '<plist/>');
+      writeFileSync(join(repo, embeddedRel), 'stub');
+      const blocked = spawnSync(join(repo, 'scripts', 'make-dmg.sh'), ['--skip-build'], {
+        cwd: repo,
+        encoding: 'utf8',
+        env: {
+          ...baseEnv,
+          PORTAVOZ_SIGN_IDENTITY: legacy.sha1,
+        },
+      });
+      assert.equal(blocked.status, 1, blocked.stdout + blocked.stderr);
+      assert.match(blocked.stderr, /OU=Apple Certification Authority/);
+      assert.equal(existsSync(log), false, 'DMG packaging must not run when embedded profile triggers release mode and rejects legacy Sub-CA');
+
+      const allowed = spawnSync(join(repo, 'scripts', 'make-dmg.sh'), ['--skip-build'], {
+        cwd: repo,
+        encoding: 'utf8',
+        env: {
+          ...baseEnv,
+          PORTAVOZ_SIGN_IDENTITY: g2.sha1,
+        },
+      });
+      assert.equal(allowed.status, 0, allowed.stderr);
+      assert.match(allowed.stdout, /mode=release/);
+    }
+
     // 5. PORTAVOZ_PROVISIONING_PROFILE or PORTAVOZ_REQUIRE_CLOUDKIT_PROFILE=1 without notary profile still uses --mode release.
     {
       const sub = mkdtempSync(join(root, 'profile-without-notary-'));
@@ -435,9 +549,7 @@ test('make-dmg.sh enforces preflight before build and signs DMG with --timestamp
           PORTAVOZ_ALLOW_LEGACY_SUB_CA: '1',
         },
       });
-      assert.equal(allowed.status, 0, allowed.stderr);
-      assert.match(allowed.stdout, /mode=release/);
-      assert.match(allowed.stderr, /legacy Developer ID Sub-CA/);
+      assertLegacyAllowedOrExpired(allowed, 'release');
     }
 
     {

@@ -52,13 +52,14 @@ if [[ -n "${PORTAVOZ_PROVISIONING_PROFILE:-}" ]]; then
   fi
 fi
 if [[ -n "${PORTAVOZ_SIGN_IDENTITY:-}" && "${PORTAVOZ_SIGN_IDENTITY:-}" != "-" ]]; then
-  SIGN_VERIFY_MODE=local
-  if [[ -n "${PORTAVOZ_NOTARY_PROFILE:-}" || -n "${PORTAVOZ_PROVISIONING_PROFILE:-}" || "${PORTAVOZ_REQUIRE_CLOUDKIT_PROFILE:-0}" == "1" ]]; then
-    SIGN_VERIFY_MODE=release
-  fi
-  PREFLIGHT_PROFILE="${PORTAVOZ_PROVISIONING_PROFILE:-}"
-  if [[ -z "$PREFLIGHT_PROFILE" && "$SKIP_BUILD" == true && -f "$APP_PATH/Contents/embedded.provisionprofile" ]]; then
+  if [[ "$SKIP_BUILD" == true && -f "$APP_PATH/Contents/embedded.provisionprofile" ]]; then
     PREFLIGHT_PROFILE="$APP_PATH/Contents/embedded.provisionprofile"
+  else
+    PREFLIGHT_PROFILE="${PORTAVOZ_PROVISIONING_PROFILE:-}"
+  fi
+  SIGN_VERIFY_MODE=local
+  if [[ -n "${PORTAVOZ_NOTARY_PROFILE:-}" || -n "${PORTAVOZ_PROVISIONING_PROFILE:-}" || "${PORTAVOZ_REQUIRE_CLOUDKIT_PROFILE:-0}" == "1" || -n "$PREFLIGHT_PROFILE" ]]; then
+    SIGN_VERIFY_MODE=release
   fi
   SIGN_VERIFY_ARGS=(--identity "$PORTAVOZ_SIGN_IDENTITY" --mode "$SIGN_VERIFY_MODE")
   if [[ -n "$PREFLIGHT_PROFILE" ]]; then

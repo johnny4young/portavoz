@@ -416,9 +416,10 @@ function runSecurity(execSecurity, args) {
   try {
     return execSecurity(args);
   } catch (error) {
-    const detail = error && typeof error === 'object' && 'stderr' in error && error.stderr
-      ? String(error.stderr).trim()
-      : (error instanceof Error ? error.message : String(error));
+    const stderrText = error && typeof error === 'object' && 'stderr' in error
+      ? String(error.stderr ?? '').trim()
+      : '';
+    const detail = stderrText || (error instanceof Error ? error.message : String(error));
     throw new SigningIdentityError(`security ${args[0]} failed: ${detail}`, 1);
   }
 }

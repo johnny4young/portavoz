@@ -12,6 +12,7 @@ from pathlib import Path
 
 REPOSITORY = Path(__file__).resolve().parents[2]
 SCRIPT = REPOSITORY / "scripts" / "make-release.sh"
+LEGACY_SUB_CA_NOT_AFTER = datetime(2027, 2, 1, 22, 12, 15, tzinfo=timezone.utc)
 
 
 class MakeReleaseTests(unittest.TestCase):
@@ -349,9 +350,14 @@ class MakeReleaseTests(unittest.TestCase):
                 {"PORTAVOZ_SIGN_IDENTITY": sha1, "PORTAVOZ_ALLOW_LEGACY_SUB_CA": "1"},
             )
 
-            self.assertEqual(result.returncode, 0, result.stderr)
-            self.assertIn("legacy Developer ID Sub-CA", result.stderr)
-            self.assertTrue((repository / "build-called").exists())
+            if datetime.now(timezone.utc) < LEGACY_SUB_CA_NOT_AFTER:
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertIn("legacy Developer ID Sub-CA", result.stderr)
+                self.assertTrue((repository / "build-called").exists())
+            else:
+                self.assertEqual(result.returncode, 1, result.stderr)
+                self.assertIn("2027-02-01T22:12:15.000Z", result.stderr)
+                self.assertFalse((repository / "build-called").exists())
 
         with tempfile.TemporaryDirectory() as directory:
             repository = self.make_repository(Path(directory))
