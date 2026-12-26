@@ -145,8 +145,9 @@ ignore_probes=(
   local-ui.xcresult/Info.plist
 )
 
+ignored_probes="$(printf '%s\n' "${ignore_probes[@]}" | git check-ignore --stdin || true)"
 for probe in "${ignore_probes[@]}"; do
-  if ! git check-ignore --quiet "$probe"; then
+  if ! grep -Fxq -- "$probe" <<< "$ignored_probes"; then
     echo "Expected local artifact is not ignored: $probe" >&2
     failures=1
   fi

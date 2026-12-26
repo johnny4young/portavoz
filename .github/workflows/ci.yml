@@ -53,7 +53,14 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Cache checksum-pinned SwiftLint 0.65.0
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/portavoz-swiftlint/swiftlint.zip
+          key: swiftlint-linux-0.65.0-79306a34e5c7cc55
       - name: Strict SwiftLint 0.65.0 from checksum-pinned official archive
+        env:
+          PORTAVOZ_SWIFTLINT_CACHE_DIR: ${{ runner.temp }}/portavoz-swiftlint
         run: scripts/run-ci-swiftlint.sh
 
   scope:

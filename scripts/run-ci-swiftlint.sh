@@ -12,8 +12,28 @@ scratch="$(mktemp -d "${RUNNER_TEMP:-${TMPDIR:-/tmp}}/portavoz-swiftlint.XXXXXX"
 trap 'rm -rf -- "$scratch"' EXIT HUP INT TERM
 
 archive="$scratch/swiftlint.zip"
-curl --fail --location --silent --show-error "$archive_url" --output "$archive"
-printf '%s  %s\n' "$archive_sha256" "$archive" | sha256sum --check --status
+cache_dir="${PORTAVOZ_SWIFTLINT_CACHE_DIR:-}"
+cached_archive=""
+if [[ -n "$cache_dir" ]]; then
+  cached_archive="$cache_dir/swiftlint.zip"
+  if [[ -f "$cached_archive" ]] && printf '%s  %s\n' "$archive_sha256" "$cached_archive" | sha256sum --check --status; then
+    archive="$cached_archive"
+    echo "Reusing cached checksum-verified SwiftLint $version archive."
+  elif [[ -e "$cached_archive" ]]; then
+    echo "Discarding invalid cached SwiftLint archive at $cached_archive." >&2
+    rm -f -- "$cached_archive"
+  fi
+fi
+
+if [[ "$archive" != "$cached_archive" ]]; then
+  curl --fail --location --silent --show-error "$archive_url" --output "$archive"
+  printf '%s  %s\n' "$archive_sha256" "$archive" | sha256sum --check --status
+  if [[ -n "$cache_dir" ]]; then
+    mkdir -p "$cache_dir"
+    cp "$archive" "$cache_dir/swiftlint.zip.tmp.$$"
+    mv -f "$cache_dir/swiftlint.zip.tmp.$$" "$cached_archive"
+  fi
+fi
 unzip -q "$archive" -d "$scratch/unpacked"
 
 mapfile -t executables < <(
