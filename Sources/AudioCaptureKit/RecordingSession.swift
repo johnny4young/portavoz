@@ -74,9 +74,17 @@ public actor RecordingSession {
     private var errors: [AudioChannel: String] = [:]
     private var startedChannels: Set<AudioChannel> = []
     private var reportingSources: [AudioChannel: any CaptureReportingSource] = [:]
+    private enum Lifecycle {
+        case idle
+        case starting
+        case recording
+        case stopping
+    }
+
     private var failures: [AudioChannel: CaptureFailure] = [:]
     private let systemLiveness: SystemCaptureLivenessMonitor
-    public private(set) var isRecording = false
+    private var lifecycle: Lifecycle = .idle
+    public var isRecording: Bool { lifecycle == .recording }
 
     public init(outputDirectory: URL) {
         self.outputDirectory = outputDirectory
@@ -116,16 +124,17 @@ public actor RecordingSession {
         onLevel: (@Sendable (PersistedAudioLevel) -> Void)? = nil,
         onHealthEvent: (@Sendable (RecordingCaptureHealthEvent) -> Void)? = nil
     ) async throws {
-        guard !isRecording else { return }
-        try FileManager.default.createDirectory(
-            at: outputDirectory,
-            withIntermediateDirectories: true,
-            attributes: [.posixPermissions: 0o700])
-        // `attributes` only applies to a folder this call creates.
-        try? FileManager.default.setAttributes(
-            [.posixPermissions: 0o700], ofItemAtPath: outputDirectory.path)
-
+        guard lifecycle == .idle else { return }
+        lifecycle = .starting
         do {
+            try FileManager.default.createDirectory(
+                at: outputDirectory,
+                withIntermediateDirectories: true,
+                attributes: [.posixPermissions: 0o700])
+            // `attributes` only applies to a folder this call creates.
+            try? FileManager.default.setAttributes(
+                [.posixPermissions: 0o700], ofItemAtPath: outputDirectory.path)
+
             let sessionClock = HostClock(anchorHostTime: mach_absolute_time())
             for source in newSources {
                 let channel = source.channel
@@ -152,13 +161,11 @@ public actor RecordingSession {
             }
             systemLiveness.markStarted(channels: startedChannels)
         } catch {
-            // Startup is all-or-nothing: if mic starts but the system tap fails
-            // (or any later source fails), release the sources that are already
-            // live so we never leave privacy-sensitive capture running.
-            _ = await stop()
+            // Startup is all-or-nothing: release already-live sources before throwing.
+            _ = await stopSession(allowFromStarting: true)
             throw error
         }
-        isRecording = true
+        lifecycle = .recording
     }
 
     private func makeConsumer(
@@ -276,8 +283,68 @@ public actor RecordingSession {
 
     /// Stops all sources, drains pending chunks, and reports what was written.
     public func stop() async -> Summary {
-        // Claim teardown before suspension. A simultaneous consumer failure
-        // must not stop the same producer again while global Stop owns it.
+        await stopSession(allowFromStarting: false)
+    }
+
+    private struct StoppedSessionSnapshot {
+        let frames: [AudioChannel: Int64]
+        let seconds: [AudioChannel: TimeInterval]
+        let stagingURLs: [AudioChannel: URL]
+        let peaks: [AudioChannel: Float]
+        let rms: [AudioChannel: Float]
+        let errors: [AudioChannel: String]
+        let failures: [AudioChannel: CaptureFailure]
+        let startedChannels: Set<AudioChannel>
+        let reportingSources: [AudioChannel: any CaptureReportingSource]
+    }
+
+    private func takeStoppedSessionSnapshot() -> StoppedSessionSnapshot {
+        var frames: [AudioChannel: Int64] = [:]
+        var seconds: [AudioChannel: TimeInterval] = [:]
+        for (channel, writer) in writers {
+            frames[channel] = Int64(writer.framesWritten)
+            seconds[channel] = writer.secondsWritten
+        }
+        let snapshot = StoppedSessionSnapshot(
+            frames: frames,
+            seconds: seconds,
+            stagingURLs: writers.mapValues(\.url),
+            peaks: peaks,
+            rms: rms,
+            errors: errors,
+            failures: failures,
+            startedChannels: startedChannels,
+            reportingSources: reportingSources)
+        sources.removeAll()
+        for writer in writers.values { writer.close() }
+        writers.removeAll()
+        consumers.removeAll()
+        peaks.removeAll()
+        rms.removeAll()
+        errors.removeAll()
+        failures.removeAll()
+        startedChannels.removeAll()
+        reportingSources.removeAll()
+        systemLiveness.reset()
+        return snapshot
+    }
+
+    private func stopSession(allowFromStarting: Bool) async -> Summary {
+        guard lifecycle == .recording || (allowFromStarting && lifecycle == .starting) else {
+            return Summary(
+                files: [:],
+                framesWritten: [:],
+                secondsWritten: [:],
+                peaks: [:],
+                rms: [:],
+                publishedFiles: [:],
+                errors: [:],
+                captureReport: nil)
+        }
+        lifecycle = .stopping
+        defer { lifecycle = .idle }
+
+        // Claim teardown before suspension so consumer failures cannot double-stop.
         let retiring = sources
         sources.removeAll()
         for owned in retiring.values {
@@ -287,61 +354,39 @@ public actor RecordingSession {
             await consumer.value
         }
 
-        var frames: [AudioChannel: Int64] = [:]
-        var seconds: [AudioChannel: TimeInterval] = [:]
-        for (channel, writer) in writers {
-            frames[channel] = Int64(writer.framesWritten)
-            seconds[channel] = writer.secondsWritten
-        }
-
-        // Capture only value snapshots before releasing every AVAudioFile.
-        // Publication happens after those handles close.
-        let stagingURLs = writers.mapValues(\.url)
-        let measuredPeaks = peaks
-        let measuredRMS = rms
-
-        sources.removeAll()
-        for writer in writers.values { writer.close() }
-        writers.removeAll()
-        consumers.removeAll()
-        isRecording = false
-
-        // Header inspection, size reads, SHA-256, and publication are bounded
-        // in memory but proportional to recording length. Keep blocking file
-        // work on a utility DispatchQueue rather than Swift's cooperative
-        // executor so closing a multi-hour call cannot delay unrelated tasks.
+        let snapshot = takeStoppedSessionSnapshot()
         let publication = await CapturePublicationWorker.publish(
-            stagingURLs: stagingURLs,
+            stagingURLs: snapshot.stagingURLs,
             outputDirectory: outputDirectory,
-            peaks: measuredPeaks,
-            rms: measuredRMS)
+            peaks: snapshot.peaks,
+            rms: snapshot.rms)
+        var sessionErrors = snapshot.errors
         for (channel, error) in publication.errors {
-            errors[channel] = errors[channel].map { "\($0); \(error)" } ?? error
+            sessionErrors[channel] = sessionErrors[channel].map { "\($0); \(error)" } ?? error
         }
-        let captureReport = captureReport(frames: frames, publicationErrors: Set(publication.errors.keys))
-        let summary = Summary(
+        let report = captureReport(
+            frames: snapshot.frames,
+            publicationErrors: Set(publication.errors.keys),
+            startedChannels: snapshot.startedChannels,
+            failures: snapshot.failures,
+            reportingSources: snapshot.reportingSources)
+        return Summary(
             files: publication.files,
-            framesWritten: frames,
-            secondsWritten: seconds,
-            peaks: measuredPeaks,
-            rms: measuredRMS,
+            framesWritten: snapshot.frames,
+            secondsWritten: snapshot.seconds,
+            peaks: snapshot.peaks,
+            rms: snapshot.rms,
             publishedFiles: publication.publishedFiles,
-            errors: errors,
-            captureReport: captureReport)
-
-        peaks.removeAll()
-        rms.removeAll()
-        errors.removeAll()
-        failures.removeAll()
-        startedChannels.removeAll()
-        reportingSources.removeAll()
-        systemLiveness.reset()
-
-        return summary
+            errors: sessionErrors,
+            captureReport: report)
     }
 
     private func captureReport(
-        frames: [AudioChannel: Int64], publicationErrors: Set<AudioChannel>
+        frames: [AudioChannel: Int64],
+        publicationErrors: Set<AudioChannel>,
+        startedChannels: Set<AudioChannel>,
+        failures: [AudioChannel: CaptureFailure],
+        reportingSources: [AudioChannel: any CaptureReportingSource]
     ) -> CaptureReport? {
         let channelReports = startedChannels.map { channel in
             let producer = reportingSources[channel]?.captureReport

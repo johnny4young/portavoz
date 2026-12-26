@@ -141,6 +141,7 @@ public enum AskWebURLValidator {
             guard url.scheme?.lowercased() == "https",
                   url.port == nil || url.port == 443,
                   destination.scope == .remote,
+                  hasPublicMultiLabelDomain(host),
                   !isLiteralIPAddress(host),
                   !isPrivateName(host)
             else { throw AskWebRetrievalError.blockedURL }
@@ -176,16 +177,19 @@ public enum AskWebURLValidator {
             || host == "localhost"
     }
 
+    private static func hasPublicMultiLabelDomain(_ host: String) -> Bool {
+        let labels = host.split(separator: ".", omittingEmptySubsequences: false)
+        guard labels.count >= 2,
+              labels.allSatisfy({ !$0.isEmpty }),
+              let tld = labels.last,
+              tld.contains(where: \.isLetter)
+        else { return false }
+        return true
+    }
+
     private static func isLiteralIPAddress(_ host: String) -> Bool {
         if host.contains(":") { return true }
-        let components = host.split(
-            separator: ".",
-            omittingEmptySubsequences: false)
-        return components.count == 4
-            && components.allSatisfy { component in
-                guard let value = Int(component) else { return false }
-                return value >= 0 && value <= 255
-            }
+        return DataEgressDestination.parseIPv4Literal(host) != nil
     }
 }
 

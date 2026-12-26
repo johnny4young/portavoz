@@ -84,9 +84,15 @@ final class MeetingSyncModel {
         await client.exposure()
     }
 
+    private var startRequested = false
+
     func start() async {
         guard !didStart else { return }
         didStart = true
+        if isBusy {
+            startRequested = true
+            return
+        }
         await perform(workloadClass: .maintenance) {
             await self.client.resumeIfConsented()
         }
@@ -221,6 +227,14 @@ private extension MeetingSyncModel {
     }
 
     func drainRequestedWork() async {
+        if startRequested {
+            startRequested = false
+            await perform(workloadClass: .maintenance) {
+                await self.client.resumeIfConsented()
+            }
+            hasLoadedState = true
+            return
+        }
         if !queuedActions.isEmpty {
             let action = queuedActions.removeFirst()
             await performAction(action)

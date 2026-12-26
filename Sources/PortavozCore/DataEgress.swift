@@ -25,18 +25,97 @@ public struct DataEgressDestination: Equatable, Sendable {
             host.removeLast()
         }
         while host.hasSuffix(".") { host.removeLast() }
-        if host == "localhost" || host.hasSuffix(".localhost") || host == "::1" {
+        if host == "localhost" || host.hasSuffix(".localhost") || isIPv6Loopback(host) {
             return .localDevice
         }
-        let octets = host.split(separator: ".", omittingEmptySubsequences: false)
-        guard octets.count == 4,
-              octets.allSatisfy({ octet in
-                  guard let value = Int(octet) else { return false }
-                  return value >= 0 && value <= 255
-              }),
-              octets.first == "127"
-        else { return .remote }
-        return .localDevice
+        if let ipv4 = parseIPv4Literal(host), (ipv4 >> 24) == 127 {
+            return .localDevice
+        }
+        return .remote
+    }
+
+    /// Parses dotted-quad, shorthand, integer, octal, or hex IPv4 literals
+    /// following POSIX `inet_aton` rules.
+    static func parseIPv4Literal(_ host: String) -> UInt32? {
+        guard !host.isEmpty else { return nil }
+        let parts = host.split(separator: ".", omittingEmptySubsequences: false)
+        guard (1...4).contains(parts.count) else { return nil }
+        var values: [UInt64] = []
+        values.reserveCapacity(parts.count)
+        for part in parts {
+            guard let parsed = parseIPv4Part(part) else { return nil }
+            values.append(parsed)
+        }
+        let maxLast: [UInt64] = [0xFFFF_FFFF, 0xFF_FFFF, 0xFFFF, 0xFF]
+        guard let last = values.last, last <= maxLast[values.count - 1],
+              values.dropLast().allSatisfy({ $0 <= 0xFF })
+        else { return nil }
+        var address = last
+        for (index, value) in values.dropLast().enumerated() {
+            address |= value << UInt64(24 - index * 8)
+        }
+        return UInt32(address)
+    }
+
+    private static func parseIPv4Part(_ part: Substring) -> UInt64? {
+        guard !part.isEmpty else { return nil }
+        if part.hasPrefix("0x") {
+            let digits = part.dropFirst(2)
+            guard !digits.isEmpty, digits.allSatisfy(\.isHexDigit) else { return nil }
+            return UInt64(digits, radix: 16)
+        }
+        if part.count > 1 && part.hasPrefix("0") {
+            let digits = part.dropFirst()
+            guard digits.allSatisfy({ $0 >= "0" && $0 <= "7" }) else { return nil }
+            return UInt64(digits, radix: 8)
+        }
+        guard part.allSatisfy({ $0 >= "0" && $0 <= "9" }) else { return nil }
+        return UInt64(part, radix: 10)
+    }
+
+    private static func isIPv6Loopback(_ host: String) -> Bool {
+        guard host.contains(":") else { return false }
+        let stripped = host.split(separator: "%", maxSplits: 1).first.map(String.init) ?? host
+        if stripped.hasPrefix("::ffff:") {
+            let suffix = String(stripped.dropFirst("::ffff:".count))
+            if let ipv4 = parseIPv4Literal(suffix) {
+                return (ipv4 >> 24) == 127
+            }
+            let hexParts = suffix.split(separator: ":", omittingEmptySubsequences: false)
+            if hexParts.count == 2,
+               let high = UInt16(hexParts[0], radix: 16),
+               UInt16(hexParts[1], radix: 16) != nil {
+                return (high >> 8) == 127
+            }
+            return false
+        }
+        guard let groups = expandIPv6Groups(stripped) else { return false }
+        return groups.dropLast().allSatisfy { $0 == 0 } && groups.last == 1
+    }
+
+    private static func expandIPv6Groups(_ host: String) -> [UInt16]? {
+        let halves = host.components(separatedBy: "::")
+        guard halves.count <= 2 else { return nil }
+        func parseGroups(_ text: String) -> [UInt16]? {
+            if text.isEmpty { return [] }
+            let tokens = text.split(separator: ":", omittingEmptySubsequences: false)
+            var result: [UInt16] = []
+            for token in tokens {
+                guard !token.isEmpty, token.count <= 4, let value = UInt16(token, radix: 16) else {
+                    return nil
+                }
+                result.append(value)
+            }
+            return result
+        }
+        guard let left = parseGroups(halves[0]) else { return nil }
+        if halves.count == 1 {
+            return left.count == 8 ? left : nil
+        }
+        guard let right = parseGroups(halves[1]) else { return nil }
+        let missing = 8 - (left.count + right.count)
+        guard missing >= 1 else { return nil }
+        return left + Array(repeating: UInt16(0), count: missing) + right
     }
 }
 

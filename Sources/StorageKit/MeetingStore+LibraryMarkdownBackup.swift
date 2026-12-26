@@ -370,7 +370,7 @@ extension MeetingStore {
         guard let core = try fetchMeetingReviewCore(meeting.id, in: database) else {
             throw MeetingMarkdownBackupSnapshotError.missingAggregate
         }
-        let summary = try? generalSummarySnapshot(
+        let summary = try generalSummarySnapshot(
             meetingID: meeting.id,
             in: database)
         return MeetingMarkdownBackupSnapshot(

@@ -135,7 +135,15 @@ final class LibraryModel {
     /// observe and render it, but cannot mutate feature state directly.
     struct State {
         fileprivate(set) var loadPhase: LoadPhase = .idle
-        fileprivate(set) var meetings: [Meeting] = []
+        fileprivate(set) var meetings: [Meeting] = [] {
+            didSet {
+                meetingDatesByID = Dictionary(
+                    meetings.map { ($0.id, $0.startedAt) },
+                    uniquingKeysWith: { _, latest in latest })
+            }
+        }
+        /// Meetings indexed by ID for Today provenance date formatting.
+        fileprivate(set) var meetingDatesByID: [MeetingID: Date] = [:]
         fileprivate(set) var meetingsRead = false
         fileprivate(set) var voiceStrips: [MeetingID: VoiceStripColumns] = [:]
         fileprivate(set) var voiceSources: [MeetingID: VoiceStripSource] = [:]
@@ -183,11 +191,6 @@ final class LibraryModel {
         /// Only once the meetings read succeeds, so launch does not flash it
         /// and an unreadable store is not worded as an empty one.
         var showsNoMeetings: Bool { meetingsRead && meetings.isEmpty }
-
-        /// Meetings indexed by ID for Today provenance date formatting.
-        var meetingDatesByID: [MeetingID: Date] {
-            Dictionary(uniqueKeysWithValues: meetings.map { ($0.id, $0.startedAt) })
-        }
 
         /// Pick up where you left off; rows carry no progress until positions load.
         var pickUpRows: [TodayPickUp.Row] {

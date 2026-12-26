@@ -94,9 +94,10 @@ public enum MeetingBundleArchive {
             to: stageURL)
 
         if manager.fileExists(atPath: destinationURL.path) {
-            try manager.removeItem(at: destinationURL)
+            _ = try manager.replaceItemAt(destinationURL, withItemAt: stageURL)
+        } else {
+            try manager.moveItem(at: stageURL, to: destinationURL)
         }
-        try manager.moveItem(at: stageURL, to: destinationURL)
         try? manager.setAttributes([.posixPermissions: 0o600], ofItemAtPath: destinationURL.path)
     }
 

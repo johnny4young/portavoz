@@ -25,12 +25,12 @@ final class AudioStorageMaintenanceModel {
     private let observesWake: Bool
 
     private var started = false
-    private var sweepTask: Task<Void, Never>?
-    private var periodicLoop: Task<Void, Never>?
-    private var continuationTask: Task<Void, Never>?
+    nonisolated(unsafe) private var sweepTask: Task<Void, Never>?
+    nonisolated(unsafe) private var periodicLoop: Task<Void, Never>?
+    nonisolated(unsafe) private var continuationTask: Task<Void, Never>?
     private var rerunRequested = false
     private var resumeAfterYield = false
-    private var wakeObserver: (any NSObjectProtocol)?
+    nonisolated(unsafe) private var wakeObserver: (any NSObjectProtocol)?
 
     init(
         isDisabled: Bool,
@@ -65,10 +65,23 @@ final class AudioStorageMaintenanceModel {
         scheduleSweep()
     }
 
+    private var sweepGeneration: UInt64 = 0
+
+    deinit {
+        if let wakeObserver {
+            NSWorkspace.shared.notificationCenter.removeObserver(wakeObserver)
+        }
+        periodicLoop?.cancel()
+        continuationTask?.cancel()
+        sweepTask?.cancel()
+    }
+
     /// Cancels timers and removes the wake observer.
     func stop() {
         started = false
         rerunRequested = false
+        resumeAfterYield = false
+        sweepGeneration &+= 1
         if let wakeObserver {
             NSWorkspace.shared.notificationCenter.removeObserver(wakeObserver)
             self.wakeObserver = nil
@@ -128,6 +141,8 @@ final class AudioStorageMaintenanceModel {
 
     private func startSweepTask() {
         rerunRequested = false
+        sweepGeneration &+= 1
+        let generation = sweepGeneration
         let execute = runSweep
         sweepTask = Task(priority: .utility) { @MainActor [weak self] in
             guard let self else { return }
@@ -145,14 +160,15 @@ final class AudioStorageMaintenanceModel {
                 result = nil
             } catch {
                 Self.logger.error(
-                    "Audio storage maintenance sweep failed: \(error.localizedDescription, privacy: .public)")
+                    "Audio storage maintenance sweep failed: \(error.localizedDescription, privacy: .private)")
                 result = nil
             }
-            self.finishSweep(result: result)
+            self.finishSweep(result: result, generation: generation)
         }
     }
 
-    private func finishSweep(result: AudioStorageMaintenanceResult?) {
+    private func finishSweep(result: AudioStorageMaintenanceResult?, generation: UInt64) {
+        guard sweepGeneration == generation else { return }
         sweepTask = nil
         if let result, result.didMutateStorage {
             onStorageMutated()

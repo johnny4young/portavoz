@@ -13,6 +13,9 @@ public enum AudioTailTrimmer {
     /// Writes each file cut at `cutoff` seconds and returns the verified copies
     /// in the same order. Nothing is left behind on failure or cancellation.
     public static func stage(_ files: [URL], cutoff: TimeInterval) async throws -> [URL] {
+        guard cutoff.isFinite, cutoff > 0 else {
+            throw AudioTailTrimmerError.verificationFailed("invalid cutoff")
+        }
         var staged: [URL] = []
         do {
             for file in files {

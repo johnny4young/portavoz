@@ -69,6 +69,7 @@ extension MeetingStore {
         var columns = stored.columns
         let clock = ContinuousClock()
         for start in stride(from: 0, to: stored.missing.count, by: Self.voiceColumnsRebuildChunk) {
+            try Task.checkCancellation()
             let chunk = Array(stored.missing[start..<min(stored.missing.count, start + Self.voiceColumnsRebuildChunk)])
             let began = clock.now
             let rebuilt = try await database.write { db in

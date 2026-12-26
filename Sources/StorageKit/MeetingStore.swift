@@ -480,10 +480,21 @@ public final class MeetingStore: Sendable {
     }
 
     public func save(_ segments: [TranscriptSegment]) async throws {
+        guard !segments.isEmpty else { return }
         try await database.write { db in
             let now = Date()
+            var existingByID: [String: SegmentRecord] = [:]
+            existingByID.reserveCapacity(segments.count)
+            let allKeys = segments.map(\.id.uuidString)
+            for start in stride(from: 0, to: allKeys.count, by: 500) {
+                let chunk = Array(allKeys[start..<min(allKeys.count, start + 500)])
+                for record in try SegmentRecord.fetchAll(db, keys: chunk) {
+                    existingByID[record.id] = record
+                }
+            }
             for segment in segments {
-                let existing = try SegmentRecord.fetchOne(db, key: segment.id.uuidString)
+                let key = segment.id.uuidString
+                let existing = existingByID[key]
                 var record = SegmentRecord(
                     segment, createdAt: existing?.createdAt ?? now, updatedAt: now)
                 record.deletedAt = existing?.deletedAt
@@ -496,6 +507,7 @@ public final class MeetingStore: Sendable {
                 try record.save(db)
                 try Self.syncSegmentWordsOnDirectSave(
                     segment, saved: record, existing: existing, in: db)
+                existingByID[key] = record
             }
         }
     }

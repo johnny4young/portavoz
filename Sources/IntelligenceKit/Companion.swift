@@ -58,6 +58,8 @@ public enum QuestionHeuristic {
 /// tested without the model. A companion card only earns its place when the
 /// model actually answered: filler is worse than nothing on a glanceable panel.
 public enum CompanionAnswer {
+    private static let passageCitationRegex = try? NSRegularExpression(pattern: #"\[(\d+)\]"#)
+
     /// Zero-based passage positions explicitly cited as `[N]`, in first-use
     /// order. Unknown, out-of-range, and repeated markers are ignored.
     public static func citedPassageIndexes(
@@ -65,7 +67,7 @@ public enum CompanionAnswer {
         passageCount: Int
     ) -> [Int] {
         guard passageCount > 0,
-              let expression = try? NSRegularExpression(pattern: #"\[(\d+)\]"#)
+              let expression = Self.passageCitationRegex
         else { return [] }
         let range = NSRange(raw.startIndex..<raw.endIndex, in: raw)
         var seen: Set<Int> = []

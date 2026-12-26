@@ -185,18 +185,28 @@ private extension MeetingStore {
         in db: Database
     ) throws {
         let key = meetingID.rawValue.uuidString
-        for speaker in speakers {
-            if let existing = try SpeakerRecord.fetchOne(
+        let speakerKeys = speakers.map(\.id.rawValue.uuidString)
+        for start in stride(from: 0, to: speakerKeys.count, by: 500) {
+            let chunk = Array(speakerKeys[start..<min(speakerKeys.count, start + 500)])
+            let placeholders = Array(repeating: "?", count: chunk.count).joined(separator: ",")
+            let conflict = try Bool.fetchOne(
                 db,
-                key: speaker.id.rawValue.uuidString),
-                existing.meetingID != key {
+                sql: "SELECT EXISTS(SELECT 1 FROM speaker WHERE id IN (\(placeholders)) AND meetingID != ?)",
+                arguments: StatementArguments(chunk + [key])) ?? false
+            if conflict {
                 throw StorageError.invalidRefinedMeeting(
                     "cannot move an existing speaker between meetings")
             }
         }
-        for segment in segments {
-            if let existing = try SegmentRecord.fetchOne(db, key: segment.id.uuidString),
-                existing.meetingID != key {
+        let segmentKeys = segments.map(\.id.uuidString)
+        for start in stride(from: 0, to: segmentKeys.count, by: 500) {
+            let chunk = Array(segmentKeys[start..<min(segmentKeys.count, start + 500)])
+            let placeholders = Array(repeating: "?", count: chunk.count).joined(separator: ",")
+            let conflict = try Bool.fetchOne(
+                db,
+                sql: "SELECT EXISTS(SELECT 1 FROM segment WHERE id IN (\(placeholders)) AND meetingID != ?)",
+                arguments: StatementArguments(chunk + [key])) ?? false
+            if conflict {
                 throw StorageError.invalidRefinedMeeting(
                     "cannot move an existing segment between meetings")
             }

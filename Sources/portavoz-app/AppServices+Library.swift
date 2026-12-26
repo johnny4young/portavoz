@@ -58,7 +58,11 @@ extension AppServices: LibraryModelClient {
                         let lexicalHits = lexical.map(makeApplicationSearchHit)
                         continuation.yield(lexicalHits)
                         if semanticHits == nil {
-                            semanticHits = await semanticTask.value
+                            semanticHits = await withTaskCancellationHandler {
+                                await semanticTask.value
+                            } onCancel: {
+                                semanticTask.cancel()
+                            }
                         }
                         continuation.yield(fuseLibrarySearch(
                             lexical: lexicalHits,
