@@ -28,7 +28,18 @@ extension MeetingStore {
     public static func preMigrationBackupSummary(for databaseURL: URL) -> PreMigrationBackupSummary {
         let manager = FileManager.default
         let directory = preMigrationBackupDirectory(for: databaseURL)
-        guard manager.fileExists(atPath: directory.path) else { return .empty }
+        switch preMigrationDirectoryKind(at: directory) {
+        case .missing:
+            return .empty
+        case .nonDirectory, .inaccessible:
+            return PreMigrationBackupSummary(
+                backups: [],
+                leftoverFileCount: 0,
+                leftoverBytes: 0,
+                isReadable: false)
+        case .directory:
+            break
+        }
         let allURLs: [URL]
         do {
             allURLs = try manager.contentsOfDirectory(
@@ -60,7 +71,14 @@ extension MeetingStore {
     public static func deletePreMigrationBackups(for databaseURL: URL) -> PreMigrationBackupDeletionResult {
         let manager = FileManager.default
         let directory = preMigrationBackupDirectory(for: databaseURL)
-        guard manager.fileExists(atPath: directory.path) else { return .none }
+        switch preMigrationDirectoryKind(at: directory) {
+        case .missing:
+            return .none
+        case .nonDirectory, .inaccessible:
+            return PreMigrationBackupDeletionResult(removedCount: 0, failedCount: 1)
+        case .directory:
+            break
+        }
         let allURLs: [URL]
         do {
             allURLs = try manager.contentsOfDirectory(
@@ -77,23 +95,14 @@ extension MeetingStore {
         var failedCount = 0
         for url in allURLs {
             guard let kind = classifyPreMigrationManagedFile(named: url.lastPathComponent) else { continue }
-            switch preMigrationEntryKind(at: url) {
-            case .regularFile:
-                break
-            case .nonRegular, .missing:
-                continue
-            case .inaccessible:
-                failedCount += 1
-                continue
-            }
-            do {
-                try manager.removeItem(at: url)
+            switch unlinkPreMigrationRegularFile(at: url) {
+            case .removed:
                 if case .backup = kind {
                     removedCount += 1
                 }
-            } catch where isFileNotFoundError(error) {
+            case .skipped:
                 continue
-            } catch {
+            case .failed:
                 failedCount += 1
             }
         }
@@ -263,6 +272,13 @@ private extension MeetingStore {
         }
     }
 
+    enum PreMigrationDirectoryKind {
+        case directory
+        case missing
+        case nonDirectory
+        case inaccessible
+    }
+
     enum PreMigrationEntryKind {
         case regularFile
         case nonRegular
@@ -270,13 +286,55 @@ private extension MeetingStore {
         case inaccessible
     }
 
+    enum PreMigrationUnlinkOutcome {
+        case removed
+        case skipped
+        case failed
+    }
+
+    /// Strips trailing slashes so `lstat` inspects the path entry itself rather than traversing a symlink.
+    static func lstatPath(for url: URL) -> String {
+        var path = url.path
+        while path.count > 1, path.hasSuffix("/") {
+            path.removeLast()
+        }
+        return path
+    }
+
+    /// Uses `lstat` on `pre-migration/` itself so a symlinked or non-directory root fails closed.
+    static func preMigrationDirectoryKind(at url: URL) -> PreMigrationDirectoryKind {
+        var info = stat()
+        guard lstat(lstatPath(for: url), &info) == 0 else {
+            return errno == ENOENT ? .missing : .inaccessible
+        }
+        return (info.st_mode & S_IFMT) == S_IFDIR ? .directory : .nonDirectory
+    }
+
     /// Uses `lstat` so symlinks are never followed and directories or special files are ignored.
     static func preMigrationEntryKind(at url: URL) -> PreMigrationEntryKind {
         var info = stat()
-        guard lstat(url.path, &info) == 0 else {
+        guard lstat(lstatPath(for: url), &info) == 0 else {
             return errno == ENOENT ? .missing : .inaccessible
         }
         return (info.st_mode & S_IFMT) == S_IFREG ? .regularFile : .nonRegular
+    }
+
+    /// Removes a regular managed file with POSIX `unlink` after checking `lstat`,
+    /// so directories can never be recursively deleted even under TOCTOU and symlinks are skipped.
+    @discardableResult
+    static func unlinkPreMigrationRegularFile(at url: URL) -> PreMigrationUnlinkOutcome {
+        switch preMigrationEntryKind(at: url) {
+        case .regularFile:
+            break
+        case .nonRegular, .missing:
+            return .skipped
+        case .inaccessible:
+            return .failed
+        }
+        if Darwin.unlink(lstatPath(for: url)) == 0 {
+            return .removed
+        }
+        return errno == ENOENT ? .skipped : .failed
     }
 
     static func isFileNotFoundError(_ error: Error) -> Bool {
@@ -303,18 +361,13 @@ private extension MeetingStore {
 
     static func removeManagedFileAndSidecars(
         at primaryURL: URL,
-        in directory: URL,
-        manager: FileManager
+        in directory: URL
     ) {
-        if preMigrationEntryKind(at: primaryURL) == .regularFile {
-            try? manager.removeItem(at: primaryURL)
-        }
+        unlinkPreMigrationRegularFile(at: primaryURL)
         let baseName = primaryURL.lastPathComponent
         for suffix in sqliteSidecarSuffixes {
             let sidecarURL = directory.appendingPathComponent(baseName + suffix)
-            if preMigrationEntryKind(at: sidecarURL) == .regularFile {
-                try? manager.removeItem(at: sidecarURL)
-            }
+            unlinkPreMigrationRegularFile(at: sidecarURL)
         }
     }
 
@@ -323,6 +376,7 @@ private extension MeetingStore {
         options: PreMigrationPruneOptions,
         manager: FileManager
     ) {
+        guard preMigrationDirectoryKind(at: directory) == .directory else { return }
         guard let allURLs = try? manager.contentsOfDirectory(
             at: directory,
             includingPropertiesForKeys: [.contentModificationDateKey, .creationDateKey],
@@ -349,13 +403,11 @@ private extension MeetingStore {
             backupNames: backupNames,
             stageNames: stageNames,
             in: directory,
-            now: options.now,
-            manager: manager)
+            now: options.now)
         pruneExpiredAndExcessBackups(
             from: classified,
             in: directory,
-            options: options,
-            manager: manager)
+            options: options)
     }
 
     static func pruneAbandonedStagesAndOrphanSidecars(
@@ -363,19 +415,18 @@ private extension MeetingStore {
         backupNames: Set<String>,
         stageNames: Set<String>,
         in directory: URL,
-        now: Date,
-        manager: FileManager
+        now: Date
     ) {
         for (url, kind) in classified {
             guard let date = fileTimestamp(at: url),
                   now.timeIntervalSince(date) > abandonedPreMigrationStageGraceInterval else { continue }
             switch kind {
             case .stage:
-                removeManagedFileAndSidecars(at: url, in: directory, manager: manager)
+                removeManagedFileAndSidecars(at: url, in: directory)
             case .backupSidecar(let parentName) where !backupNames.contains(parentName):
-                try? manager.removeItem(at: url)
+                unlinkPreMigrationRegularFile(at: url)
             case .stageSidecar(let parentName) where !stageNames.contains(parentName):
-                try? manager.removeItem(at: url)
+                unlinkPreMigrationRegularFile(at: url)
             case .backup, .backupSidecar, .stageSidecar:
                 break
             }
@@ -385,8 +436,7 @@ private extension MeetingStore {
     static func pruneExpiredAndExcessBackups(
         from classified: [(url: URL, kind: PreMigrationManagedFile)],
         in directory: URL,
-        options: PreMigrationPruneOptions,
-        manager: FileManager
+        options: PreMigrationPruneOptions
     ) {
         let protectedStandardized = options.protectedBackupURL?.standardizedFileURL
         var protectedPresent = false
@@ -400,7 +450,7 @@ private extension MeetingStore {
             }
             let info = PreMigrationBackupInfo(id: name, createdAt: fileTimestamp(at: url), byteCount: 0)
             if let date = info.createdAt, options.now.timeIntervalSince(date) > options.maxAge {
-                removeManagedFileAndSidecars(at: url, in: directory, manager: manager)
+                removeManagedFileAndSidecars(at: url, in: directory)
             } else {
                 nonExpired.append((url, info))
             }
@@ -409,7 +459,7 @@ private extension MeetingStore {
         let sortedRemaining = nonExpired.sorted { sortBackupsNewestFirst($0.info, $1.info) }
         let remainingQuota = max(0, options.limit - (protectedPresent ? 1 : 0))
         for stale in sortedRemaining.dropFirst(remainingQuota) {
-            removeManagedFileAndSidecars(at: stale.url, in: directory, manager: manager)
+            removeManagedFileAndSidecars(at: stale.url, in: directory)
         }
     }
 }

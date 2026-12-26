@@ -5,6 +5,7 @@ import SwiftUI
 /// Settings › Data & privacy controls for automatic pre-migration SQLite backups.
 struct DatabaseBackupsSection: View {
     @Bindable var model: DatabaseBackupsModel
+    @Environment(\.locale) private var locale
 
     var body: some View {
         Section("Database backups") {
@@ -141,15 +142,19 @@ struct DatabaseBackupsSection: View {
         return L10n.format("%d leftover files", model.summary.leftoverFileCount)
     }
 
-    func dateText(for backup: PreMigrationBackupInfo) -> String {
-        guard let createdAt = backup.createdAt else {
+    private func dateText(for backup: PreMigrationBackupInfo) -> String {
+        Self.formattedDate(backup.createdAt, locale: locale)
+    }
+
+    static func formattedDate(_ date: Date?, locale: Locale) -> String {
+        guard let date else {
             return L10n.text("Date unavailable")
         }
-        return createdAt.formatted(
+        return date.formatted(
             Date.FormatStyle(
                 date: .abbreviated,
                 time: .shortened,
-                locale: AppLanguage.current.locale))
+                locale: locale))
     }
 
     private func formattedBytes(_ bytes: UInt64) -> String {

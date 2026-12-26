@@ -606,10 +606,20 @@ final class MeetingStoreVersionGuardTests: XCTestCase {
         let sidecarLink = backupDir.appendingPathComponent("portavoz-v0001-real.sqlite-shm")
         try FileManager.default.createSymbolicLink(at: sidecarLink, withDestinationURL: outsideTarget)
 
+        let orphanSidecarDir = backupDir.appendingPathComponent("portavoz-v0001-orphan.sqlite-wal", isDirectory: true)
+        try FileManager.default.createDirectory(at: orphanSidecarDir, withIntermediateDirectories: true)
+        let orphanSidecarNote = orphanSidecarDir.appendingPathComponent("keep.txt")
+        try Data("orphan sidecar dir".utf8).write(to: orphanSidecarNote)
+
+        let stageDir = backupDir.appendingPathComponent(".portavoz-v0001-stage.sqlite.partial", isDirectory: true)
+        try FileManager.default.createDirectory(at: stageDir, withIntermediateDirectories: true)
+        let stageNote = stageDir.appendingPathComponent("keep.txt")
+        try Data("stage dir".utf8).write(to: stageNote)
+
         let realOldBackup = backupDir.appendingPathComponent("portavoz-v0001-real.sqlite")
         try Data("old real backup".utf8).write(to: realOldBackup)
         let thirtyDaysAgo = Date().addingTimeInterval(-30 * 86_400)
-        for url in [foreignDir, realOldBackup, sidecarDir] {
+        for url in [foreignDir, realOldBackup, sidecarDir, orphanSidecarDir, stageDir] {
             try FileManager.default.setAttributes([.modificationDate: thirtyDaysAgo], ofItemAtPath: url.path)
         }
 
@@ -631,6 +641,8 @@ final class MeetingStoreVersionGuardTests: XCTestCase {
         XCTAssertNotNil(try? FileManager.default.destinationOfSymbolicLink(atPath: danglingSymlink.path))
         XCTAssertTrue(FileManager.default.fileExists(atPath: sidecarNote.path))
         XCTAssertNotNil(try? FileManager.default.destinationOfSymbolicLink(atPath: sidecarLink.path))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: orphanSidecarNote.path))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: stageNote.path))
         XCTAssertTrue(FileManager.default.fileExists(atPath: outsideTarget.path))
 
         // Delete must ignore directories and symlinks and leave them untouched.
@@ -641,7 +653,80 @@ final class MeetingStoreVersionGuardTests: XCTestCase {
         XCTAssertNotNil(try? FileManager.default.destinationOfSymbolicLink(atPath: danglingSymlink.path))
         XCTAssertTrue(FileManager.default.fileExists(atPath: sidecarNote.path))
         XCTAssertNotNil(try? FileManager.default.destinationOfSymbolicLink(atPath: sidecarLink.path))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: orphanSidecarNote.path))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: stageNote.path))
         XCTAssertTrue(FileManager.default.fileExists(atPath: outsideTarget.path))
+    }
+
+    func testPreMigrationOperationsRefuseSymlinkedOrNonDirectoryBackupRoot() throws {
+        let dbURL = directory.appendingPathComponent("symlink-root.sqlite")
+        var baseMigrator = DatabaseMigrator()
+        baseMigrator.registerMigration("v1_seed") { db in
+            try db.execute(sql: "CREATE TABLE seedRow (id TEXT PRIMARY KEY)")
+        }
+        _ = try MeetingStore(
+            databaseURL: dbURL,
+            ownsParentDirectory: false,
+            mode: .readWrite(backupBeforeMigration: true),
+            migrator: baseMigrator)
+
+        let outsideDir = directory.appendingPathComponent("outside-target-dir", isDirectory: true)
+        try FileManager.default.createDirectory(at: outsideDir, withIntermediateDirectories: true)
+        let outsideBackup = outsideDir.appendingPathComponent("portavoz-v0001-20260101.sqlite")
+        let outsideWal = outsideDir.appendingPathComponent("portavoz-v0001-20260101.sqlite-wal")
+        try Data("outside-db".utf8).write(to: outsideBackup)
+        try Data("outside-wal".utf8).write(to: outsideWal)
+        let thirtyDaysAgo = Date().addingTimeInterval(-30 * 86_400)
+        for url in [outsideBackup, outsideWal] {
+            try FileManager.default.setAttributes([.modificationDate: thirtyDaysAgo], ofItemAtPath: url.path)
+        }
+
+        // Case 1: pre-migration/ is a symlink to an external directory.
+        let backupDir = MeetingStore.preMigrationBackupDirectory(for: dbURL)
+        try FileManager.default.createSymbolicLink(at: backupDir, withDestinationURL: outsideDir)
+
+        let summary = MeetingStore.preMigrationBackupSummary(for: dbURL)
+        XCTAssertFalse(summary.isReadable, "symlinked pre-migration root must fail closed")
+        XCTAssertTrue(summary.backups.isEmpty)
+        XCTAssertEqual(summary.leftoverFileCount, 0)
+
+        // Launch pruning must not traverse or remove files in the symlink target.
+        _ = try MeetingStore(
+            databaseURL: dbURL,
+            ownsParentDirectory: false,
+            mode: .readWrite(backupBeforeMigration: true),
+            migrator: baseMigrator)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: outsideBackup.path))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: outsideWal.path))
+
+        // Delete must refuse the symlinked root without touching target files or the symlink.
+        let deleteResult = MeetingStore.deletePreMigrationBackups(for: dbURL)
+        XCTAssertFalse(deleteResult.succeeded)
+        XCTAssertGreaterThan(deleteResult.failedCount, 0)
+        XCTAssertEqual(deleteResult.removedCount, 0)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: outsideBackup.path))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: outsideWal.path))
+        XCTAssertNotNil(try? FileManager.default.destinationOfSymbolicLink(atPath: backupDir.path))
+
+        // Case 2: pre-migration/ is a dangling symlink.
+        try FileManager.default.removeItem(at: backupDir)
+        try FileManager.default.createSymbolicLink(
+            atPath: backupDir.path,
+            withDestinationPath: directory.appendingPathComponent("missing-target-dir").path)
+        XCTAssertFalse(MeetingStore.preMigrationBackupSummary(for: dbURL).isReadable)
+        let danglingDelete = MeetingStore.deletePreMigrationBackups(for: dbURL)
+        XCTAssertFalse(danglingDelete.succeeded)
+        XCTAssertGreaterThan(danglingDelete.failedCount, 0)
+        XCTAssertNotNil(try? FileManager.default.destinationOfSymbolicLink(atPath: backupDir.path))
+
+        // Case 3: pre-migration/ is a regular file instead of a directory.
+        try FileManager.default.removeItem(at: backupDir)
+        try Data("not-a-directory".utf8).write(to: backupDir)
+        XCTAssertFalse(MeetingStore.preMigrationBackupSummary(for: dbURL).isReadable)
+        let fileDelete = MeetingStore.deletePreMigrationBackups(for: dbURL)
+        XCTAssertFalse(fileDelete.succeeded)
+        XCTAssertGreaterThan(fileDelete.failedCount, 0)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: backupDir.path))
     }
 
     func testConcurrentPreMigrationBackupDeletionTreatsAlreadyRemovedFilesAsSuccess() async throws {

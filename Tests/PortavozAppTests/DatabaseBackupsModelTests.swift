@@ -3,6 +3,7 @@ import Foundation
 import GRDB
 import PortavozCore
 @testable import StorageKit
+import SwiftUI
 import XCTest
 
 @testable import portavoz_app
@@ -332,31 +333,10 @@ final class DatabaseBackupsModelTests: XCTestCase {
         XCTAssertEqual(model.summary, remaining)
     }
 
-    func testBackupSectionDateFormattingRespectsAppLanguageLocale() {
-        let defaults = UserDefaults.standard
-        let previous = defaults.object(forKey: AppLanguage.storageKey)
-        defer {
-            if let previous {
-                defaults.set(previous, forKey: AppLanguage.storageKey)
-            } else {
-                defaults.removeObject(forKey: AppLanguage.storageKey)
-            }
-        }
-
+    func testBackupSectionDateFormattingRespectsAppLanguageLocale() async {
         let sampleDate = Date(timeIntervalSince1970: 1_786_804_200) // 2026-08-15T14:30:00Z
-        let backup = PreMigrationBackupInfo(
-            id: "portavoz-v0074-locale.sqlite",
-            createdAt: sampleDate,
-            byteCount: 1_024)
-        let model = DatabaseBackupsModel(
-            client: StubDatabaseBackupsClient(summaries: [.empty], deleteResult: .none))
-        let section = DatabaseBackupsSection(model: model)
-
-        defaults.set(AppLanguage.english.rawValue, forKey: AppLanguage.storageKey)
-        let englishText = section.dateText(for: backup)
-
-        defaults.set(AppLanguage.spanish.rawValue, forKey: AppLanguage.storageKey)
-        let spanishText = section.dateText(for: backup)
+        let englishText = DatabaseBackupsSection.formattedDate(sampleDate, locale: AppLanguage.english.locale)
+        let spanishText = DatabaseBackupsSection.formattedDate(sampleDate, locale: AppLanguage.spanish.locale)
 
         XCTAssertNotEqual(
             englishText,
@@ -364,6 +344,19 @@ final class DatabaseBackupsModelTests: XCTestCase {
             "backup timestamp must change when switching AppLanguage between English and Spanish")
         XCTAssertTrue(englishText.localizedCaseInsensitiveContains("Aug"))
         XCTAssertTrue(spanishText.localizedCaseInsensitiveContains("ago"))
+        XCTAssertEqual(
+            DatabaseBackupsSection.formattedDate(nil, locale: AppLanguage.english.locale),
+            L10n.text("Date unavailable"))
+
+        let model = DatabaseBackupsModel(
+            client: StubDatabaseBackupsClient(summaries: [.empty], deleteResult: .none))
+        let section = DatabaseBackupsSection(model: model)
+        let hasEnvironmentLocale = Mirror(reflecting: section).children.contains { child in
+            child.value is Environment<Locale>
+        }
+        XCTAssertTrue(
+            hasEnvironmentLocale,
+            "DatabaseBackupsSection must subscribe to @Environment(\\.locale) for live language changes")
     }
 }
 
