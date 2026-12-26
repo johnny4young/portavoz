@@ -345,6 +345,11 @@ public final class MeetingStore: Sendable {
         self.isReadOnly = isReadOnly
         self.busyTimeoutMilliseconds = max(0, Int((busyTimeout * 1_000).rounded()))
         self.semanticVectorCache = SemanticVectorPackCache()
+        defer {
+            if !isReadOnly {
+                Self.restrictDatabaseFilePermissions(at: databaseURL)
+            }
+        }
         let pool = try Self.openDatabasePool(
             at: databaseURL,
             busyTimeout: busyTimeout,
@@ -352,7 +357,6 @@ public final class MeetingStore: Sendable {
         self.database = pool
         if case .readWrite(_, let maxPreMigrationBackups) = mode {
             Self.restrictDatabaseFilePermissions(at: databaseURL)
-            defer { Self.restrictDatabaseFilePermissions(at: databaseURL) }
             // Re-check inside a write barrier to close any TOCTOU gap with a newer app.
             let superseded = try pool.barrierWriteWithoutTransaction { db in
                 try migrator.hasBeenSuperseded(db)
