@@ -7,7 +7,8 @@ body:
       value: |
         Thanks for the report. Portavoz is local-first: **please don't paste audio,
         transcripts, or summaries** unless you're sure they contain nothing private.
-        Redact names before sharing logs.
+        For diagnostics, prefer **Settings › Data & privacy › Export support diagnostics**
+        (redacted JSON with zero meeting content).
   - type: textarea
     id: what-happened
     attributes:
@@ -34,11 +35,15 @@ body:
       options:
         - Capture (mic / system audio)
         - Transcription (live / refine)
+        - Live translation
         - Diarization (who-said-what)
         - Summaries / Intelligence
-        - Companion (live questions)
+        - Apuntador (live companion)
+        - Commitments / Radar
         - App UI
-        - CLI
+        - CLI / MCP
+        - Integrations (GitHub / Linear / Shortcuts)
+        - Export / Backup / Sync
         - Models / downloads
         - Other / not sure
     validations:
@@ -47,7 +52,7 @@ body:
     id: macos
     attributes:
       label: macOS version
-      placeholder: e.g. 15.5 (24F74)
+      placeholder: e.g. 15.5 (Sequoia) or 26.2 (Tahoe)
     validations:
       required: true
   - type: input
@@ -55,21 +60,30 @@ body:
     attributes:
       label: Portavoz version
       description: About → version, or the git commit if built from source.
-      placeholder: e.g. 0.1.0 (build 202607081100) or commit 6e79f07
+      placeholder: e.g. 2.6.0 or commit abc1234
     validations:
       required: true
   - type: input
     id: mac-model
     attributes:
-      label: Mac model / chip
+      label: Mac model, chip & RAM
+      description: RAM matters for local Whisper, Cohere, and MLX models.
       placeholder: e.g. MacBook Pro M4 Max, 36 GB
+    validations:
+      required: false
+  - type: input
+    id: engines
+    attributes:
+      label: Active engines (optional)
+      description: Live speech engine, Refine engine, or summary provider if relevant.
+      placeholder: e.g. Parakeet v3, Whisper Turbo, Apple Intelligence / Ollama / MLX 9B
     validations:
       required: false
   - type: textarea
     id: logs
     attributes:
-      label: Logs (optional)
-      description: Console output or the peak/error summary if capture is involved. Redact anything private.
+      label: Redacted support diagnostics or logs (optional)
+      description: Paste output from Settings › Data & privacy › Export support diagnostics, or redacted Console output.
       render: shell
     validations:
       required: false

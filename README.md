@@ -4,7 +4,9 @@
 
 Portavoz records your meetings, transcribes them live, and tells apart every voice — including yours. Built natively in Swift for Apple platforms, its default path stays on-device: Neural Engine transcription, local diarization, local search, and local summaries. Optional remote providers and private sync are explicit choices with visible receipts.
 
-**[portavoz.app](https://portavoz.app)** · `brew install --cask johnny4young/tap/portavoz`
+**[portavoz.app](https://portavoz.app)** · `brew install --cask johnny4young/tap/portavoz` · [Releases](https://github.com/johnny4young/portavoz/releases) · [Discussions](https://github.com/johnny4young/portavoz/discussions)
+
+[Why Portavoz](#why-portavoz) · [macOS compatibility](#macos-compatibility) · [MCP & CLI quick start](#mcp--cli-quick-start) · [Benchmarks](#benchmarks) · [Models](#models) · [Build from source](#build-from-source) · [Privacy](#privacy)
 
 [![CI](https://github.com/johnny4young/portavoz/actions/workflows/ci.yml/badge.svg)](https://github.com/johnny4young/portavoz/actions/workflows/ci.yml)
 [![License: FSL-1.1-MIT](https://img.shields.io/badge/License-FSL--1.1--MIT-blue.svg)](LICENSE)
@@ -53,6 +55,31 @@ brew install --cask johnny4young/tap/portavoz
 Both the app bundle and its disk image are independently signed, notarized,
 and stapled, so Homebrew extraction and direct DMG installation cross the same
 Gatekeeper boundary.
+
+### macOS compatibility
+
+| Capability | macOS 15 Sequoia | macOS 26 Tahoe+ |
+|---|---|---|
+| Dual-channel capture, live Parakeet transcription & Pyannote diarization | Yes | Yes |
+| Refine & audio import (Whisper large-v3-turbo / Compact / Cohere 2.0) | Yes | Yes |
+| Local search (FTS5 + bilingual expansion), playback, clips & exports | Yes | Yes |
+| Local summaries via Ollama or embedded MLX (4B / 9B / 26B / 35B) | Yes | Yes |
+| GitHub/Linear Issues, Obsidian/Logseq vault sync, CLI & local MCP server | Yes | Yes |
+| Apple Intelligence summaries, Ask synthesis & live Apuntador answers | Requires Ollama / MLX / BYOK | Yes (on-device) |
+| Apple SpeechAnalyzer live engine & on-device transcript translation | No | Yes |
+
+### MCP & CLI quick start
+
+Install `portavoz-cli` from **Settings › Integrations** (or Homebrew, which links it automatically) and connect your local AI tools over stdio with zero network listeners:
+
+```sh
+# Connect Claude Code to your local Portavoz meeting library
+claude mcp add portavoz -- portavoz-cli mcp
+
+# Inspect recent meetings or search from the terminal
+portavoz-cli meetings list --limit 10
+portavoz-cli ask "what did we decide about SQLite WAL?"
+```
 
 Capture, live + refine transcription, on-device diarization, bilingual summaries (three local engines), audio playback, co-authoring notes, pre-meeting briefs, and the live companion are all built and measured (see below). Every feature that ships lands in the [changelog](CHANGELOG.md).
 
@@ -223,9 +250,10 @@ feature-parity migration also proves capture, updates, and automation.
 
 ## Contributing
 
-Issues are the most valuable contribution right now — use cases, platform
-quirks, model recommendations. Start with [CONTRIBUTING.md](CONTRIBUTING.md),
-follow the [Code of Conduct](CODE_OF_CONDUCT.md), and report vulnerabilities
+Bug reports, platform quirks, hardware benchmark reports, and focused pull
+requests are welcome — start with [CONTRIBUTING.md](CONTRIBUTING.md) or join
+[GitHub Discussions](https://github.com/johnny4young/portavoz/discussions).
+Follow the [Code of Conduct](CODE_OF_CONDUCT.md), and report vulnerabilities
 through the private process in [SECURITY.md](SECURITY.md). Privacy is
 non-negotiable and we are licensed under FSL-1.1-MIT (no GPL code ports).
 
