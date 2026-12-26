@@ -32,6 +32,15 @@ if [[ ! -f "$PROVISIONING_PROFILE" ]]; then
   echo "production-sync provisioning profile not found." >&2
   exit 66
 fi
+SIGN_VERIFY_ARGS=(
+  --identity "$SIGN_ID"
+  --mode release
+  --provisioning-profile "$PROVISIONING_PROFILE"
+)
+if [[ "${PORTAVOZ_ALLOW_LEGACY_SUB_CA:-0}" == "1" ]]; then
+  SIGN_VERIFY_ARGS+=(--allow-legacy-sub-ca)
+fi
+node scripts/verify_signing_identity.mjs "${SIGN_VERIFY_ARGS[@]}"
 
 require_exact_source_checkout() {
   local phase="$1"

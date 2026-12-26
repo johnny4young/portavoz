@@ -1,10 +1,12 @@
 import base64
+import json
 import os
 import shlex
 import shutil
 import subprocess
 import tempfile
 import unittest
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 
@@ -313,6 +315,161 @@ class MakeReleaseTests(unittest.TestCase):
             self.assertIn(f"Crash symbols: dist/dsym/{kept.name}", result.stdout)
             self.assertEqual(list((repository / "dist" / "release").rglob("*.dSYM")), [])
 
+    def test_expired_signing_certificate_fails_before_build(self):
+        with tempfile.TemporaryDirectory() as directory:
+            repository = self.make_repository(Path(directory))
+            sha1 = self.make_security_stub(repository, cert_kind="g2", expired=True)
+
+            result = self.run_release(repository, self.make_signer(repository), {"PORTAVOZ_SIGN_IDENTITY": sha1})
+
+            self.assertEqual(result.returncode, 1, result.stderr)
+            self.assertIn("expired on", result.stderr)
+            self.assertFalse((repository / "build-called").exists())
+
+    def test_legacy_sub_ca_signing_certificate_fails_before_build(self):
+        with tempfile.TemporaryDirectory() as directory:
+            repository = self.make_repository(Path(directory))
+            sha1 = self.make_security_stub(repository, cert_kind="legacy")
+
+            result = self.run_release(repository, self.make_signer(repository), {"PORTAVOZ_SIGN_IDENTITY": sha1})
+
+            self.assertEqual(result.returncode, 1, result.stderr)
+            self.assertIn("OU=Apple Certification Authority", result.stderr)
+            self.assertIn("OU=G2", result.stderr)
+            self.assertFalse((repository / "build-called").exists())
+
+    def test_legacy_sub_ca_override_allows_unexpired_legacy_cert_with_warning(self):
+        with tempfile.TemporaryDirectory() as directory:
+            repository = self.make_repository(Path(directory))
+            sha1 = self.make_security_stub(repository, cert_kind="legacy")
+
+            result = self.run_release(
+                repository,
+                self.make_signer(repository),
+                {"PORTAVOZ_SIGN_IDENTITY": sha1, "PORTAVOZ_ALLOW_LEGACY_SUB_CA": "1"},
+            )
+
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertIn("legacy Developer ID Sub-CA", result.stderr)
+            self.assertTrue((repository / "build-called").exists())
+
+        with tempfile.TemporaryDirectory() as directory:
+            repository = self.make_repository(Path(directory))
+            sha1 = self.make_security_stub(repository, cert_kind="legacy", expired=True)
+
+            result = self.run_release(
+                repository,
+                self.make_signer(repository),
+                {"PORTAVOZ_SIGN_IDENTITY": sha1, "PORTAVOZ_ALLOW_LEGACY_SUB_CA": "1"},
+            )
+
+            self.assertEqual(result.returncode, 1, result.stderr)
+            self.assertIn("expired on", result.stderr)
+            self.assertFalse((repository / "build-called").exists())
+
+    def test_valid_g2_signing_certificate_expiring_soon_warns_and_proceeds(self):
+        with tempfile.TemporaryDirectory() as directory:
+            repository = self.make_repository(Path(directory))
+            sha1 = self.make_security_stub(repository, cert_kind="g2", days_remaining=15)
+
+            result = self.run_release(repository, self.make_signer(repository), {"PORTAVOZ_SIGN_IDENTITY": sha1})
+
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertIn("expires in", result.stderr)
+            self.assertTrue((repository / "build-called").exists())
+
+    def test_non_developer_id_signing_certificate_fails_before_build(self):
+        for override in ("0", "1"):
+            with self.subTest(override=override), tempfile.TemporaryDirectory() as directory:
+                repository = self.make_repository(Path(directory))
+                sha1 = self.make_security_stub(repository, cert_kind="apple-development")
+
+                result = self.run_release(
+                    repository,
+                    self.make_signer(repository),
+                    {"PORTAVOZ_SIGN_IDENTITY": sha1, "PORTAVOZ_ALLOW_LEGACY_SUB_CA": override},
+                )
+
+                self.assertEqual(result.returncode, 1, result.stderr)
+                self.assertFalse((repository / "build-called").exists())
+
+    def test_provisioning_profile_certificate_mismatch_fails_before_build(self):
+        with tempfile.TemporaryDirectory() as directory:
+            repository = self.make_repository(Path(directory))
+            sha1 = self.make_security_stub(repository, cert_kind="g2", profile_matches=False)
+
+            result = self.run_release(repository, self.make_signer(repository), {"PORTAVOZ_SIGN_IDENTITY": sha1})
+
+            self.assertEqual(result.returncode, 1, result.stderr)
+            self.assertIn("DeveloperCertificates", result.stderr)
+            self.assertFalse((repository / "build-called").exists())
+
+    def make_security_stub(
+        self,
+        repository: Path,
+        *,
+        cert_kind: str = "g2",
+        expired: bool = False,
+        days_remaining: int = 365,
+        profile_matches: bool = True,
+    ) -> str:
+        now = datetime.now(timezone.utc)
+        not_before = (now - timedelta(days=30)).strftime("%Y-%m-%dT%H:%M:%SZ")
+        not_after = (
+            (now - timedelta(days=1)) if expired else (now + timedelta(days=days_remaining))
+        ).strftime("%Y-%m-%dT%H:%M:%SZ")
+        fixture_module = (REPOSITORY / "scripts" / "signing_test_fixture.mjs").as_uri()
+        payload = json.dumps(
+            {
+                "certKind": cert_kind,
+                "notBefore": not_before,
+                "notAfter": not_after,
+                "profileMatches": profile_matches,
+            }
+        )
+        script = (
+            f"import {{G2_ISSUER_RDNS, LEGACY_ISSUER_RDNS, WWDR_ISSUER_RDNS, formatFindIdentityOutput, "
+            f"makeProvisioningProfilePlist, makeSyntheticCertificate}} from {json.dumps(fixture_module)};"
+            "const cfg = JSON.parse(process.argv[1]);"
+            "const issuer = cfg.certKind === 'legacy' ? LEGACY_ISSUER_RDNS : cfg.certKind === 'apple-development' ? WWDR_ISSUER_RDNS : G2_ISSUER_RDNS;"
+            "const subjectCN = cfg.certKind === 'apple-development' ? 'Apple Development: Fixture (TEAMID1234)' : 'Developer ID Application: Fixture (TEAMID1234)';"
+            "const cert = makeSyntheticCertificate({subject: [['UID', 'TEAMID1234'], ['CN', subjectCN], ['OU', 'TEAMID1234'], ['O', 'Fixture'], ['C', 'US']], issuer, notBefore: cfg.notBefore, notAfter: cfg.notAfter});"
+            "const other = makeSyntheticCertificate({issuer: LEGACY_ISSUER_RDNS, notBefore: cfg.notBefore, notAfter: cfg.notAfter});"
+            "const profilePlist = makeProvisioningProfilePlist({developerCertificates: cfg.profileMatches ? [cert] : [other]});"
+            "const findId = formatFindIdentityOutput([{sha1: cert.sha1, name: cert.name}]);"
+            "process.stdout.write(JSON.stringify({sha1: cert.sha1, pem: cert.pem, findId, profilePlist}));"
+        )
+        generated = subprocess.run(
+            [str(repository / "tools" / "node"), "--input-type=module", "-e", script, payload],
+            check=True,
+            capture_output=True,
+            text=True,
+        )
+        bundle = json.loads(generated.stdout)
+        tools = repository / "tools"
+        find_id_path = tools / "find-identity.txt"
+        pem_path = tools / "certs.pem"
+        plist_path = tools / "profile.plist"
+        profile_path = tools / "test.provisionprofile"
+        find_id_path.write_text(bundle["findId"], encoding="utf-8")
+        pem_path.write_text(bundle["pem"], encoding="utf-8")
+        plist_path.write_text(bundle["profilePlist"], encoding="utf-8")
+        profile_path.write_text("stub-cms-profile\n", encoding="utf-8")
+        self.write_executable(
+            tools / "security",
+            f"""#!/bin/bash
+set -euo pipefail
+case "$1" in
+  find-identity) cat {shlex.quote(str(find_id_path))} ;;
+  find-certificate) cat {shlex.quote(str(pem_path))} ;;
+  cms) cat {shlex.quote(str(plist_path))} ;;
+  *) printf 'unexpected security invocation: %s\\n' "$*" >&2; exit 70 ;;
+esac
+""",
+        )
+        (tools / "default-sign-identity.txt").write_text(bundle["sha1"], encoding="utf-8")
+        return bundle["sha1"]
+
     @staticmethod
     def generate_keypair(node_binary: Path, private_key_path: Path) -> str:
         script = (
@@ -362,6 +519,11 @@ class MakeReleaseTests(unittest.TestCase):
         shutil.copy2(SCRIPT, scripts / SCRIPT.name)
         shutil.copy2(REPOSITORY / "scripts" / "release_notes.mjs", scripts / "release_notes.mjs")
         shutil.copy2(REPOSITORY / "scripts" / "entry_point.mjs", scripts / "entry_point.mjs")
+        shutil.copy2(REPOSITORY / "scripts" / "ui_host.mjs", scripts / "ui_host.mjs")
+        shutil.copy2(
+            REPOSITORY / "scripts" / "verify_signing_identity.mjs",
+            scripts / "verify_signing_identity.mjs",
+        )
         shutil.copy2(REPOSITORY / "scripts" / "render-cask.sh", scripts / "render-cask.sh")
         shutil.copy2(
             REPOSITORY / "scripts" / "verify_release_appcast.mjs",
@@ -407,6 +569,7 @@ printf 'dmg' > 'dist/Portavoz-{self.version}.dmg'
             '# Template header.\ncask "portavoz" do\n  version "__VERSION__"\n  sha256 "__SHA256__"\nend\n',
             encoding="utf-8",
         )
+        self.make_security_stub(repository)
         return repository
 
     def make_signer(
@@ -511,6 +674,8 @@ XML
         extra_env: dict[str, str] | None = None,
     ) -> subprocess.CompletedProcess[str]:
         environment = os.environ.copy()
+        environment.pop("PORTAVOZ_ALLOW_LEGACY_SUB_CA", None)
+        default_identity = (repository / "tools" / "default-sign-identity.txt").read_text(encoding="utf-8").strip()
         environment.update(
             {
                 "PATH": f"{repository / 'tools'}:/usr/bin:/bin",
@@ -519,10 +684,10 @@ XML
                 "PORTAVOZ_BUILD": self.build,
                 "PORTAVOZ_NOTARY_PROFILE": "test-notary",
                 "PORTAVOZ_PROVISIONING_PROFILE": str(
-                    repository / "test.provisionprofile"
+                    repository / "tools" / "test.provisionprofile"
                 ),
                 "PORTAVOZ_RELEASE_COMMIT": self.commit,
-                "PORTAVOZ_SIGN_IDENTITY": "test-developer-id",
+                "PORTAVOZ_SIGN_IDENTITY": default_identity,
                 "PORTAVOZ_POLAR_ORGANIZATION_ID": "11111111-2222-4333-8444-555555555555",
                 "PORTAVOZ_POLAR_BENEFIT_ID": "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee",
                 "PORTAVOZ_POLAR_CHECKOUT_URL": "https://buy.polar.sh/polar_cl_test",

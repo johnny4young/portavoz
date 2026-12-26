@@ -60,6 +60,15 @@ if [[ "$PORTAVOZ_SIGN_IDENTITY" == "-" ]]; then
   echo "A release cannot use an ad-hoc signing identity." >&2
   exit 64
 fi
+SIGN_VERIFY_ARGS=(
+  --identity "$PORTAVOZ_SIGN_IDENTITY"
+  --mode release
+  --provisioning-profile "$PORTAVOZ_PROVISIONING_PROFILE"
+)
+if [[ "${PORTAVOZ_ALLOW_LEGACY_SUB_CA:-0}" == "1" ]]; then
+  SIGN_VERIFY_ARGS+=(--allow-legacy-sub-ca)
+fi
+node scripts/verify_signing_identity.mjs "${SIGN_VERIFY_ARGS[@]}"
 if [[ ! -x "$GENERATE_APPCAST" ]]; then
   echo "A release requires an executable generate_appcast at $GENERATE_APPCAST." >&2
   exit 64

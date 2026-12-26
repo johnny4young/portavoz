@@ -1058,6 +1058,8 @@ final class ArchitectureTestingAndDistributionTests: ArchitectureDependencyTestC
             of: "if ! LC_ALL=C grep -aqF 'sparkle:bundleIdentifier' \"$GENERATE_APPCAST\"; then"))
         let publicKeyPreflight = try XCTUnwrap(releaseScript.range(
             of: "if [[ -L assets/sparkle-public-key || ! -f assets/sparkle-public-key"))
+        let signingPreflight = try XCTUnwrap(releaseScript.range(
+            of: "scripts/verify_signing_identity.mjs"))
         let appBuild = try XCTUnwrap(releaseScript.range(
             of: "scripts/make-app.sh --release"))
         let pinnedSigner = try XCTUnwrap(releaseScript.range(
@@ -1065,9 +1067,32 @@ final class ArchitectureTestingAndDistributionTests: ArchitectureDependencyTestC
         let diskImage = try XCTUnwrap(releaseScript.range(of: "scripts/make-dmg.sh --skip-build"))
         XCTAssertLessThan(appBuild.lowerBound, pinnedSigner.lowerBound)
         XCTAssertLessThan(pinnedSigner.lowerBound, diskImage.lowerBound)
+        XCTAssertLessThan(signingPreflight.lowerBound, appBuild.lowerBound)
         XCTAssertLessThan(signerPreflight.lowerBound, appBuild.lowerBound)
         XCTAssertLessThan(signerVersionPreflight.lowerBound, appBuild.lowerBound)
         XCTAssertLessThan(publicKeyPreflight.lowerBound, appBuild.lowerBound)
+
+        let dmgScript = try Self.contents(of: "scripts/make-dmg.sh")
+        let dmgSigningPreflight = try XCTUnwrap(dmgScript.range(
+            of: "scripts/verify_signing_identity.mjs"))
+        let dmgAppBuild = try XCTUnwrap(dmgScript.range(of: "scripts/make-app.sh"))
+        let dmgNotary = try XCTUnwrap(dmgScript.range(of: "notarytool submit"))
+        XCTAssertLessThan(dmgSigningPreflight.lowerBound, dmgAppBuild.lowerBound)
+        XCTAssertLessThan(dmgSigningPreflight.lowerBound, dmgNotary.lowerBound)
+
+        let appScript = try Self.contents(of: "scripts/make-app.sh")
+        let appSigningPreflight = try XCTUnwrap(appScript.range(
+            of: "scripts/verify_signing_identity.mjs"))
+        let appMetallib = try XCTUnwrap(appScript.range(of: "scripts/build-mlx-metallib.sh"))
+        let appSwiftBuild = try XCTUnwrap(appScript.range(of: "swift build"))
+        XCTAssertLessThan(appSigningPreflight.lowerBound, appMetallib.lowerBound)
+        XCTAssertLessThan(appSigningPreflight.lowerBound, appSwiftBuild.lowerBound)
+
+        let qualScript = try Self.contents(of: "scripts/make-production-sync-qualification-app.sh")
+        let qualSigningPreflight = try XCTUnwrap(qualScript.range(
+            of: "scripts/verify_signing_identity.mjs"))
+        let qualAppBuild = try XCTUnwrap(qualScript.range(of: "scripts/make-app.sh --release"))
+        XCTAssertLessThan(qualSigningPreflight.lowerBound, qualAppBuild.lowerBound)
         XCTAssertTrue(releaseScript.contains("--public-key assets/sparkle-public-key"))
         let appcastGeneration = try XCTUnwrap(releaseScript.range(
             of: "\"$GENERATE_APPCAST\" --account portavoz"))
@@ -1103,7 +1128,13 @@ final class ArchitectureTestingAndDistributionTests: ArchitectureDependencyTestC
         XCTAssertTrue(hygiene.contains(
             "bash -n scripts/run-release-reliability-gates.sh"))
         XCTAssertTrue(hygiene.contains(
+            "scripts/verify_signing_identity.test.mjs"))
+        XCTAssertTrue(hygiene.contains(
+            "scripts/signing_preflight_wiring.test.mjs"))
+        XCTAssertTrue(hygiene.contains(
             "bash -n scripts/make-release.sh"))
+        XCTAssertTrue(hygiene.contains(
+            "bash -n scripts/make-dmg.sh"))
         XCTAssertTrue(decisions.contains("## D147"))
         XCTAssertTrue(decisions.contains("## D391"))
         XCTAssertTrue(decisions.contains("## D394"))
@@ -1111,6 +1142,7 @@ final class ArchitectureTestingAndDistributionTests: ArchitectureDependencyTestC
         XCTAssertTrue(decisions.contains("## D402"))
         XCTAssertTrue(decisions.contains("## D445"))
         XCTAssertTrue(decisions.contains("## D733"))
+        XCTAssertTrue(decisions.contains("## D738"))
     }
 
     func testCandidateAutomationOwnsEightSpecializedProofs() throws {

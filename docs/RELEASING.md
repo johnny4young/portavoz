@@ -65,7 +65,10 @@ bottom; the numbered sections below hold the detail behind each step.
      host the default build system fails to compile `mlx-swift`'s Metal
      sources, so run the suite as
      `scripts/run-swift-tests.sh --build-system native --scratch-path <scratch> -Xswiftc -warnings-as-errors`.
-4. **Check the prerequisites** in §2: the Developer ID identity by SHA-1, the
+4. **Check the prerequisites** in §2: verify the Developer ID G2 identity and
+   provisioning profile with
+   `node scripts/verify_signing_identity.mjs --identity "$PORTAVOZ_SIGN_IDENTITY" --provisioning-profile "$PORTAVOZ_PROVISIONING_PROFILE"`
+   (see the §2 G2 rotation note if the legacy Sub-CA cert is still pinned), the
    `portavoz-notary` profile, `~/.local/bin/generate_appcast`, and the
    provisioning profile, which the author keeps at
    `~/Library/Application Support/Portavoz Release/Portavoz.provisionprofile`.
@@ -339,24 +342,43 @@ silent overwrite.
 ## 2. Verify the release prerequisites
 
 ```sh
-# Signing identity — MUST resolve to the SHA-1 hash, see the gotcha below.
-security find-identity -v -p codesigning | grep 8C8B5B1453BB7E3CC48D78FE2D4A47AC6EBB9D17
+# Restricted-capability profile path:
+export PORTAVOZ_SIGN_IDENTITY="8C8B5B1453BB7E3CC48D78FE2D4A47AC6EBB9D17"
+export PORTAVOZ_PROVISIONING_PROFILE="/absolute/path/to/Portavoz.provisionprofile"
+# Signing identity + G2 Sub-CA + expiry + provisioning-profile DeveloperCertificates authorization:
+node scripts/verify_signing_identity.mjs \
+  --identity "$PORTAVOZ_SIGN_IDENTITY" \
+  --provisioning-profile "$PORTAVOZ_PROVISIONING_PROFILE"
 # Notary profile works:
 xcrun notarytool history --keychain-profile portavoz-notary | head -3
 # Appcast signer present and the same one as the pinned Sparkle 2.11.1 (otherwise copy .build/artifacts/sparkle/Sparkle/bin/generate_appcast over it):
 ls -l ~/.local/bin/generate_appcast
 swift package resolve && cmp ~/.local/bin/generate_appcast .build/artifacts/sparkle/Sparkle/bin/generate_appcast
-# Restricted-capability profile exists and decodes:
-export PORTAVOZ_PROVISIONING_PROFILE="/absolute/path/to/Portavoz.provisionprofile"
-test -f "$PORTAVOZ_PROVISIONING_PROFILE"
-security cms -D -i "$PORTAVOZ_PROVISIONING_PROFILE" >/dev/null
 ```
 
-> **GOTCHA — two duplicate Developer ID identities.** The keychain holds two
-> certs both named `Developer ID Application: Johnny IV Young (JGWX5ZT2N2)`, so
-> passing the **name** makes `codesign` fail with *"ambiguous"*. Always pass the
-> **SHA-1 hash** `8C8B5B1453BB7E3CC48D78FE2D4A47AC6EBB9D17` as
-> `PORTAVOZ_SIGN_IDENTITY`.
+> **GOTCHA — SHA-1 pinning and Developer ID G2 Sub-CA rotation (D738).**
+> Always pass a **40-character SHA-1 hash** as `PORTAVOZ_SIGN_IDENTITY` so
+> overlapping certificates sharing the same CN never cause ambiguous lookup
+> failures during rotation.
+>
+> The currently pinned certificate `8C8B5B1453BB7E3CC48D78FE2D4A47AC6EBB9D17`
+> chains to Apple's legacy Sub-CA (`OU=Apple Certification Authority`), which
+> expires on **February 1, 2027**. Release builds fail closed on the legacy
+> Sub-CA unless `PORTAVOZ_ALLOW_LEGACY_SUB_CA=1` is explicitly exported for a
+> temporary pre-expiry release (that override still rejects expired certificates
+> and profile mismatches, and will be removed once rotation completes).
+>
+> **To rotate to Developer ID G2 before February 1, 2027:**
+> 1. Sign in to Apple Developer Portal (`Certificates, Identifiers & Profiles`)
+>    as the **Account Holder**.
+> 2. Create a new **Developer ID Application** certificate, select **G2 Sub-CA**
+>    at the intermediary prompt, and download/import it into the login keychain.
+> 3. Regenerate and download the **Developer ID** provisioning profile selecting
+>    the new G2 certificate, and replace the local `Portavoz.provisionprofile`
+>    (otherwise `DeveloperCertificates` will still list only the old cert).
+> 4. Verify both together:
+>    `node scripts/verify_signing_identity.mjs --identity <NEW_SHA1> --provisioning-profile "$PORTAVOZ_PROVISIONING_PROFILE"`.
+> 5. Update `PORTAVOZ_SIGN_IDENTITY` in `Makefile` and `docs/RELEASING.md`.
 
 ## 3. Build + notarize (local — nothing is public yet)
 
@@ -368,7 +390,7 @@ scripts/make-release.sh "$PORTAVOZ_RELEASE_VERSION"
 ```
 
 `scripts/make-release.sh` (see its header) does, in order:
-1. Requires an executable `generate_appcast` from the pinned Sparkle (2.11.1; older than 2.11 fails before the build, any other mismatch right after it), a base64 32-byte key in `assets/sparkle-public-key`, and a
+1. Runs `scripts/verify_signing_identity.mjs` in `--mode release` (checking keychain validity, non-ambiguity, expiry with a `< 30`-day warning, `Developer ID Application` subject, `Developer ID Certification Authority (OU=G2)` issuer, and provisioning-profile `DeveloperCertificates` authorization, D738), and requires an executable `generate_appcast` from the pinned Sparkle (2.11.1; older than 2.11 fails before the build, any other mismatch right after it), a base64 32-byte key in `assets/sparkle-public-key`, and a
    `## <version> — <date>` section in `CHANGELOG.md` before starting the expensive
    build. A warning, stale pre-2.11 signer, or manually omitted feed is not a release mode.
 2. `make-app.sh --release --version <v> --build <YYYYMMDDHHMM>` — requires the exported release commit to match a clean `HEAD` before and after the app build, stamps it as `PortavozSourceCommit`, version-stamps, embeds the supplied Developer ID profile, signs the `.app` with the exact production CloudKit/APNs entitlements, and rejects a missing, expired, or mismatched profile. Before signing it writes `dist/Portavoz.app.dSYM`, stops if that dSYM has no debug info, and strips local and debug symbols from the executable (about half its size).
@@ -470,6 +492,9 @@ export PORTAVOZ_RELEASE_BUILD="<the fixed release build>"
 export PORTAVOZ_RELEASE_COMMIT="$(git rev-parse HEAD)"
 export PORTAVOZ_PROVISIONING_PROFILE="/absolute/path/to/Portavoz.provisionprofile"
 export PORTAVOZ_SIGN_IDENTITY="8C8B5B1453BB7E3CC48D78FE2D4A47AC6EBB9D17"
+node scripts/verify_signing_identity.mjs \
+  --identity "$PORTAVOZ_SIGN_IDENTITY" \
+  --provisioning-profile "$PORTAVOZ_PROVISIONING_PROFILE"
 make production-sync-qualification-app
 scripts/verify-cloudkit-capabilities.sh \
   "dist/Portavoz Sync Qualification.app"

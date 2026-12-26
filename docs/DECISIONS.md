@@ -25493,3 +25493,17 @@ Turbo/Compact than as a silent default replacement.
 5. Supporting cloud models would mean the remote-provider flow, with its consent and a remote receipt. It is not offered now.
 
 **Rationale:** The privacy receipt has to describe where the text went, not which address took it. One check at the gateway costs a small local request per call and cannot be forgotten by a new feature.
+
+## D738 — Developer ID G2 Sub-CA and provisioning-profile signer preflight (Dec 2026)
+
+**Context:** Apple's original `Developer ID Certification Authority` Sub-CA (`OU=Apple Certification Authority`) expires on February 1, 2027. Inspecting the release keychain showed the pinned signing identity (`8C8B5B1453BB7E3CC48D78FE2D4A47AC6EBB9D17`) chains to that expiring legacy Sub-CA rather than `OU=G2`, while release scripts checked only that `PORTAVOZ_SIGN_IDENTITY` was non-empty and not `"-"`. Rotating to a G2 leaf certificate also requires regenerating the Developer ID provisioning profile so its `DeveloperCertificates` array authorizes the new signer.
+
+**Decision:**
+1. `scripts/verify_signing_identity.mjs` (pure Node.js ESM using `node:crypto` `X509Certificate` and `loadPlist`) runs before compilation or notarization in `make-release.sh`, `make-dmg.sh`, `make-app.sh`, and `make-production-sync-qualification-app.sh`.
+2. In `--mode release` (used for releases, notarized DMGs, CloudKit-profile builds, and production-sync qualification), the verifier fails closed unless the identity resolves unambiguously to one valid keychain certificate that is within its validity window, carries a `Developer ID Application:` subject CN, and has the exact 4-RDN issuer `CN=Developer ID Certification Authority, OU=G2, O=Apple Inc., C=US`. Certificates with fewer than 30 days remaining emit a stderr warning.
+3. In `--mode local` (ordinary signed `make install` / local non-notarized builds), the verifier still fails closed on missing, ambiguous, expired, not-yet-valid, or invalid keychain identities, while warning on the legacy Sub-CA or `< 30` days remaining without blocking local development or `Apple Development` certificates.
+4. Whenever a provisioning profile path is supplied, the verifier decodes the CMS payload and fails closed unless `DeveloperCertificates` contains the selected signing certificate's SHA-1 fingerprint.
+5. `scripts/make-dmg.sh` passes `--timestamp` when signing a disk image with any non-ad-hoc identity so shipped artifacts retain a secure timestamp after certificate expiry.
+6. `PORTAVOZ_ALLOW_LEGACY_SUB_CA=1` (`--allow-legacy-sub-ca`) is a bounded temporary escape hatch for urgent pre-February-1 releases: it downgrades only the exact 4-RDN Apple legacy Developer ID Sub-CA to a stderr warning while still failing closed on expiry, revoked/untrusted status, non-`Developer ID Application:` subjects, spoofed issuers, and provisioning-profile signer mismatches. **Removal condition:** delete `PORTAVOZ_ALLOW_LEGACY_SUB_CA` once G2 certificate and provisioning-profile rotation is complete.
+
+**Rationale:** Failing in milliseconds before multi-minute Metal/Swift compilation and notarization prevents wasted release cycles and accidental builds signed with an expiring Sub-CA or an unauthorized provisioning profile, while keeping every distribution script independently fail-closed.
