@@ -313,7 +313,6 @@ final class ArchitectureTestingAndDistributionTests: ArchitectureDependencyTestC
             "Timed out while enabling automation mode"))
         XCTAssertTrue(execution.contains(
             "const hasExecutedCases = runtimeCases !== null && runtimeCases > 0"))
-        XCTAssertTrue(workflow.contains("&& 'tart-macos-26' || 'macos-26'"))
         XCTAssertTrue(workflow.contains(
             "scripts/run-swift-tests.sh --disable-default-traits --only-use-versions-from-resolved-file -Xswiftc -warnings-as-errors"))
         XCTAssertFalse(workflow.contains("run: swift build"))

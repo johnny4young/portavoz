@@ -112,4 +112,34 @@ final class MCPServerTests: XCTestCase {
             #"{"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"name":"echo","arguments":["not-an-object"]}}"#)
         XCTAssertEqual(((badArgs?["error"] as? [String: Any])?["code"] as? Int), -32602)
     }
+
+    func testPingStringIDNullArgumentsAndMalformedSchemaFallback() async {
+        let ping = await send(#"{"jsonrpc":"2.0","id":"req-1","method":"ping"}"#)
+        XCTAssertEqual(ping?["id"] as? String, "req-1")
+        XCTAssertNotNil(ping?["result"] as? [String: Any])
+
+        let missingMethod = await send(#"{"jsonrpc":"2.0","id":"req-2"}"#)
+        XCTAssertEqual(missingMethod?["id"] as? String, "req-2")
+        XCTAssertEqual(((missingMethod?["error"] as? [String: Any])?["code"] as? Int), -32600)
+
+        let nonObjectRoot = await send("[1, 2, 3]")
+        XCTAssertEqual(((nonObjectRoot?["error"] as? [String: Any])?["code"] as? Int), -32700)
+
+        let server = MCPServer(tools: [
+            MCPTool(name: "broken_schema", description: "Fallback schema.", inputSchema: "not-json") { data in
+                String(decoding: data, as: UTF8.self)
+            }
+        ])
+        let listLine = await server.handleLine(#"{"jsonrpc":"2.0","id":10,"method":"tools/list"}"#)
+        let listObj = listLine.flatMap { try? JSONSerialization.jsonObject(with: Data($0.utf8)) as? [String: Any] }
+        let tools = (listObj?["result"] as? [String: Any])?["tools"] as? [[String: Any]]
+        let schema = tools?.first?["inputSchema"] as? [String: Any]
+        XCTAssertEqual(schema?["type"] as? String, "object")
+
+        let nullArgsLine = await server.handleLine(
+            #"{"jsonrpc":"2.0","id":11,"method":"tools/call","params":{"name":"broken_schema","arguments":null}}"#)
+        let nullArgsObj = nullArgsLine.flatMap { try? JSONSerialization.jsonObject(with: Data($0.utf8)) as? [String: Any] }
+        let content = ((nullArgsObj?["result"] as? [String: Any])?["content"] as? [[String: Any]])?.first
+        XCTAssertEqual(content?["text"] as? String, "{}")
+    }
 }
