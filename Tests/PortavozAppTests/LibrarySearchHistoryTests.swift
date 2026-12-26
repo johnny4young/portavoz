@@ -141,12 +141,13 @@ final class LibrarySearchHistoryTests: XCTestCase {
 
         let model = SearchHistorySettingsModel(client: SearchHistorySettingsModel.Client(
             observeSettings: { settingsStream.stream },
-            setPersistenceEnabled: { enabled in
+            setPersistenceEnabled: { enabled, clearExisting in
                 if failToggle.value { throw StubError.failed }
+                let nextCount = (!enabled && clearExisting) ? 0 : currentState.value.totalCount
                 let next = SearchQueryHistorySettingsState(
                     isPersistenceEnabled: enabled,
                     generation: currentState.value.generation + 1,
-                    totalCount: currentState.value.totalCount)
+                    totalCount: nextCount)
                 currentState.value = next
                 return next
             },
@@ -168,15 +169,18 @@ final class LibrarySearchHistoryTests: XCTestCase {
         settingsStream.continuation.yield(currentState.value)
         try await waitUntil { model.totalCount == 3 && model.isPersistenceEnabled }
 
-        // Stale lower-generation emission cannot overwrite newer state.
+        // Failed toggle keeps state unchanged and surfaces an error.
         failToggle.value = true
-        await model.setPersistenceEnabled(false)
+        await model.setPersistenceEnabled(false, clearExisting: false)
         XCTAssertTrue(model.isPersistenceEnabled)
+        XCTAssertEqual(model.totalCount, 3)
         XCTAssertNotNil(model.errorMessage)
 
+        // Turn off and keep preserves saved rows.
         failToggle.value = false
-        await model.setPersistenceEnabled(false)
+        await model.setPersistenceEnabled(false, clearExisting: false)
         XCTAssertFalse(model.isPersistenceEnabled)
+        XCTAssertEqual(model.totalCount, 3)
         XCTAssertNil(model.errorMessage)
 
         // Older snapshot from generation 1 must be ignored after generation 2 confirmed write.
@@ -187,6 +191,16 @@ final class LibrarySearchHistoryTests: XCTestCase {
         try await Task.sleep(for: .milliseconds(20))
         XCTAssertFalse(model.isPersistenceEnabled)
         XCTAssertEqual(model.totalCount, 3)
+
+        // Turn back on, then turn off and clear erases count atomically.
+        await model.setPersistenceEnabled(true)
+        XCTAssertTrue(model.isPersistenceEnabled)
+        XCTAssertEqual(model.totalCount, 3)
+
+        await model.setPersistenceEnabled(false, clearExisting: true)
+        XCTAssertFalse(model.isPersistenceEnabled)
+        XCTAssertEqual(model.totalCount, 0)
+        XCTAssertNil(model.errorMessage)
 
         await model.clearAll()
         XCTAssertEqual(model.totalCount, 0)

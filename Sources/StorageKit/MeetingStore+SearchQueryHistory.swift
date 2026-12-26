@@ -128,10 +128,14 @@ extension MeetingStore {
 
     /// Removes one saved search query by identity.
     public func removeSearchQuery(id: UUID) async throws {
-        try await database.write { db in
+        let deleted = try await database.write { db -> Bool in
             try db.execute(
                 sql: "DELETE FROM searchQueryHistory WHERE id = ?",
                 arguments: [id.uuidString])
+            return db.changesCount > 0
+        }
+        if deleted {
+            _ = await checkpointWALForErasureIfPossible()
         }
     }
 
@@ -147,7 +151,7 @@ extension MeetingStore {
                 column: "updatedAt",
                 value: String(timestamp.timeIntervalSinceReferenceDate))
         }
-        return try await database.write { db in
+        let (state, deleted) = try await database.write { db -> (SearchQueryHistorySettingsState, Bool) in
             if let scope {
                 try db.execute(
                     sql: "DELETE FROM searchQueryHistory WHERE scope = ?",
@@ -155,6 +159,7 @@ extension MeetingStore {
             } else {
                 try db.execute(sql: "DELETE FROM searchQueryHistory")
             }
+            let deletedRows = db.changesCount > 0
             try db.execute(
                 sql: """
                     UPDATE searchQueryHistoryPolicy
@@ -169,14 +174,21 @@ extension MeetingStore {
                     column: "id",
                     value: "missing singleton")
             }
-            return try Self.fetchSearchQueryHistorySettingsState(in: db)
+            return (try Self.fetchSearchQueryHistorySettingsState(in: db), deletedRows)
         }
+        if deleted {
+            _ = await checkpointWALForErasureIfPossible()
+        }
+        return state
     }
 
     /// Enables or disables future query persistence and advances generation atomically.
+    /// When `enabled == false` and `clearExisting == true`, also clears all saved rows
+    /// in the same transaction and checkpoints the WAL afterwards.
     @discardableResult
     public func setSearchQueryPersistenceEnabled(
         _ enabled: Bool,
+        clearExisting: Bool = false,
         at timestamp: Date = Date()
     ) async throws -> SearchQueryHistorySettingsState {
         guard timestamp.timeIntervalSinceReferenceDate.isFinite else {
@@ -185,7 +197,12 @@ extension MeetingStore {
                 column: "updatedAt",
                 value: String(timestamp.timeIntervalSinceReferenceDate))
         }
-        return try await database.write { db in
+        let (state, deleted) = try await database.write { db -> (SearchQueryHistorySettingsState, Bool) in
+            var deletedRows = false
+            if !enabled && clearExisting {
+                try db.execute(sql: "DELETE FROM searchQueryHistory")
+                deletedRows = db.changesCount > 0
+            }
             try db.execute(
                 sql: """
                     UPDATE searchQueryHistoryPolicy
@@ -201,8 +218,12 @@ extension MeetingStore {
                     column: "id",
                     value: "missing singleton")
             }
-            return try Self.fetchSearchQueryHistorySettingsState(in: db)
+            return (try Self.fetchSearchQueryHistorySettingsState(in: db), deletedRows)
         }
+        if deleted {
+            _ = await checkpointWALForErasureIfPossible()
+        }
+        return state
     }
 }
 

@@ -10,7 +10,7 @@ import PortavozCore
 final class SearchHistorySettingsModel {
     struct Client: Sendable {
         var observeSettings: @Sendable () -> AsyncThrowingStream<SearchQueryHistorySettingsState, Error>
-        var setPersistenceEnabled: @Sendable (Bool) async throws -> SearchQueryHistorySettingsState
+        var setPersistenceEnabled: @Sendable (Bool, Bool) async throws -> SearchQueryHistorySettingsState
         var clearAll: @Sendable () async throws -> SearchQueryHistorySettingsState
     }
 
@@ -29,7 +29,9 @@ final class SearchHistorySettingsModel {
     convenience init(manager: ManageSearchQueryHistory) {
         self.init(client: Client(
             observeSettings: { manager.observeSettings() },
-            setPersistenceEnabled: { try await manager.setPersistenceEnabled($0) },
+            setPersistenceEnabled: { enabled, clearExisting in
+                try await manager.setPersistenceEnabled(enabled, clearExisting: clearExisting)
+            },
             clearAll: { try await manager.clear(scope: nil) }))
     }
 
@@ -47,12 +49,12 @@ final class SearchHistorySettingsModel {
         }
     }
 
-    func setPersistenceEnabled(_ enabled: Bool) async {
+    func setPersistenceEnabled(_ enabled: Bool, clearExisting: Bool = false) async {
         guard !isUpdating else { return }
         isUpdating = true
         defer { isUpdating = false }
         do {
-            let confirmed = try await client.setPersistenceEnabled(enabled)
+            let confirmed = try await client.setPersistenceEnabled(enabled, clearExisting)
             apply(confirmed)
             errorMessage = nil
         } catch is CancellationError {
