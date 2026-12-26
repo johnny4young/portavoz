@@ -91,6 +91,7 @@ final class LocalizationTests: XCTestCase {
     func testCatalogKeysAreReferencedBySource() throws {
         let keys = try Self.catalog(at: "Resources/Localization/Portavoz/Localizable.xcstrings").strings.keys
         let source = try Self.joinedSwiftSources()
+            .replacingOccurrences(of: #"\\\n[ \t]*"#, with: "", options: .regularExpression)
         // Both sides of every quote, so an odd quote in a comment cannot hide a literal.
         let quoted = Set(source.utf8.split(separator: UInt8(ascii: "\"")).map { String(Substring($0)) })
         let corpus = Array(source.utf8)
@@ -117,6 +118,8 @@ final class LocalizationTests: XCTestCase {
             #"\.(?:navigationTitle|alert|confirmationDialog|help)\(\s*\"([^\"\\]+)\""#,
             #"L10n\.(?:text|format)\(\s*\"([^\"\\]+)\""#
         ].map { try NSRegularExpression(pattern: $0) }
+        let multilineTextRegex = try NSRegularExpression(
+            pattern: #"Text\(\s*\"\"\"\n([\s\S]*?)\n[ \t]*\"\"\"\s*\)"#)
         // Example values and glyphs read the same in every language.
         let untranslatable = Set(["https://api.openai.com/v1", "owner/name"])
 
@@ -131,6 +134,16 @@ final class LocalizationTests: XCTestCase {
                     guard literal.contains(where: \.isLetter), !untranslatable.contains(literal) else { continue }
                     XCTAssertTrue(keys.contains(literal), "Sources/portavoz-app/\(file): '\(literal)' is not in Localizable.xcstrings")
                 }
+            }
+            for match in multilineTextRegex.matches(in: source, range: NSRange(source.startIndex..., in: source)) {
+                guard let range = Range(match.range(at: 1), in: source) else { continue }
+                let raw = String(source[range])
+                guard !raw.contains(#"\("#) else { continue }
+                let unfolded = raw
+                    .replacingOccurrences(of: #"\\\n[ \t]*"#, with: "", options: .regularExpression)
+                    .trimmingCharacters(in: .whitespacesAndNewlines)
+                guard unfolded.contains(where: \.isLetter), !untranslatable.contains(unfolded) else { continue }
+                XCTAssertTrue(keys.contains(unfolded), "Sources/portavoz-app/\(file): '\(unfolded)' is not in Localizable.xcstrings")
             }
         }
     }

@@ -20,8 +20,9 @@ struct MirrorCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack(spacing: 8) {
-                Image(systemName: "person.crop.circle.badge.checkmark")
+                Image(systemName: PVSymbol.person)
                     .foregroundStyle(PVDesign.accent)
+                    .accessibilityHidden(true)
                 Text("Your mirror")
                     .font(.title2.bold())
                 Spacer()
@@ -32,6 +33,7 @@ struct MirrorCard: View {
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(L10n.text("Close"))
+                .accessibilityIdentifier("mirror-card-close")
             }
 
             HStack(spacing: 10) {
@@ -49,6 +51,7 @@ struct MirrorCard: View {
                 Image(systemName: PVSymbol.generate)
                     .font(.caption)
                     .foregroundStyle(PVDesign.green)
+                    .accessibilityHidden(true)
                 Text(MirrorStats.synthesis(
                     myShare: myShare, average: averageShare,
                     questions: myQuestions, language: language))
@@ -60,9 +63,10 @@ struct MirrorCard: View {
                 Button {
                     onSeeTrend()
                 } label: {
-                    Label("See my trend", systemImage: "chart.bar.xaxis")
+                    Label("See my trend", systemImage: PVSymbol.insights)
                 }
                 .buttonStyle(.pvPrimary)
+                .accessibilityIdentifier("mirror-card-see-trend")
                 Spacer()
                 Button(L10n.text("Don’t show after each meeting")) {
                     onTurnOff()
@@ -70,11 +74,8 @@ struct MirrorCard: View {
                 .buttonStyle(.plain)
                 .font(.caption)
                 .foregroundStyle(.ink3)
+                .accessibilityIdentifier("mirror-card-turn-off")
             }
-
-            Text("Measured, not judged — computed on your Mac from this meeting and your library.")
-                .font(.caption2)
-                .foregroundStyle(.ink3)
         }
         .padding(20)
         .frame(width: 460)

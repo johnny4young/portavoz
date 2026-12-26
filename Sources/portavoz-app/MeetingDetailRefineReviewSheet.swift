@@ -47,6 +47,8 @@ struct MeetingDetailRefineReviewSheet: View {
                 Button("Discard", role: .cancel, action: actions.discard)
                 Button("Apply") { actions.apply(draft) }
                     .buttonStyle(.pvPrimary)
+                    .keyboardShortcut(.defaultAction)
+                    .accessibilityIdentifier("refine-review-apply")
                     .disabled(draft.segments.isEmpty)
             }
         }

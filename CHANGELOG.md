@@ -145,6 +145,10 @@ catchy entry for every user-visible change — feature name + what it gives you.
 - **⚙️ Settings, seven panes and a window you can resize** — voice and Apuntador live with Intelligence, sync and background activity with Your data; every automation shows its switch and when it last ran.
 - **🎯 Plainer words, one icon per idea, warnings unlike errors** — "sources" instead of "evidence", "activity" instead of "receipts", one privacy line instead of five, a single icon for each concept, and an orange circle for "keep an eye on it" versus a red triangle for "stopped".
 
+## December 26, 2026
+
+- **🌐 Complete Spanish copy & keyboard-ready voice strips** — recovery, automatic local rules, and the Ask meeting picker now stay translated in Spanish, voice turn strips work from the keyboard (Return/Space), and the Mirror card drops its redundant footer tagline.
+
 ## December 25, 2026
 
 - **☁️ Ollama cloud models stay out** — Portavoz no longer lists, recommends, or uses Ollama models that run on Ollama’s servers, so your meeting text can’t leave through a “local” engine. If you had picked one, Settings and your summaries now say so.

@@ -539,7 +539,7 @@ extension AskView {
                             "ask-source-meeting-option-\(meeting.id.rawValue.uuidString)")
                     }
                 } label: {
-                    Label(selectedMeetingTitle ?? "Choose a meeting", systemImage: "calendar")
+                    Label(selectedMeetingTitle ?? L10n.text("Choose a meeting"), systemImage: PVSymbol.today)
                 }
                 .accessibilityIdentifier("ask-source-meeting-picker")
             }

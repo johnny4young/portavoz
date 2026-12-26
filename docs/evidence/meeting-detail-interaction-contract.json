@@ -1822,7 +1822,19 @@
     {
       "path": "Sources/portavoz-app/MeetingDetailRefineReviewSheet.swift",
       "category": "identifier",
+      "source": ".accessibilityIdentifier(\"refine-review-apply\")",
+      "occurrences": 1
+    },
+    {
+      "path": "Sources/portavoz-app/MeetingDetailRefineReviewSheet.swift",
+      "category": "identifier",
       "source": ".accessibilityIdentifier(\"refine-review-named-voices\")",
+      "occurrences": 1
+    },
+    {
+      "path": "Sources/portavoz-app/MeetingDetailRefineReviewSheet.swift",
+      "category": "keyboard",
+      "source": ".keyboardShortcut(.defaultAction)",
       "occurrences": 1
     },
     {
@@ -3131,6 +3143,24 @@
       "path": "Sources/portavoz-app/MirrorCard.swift",
       "category": "identifier",
       "source": ".accessibilityIdentifier(\"mirror-card\")",
+      "occurrences": 1
+    },
+    {
+      "path": "Sources/portavoz-app/MirrorCard.swift",
+      "category": "identifier",
+      "source": ".accessibilityIdentifier(\"mirror-card-close\")",
+      "occurrences": 1
+    },
+    {
+      "path": "Sources/portavoz-app/MirrorCard.swift",
+      "category": "identifier",
+      "source": ".accessibilityIdentifier(\"mirror-card-see-trend\")",
+      "occurrences": 1
+    },
+    {
+      "path": "Sources/portavoz-app/MirrorCard.swift",
+      "category": "identifier",
+      "source": ".accessibilityIdentifier(\"mirror-card-turn-off\")",
       "occurrences": 1
     },
     {

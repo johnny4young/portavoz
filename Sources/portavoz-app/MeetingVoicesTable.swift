@@ -412,6 +412,11 @@ struct VoiceTurnsStrip: View {
             }
             .frame(height: 18)
             .help("Play the turn you click")
+            .focusable()
+            .onKeyPress(keys: [.return, .space]) { _ in
+                onActivate?()
+                return .handled
+            }
             .accessibilityElement()
             .accessibilityLabel(L10n.text("Turns"))
             .accessibilityValue(turns.count.formatted())
