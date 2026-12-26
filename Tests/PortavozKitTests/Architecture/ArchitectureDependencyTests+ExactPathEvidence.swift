@@ -1348,7 +1348,7 @@ final class ArchitectureExactPathEvidenceTests: ArchitectureDependencyTestCase {
         XCTAssertFalse(semanticCrossHost.contains("sequoia"))
         XCTAssertTrue(decisions.contains(
             "## D347 — Cross-host semantic control requires real profile and OS receipts"))
-        XCTAssertTrue(waveformCLI.contains("withWaveformTemporaryDirectory"))
+        XCTAssertTrue(waveformCLI.contains("CLISupport.withTemporaryDirectory(prefix: \"portavoz-bench-waveform\")"))
         XCTAssertTrue(waveformCLI.contains("FileManager.default.copyItem"))
         XCTAssertTrue(waveformCLI.contains("usage.ri_phys_footprint"))
         XCTAssertTrue(waveformCLI.contains("replacementFingerprint != first.fingerprint"))

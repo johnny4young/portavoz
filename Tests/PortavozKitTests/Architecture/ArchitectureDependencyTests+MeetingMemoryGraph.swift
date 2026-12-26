@@ -1203,8 +1203,11 @@ final class ArchitectureMeetingMemoryGraphTests: ArchitectureDependencyTestCase 
         XCTAssertTrue(application.contains("struct ConfirmMeetingQuestion"))
         XCTAssertTrue(application.contains("struct ManageMeetingQuestion"))
         XCTAssertFalse(application.contains("import IntelligenceKit"))
+        let commitmentStorage = try Self.contents(
+            of: "Sources/StorageKit/MeetingStore+CommitmentContinuity.swift")
         XCTAssertTrue(storage.contains("validateMeetingQuestionEvidence"))
-        XCTAssertTrue(storage.contains("acceptedSegmentHasNoActiveCorrectionSQL"))
+        XCTAssertTrue(storage.contains("hasValidAcceptedSegmentEvidence"))
+        XCTAssertTrue(commitmentStorage.contains("acceptedSegmentHasNoActiveCorrectionSQL"))
         XCTAssertFalse(storage.contains("CompanionCard"))
         XCTAssertTrue(migration.contains("registerMigration(\"v29\")"))
         XCTAssertTrue(migration.contains("meetingQuestionEvent_project_ai"))

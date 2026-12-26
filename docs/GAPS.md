@@ -562,15 +562,9 @@ The objective count-delta ratchet has been replaced by a real coalesced-arrival
 journey; this does not claim the rest of the suite has been migrated.
 
 `CompanionCardAdmission.tokens(in:)` in PortavozCore and
-`SummaryEvidenceAdmission.normalizedTokens(in:)` in IntelligenceKit still repeat
-the same case/diacritic folding and alphanumeric split. Both are private to
-separate admission concerns. There is no public equivalent to call without
-changing that boundary: `PersonAliasNormalizer.normalize` also validates a
-bounded person label and performs width folding, so it is not interchangeable
-with transcript tokenization. A shared lexical primitive must preserve both
-callers' behavior; their different stop-word lists and minimum-token rules
-must remain separate policies. This review did not consolidate those policies
-or claim a tokenization benchmark improvement.
+`SummaryEvidenceAdmission.normalizedTokens(in:)` in IntelligenceKit now share
+`BilingualFunctionWords.foldedTokens(in:)` while keeping their stop-word lists
+and minimum-token admission policies separate.
 
 ### Shared-desktop UI qualification remains conditional
 

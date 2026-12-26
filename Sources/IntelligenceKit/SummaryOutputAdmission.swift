@@ -255,10 +255,7 @@ enum SummaryEvidenceAdmission {
     }
 
     private static func normalizedTokens(in text: String) -> [String] {
-        let folded = text.folding(
-            options: [.caseInsensitive, .diacriticInsensitive],
-            locale: Locale(identifier: "en_US_POSIX"))
-        return folded.split { !$0.isLetter && !$0.isNumber }.map(String.init)
+        BilingualFunctionWords.foldedTokens(in: text)
     }
 }
 
