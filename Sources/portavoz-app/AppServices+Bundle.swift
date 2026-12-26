@@ -294,13 +294,19 @@ struct AppImportMeetingBundleFiles: ImportMeetingBundleFiles {
 
 extension AppServices {
     /// Permanently removes a trashed meeting: its stored rows (FTS cleans via
-    /// triggers) AND its audio folder on disk.
+    /// triggers), its audio folder on disk, and any pre-migration database backups.
     func purgeMeeting(meetingID: MeetingID) async throws {
         let request = PurgeMeetingRequest(meetingID: meetingID)
-        defer { requestSearchReconciliation() }
+        defer {
+            requestSearchReconciliation()
+            databaseBackups.requestRefresh()
+        }
         do {
             let result = try await meetingPurge.purge(request)
             if !result.audioRemovalSucceeded { throw AudioImportQueueError.partialRemoval }
+            if !result.preMigrationBackupRemovalSucceeded {
+                throw AudioImportQueueError.preMigrationBackupsRemain
+            }
         } catch AudioImportFileError.acquisitionBusy {
             throw AudioImportQueueError.busy
         }
@@ -311,8 +317,14 @@ extension AppServices {
     func purgeExpiredTrash() async {
         await Self.removeAbandonedBundleStages()
         let cutoff = Date().addingTimeInterval(-30 * 86_400)
-        let attempted = (try? await meetingPurge.expired(cutoff)) ?? 0
-        if attempted > 0 { requestSearchReconciliation() }
+        let result = (try? await meetingPurge.expired(cutoff))
+            ?? PurgeExpiredTrashResult(attempted: 0, failedPreMigrationBackupCount: 0)
+        if result.attempted > 0 { requestSearchReconciliation() }
+        if !result.preMigrationBackupRemovalSucceeded {
+            databaseBackups.recordPurgeFailure()
+        } else if result.attempted > 0 {
+            databaseBackups.requestRefresh()
+        }
     }
 
     /// Deletes meeting copies that a crash left in the temporary folder. The

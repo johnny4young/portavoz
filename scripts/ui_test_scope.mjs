@@ -602,6 +602,8 @@ export function appFeatures(filename) {
     'settingsrecordingssection.swift',
     'audiostoragesettingsmodel.swift',
     'appservices+audiostorage.swift',
+    'databasebackupssection.swift',
+    'databasebackupsmodel.swift',
   ]).has(lowered)) {
     return new Set(['settings-data']);
   }
@@ -850,6 +852,10 @@ const EXACT_LOWER_LAYER_OWNERS = Object.freeze({
   'sources/applicationkit/managesearchqueryhistory.swift': ['ask', 'library', 'settings-data'],
   'sources/applicationkit/audiostoragemanagement.swift': ['settings-data'],
   'sources/applicationkit/audiostoragecoordination.swift': ['settings-data'],
+  'sources/portavozcore/premigrationbackup.swift': ['settings-data'],
+  'sources/storagekit/meetingstore+premigrationbackups.swift': ['launch-recovery', 'settings-data'],
+  'sources/applicationkit/managepremigrationbackups.swift': ['settings-data'],
+  'sources/applicationkit/meetingpurgeusecases.swift': ['library', 'settings-data'],
 });
 
 const COMPANION_LOWER_LAYER_FILES = new Set([
@@ -921,7 +927,7 @@ export function lowerLayerFeatures(path) {
   if (lowered.includes('confirmedtopiccatalog')) return new Set(['ask']);
   if (lowered.includes('semanticsearchassetpreparation')) return new Set(['settings-intelligence']);
   if (lowered.includes('automationentit')) return new Set(['automation-entry', 'commitment-radar']);
-  if (lowered.includes('launchrecovery')) return new Set(['launch-recovery']);
+  if (lowered.includes('launchrecovery')) return new Set(['launch-recovery', 'settings-data']);
   if (lowered.includes('skill')) {
     return new Set(['commitment-radar', 'meeting-skills', 'menu-bar-brief', 'settings-skills']);
   }

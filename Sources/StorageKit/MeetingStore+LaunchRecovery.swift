@@ -102,14 +102,16 @@ extension MeetingStore {
     /// Inspects an existing database file through a strictly read-only
     /// connection so a newer-version file is rejected without modifying a byte,
     /// and backs up any database with pending migrations before writing.
+    /// Returns the newly created backup URL when a backup was written.
     @discardableResult
     static func guardExistingDatabaseSchema(
         at databaseURL: URL,
         mode: OpenMode,
         migrator: DatabaseMigrator,
         busyTimeout: TimeInterval,
-        availableSpaceProvider: ((URL) -> UInt64?)?
-    ) throws -> Bool {
+        availableSpaceProvider: ((URL) -> UInt64?)?,
+        now: Date = Date()
+    ) throws -> URL? {
         let inspector = try DatabaseQueue(
             path: databaseURL.path,
             configuration: Self.databaseConfiguration(busyTimeout: busyTimeout, readonly: true))
@@ -135,17 +137,17 @@ extension MeetingStore {
             if !status.completed {
                 throw MeetingStoreOpenError.schemaNeedsMigration
             }
-            return false
+            return nil
         case .readWrite(let backupBeforeMigration, let maxPreMigrationBackups):
             if backupBeforeMigration, !status.completed, status.appliedCount > 0 {
-                try Self.createPreMigrationBackup(
+                return try Self.createPreMigrationBackup(
                     of: databaseURL,
                     fromVersion: status.appliedCount,
                     maxBackups: maxPreMigrationBackups,
+                    at: now,
                     availableSpaceProvider: availableSpaceProvider)
-                return true
             }
-            return false
+            return nil
         }
     }
 
@@ -233,15 +235,6 @@ extension MeetingStore {
         return finalURL
     }
 
-    static func prunePreMigrationBackups(
-        for databaseURL: URL,
-        keeping limit: Int
-    ) {
-        let manager = FileManager.default
-        let backupRoot = preMigrationBackupDirectory(for: databaseURL)
-        prunePreMigrationBackups(in: backupRoot, keeping: max(1, limit), manager: manager)
-    }
-
     private static func fileSizeBytes(at url: URL, manager: FileManager) -> UInt64 {
         guard let attributes = try? manager.attributesOfItem(atPath: url.path),
               let number = attributes[.size] as? NSNumber else { return 0 }
@@ -270,35 +263,6 @@ extension MeetingStore {
             return UInt64(regular)
         }
         return nil
-    }
-
-    private static func prunePreMigrationBackups(
-        in directory: URL,
-        keeping limit: Int,
-        manager: FileManager
-    ) {
-        guard let allURLs = try? manager.contentsOfDirectory(
-            at: directory,
-            includingPropertiesForKeys: [.contentModificationDateKey],
-            options: []
-        ) else { return }
-        for url in allURLs where url.lastPathComponent.hasPrefix(".") && url.pathExtension == "partial" {
-            try? manager.removeItem(at: url)
-        }
-        let backups = allURLs
-            .filter { !$0.lastPathComponent.hasPrefix(".") && $0.pathExtension == "sqlite" }
-            .sorted { lhs, rhs in
-                let lDate = (try? lhs.resourceValues(forKeys: [.contentModificationDateKey])
-                    .contentModificationDate) ?? .distantPast
-                let rDate = (try? rhs.resourceValues(forKeys: [.contentModificationDateKey])
-                    .contentModificationDate) ?? .distantPast
-                if lDate != rDate { return lDate > rDate }
-                return lhs.lastPathComponent > rhs.lastPathComponent
-            }
-        guard backups.count > limit else { return }
-        for stale in backups.dropFirst(limit) {
-            try? manager.removeItem(at: stale)
-        }
     }
 
     /// Creates one standalone SQLite snapshot. The failed authority and its

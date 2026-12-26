@@ -121,8 +121,8 @@ final class AudioImportPurgeTests: XCTestCase {
         try await fixture.store.delete(input.meetingID)
         let useCase = PurgeExpiredTrash(store: fixture.store, audioFiles: ImportPurgeFiles(root: fixture.root),
                                        acquisition: fixture.files)
-        let count = try await useCase(Date().addingTimeInterval(1))
-        XCTAssertEqual(count, 1)
+        let result = try await useCase(Date().addingTimeInterval(1))
+        XCTAssertEqual(result.attempted, 1)
         XCTAssertFalse(FileManager.default.fileExists(atPath: fixture.root.appendingPathComponent(input.copyDirectory).path))
         XCTAssertTrue(FileManager.default.fileExists(atPath: fixture.source.path))
     }
@@ -161,6 +161,9 @@ private struct RenewedTrashStore: MeetingPurgeStore {
         try await store.restore(meetingID)
         try await store.delete(meetingID)
         return old
+    }
+    func deletePreMigrationBackups() async -> PreMigrationBackupDeletionResult {
+        await store.deletePreMigrationBackups()
     }
 }
 

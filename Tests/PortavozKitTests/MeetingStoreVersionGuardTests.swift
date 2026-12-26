@@ -1,3 +1,4 @@
+import ApplicationKit
 import CryptoKit
 import Foundation
 import GRDB
@@ -173,8 +174,406 @@ final class MeetingStoreVersionGuardTests: XCTestCase {
         XCTAssertEqual(hashAfter, hashBefore, "read-only CLI/MCP open must not migrate an outdated database")
     }
 
+    func testLaunchPrunesPreMigrationBackupsOlderThanMaxAgeAndKeepsRecentOnes() throws {
+        let dbURL = directory.appendingPathComponent("expiry.sqlite")
+        var baseMigrator = DatabaseMigrator()
+        baseMigrator.registerMigration("v1_seed") { db in
+            try db.execute(sql: "CREATE TABLE seedRow (id TEXT PRIMARY KEY)")
+            try db.execute(sql: "INSERT INTO seedRow (id) VALUES ('kept')")
+        }
+        _ = try MeetingStore(
+            databaseURL: dbURL,
+            ownsParentDirectory: false,
+            mode: .readWrite(backupBeforeMigration: false),
+            migrator: baseMigrator)
+
+        var upgradedMigrator = baseMigrator
+        upgradedMigrator.registerMigration("v2_step") { db in
+            try db.execute(sql: "CREATE TABLE step2 (id TEXT PRIMARY KEY)")
+        }
+        _ = try MeetingStore(
+            databaseURL: dbURL,
+            ownsParentDirectory: false,
+            mode: .readWrite(backupBeforeMigration: true),
+            migrator: upgradedMigrator)
+
+        upgradedMigrator.registerMigration("v3_step") { db in
+            try db.execute(sql: "CREATE TABLE step3 (id TEXT PRIMARY KEY)")
+        }
+        _ = try MeetingStore(
+            databaseURL: dbURL,
+            ownsParentDirectory: false,
+            mode: .readWrite(backupBeforeMigration: true),
+            migrator: upgradedMigrator)
+
+        let backupDir = MeetingStore.preMigrationBackupDirectory(for: dbURL)
+        let foreignFile = backupDir.appendingPathComponent("user-manual-copy.sqlite")
+        try Data("keep me".utf8).write(to: foreignFile)
+
+        let managed = try FileManager.default.contentsOfDirectory(
+            at: backupDir,
+            includingPropertiesForKeys: nil
+        ).filter { $0.lastPathComponent.hasPrefix("portavoz-v") && $0.pathExtension == "sqlite" }
+        XCTAssertEqual(managed.count, 2)
+
+        let oldBackup = try XCTUnwrap(managed.first { $0.lastPathComponent.contains("-v0001-") })
+        let recentBackup = try XCTUnwrap(managed.first { $0.lastPathComponent.contains("-v0002-") })
+        let twentyDaysAgo = Date().addingTimeInterval(-20 * 86_400)
+        let twoDaysAgo = Date().addingTimeInterval(-2 * 86_400)
+        try FileManager.default.setAttributes([.modificationDate: twentyDaysAgo], ofItemAtPath: oldBackup.path)
+        try FileManager.default.setAttributes([.modificationDate: twoDaysAgo], ofItemAtPath: recentBackup.path)
+
+        // Normal non-migrating open must prune the 20-day-old backup while keeping the 2-day-old one and foreign file.
+        _ = try MeetingStore(
+            databaseURL: dbURL,
+            ownsParentDirectory: false,
+            mode: .readWrite(backupBeforeMigration: true),
+            migrator: upgradedMigrator)
+
+        XCTAssertFalse(FileManager.default.fileExists(atPath: oldBackup.path))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: recentBackup.path))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: foreignFile.path))
+
+        // Age the last remaining backup past 14 days; reopen must remove even the final copy.
+        try FileManager.default.setAttributes([.modificationDate: twentyDaysAgo], ofItemAtPath: recentBackup.path)
+        _ = try MeetingStore(
+            databaseURL: dbURL,
+            ownsParentDirectory: false,
+            mode: .readWrite(backupBeforeMigration: true),
+            migrator: upgradedMigrator)
+
+        XCTAssertFalse(FileManager.default.fileExists(atPath: recentBackup.path))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: foreignFile.path))
+    }
+
+    func testPurgingMeetingRemovesPreMigrationBackupsContainingItsText() async throws {
+        let dbURL = directory.appendingPathComponent("purge-sensitive.sqlite")
+        let token = "SECRET_HR_MEETING_TOKEN_553"
+        let meeting = Meeting(title: "Confidential \(token)", startedAt: Date())
+        let segment = TranscriptSegment(
+            meetingID: meeting.id,
+            channel: .microphone,
+            text: "Discussion containing \(token) in transcript",
+            startTime: 0,
+            endTime: 5,
+            isFinal: true)
+
+        do {
+            let initialStore = try MeetingStore(databaseURL: dbURL)
+            try await initialStore.save(meeting)
+            try await initialStore.save([segment])
+        }
+
+        var extendedMigrator = StorageSchema.migrator()
+        extendedMigrator.registerMigration("v999_issue_553_test") { db in
+            try db.execute(sql: "CREATE TABLE issue553Marker (id TEXT PRIMARY KEY)")
+        }
+        let upgradedStore = try MeetingStore(
+            databaseURL: dbURL,
+            ownsParentDirectory: false,
+            mode: .readWrite(backupBeforeMigration: true),
+            migrator: extendedMigrator)
+
+        let backupDir = MeetingStore.preMigrationBackupDirectory(for: dbURL)
+        let backupsBefore = try FileManager.default.contentsOfDirectory(
+            at: backupDir,
+            includingPropertiesForKeys: nil
+        ).filter { $0.lastPathComponent.hasPrefix("portavoz-v") && $0.pathExtension == "sqlite" }
+        XCTAssertEqual(backupsBefore.count, 1)
+        let backupBytes = try Data(contentsOf: backupsBefore[0])
+        XCTAssertNotNil(backupBytes.range(of: Data(token.utf8)), "pre-migration backup must contain the meeting text before purge")
+
+        try await upgradedStore.delete(meeting.id)
+        let result = try await PurgeMeeting(
+            store: upgradedStore,
+            audioFiles: NoOpPurgeAudioFiles()
+        )(PurgeMeetingRequest(meetingID: meeting.id))
+        XCTAssertTrue(result.audioRemovalSucceeded)
+
+        let remainingBackups = try FileManager.default.contentsOfDirectory(
+            at: backupDir,
+            includingPropertiesForKeys: nil
+        ).filter { $0.lastPathComponent.hasPrefix("portavoz-v") }
+        XCTAssertTrue(remainingBackups.isEmpty, "permanently purging a meeting must remove pre-migration backups")
+        let allMeetings = try await upgradedStore.meetings(includeDeleted: true)
+        XCTAssertTrue(allMeetings.isEmpty)
+    }
+
+    func testExpiredTrashPurgeAfterMigrationRemovesPreMigrationBackups() async throws {
+        let dbURL = directory.appendingPathComponent("expired-trash.sqlite")
+        let meeting = Meeting(title: "Old trashed meeting", startedAt: Date())
+        do {
+            let initialStore = try MeetingStore(databaseURL: dbURL)
+            try await initialStore.save(meeting)
+            try await initialStore.delete(meeting.id)
+        }
+
+        var extendedMigrator = StorageSchema.migrator()
+        extendedMigrator.registerMigration("v999_issue_553_expired") { db in
+            try db.execute(sql: "CREATE TABLE issue553ExpiredMarker (id TEXT PRIMARY KEY)")
+        }
+        let upgradedStore = try MeetingStore(
+            databaseURL: dbURL,
+            ownsParentDirectory: false,
+            mode: .readWrite(backupBeforeMigration: true),
+            migrator: extendedMigrator)
+
+        let backupDir = MeetingStore.preMigrationBackupDirectory(for: dbURL)
+        let backupsBefore = try FileManager.default.contentsOfDirectory(
+            at: backupDir,
+            includingPropertiesForKeys: nil
+        ).filter { $0.lastPathComponent.hasPrefix("portavoz-v") && $0.pathExtension == "sqlite" }
+        XCTAssertEqual(backupsBefore.count, 1)
+
+        _ = try await PurgeExpiredTrash(
+            store: upgradedStore,
+            audioFiles: NoOpPurgeAudioFiles()
+        )(Date().addingTimeInterval(60))
+
+        let remainingBackups = try FileManager.default.contentsOfDirectory(
+            at: backupDir,
+            includingPropertiesForKeys: nil
+        ).filter { $0.lastPathComponent.hasPrefix("portavoz-v") }
+        XCTAssertTrue(remainingBackups.isEmpty, "automatic trash expiry must remove pre-migration backups once a meeting is purged")
+    }
+
+    func testSameLaunchMigrationProtectsNewlyCreatedBackupFromAgePruning() throws {
+        let dbURL = directory.appendingPathComponent("same-launch-protect.sqlite")
+        var baseMigrator = DatabaseMigrator()
+        baseMigrator.registerMigration("v1_seed") { db in
+            try db.execute(sql: "CREATE TABLE seedRow (id TEXT PRIMARY KEY)")
+        }
+        _ = try MeetingStore(
+            databaseURL: dbURL,
+            ownsParentDirectory: false,
+            mode: .readWrite(backupBeforeMigration: false),
+            migrator: baseMigrator)
+
+        var upgradedMigrator = baseMigrator
+        upgradedMigrator.registerMigration("v2_step") { db in
+            try db.execute(sql: "CREATE TABLE step2 (id TEXT PRIMARY KEY)")
+        }
+        // Inject a clock far in the future relative to the filesystem's current wall-clock mtime.
+        let futureClock = Date().addingTimeInterval(30 * 86_400)
+        _ = try MeetingStore(
+            databaseURL: dbURL,
+            ownsParentDirectory: false,
+            mode: .readWrite(backupBeforeMigration: true, maxPreMigrationBackups: 1),
+            migrator: upgradedMigrator,
+            now: { futureClock })
+
+        let summary = MeetingStore.preMigrationBackupSummary(for: dbURL)
+        XCTAssertEqual(summary.count, 1, "the backup created on this launch must never be pruned during the same open")
+    }
+
+    func testFailedMigrationPreservesNewAndExistingPreMigrationBackups() throws {
+        struct SimulatedMigrationFailure: Error {}
+
+        let dbURL = directory.appendingPathComponent("failed-migration.sqlite")
+        var baseMigrator = DatabaseMigrator()
+        baseMigrator.registerMigration("v1_seed") { db in
+            try db.execute(sql: "CREATE TABLE seedRow (id TEXT PRIMARY KEY)")
+        }
+        _ = try MeetingStore(
+            databaseURL: dbURL,
+            ownsParentDirectory: false,
+            mode: .readWrite(backupBeforeMigration: false),
+            migrator: baseMigrator)
+
+        let backupDir = MeetingStore.preMigrationBackupDirectory(for: dbURL)
+        try FileManager.default.createDirectory(at: backupDir, withIntermediateDirectories: true)
+        let olderExpired = backupDir.appendingPathComponent("portavoz-v0001-2026-01-01T00-00-00Z-AAAAAAAA.sqlite")
+        try Data("older".utf8).write(to: olderExpired)
+        try FileManager.default.setAttributes(
+            [.modificationDate: Date().addingTimeInterval(-30 * 86_400)],
+            ofItemAtPath: olderExpired.path)
+
+        var failingMigrator = baseMigrator
+        failingMigrator.registerMigration("v2_boom") { _ in
+            throw SimulatedMigrationFailure()
+        }
+        XCTAssertThrowsError(
+            try MeetingStore(
+                databaseURL: dbURL,
+                ownsParentDirectory: false,
+                mode: .readWrite(backupBeforeMigration: true),
+                migrator: failingMigrator)
+        ) { error in
+            XCTAssertTrue(error is SimulatedMigrationFailure)
+        }
+
+        let summary = MeetingStore.preMigrationBackupSummary(for: dbURL)
+        XCTAssertEqual(summary.count, 2, "a failed migration must preserve both the newly created backup and older copies")
+        XCTAssertTrue(FileManager.default.fileExists(atPath: olderExpired.path))
+    }
+
+    func testReadOnlyOpenDoesNotPruneExpiredPreMigrationBackups() throws {
+        let dbURL = directory.appendingPathComponent("readonly-no-prune.sqlite")
+        var baseMigrator = DatabaseMigrator()
+        baseMigrator.registerMigration("v1_seed") { db in
+            try db.execute(sql: "CREATE TABLE seedRow (id TEXT PRIMARY KEY)")
+        }
+        _ = try MeetingStore(
+            databaseURL: dbURL,
+            ownsParentDirectory: false,
+            mode: .readWrite(backupBeforeMigration: false),
+            migrator: baseMigrator)
+
+        let backupDir = MeetingStore.preMigrationBackupDirectory(for: dbURL)
+        try FileManager.default.createDirectory(at: backupDir, withIntermediateDirectories: true)
+        let expired = backupDir.appendingPathComponent("portavoz-v0001-2026-01-01T00-00-00Z-BBBBBBBB.sqlite")
+        try Data("expired".utf8).write(to: expired)
+        try FileManager.default.setAttributes(
+            [.modificationDate: Date().addingTimeInterval(-30 * 86_400)],
+            ofItemAtPath: expired.path)
+
+        _ = try MeetingStore(
+            databaseURL: dbURL,
+            ownsParentDirectory: false,
+            mode: .readOnly,
+            migrator: baseMigrator)
+
+        XCTAssertTrue(FileManager.default.fileExists(atPath: expired.path), "read-only open must never prune backups")
+    }
+
+    func testLaunchPrunesOnlyAbandonedPartialStagesAndOrphanSidecarsOlderThanGracePeriod() throws {
+        let dbURL = directory.appendingPathComponent("stage-grace.sqlite")
+        var baseMigrator = DatabaseMigrator()
+        baseMigrator.registerMigration("v1_seed") { db in
+            try db.execute(sql: "CREATE TABLE seedRow (id TEXT PRIMARY KEY)")
+        }
+        _ = try MeetingStore(
+            databaseURL: dbURL,
+            ownsParentDirectory: false,
+            mode: .readWrite(backupBeforeMigration: false),
+            migrator: baseMigrator)
+
+        let backupDir = MeetingStore.preMigrationBackupDirectory(for: dbURL)
+        try FileManager.default.createDirectory(at: backupDir, withIntermediateDirectories: true)
+
+        let freshStage = backupDir.appendingPathComponent(".portavoz-v0001-2026-12-25T00-00-00Z-11111111.sqlite.partial")
+        let oldStage = backupDir.appendingPathComponent(".portavoz-v0001-2026-12-20T00-00-00Z-22222222.sqlite.partial")
+        let oldStageWal = backupDir.appendingPathComponent(".portavoz-v0001-2026-12-20T00-00-00Z-22222222.sqlite.partial-wal")
+        let freshOrphanWal = backupDir.appendingPathComponent("portavoz-v0001-2026-12-25T00-00-00Z-33333333.sqlite-wal")
+        let oldOrphanWal = backupDir.appendingPathComponent("portavoz-v0001-2026-12-20T00-00-00Z-44444444.sqlite-wal")
+        let oldOrphanShm = backupDir.appendingPathComponent("portavoz-v0001-2026-12-20T00-00-00Z-44444444.sqlite-shm")
+        let oldOrphanJournal = backupDir.appendingPathComponent("portavoz-v0001-2026-12-20T00-00-00Z-44444444.sqlite-journal")
+
+        for url in [freshStage, oldStage, oldStageWal, freshOrphanWal, oldOrphanWal, oldOrphanShm, oldOrphanJournal] {
+            try Data("stage".utf8).write(to: url)
+        }
+        let twoHoursAgo = Date().addingTimeInterval(-2 * 3_600)
+        let twoDaysAgo = Date().addingTimeInterval(-2 * 86_400)
+        for url in [freshStage, freshOrphanWal] {
+            try FileManager.default.setAttributes([.modificationDate: twoHoursAgo], ofItemAtPath: url.path)
+        }
+        for url in [oldStage, oldStageWal, oldOrphanWal, oldOrphanShm, oldOrphanJournal] {
+            try FileManager.default.setAttributes([.modificationDate: twoDaysAgo], ofItemAtPath: url.path)
+        }
+
+        _ = try MeetingStore(
+            databaseURL: dbURL,
+            ownsParentDirectory: false,
+            mode: .readWrite(backupBeforeMigration: true),
+            migrator: baseMigrator)
+
+        XCTAssertTrue(FileManager.default.fileExists(atPath: freshStage.path))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: freshOrphanWal.path))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: oldStage.path))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: oldStageWal.path))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: oldOrphanWal.path))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: oldOrphanShm.path))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: oldOrphanJournal.path))
+    }
+
+    func testDeletePreMigrationBackupsReportsFailureAndRetriesOrphanSidecarCleanup() throws {
+        let dbURL = directory.appendingPathComponent("delete-failures.sqlite")
+        let backupDir = MeetingStore.preMigrationBackupDirectory(for: dbURL)
+        try FileManager.default.createDirectory(at: backupDir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: backupDir.path) }
+
+        let backup = backupDir.appendingPathComponent("portavoz-v0001-2026-12-24T00-00-00Z-AAAAAAAA.sqlite")
+        let stage = backupDir.appendingPathComponent(".portavoz-v0001-2026-12-24T00-00-00Z-BBBBBBBB.sqlite.partial")
+        let sidecar = backupDir.appendingPathComponent("portavoz-v0001-2026-12-24T00-00-00Z-CCCCCCCC.sqlite-wal")
+        let foreign = backupDir.appendingPathComponent("notes.txt")
+        for url in [backup, stage, sidecar, foreign] {
+            try Data("bytes".utf8).write(to: url)
+        }
+
+        // Read-only directory prevents deleting all 3 managed files while leaving foreign file out of count.
+        try FileManager.default.setAttributes([.posixPermissions: 0o500], ofItemAtPath: backupDir.path)
+        let blockedResult = MeetingStore.deletePreMigrationBackups(for: dbURL)
+        XCTAssertFalse(blockedResult.succeeded)
+        XCTAssertEqual(blockedResult.removedCount, 0)
+        XCTAssertEqual(blockedResult.failedCount, 3)
+
+        // Unreadable directory reports a failure instead of silent success.
+        try FileManager.default.setAttributes([.posixPermissions: 0o000], ofItemAtPath: backupDir.path)
+        let unreadableResult = MeetingStore.deletePreMigrationBackups(for: dbURL)
+        XCTAssertFalse(unreadableResult.succeeded)
+        XCTAssertEqual(unreadableResult.failedCount, 1)
+
+        // Restore write permissions and simulate an orphaned sidecar remaining after the primary was removed.
+        try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: backupDir.path)
+        try FileManager.default.removeItem(at: backup)
+        let retryResult = MeetingStore.deletePreMigrationBackups(for: dbURL)
+        XCTAssertTrue(retryResult.succeeded)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: stage.path))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: sidecar.path))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: foreign.path))
+    }
+
+    func testPreMigrationBackupSummaryReportsPartialOnlyOrphanSidecarAndUnreadableStates() async throws {
+        // In-memory stores have no on-disk directory.
+        let memoryStore = try MeetingStore.inMemory()
+        XCTAssertNil(memoryStore.databaseURL)
+        let memorySummary = await memoryStore.preMigrationBackupSummary()
+        XCTAssertEqual(memorySummary, .empty)
+        let memoryDelete = await memoryStore.deletePreMigrationBackups()
+        XCTAssertEqual(memoryDelete, .none)
+
+        let dbURL = directory.appendingPathComponent("summary-states.sqlite")
+        let backupDir = MeetingStore.preMigrationBackupDirectory(for: dbURL)
+        try FileManager.default.createDirectory(at: backupDir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: backupDir.path) }
+
+        // Foreign file alone still yields empty summary.
+        let foreign = backupDir.appendingPathComponent("unrelated.sqlite")
+        try Data("foreign".utf8).write(to: foreign)
+        XCTAssertTrue(MeetingStore.preMigrationBackupSummary(for: dbURL).isEmpty)
+
+        // .partial-only produces non-empty summary with leftover counts.
+        let stage = backupDir.appendingPathComponent(".portavoz-v0001-2026-12-24T00-00-00Z-11111111.sqlite.partial")
+        try Data(repeating: 1, count: 128).write(to: stage)
+        let stageSummary = MeetingStore.preMigrationBackupSummary(for: dbURL)
+        XCTAssertFalse(stageSummary.isEmpty)
+        XCTAssertEqual(stageSummary.count, 0)
+        XCTAssertEqual(stageSummary.leftoverFileCount, 1)
+        XCTAssertEqual(stageSummary.leftoverBytes, 128)
+        XCTAssertEqual(stageSummary.totalBytes, 128)
+
+        // Orphaned sidecar alone produces non-empty summary.
+        try FileManager.default.removeItem(at: stage)
+        let orphanWal = backupDir.appendingPathComponent("portavoz-v0001-2026-12-24T00-00-00Z-22222222.sqlite-wal")
+        try Data(repeating: 2, count: 256).write(to: orphanWal)
+        let sidecarSummary = MeetingStore.preMigrationBackupSummary(for: dbURL)
+        XCTAssertFalse(sidecarSummary.isEmpty)
+        XCTAssertEqual(sidecarSummary.leftoverFileCount, 1)
+        XCTAssertEqual(sidecarSummary.totalBytes, 256)
+
+        // Unreadable folder reports isReadable == false and isEmpty == false.
+        try FileManager.default.setAttributes([.posixPermissions: 0o000], ofItemAtPath: backupDir.path)
+        let unreadableSummary = MeetingStore.preMigrationBackupSummary(for: dbURL)
+        XCTAssertFalse(unreadableSummary.isReadable)
+        XCTAssertFalse(unreadableSummary.isEmpty)
+    }
+
     private func sha256(of url: URL) throws -> String {
         let data = try Data(contentsOf: url)
         return SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
     }
+}
+
+private struct NoOpPurgeAudioFiles: MeetingAudioFiles {
+    func removeAudioDirectory(_ relativePath: String) async throws {}
 }

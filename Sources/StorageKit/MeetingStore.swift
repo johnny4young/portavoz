@@ -270,6 +270,8 @@ public final class MeetingStore: Sendable {
     /// still never exposed publicly.
     let database: any DatabaseWriter
     let semanticVectorCache: SemanticVectorPackCache
+    /// On-disk location of the SQLite database, or `nil` for in-memory stores.
+    public let databaseURL: URL?
 
     /// The platform Application Support container under `Portavoz/portavoz.sqlite`.
     public static var defaultDatabaseURL: URL {
@@ -304,7 +306,9 @@ public final class MeetingStore: Sendable {
         mode: OpenMode = .readWrite(),
         migrator: DatabaseMigrator = StorageSchema.migrator(),
         busyTimeout: TimeInterval = MeetingStore.defaultBusyTimeout,
-        availableSpaceProvider: ((URL) -> UInt64?)? = nil
+        availableSpaceProvider: ((URL) -> UInt64?)? = nil,
+        preMigrationBackupMaxAge: TimeInterval = MeetingStore.defaultPreMigrationBackupMaxAge,
+        now: @Sendable () -> Date = Date.init
     ) throws {
         let manager = FileManager.default
         let existingSize = (try? manager.attributesOfItem(atPath: databaseURL.path)[.size] as? NSNumber)?
@@ -314,14 +318,15 @@ public final class MeetingStore: Sendable {
         let hasExistingDatabase = manager.fileExists(atPath: databaseURL.path)
             && (existingSize > 0 || walSize > 0)
 
-        var createdBackup = false
+        var createdBackupURL: URL?
         if hasExistingDatabase {
-            createdBackup = try Self.guardExistingDatabaseSchema(
+            createdBackupURL = try Self.guardExistingDatabaseSchema(
                 at: databaseURL,
                 mode: mode,
                 migrator: migrator,
                 busyTimeout: busyTimeout,
-                availableSpaceProvider: availableSpaceProvider)
+                availableSpaceProvider: availableSpaceProvider,
+                now: now())
         } else if mode == .readOnly {
             throw MeetingStoreOpenError.databaseNotFound
         }
@@ -337,6 +342,7 @@ public final class MeetingStore: Sendable {
             }
         }
 
+        self.databaseURL = databaseURL
         self.semanticVectorCache = SemanticVectorPackCache()
         let isReadOnly = mode == .readOnly
         let pool = try DatabasePool(
@@ -345,7 +351,7 @@ public final class MeetingStore: Sendable {
                 busyTimeout: busyTimeout,
                 readonly: isReadOnly))
         self.database = pool
-        if case .readWrite(_, let maxPreMigrationBackups) = mode {
+        if case .readWrite(let backupBeforeMigration, let maxPreMigrationBackups) = mode {
             // Re-check inside a write barrier to close any TOCTOU gap with a newer app.
             let superseded = try pool.barrierWriteWithoutTransaction { db in
                 try migrator.hasBeenSuperseded(db)
@@ -355,8 +361,13 @@ public final class MeetingStore: Sendable {
             }
             try migrator.migrate(pool)
             Self.restrictDatabaseFilePermissions(at: databaseURL)
-            if createdBackup {
-                Self.prunePreMigrationBackups(for: databaseURL, keeping: maxPreMigrationBackups)
+            if backupBeforeMigration {
+                Self.prunePreMigrationBackups(
+                    for: databaseURL,
+                    keeping: maxPreMigrationBackups,
+                    maxAge: preMigrationBackupMaxAge,
+                    now: now(),
+                    excluding: createdBackupURL)
             }
         }
     }
@@ -392,6 +403,7 @@ public final class MeetingStore: Sendable {
     private init(preMigratedDatabase: any DatabaseWriter) {
         self.database = preMigratedDatabase
         self.semanticVectorCache = SemanticVectorPackCache()
+        self.databaseURL = nil
     }
 
     /// Releases the transient packed semantic vector cache without touching SQLite rows.
