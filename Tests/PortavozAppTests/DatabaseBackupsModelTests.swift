@@ -164,6 +164,238 @@ final class DatabaseBackupsModelTests: XCTestCase {
         XCTAssertNotNil(services.databaseBackups.statusMessage)
         XCTAssertEqual(services.databaseBackups.summary.count, 1)
     }
+
+    func testRequestRefreshDuringDeleteCoalescesInsteadOfRunningConcurrently() async {
+        let deleteStarted = expectation(description: "delete started")
+        let releaseDelete = AsyncStream<Void>.makeStream()
+        defer { releaseDelete.continuation.finish() }
+
+        let finalSummary = PreMigrationBackupSummary(backups: [
+            PreMigrationBackupInfo(
+                id: "portavoz-v0075-coalesced.sqlite",
+                createdAt: Date(timeIntervalSince1970: 1_750_000_000),
+                byteCount: 4_096)
+        ])
+
+        let client = SequencedDatabaseBackupsClient(
+            loadHandlers: [
+                { .empty },
+                { finalSummary }
+            ],
+            deleteHandler: {
+                deleteStarted.fulfill()
+                for await _ in releaseDelete.stream { break }
+                return PreMigrationBackupDeletionResult(removedCount: 1, failedCount: 0)
+            })
+        let model = DatabaseBackupsModel(client: client)
+
+        let deleteTask = Task { await model.deleteBackups() }
+        await fulfillment(of: [deleteStarted], timeout: 5)
+
+        // A refresh requested mid-delete must coalesce instead of running concurrently with delete.
+        model.requestRefresh()
+        for _ in 0..<5 { await Task.yield() }
+        let loadsDuringDelete = await client.loadCallCount()
+        XCTAssertEqual(loadsDuringDelete, 0, "requestRefresh during deleteBackups must not start a concurrent load")
+
+        // Once delete finishes, isDeleting must be cleared before launching the trailing refresh.
+        releaseDelete.continuation.finish()
+        await deleteTask.value
+        await model.waitForPendingRefresh()
+
+        let totalLoads = await client.loadCallCount()
+        XCTAssertEqual(totalLoads, 2, "post-delete summary plus coalesced trailing refresh should both run")
+        XCTAssertEqual(model.summary, finalSummary)
+        XCTAssertFalse(model.isDeleting)
+        XCTAssertFalse(model.isLoading)
+    }
+
+    func testCancelledRefreshReturningAfterDeleteDoesNotClobberNewRefresh() async {
+        let loadAStarted = expectation(description: "load A started")
+        let releaseLoadA = AsyncStream<Void>.makeStream()
+        let loadBStarted = expectation(description: "load B started")
+        let releaseLoadB = AsyncStream<Void>.makeStream()
+        defer {
+            releaseLoadA.continuation.finish()
+            releaseLoadB.continuation.finish()
+        }
+
+        let finalSummary = PreMigrationBackupSummary(backups: [
+            PreMigrationBackupInfo(
+                id: "portavoz-v0075-c.sqlite",
+                createdAt: Date(timeIntervalSince1970: 1_750_000_000),
+                byteCount: 8_192)
+        ])
+
+        let client = SequencedDatabaseBackupsClient(
+            loadHandlers: [
+                {
+                    // Mimic Task.detached inside MeetingStore: survives parent task cancellation.
+                    loadAStarted.fulfill()
+                    await Task.detached {
+                        for await _ in releaseLoadA.stream { break }
+                    }.value
+                    return .empty
+                },
+                {
+                    // Post-delete summary inside deleteBackups().
+                    return .empty
+                },
+                {
+                    // Task B started after deleteBackups() completes.
+                    loadBStarted.fulfill()
+                    for await _ in releaseLoadB.stream { break }
+                    return finalSummary
+                }
+            ],
+            deleteHandler: {
+                PreMigrationBackupDeletionResult(removedCount: 1, failedCount: 0)
+            })
+        let model = DatabaseBackupsModel(client: client)
+
+        // Start Task A and hold it suspended in detached loadSummary().
+        model.requestRefresh()
+        await fulfillment(of: [loadAStarted], timeout: 5)
+
+        // deleteBackups() cancels Task A while Task A stays suspended in its detached work.
+        await model.deleteBackups()
+
+        // Launch Task B while cancelled Task A is still suspended.
+        model.requestRefresh()
+        await fulfillment(of: [loadBStarted], timeout: 5)
+        XCTAssertTrue(model.isLoading)
+
+        // Let cancelled Task A unwind its defer while Task B is still active.
+        releaseLoadA.continuation.finish()
+        for _ in 0..<10 { await Task.yield() }
+
+        XCTAssertTrue(model.isLoading, "cancelled Task A must not clear isLoading while Task B is active")
+
+        var waitCompleted = false
+        let waitTask = Task {
+            await model.waitForPendingRefresh()
+            waitCompleted = true
+        }
+        for _ in 0..<10 { await Task.yield() }
+        XCTAssertFalse(waitCompleted, "waitForPendingRefresh must still wait for Task B")
+
+        releaseLoadB.continuation.finish()
+        await waitTask.value
+
+        XCTAssertEqual(model.summary, finalSummary)
+        XCTAssertFalse(model.isLoading)
+    }
+
+    func testRecordPurgeFailureDuringDeleteIsNotSilencedBySuccessfulDelete() async {
+        let postDeleteLoadStarted = expectation(description: "post-delete load started")
+        let releasePostDeleteLoad = AsyncStream<Void>.makeStream()
+        defer { releasePostDeleteLoad.continuation.finish() }
+
+        let remaining = PreMigrationBackupSummary(backups: [
+            PreMigrationBackupInfo(
+                id: "portavoz-v0075-d.sqlite",
+                createdAt: Date(timeIntervalSince1970: 1_750_000_000),
+                byteCount: 2_048)
+        ])
+
+        let client = SequencedDatabaseBackupsClient(
+            loadHandlers: [
+                {
+                    postDeleteLoadStarted.fulfill()
+                    for await _ in releasePostDeleteLoad.stream { break }
+                    return .empty
+                },
+                {
+                    return remaining
+                }
+            ],
+            deleteHandler: {
+                PreMigrationBackupDeletionResult(removedCount: 1, failedCount: 0)
+            })
+        let model = DatabaseBackupsModel(client: client)
+
+        let deleteTask = Task { await model.deleteBackups() }
+        await fulfillment(of: [postDeleteLoadStarted], timeout: 5)
+
+        // Background trash-expiry purge fails while deleteBackups() is reloading summary.
+        model.recordPurgeFailure()
+
+        releasePostDeleteLoad.continuation.finish()
+        await deleteTask.value
+        await model.waitForPendingRefresh()
+
+        XCTAssertTrue(model.statusIsError, "purge failure arriving during deleteBackups must not be silenced")
+        XCTAssertEqual(
+            model.statusMessage,
+            L10n.text(
+                "Older database backups could not be removed after permanent deletion. Try deleting them below."))
+        XCTAssertEqual(model.summary, remaining)
+    }
+
+    func testBackupSectionDateFormattingRespectsAppLanguageLocale() {
+        let defaults = UserDefaults.standard
+        let previous = defaults.object(forKey: AppLanguage.storageKey)
+        defer {
+            if let previous {
+                defaults.set(previous, forKey: AppLanguage.storageKey)
+            } else {
+                defaults.removeObject(forKey: AppLanguage.storageKey)
+            }
+        }
+
+        let sampleDate = Date(timeIntervalSince1970: 1_786_804_200) // 2026-08-15T14:30:00Z
+        let backup = PreMigrationBackupInfo(
+            id: "portavoz-v0074-locale.sqlite",
+            createdAt: sampleDate,
+            byteCount: 1_024)
+        let model = DatabaseBackupsModel(
+            client: StubDatabaseBackupsClient(summaries: [.empty], deleteResult: .none))
+        let section = DatabaseBackupsSection(model: model)
+
+        defaults.set(AppLanguage.english.rawValue, forKey: AppLanguage.storageKey)
+        let englishText = section.dateText(for: backup)
+
+        defaults.set(AppLanguage.spanish.rawValue, forKey: AppLanguage.storageKey)
+        let spanishText = section.dateText(for: backup)
+
+        XCTAssertNotEqual(
+            englishText,
+            spanishText,
+            "backup timestamp must change when switching AppLanguage between English and Spanish")
+        XCTAssertTrue(englishText.localizedCaseInsensitiveContains("Aug"))
+        XCTAssertTrue(spanishText.localizedCaseInsensitiveContains("ago"))
+    }
+}
+
+private actor SequencedDatabaseBackupsClient: DatabaseBackupsClient {
+    private var loadHandlers: [@Sendable () async -> PreMigrationBackupSummary]
+    private let deleteHandler: @Sendable () async -> PreMigrationBackupDeletionResult
+    private var loads = 0
+
+    init(
+        loadHandlers: [@Sendable () async -> PreMigrationBackupSummary],
+        deleteHandler: @escaping @Sendable () async -> PreMigrationBackupDeletionResult
+    ) {
+        self.loadHandlers = loadHandlers
+        self.deleteHandler = deleteHandler
+    }
+
+    func loadSummary() async -> PreMigrationBackupSummary {
+        loads += 1
+        if !loadHandlers.isEmpty {
+            let handler = loadHandlers.removeFirst()
+            return await handler()
+        }
+        return .empty
+    }
+
+    func deleteBackups() async -> PreMigrationBackupDeletionResult {
+        await deleteHandler()
+    }
+
+    func loadCallCount() -> Int {
+        loads
+    }
 }
 
 private actor StubDatabaseBackupsClient: DatabaseBackupsClient {

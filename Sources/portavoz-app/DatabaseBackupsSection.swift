@@ -6,13 +6,6 @@ import SwiftUI
 struct DatabaseBackupsSection: View {
     @Bindable var model: DatabaseBackupsModel
 
-    private static let dateFormatter: DateFormatter = {
-        let formatter = DateFormatter()
-        formatter.dateStyle = .medium
-        formatter.timeStyle = .short
-        return formatter
-    }()
-
     var body: some View {
         Section("Database backups") {
             contentView
@@ -148,11 +141,15 @@ struct DatabaseBackupsSection: View {
         return L10n.format("%d leftover files", model.summary.leftoverFileCount)
     }
 
-    private func dateText(for backup: PreMigrationBackupInfo) -> String {
+    func dateText(for backup: PreMigrationBackupInfo) -> String {
         guard let createdAt = backup.createdAt else {
             return L10n.text("Date unavailable")
         }
-        return Self.dateFormatter.string(from: createdAt)
+        return createdAt.formatted(
+            Date.FormatStyle(
+                date: .abbreviated,
+                time: .shortened,
+                locale: AppLanguage.current.locale))
     }
 
     private func formattedBytes(_ bytes: UInt64) -> String {

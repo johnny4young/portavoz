@@ -1,3 +1,4 @@
+import Darwin
 import Foundation
 import PortavozCore
 
@@ -34,6 +35,8 @@ extension MeetingStore {
                 at: directory,
                 includingPropertiesForKeys: [.contentModificationDateKey, .creationDateKey, .fileSizeKey],
                 options: [])
+        } catch where isFileNotFoundError(error) {
+            return .empty
         } catch {
             return PreMigrationBackupSummary(
                 backups: [],
@@ -41,53 +44,7 @@ extension MeetingStore {
                 leftoverBytes: 0,
                 isReadable: false)
         }
-
-        var backupEntries: [(name: String, createdAt: Date?, baseBytes: UInt64)] = []
-        var backupNames: Set<String> = []
-        var backupSidecars: [(parentName: String, bytes: UInt64)] = []
-        var leftoverFileCount = 0
-        var leftoverBytes: UInt64 = 0
-
-        for url in allURLs {
-            let name = url.lastPathComponent
-            guard let kind = classifyPreMigrationManagedFile(named: name) else { continue }
-            let size = preMigrationFileSizeBytes(at: url, manager: manager)
-            switch kind {
-            case .backup(let backupName):
-                backupNames.insert(backupName)
-                backupEntries.append((backupName, fileTimestamp(at: url), size))
-            case .backupSidecar(let parentName):
-                backupSidecars.append((parentName, size))
-            case .stage, .stageSidecar:
-                leftoverFileCount += 1
-                leftoverBytes = saturatingAdd(leftoverBytes, size)
-            }
-        }
-
-        var sidecarBytesByBackup: [String: UInt64] = [:]
-        for sidecar in backupSidecars {
-            if backupNames.contains(sidecar.parentName) {
-                sidecarBytesByBackup[sidecar.parentName] = saturatingAdd(
-                    sidecarBytesByBackup[sidecar.parentName] ?? 0,
-                    sidecar.bytes)
-            } else {
-                leftoverFileCount += 1
-                leftoverBytes = saturatingAdd(leftoverBytes, sidecar.bytes)
-            }
-        }
-
-        let backups = backupEntries.map { entry in
-            PreMigrationBackupInfo(
-                id: entry.name,
-                createdAt: entry.createdAt,
-                byteCount: saturatingAdd(entry.baseBytes, sidecarBytesByBackup[entry.name] ?? 0))
-        }.sorted(by: sortBackupsNewestFirst)
-
-        return PreMigrationBackupSummary(
-            backups: backups,
-            leftoverFileCount: leftoverFileCount,
-            leftoverBytes: leftoverBytes,
-            isReadable: true)
+        return summarizePreMigrationEntries(allURLs, manager: manager)
     }
 
     /// Inspects pre-migration database backups off the caller's actor.
@@ -110,6 +67,8 @@ extension MeetingStore {
                 at: directory,
                 includingPropertiesForKeys: nil,
                 options: [])
+        } catch where isFileNotFoundError(error) {
+            return .none
         } catch {
             return PreMigrationBackupDeletionResult(removedCount: 0, failedCount: 1)
         }
@@ -118,11 +77,22 @@ extension MeetingStore {
         var failedCount = 0
         for url in allURLs {
             guard let kind = classifyPreMigrationManagedFile(named: url.lastPathComponent) else { continue }
+            switch preMigrationEntryKind(at: url) {
+            case .regularFile:
+                break
+            case .nonRegular, .missing:
+                continue
+            case .inaccessible:
+                failedCount += 1
+                continue
+            }
             do {
                 try manager.removeItem(at: url)
                 if case .backup = kind {
                     removedCount += 1
                 }
+            } catch where isFileNotFoundError(error) {
+                continue
             } catch {
                 failedCount += 1
             }
@@ -155,6 +125,87 @@ private extension MeetingStore {
     }
 
     static let sqliteSidecarSuffixes = ["-wal", "-shm", "-journal"]
+
+    static func summarizePreMigrationEntries(
+        _ allURLs: [URL],
+        manager: FileManager
+    ) -> PreMigrationBackupSummary {
+        var backupEntries: [(name: String, createdAt: Date?, baseBytes: UInt64)] = []
+        var backupNames: Set<String> = []
+        var backupSidecars: [(parentName: String, bytes: UInt64)] = []
+        var leftoverFileCount = 0
+        var leftoverBytes: UInt64 = 0
+
+        for url in allURLs {
+            guard let kind = classifyPreMigrationManagedFile(named: url.lastPathComponent) else { continue }
+            switch preMigrationEntryKind(at: url) {
+            case .regularFile:
+                break
+            case .nonRegular, .missing:
+                continue
+            case .inaccessible:
+                return PreMigrationBackupSummary(
+                    backups: [],
+                    leftoverFileCount: 0,
+                    leftoverBytes: 0,
+                    isReadable: false)
+            }
+            let size = preMigrationFileSizeBytes(at: url, manager: manager)
+            switch kind {
+            case .backup(let backupName):
+                backupNames.insert(backupName)
+                backupEntries.append((backupName, fileTimestamp(at: url), size))
+            case .backupSidecar(let parentName):
+                backupSidecars.append((parentName, size))
+            case .stage, .stageSidecar:
+                leftoverFileCount += 1
+                leftoverBytes = saturatingAdd(leftoverBytes, size)
+            }
+        }
+
+        return assemblePreMigrationSummary(
+            backupEntries: backupEntries,
+            backupNames: backupNames,
+            backupSidecars: backupSidecars,
+            leftoverFileCount: leftoverFileCount,
+            leftoverBytes: leftoverBytes)
+    }
+
+    static func assemblePreMigrationSummary(
+        backupEntries: [(name: String, createdAt: Date?, baseBytes: UInt64)],
+        backupNames: Set<String>,
+        backupSidecars: [(parentName: String, bytes: UInt64)],
+        leftoverFileCount: Int,
+        leftoverBytes: UInt64
+    ) -> PreMigrationBackupSummary {
+        var sidecarBytesByBackup: [String: UInt64] = [:]
+        var totalLeftoverCount = leftoverFileCount
+        var totalLeftoverBytes = leftoverBytes
+
+        for sidecar in backupSidecars {
+            if backupNames.contains(sidecar.parentName) {
+                sidecarBytesByBackup[sidecar.parentName] = saturatingAdd(
+                    sidecarBytesByBackup[sidecar.parentName] ?? 0,
+                    sidecar.bytes)
+            } else {
+                totalLeftoverCount += 1
+                totalLeftoverBytes = saturatingAdd(totalLeftoverBytes, sidecar.bytes)
+            }
+        }
+
+        let backups = backupEntries.map { entry in
+            PreMigrationBackupInfo(
+                id: entry.name,
+                createdAt: entry.createdAt,
+                byteCount: saturatingAdd(entry.baseBytes, sidecarBytesByBackup[entry.name] ?? 0))
+        }.sorted(by: sortBackupsNewestFirst)
+
+        return PreMigrationBackupSummary(
+            backups: backups,
+            leftoverFileCount: totalLeftoverCount,
+            leftoverBytes: totalLeftoverBytes,
+            isReadable: true)
+    }
 
     static func classifyPreMigrationManagedFile(named name: String) -> PreMigrationManagedFile? {
         if !name.hasPrefix("."), name.hasPrefix("portavoz-v"), name.hasSuffix(".sqlite") {
@@ -212,16 +263,56 @@ private extension MeetingStore {
         }
     }
 
+    enum PreMigrationEntryKind {
+        case regularFile
+        case nonRegular
+        case missing
+        case inaccessible
+    }
+
+    /// Uses `lstat` so symlinks are never followed and directories or special files are ignored.
+    static func preMigrationEntryKind(at url: URL) -> PreMigrationEntryKind {
+        var info = stat()
+        guard lstat(url.path, &info) == 0 else {
+            return errno == ENOENT ? .missing : .inaccessible
+        }
+        return (info.st_mode & S_IFMT) == S_IFREG ? .regularFile : .nonRegular
+    }
+
+    static func isFileNotFoundError(_ error: Error) -> Bool {
+        if let cocoa = error as? CocoaError,
+           cocoa.code == .fileNoSuchFile || cocoa.code == .fileReadNoSuchFile {
+            return true
+        }
+        if let posix = error as? POSIXError, posix.code == .ENOENT {
+            return true
+        }
+        let nsError = error as NSError
+        if nsError.domain == NSCocoaErrorDomain,
+           nsError.code == NSFileNoSuchFileError || nsError.code == NSFileReadNoSuchFileError {
+            return true
+        }
+        if nsError.domain == NSPOSIXErrorDomain, nsError.code == Int(ENOENT) {
+            return true
+        }
+        if let underlying = nsError.userInfo[NSUnderlyingErrorKey] as? Error {
+            return isFileNotFoundError(underlying)
+        }
+        return false
+    }
+
     static func removeManagedFileAndSidecars(
         at primaryURL: URL,
         in directory: URL,
         manager: FileManager
     ) {
-        try? manager.removeItem(at: primaryURL)
+        if preMigrationEntryKind(at: primaryURL) == .regularFile {
+            try? manager.removeItem(at: primaryURL)
+        }
         let baseName = primaryURL.lastPathComponent
         for suffix in sqliteSidecarSuffixes {
             let sidecarURL = directory.appendingPathComponent(baseName + suffix)
-            if manager.fileExists(atPath: sidecarURL.path) {
+            if preMigrationEntryKind(at: sidecarURL) == .regularFile {
                 try? manager.removeItem(at: sidecarURL)
             }
         }
@@ -243,7 +334,8 @@ private extension MeetingStore {
         var classified: [(url: URL, kind: PreMigrationManagedFile)] = []
 
         for url in allURLs {
-            guard let kind = classifyPreMigrationManagedFile(named: url.lastPathComponent) else { continue }
+            guard let kind = classifyPreMigrationManagedFile(named: url.lastPathComponent),
+                  preMigrationEntryKind(at: url) == .regularFile else { continue }
             classified.append((url, kind))
             if case .backup(let name) = kind {
                 backupNames.insert(name)

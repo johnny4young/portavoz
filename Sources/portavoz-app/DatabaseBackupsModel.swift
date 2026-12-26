@@ -35,8 +35,10 @@ final class DatabaseBackupsModel {
 
     @ObservationIgnored private let client: any DatabaseBackupsClient
     @ObservationIgnored private var refreshTask: Task<Void, Never>?
+    @ObservationIgnored private var refreshToken: UInt64 = 0
     @ObservationIgnored private var needsAnotherRefresh = false
     @ObservationIgnored private var mutationRevision = 0
+    @ObservationIgnored private var purgeFailureRevision = 0
 
     init(client: any DatabaseBackupsClient) {
         self.client = client
@@ -52,18 +54,22 @@ final class DatabaseBackupsModel {
 
     /// Starts a summary load when idle, or coalesces into one trailing reload.
     func requestRefresh() {
-        if refreshTask != nil {
+        if isDeleting || refreshTask != nil {
             needsAnotherRefresh = true
             return
         }
+        refreshToken &+= 1
+        let token = refreshToken
+        isLoading = true
         refreshTask = Task { @MainActor [weak self] in
             guard let self else { return }
-            await self.runRefreshLoop()
+            await self.runRefreshLoop(token: token)
         }
     }
 
     /// Surfaces a background trash-expiry backup-removal failure and refreshes the summary.
     func recordPurgeFailure() {
+        purgeFailureRevision += 1
         statusIsError = true
         statusMessage = L10n.text(
             "Older database backups could not be removed after permanent deletion. Try deleting them below.")
@@ -74,10 +80,13 @@ final class DatabaseBackupsModel {
         guard !isDeleting else { return }
         confirmingDelete = false
         isDeleting = true
+        refreshToken &+= 1
         refreshTask?.cancel()
         refreshTask = nil
+        isLoading = false
         needsAnotherRefresh = false
         mutationRevision += 1
+        let startingPurgeFailureRevision = purgeFailureRevision
         defer { isDeleting = false }
 
         let result = await client.deleteBackups()
@@ -85,13 +94,16 @@ final class DatabaseBackupsModel {
         mutationRevision += 1
         summary = reloaded
         hasLoadedOnce = true
-        if result.succeeded {
-            statusIsError = false
-            statusMessage = L10n.text("Database backups removed.")
-        } else {
-            statusIsError = true
-            statusMessage = L10n.text("Some database backups could not be removed.")
+        if purgeFailureRevision == startingPurgeFailureRevision {
+            if result.succeeded {
+                statusIsError = false
+                statusMessage = L10n.text("Database backups removed.")
+            } else {
+                statusIsError = true
+                statusMessage = L10n.text("Some database backups could not be removed.")
+            }
         }
+        isDeleting = false
         if needsAnotherRefresh {
             requestRefresh()
         }
@@ -104,21 +116,25 @@ final class DatabaseBackupsModel {
         }
     }
 
-    private func runRefreshLoop() async {
+    private func runRefreshLoop(token: UInt64) async {
+        guard refreshToken == token, !Task.isCancelled else { return }
         isLoading = true
         defer {
-            isLoading = false
-            refreshTask = nil
+            if refreshToken == token {
+                isLoading = false
+                refreshTask = nil
+            }
         }
-        while !Task.isCancelled {
+        while !Task.isCancelled, refreshToken == token {
             needsAnotherRefresh = false
             let startRevision = mutationRevision
+            let startPurgeFailureRevision = purgeFailureRevision
             let loaded = await client.loadSummary()
-            guard !Task.isCancelled else { return }
+            guard !Task.isCancelled, refreshToken == token else { return }
             if startRevision == mutationRevision {
                 summary = loaded
                 hasLoadedOnce = true
-                if statusIsError, loaded.isEmpty {
+                if statusIsError, loaded.isEmpty, startPurgeFailureRevision == purgeFailureRevision {
                     statusMessage = nil
                     statusIsError = false
                 }
