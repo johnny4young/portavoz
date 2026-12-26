@@ -118,6 +118,41 @@ final class MeetingStoreLaunchRecoveryTests: XCTestCase {
         }
     }
 
+    func testReadOnlyRecoveryCopySucceedsOnSidecarlessWALSourceWithoutTouchingSource() async throws {
+        let workspace = try temporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: workspace) }
+        let sourceURL = workspace.appendingPathComponent("sidecarless.sqlite")
+        let destinationRoot = try temporaryDirectory(in: workspace, name: "exports")
+        let meeting = Meeting(
+            title: "Sidecarless WAL recovery meeting",
+            startedAt: Date(timeIntervalSince1970: 1_790_000_200))
+        let source = try MeetingStore(databaseURL: sourceURL)
+        try await source.save(meeting)
+        _ = await source.checkpoint()
+        try source.database.close()
+
+        let manager = FileManager.default
+        try? manager.removeItem(atPath: sourceURL.path + "-wal")
+        try? manager.removeItem(atPath: sourceURL.path + "-shm")
+        XCTAssertFalse(manager.fileExists(atPath: sourceURL.path + "-wal"))
+        XCTAssertFalse(manager.fileExists(atPath: sourceURL.path + "-shm"))
+        let sourceBefore = try sourceArtifacts(at: sourceURL)
+
+        let copy = try await MeetingStore.makeReadOnlyRecoveryCopy(
+            of: sourceURL,
+            in: destinationRoot,
+            at: Date(timeIntervalSince1970: 1_790_000_300))
+
+        XCTAssertEqual(try sourceArtifacts(at: sourceURL), sourceBefore)
+        XCTAssertFalse(manager.fileExists(atPath: sourceURL.path + "-wal"))
+        XCTAssertFalse(manager.fileExists(atPath: sourceURL.path + "-shm"))
+
+        let recovered = try MeetingStore(databaseURL: copy.appendingPathComponent("portavoz.sqlite"))
+        let recoveredIDs = try await recovered.meetings().map(\.id)
+        XCTAssertEqual(recoveredIDs, [meeting.id])
+        try recovered.database.close()
+    }
+
     private func temporaryDirectory(
         in root: URL = FileManager.default.temporaryDirectory,
         name: String = "PortavozLaunchRecovery-\(UUID().uuidString)"

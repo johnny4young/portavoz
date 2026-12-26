@@ -229,6 +229,11 @@ final class AppLaunchModel {
                 services: services)
             services.backgroundWork.installUITestFixtureIfRequested(
                 arguments: arguments)
+            // A quit can leave deleted text in -wal when a reader blocked checkpointing.
+            // Run once off the main actor before the MLX probe without awaiting it.
+            Task.detached(priority: .utility) { [store = services.store] in
+                await store.checkpoint()
+            }
             await services.configureInitialSummaryProviderIfNeeded()
         }
 

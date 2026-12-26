@@ -25493,3 +25493,18 @@ Turbo/Compact than as a silent default replacement.
 5. Supporting cloud models would mean the remote-provider flow, with its consent and a remote receipt. It is not offered now.
 
 **Rationale:** The privacy receipt has to describe where the text went, not which address took it. One check at the gateway costs a small local request per call and cannot be forgotten by a new feature.
+
+## D738 — Persistent WAL sidecars, writer `secure_delete`, `?immutable=1` inspection, and launch WAL checkpoint (Dec 2026)
+
+**Extends D672.**
+
+**Context:** On Apple's system `libsqlite3`, a WAL-mode `DatabasePool` left default `secure_delete = FAST` (which skips overwriting freed ordinary table pages on permanent deletes) and `journal_size_limit = 32768` (leaving up to 32 KB of deleted frames in `-wal`), and did not explicitly enable `SQLITE_FCNTL_PERSIST_WAL`. Opening a WAL file read-only without `-wal`/`-shm` sidecars (such as a copied or restored `.sqlite` file) failed with raw `SQLITE_CANTOPEN` in read-only CLI/MCP commands, pre-migration schema guards, pre-migration backups, and launch recovery copies. In addition, abrupt app termination skips Swift `deinit`, allowing deleted text trapped in `-wal` by a concurrent reader to survive across relaunches.
+
+**Decision:**
+1. Configure `PRAGMA secure_delete = ON` on writer connections (`!database.configuration.readonly`), and on disk-backed writers also enable `SQLITE_FCNTL_PERSIST_WAL = 1` and `PRAGMA journal_size_limit = 0` so mode-`0600` sidecars persist across clean close with `-wal` truncated to zero bytes.
+2. When read-only schema inspection, pre-migration backup, or launch recovery copy hits `SQLITE_CANTOPEN` on a readable file whose `-wal`/`-shm` sidecars are missing and `-wal` is absent or empty, retry with `file://<percent-encoded-path>?immutable=1` without writing a byte. Never use `?immutable=1` when a non-empty `-wal` exists, and never map unreadable (`EACCES`) files to `.needsReopen`. Newer schemas are still refused first as `MeetingStoreOpenError.schemaNewerThanApp`; read-only CLI/MCP opens on sidecarless WAL stores report `MeetingStoreOpenError.needsReopen` (`kind: .storageUnavailable`, `authority: "sqlite"`, `numericCode: SQLITE_CANTOPEN`), while writer opens recreate the `0600` sidecars cleanly.
+3. Add `MeetingStore.checkpoint()` running `SQLITE_CHECKPOINT_TRUNCATE` with a short per-attempt `busy_timeout` (`200 ms`, restored in `defer`) and bounded retries sleeping outside the writer queue (`3` attempts, `250 ms` apart), and trigger it once off `@MainActor` from `AppLaunchModel.activateReadyServicesIfNeeded()` right after post-recovery work and before `configureInitialSummaryProviderIfNeeded()`.
+4. Document the exact privacy boundary: permanent deletes + launch checkpoint zero freed ordinary table pages and truncate `-wal`, while soft tombstones, unmerged FTS5 shadow-table tombstones, pre-upgrade free pages, and external backups remain outside forensic erasure.
+
+**Rationale:** Explicit `PERSIST_WAL` + `journal_size_limit = 0` keeps read-only CLI/MCP reliable across app quits while minimizing retained WAL bytes; the guarded `?immutable=1` fallback protects backups, recovery copies, and newer-schema refusals on sidecarless files without ever silently skipping uncommitted WAL frames; and a short-timeout retrying launch checkpoint clears leftover WAL data without stalling startup, concurrent writes, or `ValueObservation`s.
+

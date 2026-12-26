@@ -1,7 +1,10 @@
 import Foundation
+import PortavozCore
+import SQLite3
 import XCTest
 
 @testable import portavoz_app
+@testable import StorageKit
 
 @MainActor
 final class AppLaunchModelTests: XCTestCase {
@@ -147,6 +150,140 @@ final class AppLaunchModelTests: XCTestCase {
             return XCTFail("Expected async store open to publish .ready")
         }
         XCTAssertTrue(PortavozAppDelegate.services === services)
+    }
+
+    func testLaunchCheckpointsLeftoverDeletedTextInWALOffMainActor() async throws {
+        let workspace = try temporaryDirectory()
+        let openDir = workspace.appendingPathComponent("open", isDirectory: true)
+        let leftDir = workspace.appendingPathComponent("left", isDirectory: true)
+        let manager = FileManager.default
+        try manager.createDirectory(at: openDir, withIntermediateDirectories: true)
+        try manager.createDirectory(at: leftDir, withIntermediateDirectories: true)
+
+        let openDatabaseURL = openDir.appendingPathComponent("portavoz.sqlite")
+        let leftDatabaseURL = leftDir.appendingPathComponent("portavoz.sqlite")
+        let token = "walleftovertoken582"
+        let tokenBytes = Data(token.utf8)
+
+        let keptMeeting = Meeting(title: "Kept meeting after launch checkpoint", startedAt: Date())
+        let secretMeeting = Meeting(title: token, startedAt: Date())
+
+        let openStore = try MeetingStore(databaseURL: openDatabaseURL)
+        try await openStore.save(keptMeeting)
+
+        var readerDB: OpaquePointer?
+        XCTAssertEqual(
+            sqlite3_open_v2(openDatabaseURL.path, &readerDB, SQLITE_OPEN_READONLY, nil),
+            SQLITE_OK)
+        defer {
+            if let readerDB {
+                sqlite3_exec(readerDB, "ROLLBACK", nil, nil, nil)
+                sqlite3_close(readerDB)
+            }
+            try? openStore.database.close()
+        }
+        XCTAssertEqual(sqlite3_exec(readerDB, "BEGIN; SELECT COUNT(*) FROM meeting;", nil, nil, nil), SQLITE_OK)
+
+        try await openStore.save(secretMeeting)
+        try await openStore.delete(secretMeeting.id)
+        try await openStore.purge(secretMeeting.id)
+
+        // Copy only .sqlite and -wal (simulating abrupt exit before checkpoint).
+        try manager.copyItem(at: openDatabaseURL, to: leftDatabaseURL)
+        try manager.copyItem(
+            atPath: openDatabaseURL.path + "-wal",
+            toPath: leftDatabaseURL.path + "-wal")
+
+        let walBefore = try Data(contentsOf: URL(fileURLWithPath: leftDatabaseURL.path + "-wal"))
+        XCTAssertNotNil(walBefore.range(of: tokenBytes), "Fixture must trap deleted token in -wal")
+
+        let model = AppLaunchModel(
+            arguments: ["Portavoz", "-use-temp-store"],
+            environment: ["PORTAVOZ_UI_TEST_DATABASE_PATH": leftDatabaseURL.path])
+
+        var launchedServices: AppServices?
+        defer {
+            try? launchedServices?.store.database.close()
+            PortavozAppDelegate.services = nil
+            try? manager.removeItem(at: workspace)
+        }
+
+        let readyDeadline = ContinuousClock.now + .seconds(5)
+        while ContinuousClock.now < readyDeadline {
+            if case let .ready(services) = model.phase {
+                launchedServices = services
+                break
+            }
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        let services = try XCTUnwrap(launchedServices, "Expected launch to reach .ready")
+
+        let walPath = leftDatabaseURL.path + "-wal"
+        let checkpointDeadline = ContinuousClock.now + .seconds(5)
+        var walSize: UInt64 = .max
+        while ContinuousClock.now < checkpointDeadline {
+            if let size = (try? manager.attributesOfItem(atPath: walPath)[.size] as? NSNumber)?.uint64Value {
+                walSize = size
+                if walSize == 0 { break }
+            }
+            try await Task.sleep(for: .milliseconds(25))
+        }
+
+        XCTAssertEqual(walSize, 0, "Launch checkpoint should truncate leftover -wal to 0 bytes")
+        let walAfter = try Data(contentsOf: URL(fileURLWithPath: walPath))
+        let dbAfter = try Data(contentsOf: leftDatabaseURL)
+        XCTAssertNil(walAfter.range(of: tokenBytes), "Deleted token must not remain in -wal")
+        XCTAssertNil(dbAfter.range(of: tokenBytes), "Deleted token must not remain in .sqlite")
+        let meetings = try await services.store.meetings()
+        XCTAssertEqual(meetings.map(\.id), [keptMeeting.id])
+    }
+
+    func testAttachedReaderAtLaunchDoesNotStallReadyOrInitialReads() async throws {
+        let workspace = try temporaryDirectory()
+        let manager = FileManager.default
+        let databaseURL = workspace.appendingPathComponent("reader-attached.sqlite")
+        let keptMeeting = Meeting(title: "Readable with attached reader", startedAt: Date())
+
+        let seedStore = try MeetingStore(databaseURL: databaseURL)
+        try await seedStore.save(keptMeeting)
+
+        var readerDB: OpaquePointer?
+        XCTAssertEqual(
+            sqlite3_open_v2(databaseURL.path, &readerDB, SQLITE_OPEN_READONLY, nil),
+            SQLITE_OK)
+        XCTAssertEqual(sqlite3_exec(readerDB, "BEGIN; SELECT COUNT(*) FROM meeting;", nil, nil, nil), SQLITE_OK)
+        try seedStore.database.close()
+
+        var launchedServices: AppServices?
+        defer {
+            if let readerDB {
+                sqlite3_exec(readerDB, "ROLLBACK", nil, nil, nil)
+                sqlite3_close(readerDB)
+            }
+            try? launchedServices?.store.database.close()
+            PortavozAppDelegate.services = nil
+            try? manager.removeItem(at: workspace)
+        }
+
+        let start = ContinuousClock.now
+        let model = AppLaunchModel(
+            arguments: ["Portavoz", "-use-temp-store"],
+            environment: ["PORTAVOZ_UI_TEST_DATABASE_PATH": databaseURL.path])
+
+        let readyDeadline = ContinuousClock.now + .seconds(5)
+        while ContinuousClock.now < readyDeadline {
+            if case let .ready(services) = model.phase {
+                launchedServices = services
+                break
+            }
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        let services = try XCTUnwrap(launchedServices, "Expected launch to reach .ready")
+        let meetings = try await services.store.meetings()
+        let elapsed = ContinuousClock.now - start
+
+        XCTAssertLessThan(elapsed, .milliseconds(1_500))
+        XCTAssertEqual(meetings.map(\.id), [keptMeeting.id])
     }
 
     private func temporaryDirectory() throws -> URL {

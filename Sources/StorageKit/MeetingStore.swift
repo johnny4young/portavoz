@@ -1,6 +1,7 @@
 import Foundation
 import GRDB
 import PortavozCore
+import SQLite3
 
 public enum StorageError: Error, LocalizedError {
     /// D4: the database never stores invalid paths or escapes the audio root.
@@ -269,6 +270,8 @@ public final class MeetingStore: Sendable {
     /// Internal (not `private`) so the extension files above can reach it;
     /// still never exposed publicly.
     let database: any DatabaseWriter
+    let isReadOnly: Bool
+    let busyTimeoutMilliseconds: Int
     let semanticVectorCache: SemanticVectorPackCache
 
     /// The platform Application Support container under `Portavoz/portavoz.sqlite`.
@@ -337,13 +340,14 @@ public final class MeetingStore: Sendable {
             }
         }
 
-        self.semanticVectorCache = SemanticVectorPackCache()
         let isReadOnly = mode == .readOnly
-        let pool = try DatabasePool(
-            path: databaseURL.path,
-            configuration: Self.databaseConfiguration(
-                busyTimeout: busyTimeout,
-                readonly: isReadOnly))
+        self.isReadOnly = isReadOnly
+        self.busyTimeoutMilliseconds = max(0, Int((busyTimeout * 1_000).rounded()))
+        self.semanticVectorCache = SemanticVectorPackCache()
+        let pool = try Self.openDatabasePool(
+            at: databaseURL,
+            busyTimeout: busyTimeout,
+            isReadOnly: isReadOnly)
         self.database = pool
         if case .readWrite(_, let maxPreMigrationBackups) = mode {
             // Re-check inside a write barrier to close any TOCTOU gap with a newer app.
@@ -391,26 +395,14 @@ public final class MeetingStore: Sendable {
 
     private init(preMigratedDatabase: any DatabaseWriter) {
         self.database = preMigratedDatabase
+        self.isReadOnly = false
+        self.busyTimeoutMilliseconds = max(0, Int((Self.defaultBusyTimeout * 1_000).rounded()))
         self.semanticVectorCache = SemanticVectorPackCache()
     }
 
     /// Releases the transient packed semantic vector cache without touching SQLite rows.
     public func releaseSemanticSearchCache() {
         semanticVectorCache.clear()
-    }
-
-    static func databaseConfiguration(
-        busyTimeout: TimeInterval,
-        readonly: Bool = false
-    ) -> Configuration {
-        var configuration = Configuration()
-        configuration.readonly = readonly
-        configuration.busyMode = busyTimeout > 0 ? .timeout(busyTimeout) : .immediateError
-        let busyMilliseconds = max(0, Int((busyTimeout * 1_000).rounded()))
-        configuration.prepareDatabase { database in
-            try database.execute(sql: "PRAGMA busy_timeout = \(busyMilliseconds)")
-        }
-        return configuration
     }
 
     /// One lazily migrated empty in-memory database per process, copied into
@@ -723,7 +715,63 @@ public final class MeetingStore: Sendable {
                 arguments: [Date(), Date(), id.uuidString])
         }
     }
+}
 
+extension MeetingStore {
+    static func openDatabasePool(
+        at databaseURL: URL,
+        busyTimeout: TimeInterval,
+        isReadOnly: Bool
+    ) throws -> DatabasePool {
+        do {
+            return try DatabasePool(
+                path: databaseURL.path,
+                configuration: Self.databaseConfiguration(
+                    busyTimeout: busyTimeout,
+                    readonly: isReadOnly,
+                    persistWAL: !isReadOnly))
+        } catch let error as DatabaseError
+            where isReadOnly
+            && error.resultCode == .SQLITE_CANTOPEN
+            && !Self.hasWALSidecars(at: databaseURL)
+            && FileManager.default.isReadableFile(atPath: databaseURL.path) {
+            throw MeetingStoreOpenError.needsReopen
+        }
+    }
+
+    static func databaseConfiguration(
+        busyTimeout: TimeInterval,
+        readonly: Bool = false,
+        persistWAL: Bool = false
+    ) -> Configuration {
+        var configuration = Configuration()
+        configuration.readonly = readonly
+        configuration.busyMode = busyTimeout > 0 ? .timeout(busyTimeout) : .immediateError
+        let busyMilliseconds = max(0, Int((busyTimeout * 1_000).rounded()))
+        configuration.prepareDatabase { database in
+            try database.execute(sql: "PRAGMA busy_timeout = \(busyMilliseconds)")
+            // DatabasePool runs prepareDatabase on readers too; keep write-only
+            // privacy and persistent-WAL settings on writer connections only.
+            if !database.configuration.readonly {
+                try database.execute(sql: "PRAGMA secure_delete = ON")
+                if persistWAL {
+                    var flag: CInt = 1
+                    let code = withUnsafeMutablePointer(to: &flag) { pointer in
+                        sqlite3_file_control(
+                            database.sqliteConnection,
+                            nil,
+                            SQLITE_FCNTL_PERSIST_WAL,
+                            pointer)
+                    }
+                    guard code == SQLITE_OK else {
+                        throw DatabaseError(resultCode: ResultCode(rawValue: code))
+                    }
+                    try database.execute(sql: "PRAGMA journal_size_limit = 0")
+                }
+            }
+        }
+        return configuration
+    }
 }
 
 enum StoredAudioPath {

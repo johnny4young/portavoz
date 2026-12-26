@@ -182,7 +182,9 @@ fingerprint held by the Application observer.
 ## Database
 
 GRDB 7 (`upToNextMajor(from: 7.11.1)`), SQLite through a WAL-backed `DatabasePool` (with a bounded 5-second `busyTimeout`, zero `mmap_size`, and `DatabaseQueue` retained only for `:memory:` and isolated read-only snapshot stages), at `Portavoz/portavoz.sqlite` inside the platform Application Support container (`~/Library/Application Support` on macOS; the app container on iOS). `MeetingStore.defaultDatabaseURL` owns that default, `AppLaunchModel` opens and migrates the store off `@MainActor` before activating services, and the CLI accepts `--db`.
+Writer connections configure `PRAGMA secure_delete = ON` (overwriting freed ordinary table pages on permanent deletes), `SQLITE_FCNTL_PERSIST_WAL = 1`, and `PRAGMA journal_size_limit = 0` on disk-backed pools (guarded by `!database.configuration.readonly` because GRDB runs `prepareDatabase` on readers too), keeping mode `0600` `-wal`/`-shm` sidecars across close and truncating `-wal` to zero bytes when the last writer closes cleanly. After post-recovery launch work finishes (and before the MLX launch probe), `AppLaunchModel` schedules one detached utility-priority `MeetingStore.checkpoint()` call that runs `SQLITE_CHECKPOINT_TRUNCATE` with a short per-attempt `busy_timeout` (`200 ms`, restored in `defer`) and bounded retries sleeping outside the writer queue (`3` attempts, `250 ms` apart) so deleted text trapped in `-wal` across an abrupt quit is cleared without stalling concurrent writes or `ValueObservation`s.
 Concurrent readers (`portavoz-cli`, MCP stdio queries, or in-process projections) read WAL snapshots without blocking `StopRecording` or background job claims; if an external writer holds an exclusive write transaction past `busyTimeout`, explicit failure and preserved accepted-input guarantees still apply.
+Read-only schema inspection, pre-migration backup, and launch recovery copy fall back to a `file://...?immutable=1` URI (relying on system `libsqlite3` URI filename support) only when `SQLITE_CANTOPEN` occurs on a readable file whose `-wal`/`-shm` sidecars are missing and `-wal` is empty or absent; a non-empty `-wal` is never bypassed. Read-only opens (`portavoz-cli`, MCP) still reject newer schemas first as `MeetingStoreOpenError.schemaNewerThanApp`, and otherwise surface a sidecarless WAL store as `MeetingStoreOpenError.needsReopen` (`kind: .storageUnavailable`, `authority: "sqlite"`, `numericCode: SQLITE_CANTOPEN`) without touching the file, while a writer open recreates the `0600` sidecars cleanly.
 Exact semantic search (`MeetingStore.searchSemantic`) keeps normalized `Float32` BLOBs as the sole SQLite authority and accelerates queries without `mmap` via a lazy in-memory `Float16` packed vector index (`SemanticVectorPackCache`, keyed by the `semantic-vector-pack` row of `derivedMaintenanceSource` that v64 triggers advance in every transaction that changes a segment's identity, meeting, vector, or tombstone, a meeting's tombstone or transcript revision, or any correction search table, so every connection and process reads the version of its own snapshot; released on capture or memory pressure) paired with an exact `Float32` dot-product rerank over the shortlisted candidates.
 
 ### Database-open recovery (D319)
@@ -193,7 +195,8 @@ the app shell: content-free typed failure evidence and a recovery copy. The
 copy resolves the source, requires an existing regular SQLite file, and copies
 it plus any committed WAL with filesystem reads into a random hidden directory
 under the user-selected destination. Only that private snapshot is opened with
-GRDB `readonly`; SQLite online backup writes `portavoz.sqlite` beside it. It
+GRDB `readonly` (falling back to `?immutable=1` only when the private snapshot
+is a sidecarless WAL file with no non-empty `-wal`); SQLite online backup writes `portavoz.sqlite` beside it. It
 closes both queues, requires `PRAGMA quick_check` to return exactly `ok`, sets
 the stage/database to mode `0700`/`0600`, removes the private input snapshot,
 and renames the stage to a unique visible folder. An existing name is never replaced; corrupt input, unavailable
@@ -2359,8 +2362,11 @@ deletes every history and stats row, keeps the content-free egress receipts, and
 the history generation (stats have none), and runs FTS5 `delete-all` on
 `dictationRecordSearch` in the same transaction, so no dictated word stays in its segments. A
 purge that removed history runs FTS5 `optimize` in its transaction, which merges the
-segments and drops the expired words. Both are logical deletes, not a forensic wipe of
-free pages, WAL pages or backups. Copied meeting notes stay: a deleted dictation
+segments and drops the expired words. With writer `PRAGMA secure_delete = ON`
+and the post-recovery truncating launch checkpoint, permanently deleted ordinary
+table pages are zeroed and `-wal` is truncated; soft deletes, FTS5 shadow-table
+tombstones until merged, pages freed before this upgrade, and external backups
+(Time Machine or pre-migration backups) are not retroactively scrubbed. Copied meeting notes stay: a deleted dictation
 cascades only its note link. Everything is SQL, with no dictation type.
 `LegacyDictationFixture.swift`, compiled only in debug builds, seeds one stats day so a
 disposable UI-test library looks upgraded.
@@ -2395,7 +2401,10 @@ dictation rows. Two paths copy the whole database file and therefore include
 them: the Markdown backup stage (a 0600 temporary file excluded from backup that
 renders only meetings) and the launch recovery copy the user requests when the
 database cannot open. Like meetings, the main database is part of Time Machine
-backups; deletion is a SQLite `DELETE`, not forensic erasure.
+backups; writer `secure_delete = ON` and the launch WAL checkpoint zero freed
+ordinary table pages and clear `-wal` on permanent deletion, but soft deletes,
+unmerged FTS5 shadow-table tombstones, pre-upgrade free pages, and backups
+remain outside forensic erasure.
 
 Upgrade coverage: a synthetic library at each dictation starting schema, from
 v54 to the latest, opens and reopens with every dictation row, policy, link,

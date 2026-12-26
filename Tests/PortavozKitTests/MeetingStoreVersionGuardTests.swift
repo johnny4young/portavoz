@@ -173,6 +173,206 @@ final class MeetingStoreVersionGuardTests: XCTestCase {
         XCTAssertEqual(hashAfter, hashBefore, "read-only CLI/MCP open must not migrate an outdated database")
     }
 
+    func testSidecarlessWALDatabaseReportsNeedsReopenToReadOnlyAndRecoversOnWriterOpen() async throws {
+        let specialDir = directory.appendingPathComponent("my library #1?50%", isDirectory: true)
+        let manager = FileManager.default
+        try manager.createDirectory(at: specialDir, withIntermediateDirectories: true)
+        let dbURL = specialDir.appendingPathComponent("portavoz.sqlite")
+
+        let meeting = Meeting(title: "Saved before sidecar removal", startedAt: Date())
+        let writer = try MeetingStore(databaseURL: dbURL)
+        try await writer.save(meeting)
+        let checkpointed = await writer.checkpoint()
+        XCTAssertTrue(checkpointed)
+        try writer.database.close()
+
+        try? manager.removeItem(atPath: dbURL.path + "-wal")
+        try? manager.removeItem(atPath: dbURL.path + "-shm")
+        XCTAssertFalse(manager.fileExists(atPath: dbURL.path + "-wal"))
+        XCTAssertFalse(manager.fileExists(atPath: dbURL.path + "-shm"))
+        let hashBefore = try sha256(of: dbURL)
+
+        XCTAssertThrowsError(try MeetingStore(databaseURL: dbURL, mode: .readOnly)) { error in
+            XCTAssertEqual(error as? MeetingStoreOpenError, .needsReopen)
+            let evidence = MeetingStore.openFailureEvidence(for: error)
+            XCTAssertEqual(evidence.kind, .storageUnavailable)
+            XCTAssertEqual(evidence.authority, "sqlite")
+            XCTAssertEqual(evidence.numericCode, Int(ResultCode.SQLITE_CANTOPEN.rawValue))
+        }
+
+        let mcpStatus = await McpCommand.execute(["--db", dbURL.path], platform: CLIPlatformDependencies())
+        XCTAssertEqual(mcpStatus, 1)
+
+        XCTAssertEqual(try sha256(of: dbURL), hashBefore)
+        XCTAssertFalse(manager.fileExists(atPath: dbURL.path + "-wal"))
+        XCTAssertFalse(manager.fileExists(atPath: dbURL.path + "-shm"))
+
+        // Writer open recreates sidecars cleanly even with zero pending migrations.
+        let recoveredWriter = try MeetingStore(databaseURL: dbURL)
+        let meetings = try await recoveredWriter.meetings()
+        XCTAssertEqual(meetings.map(\.id), [meeting.id])
+        try recoveredWriter.database.close()
+
+        let walPath = dbURL.path + "-wal"
+        let shmPath = dbURL.path + "-shm"
+        XCTAssertTrue(manager.fileExists(atPath: walPath))
+        XCTAssertTrue(manager.fileExists(atPath: shmPath))
+        let walMode = (try manager.attributesOfItem(atPath: walPath)[.posixPermissions] as? NSNumber)?.intValue
+        let shmMode = (try manager.attributesOfItem(atPath: shmPath)[.posixPermissions] as? NSNumber)?.intValue
+        XCTAssertEqual(walMode.map { $0 & 0o777 }, 0o600)
+        XCTAssertEqual(shmMode.map { $0 & 0o777 }, 0o600)
+
+        let reader = try MeetingStore(databaseURL: dbURL, mode: .readOnly)
+        let readMeetings = try await reader.meetings()
+        XCTAssertEqual(readMeetings.map(\.id), [meeting.id])
+        try reader.database.close()
+    }
+
+    func testSidecarlessNewerSchemaWALDatabaseIsRefusedUntouchedByWriterAndReader() async throws {
+        let dbURL = directory.appendingPathComponent("future-sidecarless.sqlite")
+        var futureMigrator = StorageSchema.migrator()
+        futureMigrator.registerMigration("v999_future_test") { db in
+            try db.execute(sql: "CREATE TABLE futureSentinel (id TEXT PRIMARY KEY)")
+        }
+        let store = try MeetingStore(
+            databaseURL: dbURL,
+            ownsParentDirectory: false,
+            mode: .readWrite(backupBeforeMigration: false),
+            migrator: futureMigrator)
+        _ = await store.checkpoint()
+        try store.database.close()
+
+        let manager = FileManager.default
+        try? manager.removeItem(atPath: dbURL.path + "-wal")
+        try? manager.removeItem(atPath: dbURL.path + "-shm")
+        let hashBefore = try sha256(of: dbURL)
+
+        XCTAssertThrowsError(try MeetingStore(databaseURL: dbURL)) { error in
+            XCTAssertEqual(error as? MeetingStoreOpenError, .schemaNewerThanApp)
+        }
+        XCTAssertThrowsError(try MeetingStore(databaseURL: dbURL, mode: .readOnly)) { error in
+            XCTAssertEqual(error as? MeetingStoreOpenError, .schemaNewerThanApp)
+        }
+
+        XCTAssertEqual(try sha256(of: dbURL), hashBefore)
+        XCTAssertFalse(manager.fileExists(atPath: dbURL.path + "-wal"))
+        XCTAssertFalse(manager.fileExists(atPath: dbURL.path + "-shm"))
+    }
+
+    func testSidecarlessOlderSchemaWALDatabaseCreatesPreMigrationBackupAndMigrates() async throws {
+        let dbURL = directory.appendingPathComponent("older-sidecarless.sqlite")
+        var baseMigrator = DatabaseMigrator()
+        baseMigrator.registerMigration("v1_seed") { db in
+            try db.execute(sql: "CREATE TABLE seedRow (id TEXT PRIMARY KEY)")
+            try db.execute(sql: "INSERT INTO seedRow (id) VALUES ('kept')")
+        }
+        let baseStore = try MeetingStore(
+            databaseURL: dbURL,
+            ownsParentDirectory: false,
+            mode: .readWrite(backupBeforeMigration: false),
+            migrator: baseMigrator)
+        _ = await baseStore.checkpoint()
+        try baseStore.database.close()
+
+        let manager = FileManager.default
+        try? manager.removeItem(atPath: dbURL.path + "-wal")
+        try? manager.removeItem(atPath: dbURL.path + "-shm")
+
+        var upgradedMigrator = baseMigrator
+        upgradedMigrator.registerMigration("v2_add_col") { db in
+            try db.execute(sql: "ALTER TABLE seedRow ADD COLUMN note TEXT")
+        }
+        let upgradedStore = try MeetingStore(
+            databaseURL: dbURL,
+            ownsParentDirectory: false,
+            mode: .readWrite(backupBeforeMigration: true, maxPreMigrationBackups: 2),
+            migrator: upgradedMigrator)
+        let rows = try await upgradedStore.database.read { db in
+            try String.fetchAll(db, sql: "SELECT id FROM seedRow")
+        }
+        XCTAssertEqual(rows, ["kept"])
+        try upgradedStore.database.close()
+
+        let backupDir = MeetingStore.preMigrationBackupDirectory(for: dbURL)
+        let backups = try manager.contentsOfDirectory(
+            at: backupDir,
+            includingPropertiesForKeys: nil
+        ).filter { $0.pathExtension == "sqlite" }
+        XCTAssertEqual(backups.count, 1)
+
+        let walPath = dbURL.path + "-wal"
+        let shmPath = dbURL.path + "-shm"
+        XCTAssertTrue(manager.fileExists(atPath: walPath))
+        XCTAssertTrue(manager.fileExists(atPath: shmPath))
+        let walMode = (try manager.attributesOfItem(atPath: walPath)[.posixPermissions] as? NSNumber)?.intValue
+        let shmMode = (try manager.attributesOfItem(atPath: shmPath)[.posixPermissions] as? NSNumber)?.intValue
+        XCTAssertEqual(walMode.map { $0 & 0o777 }, 0o600)
+        XCTAssertEqual(shmMode.map { $0 & 0o777 }, 0o600)
+    }
+
+    func testNonEmptyWALWithoutSHMInUnwritableDirectoryReportsNeedsReopenWithoutBypassingWAL() async throws {
+        try XCTSkipIf(geteuid() == 0, "root ignores directory write permissions")
+        let manager = FileManager.default
+        let sourceDir = directory.appendingPathComponent("wal-source", isDirectory: true)
+        let lockedDir = directory.appendingPathComponent("wal-locked", isDirectory: true)
+        try manager.createDirectory(at: sourceDir, withIntermediateDirectories: true)
+        try manager.createDirectory(at: lockedDir, withIntermediateDirectories: true)
+
+        let sourceURL = sourceDir.appendingPathComponent("portavoz.sqlite")
+        let copiedURL = lockedDir.appendingPathComponent("portavoz.sqlite")
+
+        let sourceStore = try MeetingStore(databaseURL: sourceURL)
+        defer { try? sourceStore.database.close() }
+        try await sourceStore.save(Meeting(title: "Uncheckpointed frame in WAL", startedAt: Date()))
+
+        try manager.copyItem(at: sourceURL, to: copiedURL)
+        try manager.copyItem(atPath: sourceURL.path + "-wal", toPath: copiedURL.path + "-wal")
+        let copiedWALSize = (try manager.attributesOfItem(
+            atPath: copiedURL.path + "-wal")[.size] as? NSNumber)?.uint64Value ?? 0
+        XCTAssertGreaterThan(copiedWALSize, 0)
+        XCTAssertFalse(manager.fileExists(atPath: copiedURL.path + "-shm"))
+
+        try manager.setAttributes([.posixPermissions: 0o500], ofItemAtPath: lockedDir.path)
+        defer { try? manager.setAttributes([.posixPermissions: 0o700], ofItemAtPath: lockedDir.path) }
+
+        var sawImmutableFallback = false
+        XCTAssertThrowsError(
+            try MeetingStore.withReadOnlyInspectionQueue(
+                at: copiedURL,
+                busyTimeout: MeetingStore.defaultBusyTimeout
+            ) { queue, usedImmutableFallback in
+                if usedImmutableFallback { sawImmutableFallback = true }
+                _ = try queue.read { db in try Int.fetchOne(db, sql: "SELECT COUNT(*) FROM meeting") }
+            }
+        ) { error in
+            XCTAssertEqual((error as? DatabaseError)?.resultCode, .SQLITE_CANTOPEN)
+        }
+        XCTAssertFalse(sawImmutableFallback, "Non-empty -wal must never fall back to ?immutable=1")
+
+        XCTAssertThrowsError(try MeetingStore(databaseURL: copiedURL, mode: .readOnly)) { error in
+            XCTAssertEqual(error as? MeetingStoreOpenError, .needsReopen)
+        }
+    }
+
+    func testUnreadableDatabaseWithoutSidecarsThrowsDatabaseErrorNotNeedsReopen() async throws {
+        try XCTSkipIf(geteuid() == 0, "root ignores file permissions")
+        let dbURL = directory.appendingPathComponent("unreadable.sqlite")
+        let store = try MeetingStore(databaseURL: dbURL)
+        _ = await store.checkpoint()
+        try store.database.close()
+
+        let manager = FileManager.default
+        try? manager.removeItem(atPath: dbURL.path + "-wal")
+        try? manager.removeItem(atPath: dbURL.path + "-shm")
+        try manager.setAttributes([.posixPermissions: 0o000], ofItemAtPath: dbURL.path)
+        defer { try? manager.setAttributes([.posixPermissions: 0o600], ofItemAtPath: dbURL.path) }
+
+        XCTAssertThrowsError(try MeetingStore(databaseURL: dbURL, mode: .readOnly)) { error in
+            XCTAssertTrue(error is DatabaseError, "Expected DatabaseError for chmod 000, got \(error)")
+            XCTAssertNotEqual(error as? MeetingStoreOpenError, .needsReopen)
+        }
+    }
+
     private func sha256(of url: URL) throws -> String {
         let data = try Data(contentsOf: url)
         return SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
