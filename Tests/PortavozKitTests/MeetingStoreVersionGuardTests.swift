@@ -729,6 +729,140 @@ final class MeetingStoreVersionGuardTests: XCTestCase {
         XCTAssertTrue(FileManager.default.fileExists(atPath: backupDir.path))
     }
 
+    func testPendingMigrationFailsClosedWhenBackupRootIsSymlinkOrNonDirectory() throws {
+        let dbURL = directory.appendingPathComponent("symlink-migrate.sqlite")
+        var baseMigrator = DatabaseMigrator()
+        baseMigrator.registerMigration("v1_seed") { db in
+            try db.execute(sql: "CREATE TABLE seedRow (id TEXT PRIMARY KEY)")
+            try db.execute(sql: "INSERT INTO seedRow (id) VALUES ('kept')")
+        }
+        _ = try MeetingStore(
+            databaseURL: dbURL,
+            ownsParentDirectory: false,
+            mode: .readWrite(backupBeforeMigration: false),
+            migrator: baseMigrator)
+
+        var upgradedMigrator = baseMigrator
+        upgradedMigrator.registerMigration("v2_add_col") { db in
+            try db.execute(sql: "ALTER TABLE seedRow ADD COLUMN note TEXT")
+        }
+
+        let outsideDir = directory.appendingPathComponent("outside-migration-target", isDirectory: true)
+        try FileManager.default.createDirectory(at: outsideDir, withIntermediateDirectories: true)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: outsideDir.path)
+        let sentinel = outsideDir.appendingPathComponent("sentinel.txt")
+        try Data("untouched".utf8).write(to: sentinel)
+
+        // Case 1: pre-migration/ is a symlink to an external directory.
+        let backupDir = MeetingStore.preMigrationBackupDirectory(for: dbURL)
+        try FileManager.default.createSymbolicLink(at: backupDir, withDestinationURL: outsideDir)
+
+        XCTAssertThrowsError(
+            try MeetingStore(
+                databaseURL: dbURL,
+                ownsParentDirectory: false,
+                mode: .readWrite(backupBeforeMigration: true),
+                migrator: upgradedMigrator)
+        ) { error in
+            XCTAssertEqual(error as? MeetingStoreRecoveryCopyError, .destinationUnavailable)
+        }
+
+        let outsideMode = (try FileManager.default.attributesOfItem(atPath: outsideDir.path)[.posixPermissions] as? NSNumber)?.intValue
+        XCTAssertEqual(outsideMode.map { $0 & 0o777 }, 0o755, "external symlink target permissions must not be modified")
+        let outsideContents = try FileManager.default.contentsOfDirectory(atPath: outsideDir.path)
+        XCTAssertEqual(outsideContents, ["sentinel.txt"], "no backup files may be written to symlink target")
+        XCTAssertNotNil(try? FileManager.default.destinationOfSymbolicLink(atPath: backupDir.path))
+
+        let queueAfterSymlink = try DatabaseQueue(path: dbURL.path)
+        let appliedAfterSymlink = try queueAfterSymlink.read { try upgradedMigrator.appliedMigrations($0) }
+        XCTAssertEqual(appliedAfterSymlink, ["v1_seed"], "pending migration must fail closed when backup root is a symlink")
+
+        // Case 2: pre-migration/ is a dangling symlink.
+        try FileManager.default.removeItem(at: backupDir)
+        let missingTarget = directory.appendingPathComponent("missing-migration-target", isDirectory: true)
+        try FileManager.default.createSymbolicLink(at: backupDir, withDestinationURL: missingTarget)
+
+        XCTAssertThrowsError(
+            try MeetingStore(
+                databaseURL: dbURL,
+                ownsParentDirectory: false,
+                mode: .readWrite(backupBeforeMigration: true),
+                migrator: upgradedMigrator)
+        ) { error in
+            XCTAssertEqual(error as? MeetingStoreRecoveryCopyError, .destinationUnavailable)
+        }
+        XCTAssertFalse(FileManager.default.fileExists(atPath: missingTarget.path))
+
+        // Case 3: pre-migration/ is a regular file.
+        try FileManager.default.removeItem(at: backupDir)
+        try Data("not-a-directory".utf8).write(to: backupDir)
+
+        XCTAssertThrowsError(
+            try MeetingStore(
+                databaseURL: dbURL,
+                ownsParentDirectory: false,
+                mode: .readWrite(backupBeforeMigration: true),
+                migrator: upgradedMigrator)
+        ) { error in
+            XCTAssertEqual(error as? MeetingStoreRecoveryCopyError, .destinationUnavailable)
+        }
+        XCTAssertEqual(try String(contentsOf: backupDir, encoding: .utf8), "not-a-directory")
+
+        // Case 4: pre-migration/ is an unreadable directory.
+        try FileManager.default.removeItem(at: backupDir)
+        try FileManager.default.createDirectory(at: backupDir, withIntermediateDirectories: true)
+        try FileManager.default.setAttributes([.posixPermissions: 0o000], ofItemAtPath: backupDir.path)
+        defer {
+            try? FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: backupDir.path)
+        }
+        XCTAssertThrowsError(
+            try MeetingStore(
+                databaseURL: dbURL,
+                ownsParentDirectory: false,
+                mode: .readWrite(backupBeforeMigration: true),
+                migrator: upgradedMigrator)
+        ) { error in
+            XCTAssertEqual(error as? MeetingStoreRecoveryCopyError, .destinationUnavailable)
+        }
+
+        let finalApplied = try queueAfterSymlink.read { try upgradedMigrator.appliedMigrations($0) }
+        XCTAssertEqual(finalApplied, ["v1_seed"], "database must remain unmigrated after every unsafe backup root failure")
+    }
+
+    func testPruneExcludingMatchesOnlyBackupInsideBackupRoot() throws {
+        let dbURL = directory.appendingPathComponent("exclude-match.sqlite")
+        let backupDir = MeetingStore.preMigrationBackupDirectory(for: dbURL)
+        try FileManager.default.createDirectory(at: backupDir, withIntermediateDirectories: true)
+
+        let backupName = "portavoz-v0001-2026-01-01T00-00-00Z-AAAAAAAA.sqlite"
+        let managedBackup = backupDir.appendingPathComponent(backupName)
+        try Data("expired".utf8).write(to: managedBackup)
+        let thirtyDaysAgo = Date().addingTimeInterval(-30 * 86_400)
+        try FileManager.default.setAttributes([.modificationDate: thirtyDaysAgo], ofItemAtPath: managedBackup.path)
+
+        // Excluding a file inside backupDir (even via resolved path spelling) keeps the expired backup.
+        let resolvedBackup = managedBackup.resolvingSymlinksInPath()
+        MeetingStore.prunePreMigrationBackups(
+            for: dbURL,
+            keeping: 1,
+            maxAge: MeetingStore.defaultPreMigrationBackupMaxAge,
+            now: Date(),
+            excluding: resolvedBackup)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: managedBackup.path))
+
+        // Excluding a file with the same name in a different directory must NOT protect the backup.
+        let otherDir = directory.appendingPathComponent("other-dir", isDirectory: true)
+        try FileManager.default.createDirectory(at: otherDir, withIntermediateDirectories: true)
+        let foreignSameName = otherDir.appendingPathComponent(backupName)
+        MeetingStore.prunePreMigrationBackups(
+            for: dbURL,
+            keeping: 1,
+            maxAge: MeetingStore.defaultPreMigrationBackupMaxAge,
+            now: Date(),
+            excluding: foreignSameName)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: managedBackup.path))
+    }
+
     func testConcurrentPreMigrationBackupDeletionTreatsAlreadyRemovedFilesAsSuccess() async throws {
         let dbURL = directory.appendingPathComponent("concurrent-delete.sqlite")
         let backupDir = MeetingStore.preMigrationBackupDirectory(for: dbURL)

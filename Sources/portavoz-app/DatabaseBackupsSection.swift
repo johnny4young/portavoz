@@ -143,14 +143,12 @@ struct DatabaseBackupsSection: View {
     }
 
     private func dateText(for backup: PreMigrationBackupInfo) -> String {
-        Self.formattedDate(backup.createdAt, locale: locale)
+        backup.createdAt.map { Self.formattedDate($0, locale: locale) }
+            ?? L10n.text("Date unavailable")
     }
 
-    static func formattedDate(_ date: Date?, locale: Locale) -> String {
-        guard let date else {
-            return L10n.text("Date unavailable")
-        }
-        return date.formatted(
+    static func formattedDate(_ date: Date, locale: Locale) -> String {
+        date.formatted(
             Date.FormatStyle(
                 date: .abbreviated,
                 time: .shortened,

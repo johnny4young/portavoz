@@ -185,11 +185,7 @@ extension MeetingStore {
         }
 
         let backupRoot = preMigrationBackupDirectory(for: databaseURL)
-        try manager.createDirectory(
-            at: backupRoot,
-            withIntermediateDirectories: true,
-            attributes: [.posixPermissions: 0o700])
-        try manager.setAttributes([.posixPermissions: 0o700], ofItemAtPath: backupRoot.path)
+        try ensureSafePreMigrationDirectory(at: backupRoot)
 
         let formatter = ISO8601DateFormatter()
         formatter.formatOptions = [.withFullDate, .withTime, .withDashSeparatorInDate]

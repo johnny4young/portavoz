@@ -344,9 +344,6 @@ final class DatabaseBackupsModelTests: XCTestCase {
             "backup timestamp must change when switching AppLanguage between English and Spanish")
         XCTAssertTrue(englishText.localizedCaseInsensitiveContains("Aug"))
         XCTAssertTrue(spanishText.localizedCaseInsensitiveContains("ago"))
-        XCTAssertEqual(
-            DatabaseBackupsSection.formattedDate(nil, locale: AppLanguage.english.locale),
-            L10n.text("Date unavailable"))
 
         let model = DatabaseBackupsModel(
             client: StubDatabaseBackupsClient(summaries: [.empty], deleteResult: .none))

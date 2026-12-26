@@ -8,6 +8,31 @@ extension MeetingStore {
     /// Grace window before abandoned `.partial` stages or orphaned sidecars are pruned at launch.
     static let abandonedPreMigrationStageGraceInterval: TimeInterval = 86_400
 
+    /// Ensures `backupRoot` is a real, non-symlinked directory with `0700` permissions,
+    /// creating it atomically when missing and failing closed on symlinks or non-directories.
+    static func ensureSafePreMigrationDirectory(at backupRoot: URL) throws {
+        let dirFD: Int32
+        switch openPreMigrationDirectory(at: backupRoot) {
+        case .opened(let fd):
+            dirFD = fd
+        case .missing:
+            let path = normalizedPathWithoutTrailingSlashes(for: backupRoot)
+            if Darwin.mkdir(path, 0o700) != 0, errno != EEXIST {
+                throw MeetingStoreRecoveryCopyError.destinationUnavailable
+            }
+            guard case .opened(let fd) = openPreMigrationDirectory(at: backupRoot) else {
+                throw MeetingStoreRecoveryCopyError.destinationUnavailable
+            }
+            dirFD = fd
+        case .nonDirectory, .inaccessible:
+            throw MeetingStoreRecoveryCopyError.destinationUnavailable
+        }
+        defer { Darwin.close(dirFD) }
+        guard Darwin.fchmod(dirFD, 0o700) == 0 else {
+            throw MeetingStoreRecoveryCopyError.destinationUnavailable
+        }
+    }
+
     static func prunePreMigrationBackups(
         for databaseURL: URL,
         keeping limit: Int,
@@ -20,42 +45,27 @@ extension MeetingStore {
             limit: max(1, limit),
             maxAge: max(0, maxAge),
             now: now,
-            protectedBackupURL: protectedBackupURL)
-        prunePreMigrationBackups(in: backupRoot, options: options, manager: FileManager.default)
+            protectedBackupName: protectedBackupName(for: protectedBackupURL, in: backupRoot))
+        prunePreMigrationBackups(in: backupRoot, options: options)
     }
 
     /// Summarizes Portavoz-managed files in `pre-migration/` for `databaseURL`.
     public static func preMigrationBackupSummary(for databaseURL: URL) -> PreMigrationBackupSummary {
-        let manager = FileManager.default
         let directory = preMigrationBackupDirectory(for: databaseURL)
-        switch preMigrationDirectoryKind(at: directory) {
-        case .missing:
-            return .empty
-        case .nonDirectory, .inaccessible:
-            return PreMigrationBackupSummary(
-                backups: [],
-                leftoverFileCount: 0,
-                leftoverBytes: 0,
-                isReadable: false)
-        case .directory:
-            break
+        return withPinnedPreMigrationDirectory(at: directory) { dirFD, entryNames in
+            summarizePreMigrationEntries(entryNames, in: dirFD)
+        } onOpenFailure: { failure in
+            switch failure {
+            case .missing:
+                return .empty
+            case .nonDirectory, .inaccessible:
+                return PreMigrationBackupSummary(
+                    backups: [],
+                    leftoverFileCount: 0,
+                    leftoverBytes: 0,
+                    isReadable: false)
+            }
         }
-        let allURLs: [URL]
-        do {
-            allURLs = try manager.contentsOfDirectory(
-                at: directory,
-                includingPropertiesForKeys: [.contentModificationDateKey, .creationDateKey, .fileSizeKey],
-                options: [])
-        } catch where isFileNotFoundError(error) {
-            return .empty
-        } catch {
-            return PreMigrationBackupSummary(
-                backups: [],
-                leftoverFileCount: 0,
-                leftoverBytes: 0,
-                isReadable: false)
-        }
-        return summarizePreMigrationEntries(allURLs, manager: manager)
     }
 
     /// Inspects pre-migration database backups off the caller's actor.
@@ -69,44 +79,32 @@ extension MeetingStore {
     /// Removes all Portavoz-managed files in `pre-migration/` for `databaseURL`,
     /// leaving any unrelated user files untouched.
     public static func deletePreMigrationBackups(for databaseURL: URL) -> PreMigrationBackupDeletionResult {
-        let manager = FileManager.default
         let directory = preMigrationBackupDirectory(for: databaseURL)
-        switch preMigrationDirectoryKind(at: directory) {
-        case .missing:
-            return .none
-        case .nonDirectory, .inaccessible:
-            return PreMigrationBackupDeletionResult(removedCount: 0, failedCount: 1)
-        case .directory:
-            break
-        }
-        let allURLs: [URL]
-        do {
-            allURLs = try manager.contentsOfDirectory(
-                at: directory,
-                includingPropertiesForKeys: nil,
-                options: [])
-        } catch where isFileNotFoundError(error) {
-            return .none
-        } catch {
-            return PreMigrationBackupDeletionResult(removedCount: 0, failedCount: 1)
-        }
-
-        var removedCount = 0
-        var failedCount = 0
-        for url in allURLs {
-            guard let kind = classifyPreMigrationManagedFile(named: url.lastPathComponent) else { continue }
-            switch unlinkPreMigrationRegularFile(at: url) {
-            case .removed:
-                if case .backup = kind {
-                    removedCount += 1
+        return withPinnedPreMigrationDirectory(at: directory) { dirFD, entryNames in
+            var removedCount = 0
+            var failedCount = 0
+            for name in entryNames {
+                guard let kind = classifyPreMigrationManagedFile(named: name) else { continue }
+                switch unlinkPreMigrationRegularFile(named: name, in: dirFD) {
+                case .removed:
+                    if case .backup = kind {
+                        removedCount += 1
+                    }
+                case .skipped:
+                    continue
+                case .failed:
+                    failedCount += 1
                 }
-            case .skipped:
-                continue
-            case .failed:
-                failedCount += 1
+            }
+            return PreMigrationBackupDeletionResult(removedCount: removedCount, failedCount: failedCount)
+        } onOpenFailure: { failure in
+            switch failure {
+            case .missing:
+                return .none
+            case .nonDirectory, .inaccessible:
+                return PreMigrationBackupDeletionResult(removedCount: 0, failedCount: 1)
             }
         }
-        return PreMigrationBackupDeletionResult(removedCount: removedCount, failedCount: failedCount)
     }
 
     /// Removes all Portavoz-managed pre-migration backups off the caller's actor.
@@ -130,26 +128,67 @@ private extension MeetingStore {
         let limit: Int
         let maxAge: TimeInterval
         let now: Date
-        let protectedBackupURL: URL?
+        let protectedBackupName: String?
+    }
+
+    struct BackupSummaryEntry {
+        let name: String
+        let createdAt: Date?
+        let baseBytes: UInt64
+    }
+
+    struct ClassifiedPreMigrationEntry {
+        let name: String
+        let kind: PreMigrationManagedFile
+        let timestamp: Date?
+    }
+
+    enum PreMigrationDirectoryOpenResult {
+        case opened(Int32)
+        case missing
+        case nonDirectory
+        case inaccessible
+    }
+
+    enum PreMigrationDirectoryOpenFailure {
+        case missing
+        case nonDirectory
+        case inaccessible
+    }
+
+    enum PreMigrationEntryStat {
+        case regularFile(size: UInt64, timestamp: Date?)
+        case nonRegular
+        case missing
+        case inaccessible
+    }
+
+    enum PreMigrationUnlinkOutcome {
+        case removed
+        case skipped
+        case failed
     }
 
     static let sqliteSidecarSuffixes = ["-wal", "-shm", "-journal"]
 
     static func summarizePreMigrationEntries(
-        _ allURLs: [URL],
-        manager: FileManager
+        _ entryNames: [String],
+        in dirFD: Int32
     ) -> PreMigrationBackupSummary {
-        var backupEntries: [(name: String, createdAt: Date?, baseBytes: UInt64)] = []
+        var backupEntries: [BackupSummaryEntry] = []
         var backupNames: Set<String> = []
         var backupSidecars: [(parentName: String, bytes: UInt64)] = []
         var leftoverFileCount = 0
         var leftoverBytes: UInt64 = 0
 
-        for url in allURLs {
-            guard let kind = classifyPreMigrationManagedFile(named: url.lastPathComponent) else { continue }
-            switch preMigrationEntryKind(at: url) {
-            case .regularFile:
-                break
+        for name in entryNames {
+            guard let kind = classifyPreMigrationManagedFile(named: name) else { continue }
+            let size: UInt64
+            let entryTimestamp: Date?
+            switch statPreMigrationEntry(named: name, in: dirFD) {
+            case .regularFile(let fileSize, let timestamp):
+                size = fileSize
+                entryTimestamp = timestamp
             case .nonRegular, .missing:
                 continue
             case .inaccessible:
@@ -159,11 +198,13 @@ private extension MeetingStore {
                     leftoverBytes: 0,
                     isReadable: false)
             }
-            let size = preMigrationFileSizeBytes(at: url, manager: manager)
             switch kind {
             case .backup(let backupName):
                 backupNames.insert(backupName)
-                backupEntries.append((backupName, fileTimestamp(at: url), size))
+                backupEntries.append(BackupSummaryEntry(
+                    name: backupName,
+                    createdAt: entryTimestamp,
+                    baseBytes: size))
             case .backupSidecar(let parentName):
                 backupSidecars.append((parentName, size))
             case .stage, .stageSidecar:
@@ -181,7 +222,7 @@ private extension MeetingStore {
     }
 
     static func assemblePreMigrationSummary(
-        backupEntries: [(name: String, createdAt: Date?, baseBytes: UInt64)],
+        backupEntries: [BackupSummaryEntry],
         backupNames: Set<String>,
         backupSidecars: [(parentName: String, bytes: UInt64)],
         leftoverFileCount: Int,
@@ -237,20 +278,6 @@ private extension MeetingStore {
         return nil
     }
 
-    static func preMigrationFileSizeBytes(at url: URL, manager: FileManager) -> UInt64 {
-        guard let attributes = try? manager.attributesOfItem(atPath: url.path),
-              let number = attributes[.size] as? NSNumber else { return 0 }
-        return number.uint64Value
-    }
-
-    static func fileTimestamp(at url: URL) -> Date? {
-        guard let values = try? url.resourceValues(
-            forKeys: [.contentModificationDateKey, .creationDateKey]) else {
-            return nil
-        }
-        return values.contentModificationDate ?? values.creationDate
-    }
-
     static func saturatingAdd(_ lhs: UInt64, _ rhs: UInt64) -> UInt64 {
         let sum = lhs.addingReportingOverflow(rhs)
         return sum.overflow ? UInt64.max : sum.partialValue
@@ -272,28 +299,8 @@ private extension MeetingStore {
         }
     }
 
-    enum PreMigrationDirectoryKind {
-        case directory
-        case missing
-        case nonDirectory
-        case inaccessible
-    }
-
-    enum PreMigrationEntryKind {
-        case regularFile
-        case nonRegular
-        case missing
-        case inaccessible
-    }
-
-    enum PreMigrationUnlinkOutcome {
-        case removed
-        case skipped
-        case failed
-    }
-
-    /// Strips trailing slashes so `lstat` inspects the path entry itself rather than traversing a symlink.
-    static func lstatPath(for url: URL) -> String {
+    /// Strips trailing slashes so `open(..., O_NOFOLLOW)` inspects the entry itself rather than traversing a symlink.
+    static func normalizedPathWithoutTrailingSlashes(for url: URL) -> String {
         var path = url.path
         while path.count > 1, path.hasSuffix("/") {
             path.removeLast()
@@ -301,29 +308,111 @@ private extension MeetingStore {
         return path
     }
 
-    /// Uses `lstat` on `pre-migration/` itself so a symlinked or non-directory root fails closed.
-    static func preMigrationDirectoryKind(at url: URL) -> PreMigrationDirectoryKind {
-        var info = stat()
-        guard lstat(lstatPath(for: url), &info) == 0 else {
-            return errno == ENOENT ? .missing : .inaccessible
+    static func openPreMigrationDirectory(at url: URL) -> PreMigrationDirectoryOpenResult {
+        let dirFD = Darwin.open(
+            normalizedPathWithoutTrailingSlashes(for: url),
+            O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
+        if dirFD >= 0 {
+            return .opened(dirFD)
         }
-        return (info.st_mode & S_IFMT) == S_IFDIR ? .directory : .nonDirectory
+        switch errno {
+        case ENOENT:
+            return .missing
+        case ENOTDIR, ELOOP:
+            return .nonDirectory
+        default:
+            return .inaccessible
+        }
     }
 
-    /// Uses `lstat` so symlinks are never followed and directories or special files are ignored.
-    static func preMigrationEntryKind(at url: URL) -> PreMigrationEntryKind {
-        var info = stat()
-        guard lstat(lstatPath(for: url), &info) == 0 else {
-            return errno == ENOENT ? .missing : .inaccessible
+    /// Pins `pre-migration/` to a single directory fd (`O_DIRECTORY | O_NOFOLLOW`),
+    /// reads its entries via `fdopendir`/`readdir`, and runs `body` while `dirFD` remains open.
+    static func withPinnedPreMigrationDirectory<Result>(
+        at url: URL,
+        _ body: (_ dirFD: Int32, _ entryNames: [String]) -> Result,
+        onOpenFailure: (PreMigrationDirectoryOpenFailure) -> Result
+    ) -> Result {
+        let dirFD: Int32
+        switch openPreMigrationDirectory(at: url) {
+        case .opened(let fd):
+            dirFD = fd
+        case .missing:
+            return onOpenFailure(.missing)
+        case .nonDirectory:
+            return onOpenFailure(.nonDirectory)
+        case .inaccessible:
+            return onOpenFailure(.inaccessible)
         }
-        return (info.st_mode & S_IFMT) == S_IFREG ? .regularFile : .nonRegular
+        // `fdopendir` takes ownership of `dirFD` only on success; close manually on failure.
+        guard let dirStream = Darwin.fdopendir(dirFD) else {
+            Darwin.close(dirFD)
+            return onOpenFailure(.inaccessible)
+        }
+        defer { Darwin.closedir(dirStream) }
+
+        guard let entryNames = readEntryNames(from: dirStream) else {
+            return onOpenFailure(.inaccessible)
+        }
+        return body(dirFD, entryNames)
     }
 
-    /// Removes a regular managed file with POSIX `unlink` after checking `lstat`,
-    /// so directories can never be recursively deleted even under TOCTOU and symlinks are skipped.
+    static func readEntryNames(from dirStream: UnsafeMutablePointer<DIR>) -> [String]? {
+        var names: [String] = []
+        while true {
+            errno = 0
+            guard let entry = Darwin.readdir(dirStream) else {
+                return errno == 0 ? names : nil
+            }
+            let nameLength = Int(entry.pointee.d_namlen)
+            let maxLength = MemoryLayout.size(ofValue: entry.pointee.d_name)
+            guard nameLength > 0, nameLength <= maxLength else { continue }
+            let name: String? = withUnsafePointer(to: &entry.pointee.d_name) { namePtr in
+                namePtr.withMemoryRebound(to: UInt8.self, capacity: nameLength) { bytes in
+                    String(
+                        bytes: UnsafeBufferPointer(start: bytes, count: nameLength),
+                        encoding: .utf8)
+                }
+            }
+            guard let name,
+                  name != ".",
+                  name != "..",
+                  !name.contains("/"),
+                  !name.contains("\0") else { continue }
+            names.append(name)
+        }
+    }
+
+    static func statPreMigrationEntry(named name: String, in dirFD: Int32) -> PreMigrationEntryStat {
+        var info = stat()
+        guard Darwin.fstatat(dirFD, name, &info, AT_SYMLINK_NOFOLLOW) == 0 else {
+            return errno == ENOENT ? .missing : .inaccessible
+        }
+        guard (info.st_mode & S_IFMT) == S_IFREG else {
+            return .nonRegular
+        }
+        let size = info.st_size > 0 ? UInt64(info.st_size) : 0
+        return .regularFile(size: size, timestamp: timestamp(from: info))
+    }
+
+    static func timestamp(from info: stat) -> Date? {
+        date(from: info.st_mtimespec) ?? date(from: info.st_birthtimespec)
+    }
+
+    static func date(from spec: timespec) -> Date? {
+        guard spec.tv_nsec >= 0, spec.tv_nsec < 1_000_000_000 else { return nil }
+        guard spec.tv_sec != 0 || spec.tv_nsec != 0 else { return nil }
+        let seconds = TimeInterval(spec.tv_sec) + TimeInterval(spec.tv_nsec) / 1_000_000_000
+        return Date(timeIntervalSince1970: seconds)
+    }
+
+    /// Removes a regular managed file via `unlinkat(dirFD, ..., 0)` after `fstatat(..., AT_SYMLINK_NOFOLLOW)`,
+    /// eliminating parent-symlink TOCTOU and ensuring directories and symlinks are never removed.
     @discardableResult
-    static func unlinkPreMigrationRegularFile(at url: URL) -> PreMigrationUnlinkOutcome {
-        switch preMigrationEntryKind(at: url) {
+    static func unlinkPreMigrationRegularFile(
+        named name: String,
+        in dirFD: Int32
+    ) -> PreMigrationUnlinkOutcome {
+        switch statPreMigrationEntry(named: name, in: dirFD) {
         case .regularFile:
             break
         case .nonRegular, .missing:
@@ -331,102 +420,86 @@ private extension MeetingStore {
         case .inaccessible:
             return .failed
         }
-        if Darwin.unlink(lstatPath(for: url)) == 0 {
+        if Darwin.unlinkat(dirFD, name, 0) == 0 {
             return .removed
         }
         return errno == ENOENT ? .skipped : .failed
     }
 
-    static func isFileNotFoundError(_ error: Error) -> Bool {
-        if let cocoa = error as? CocoaError,
-           cocoa.code == .fileNoSuchFile || cocoa.code == .fileReadNoSuchFile {
-            return true
+    static func removeManagedFileAndSidecars(named primaryName: String, in dirFD: Int32) {
+        unlinkPreMigrationRegularFile(named: primaryName, in: dirFD)
+        for suffix in sqliteSidecarSuffixes {
+            unlinkPreMigrationRegularFile(named: primaryName + suffix, in: dirFD)
         }
-        if let posix = error as? POSIXError, posix.code == .ENOENT {
-            return true
-        }
-        let nsError = error as NSError
-        if nsError.domain == NSCocoaErrorDomain,
-           nsError.code == NSFileNoSuchFileError || nsError.code == NSFileReadNoSuchFileError {
-            return true
-        }
-        if nsError.domain == NSPOSIXErrorDomain, nsError.code == Int(ENOENT) {
-            return true
-        }
-        if let underlying = nsError.userInfo[NSUnderlyingErrorKey] as? Error {
-            return isFileNotFoundError(underlying)
-        }
-        return false
     }
 
-    static func removeManagedFileAndSidecars(
-        at primaryURL: URL,
-        in directory: URL
-    ) {
-        unlinkPreMigrationRegularFile(at: primaryURL)
-        let baseName = primaryURL.lastPathComponent
-        for suffix in sqliteSidecarSuffixes {
-            let sidecarURL = directory.appendingPathComponent(baseName + suffix)
-            unlinkPreMigrationRegularFile(at: sidecarURL)
-        }
+    static func protectedBackupName(for protectedBackupURL: URL?, in backupRoot: URL) -> String? {
+        guard let protectedBackupURL else { return nil }
+        let parent = protectedBackupURL.deletingLastPathComponent()
+        let sameParent = parent.standardizedFileURL == backupRoot.standardizedFileURL
+            || parent.resolvingSymlinksInPath().standardizedFileURL
+                == backupRoot.resolvingSymlinksInPath().standardizedFileURL
+        guard sameParent else { return nil }
+        let name = protectedBackupURL.lastPathComponent
+        guard !name.isEmpty, name != ".", name != "..", !name.contains("/") else { return nil }
+        return name
     }
 
     static func prunePreMigrationBackups(
         in directory: URL,
-        options: PreMigrationPruneOptions,
-        manager: FileManager
+        options: PreMigrationPruneOptions
     ) {
-        guard preMigrationDirectoryKind(at: directory) == .directory else { return }
-        guard let allURLs = try? manager.contentsOfDirectory(
-            at: directory,
-            includingPropertiesForKeys: [.contentModificationDateKey, .creationDateKey],
-            options: []
-        ) else { return }
+        withPinnedPreMigrationDirectory(at: directory) { dirFD, entryNames in
+            var backupNames: Set<String> = []
+            var stageNames: Set<String> = []
+            var classified: [ClassifiedPreMigrationEntry] = []
 
-        var backupNames: Set<String> = []
-        var stageNames: Set<String> = []
-        var classified: [(url: URL, kind: PreMigrationManagedFile)] = []
-
-        for url in allURLs {
-            guard let kind = classifyPreMigrationManagedFile(named: url.lastPathComponent),
-                  preMigrationEntryKind(at: url) == .regularFile else { continue }
-            classified.append((url, kind))
-            if case .backup(let name) = kind {
-                backupNames.insert(name)
-            } else if case .stage(let name) = kind {
-                stageNames.insert(name)
+            for name in entryNames {
+                guard let kind = classifyPreMigrationManagedFile(named: name),
+                      case .regularFile(_, let entryTimestamp) = statPreMigrationEntry(
+                          named: name,
+                          in: dirFD) else { continue }
+                classified.append(ClassifiedPreMigrationEntry(
+                    name: name,
+                    kind: kind,
+                    timestamp: entryTimestamp))
+                if case .backup(let backupName) = kind {
+                    backupNames.insert(backupName)
+                } else if case .stage(let stageName) = kind {
+                    stageNames.insert(stageName)
+                }
             }
-        }
 
-        pruneAbandonedStagesAndOrphanSidecars(
-            from: classified,
-            backupNames: backupNames,
-            stageNames: stageNames,
-            in: directory,
-            now: options.now)
-        pruneExpiredAndExcessBackups(
-            from: classified,
-            in: directory,
-            options: options)
+            pruneAbandonedStagesAndOrphanSidecars(
+                from: classified,
+                backupNames: backupNames,
+                stageNames: stageNames,
+                in: dirFD,
+                now: options.now)
+            pruneExpiredAndExcessBackups(
+                from: classified,
+                in: dirFD,
+                options: options)
+        } onOpenFailure: { _ in }
     }
 
     static func pruneAbandonedStagesAndOrphanSidecars(
-        from classified: [(url: URL, kind: PreMigrationManagedFile)],
+        from classified: [ClassifiedPreMigrationEntry],
         backupNames: Set<String>,
         stageNames: Set<String>,
-        in directory: URL,
+        in dirFD: Int32,
         now: Date
     ) {
-        for (url, kind) in classified {
-            guard let date = fileTimestamp(at: url),
+        for entry in classified {
+            guard let date = entry.timestamp,
                   now.timeIntervalSince(date) > abandonedPreMigrationStageGraceInterval else { continue }
-            switch kind {
+            switch entry.kind {
             case .stage:
-                removeManagedFileAndSidecars(at: url, in: directory)
+                removeManagedFileAndSidecars(named: entry.name, in: dirFD)
             case .backupSidecar(let parentName) where !backupNames.contains(parentName):
-                unlinkPreMigrationRegularFile(at: url)
+                unlinkPreMigrationRegularFile(named: entry.name, in: dirFD)
             case .stageSidecar(let parentName) where !stageNames.contains(parentName):
-                unlinkPreMigrationRegularFile(at: url)
+                unlinkPreMigrationRegularFile(named: entry.name, in: dirFD)
             case .backup, .backupSidecar, .stageSidecar:
                 break
             }
@@ -434,32 +507,31 @@ private extension MeetingStore {
     }
 
     static func pruneExpiredAndExcessBackups(
-        from classified: [(url: URL, kind: PreMigrationManagedFile)],
-        in directory: URL,
+        from classified: [ClassifiedPreMigrationEntry],
+        in dirFD: Int32,
         options: PreMigrationPruneOptions
     ) {
-        let protectedStandardized = options.protectedBackupURL?.standardizedFileURL
         var protectedPresent = false
-        var nonExpired: [(url: URL, info: PreMigrationBackupInfo)] = []
+        var nonExpired: [PreMigrationBackupInfo] = []
 
-        for (url, kind) in classified {
-            guard case .backup(let name) = kind else { continue }
-            if let protectedStandardized, url.standardizedFileURL == protectedStandardized {
+        for entry in classified {
+            guard case .backup(let name) = entry.kind else { continue }
+            if let protectedName = options.protectedBackupName, name == protectedName {
                 protectedPresent = true
                 continue
             }
-            let info = PreMigrationBackupInfo(id: name, createdAt: fileTimestamp(at: url), byteCount: 0)
+            let info = PreMigrationBackupInfo(id: name, createdAt: entry.timestamp, byteCount: 0)
             if let date = info.createdAt, options.now.timeIntervalSince(date) > options.maxAge {
-                removeManagedFileAndSidecars(at: url, in: directory)
+                removeManagedFileAndSidecars(named: name, in: dirFD)
             } else {
-                nonExpired.append((url, info))
+                nonExpired.append(info)
             }
         }
 
-        let sortedRemaining = nonExpired.sorted { sortBackupsNewestFirst($0.info, $1.info) }
+        let sortedRemaining = nonExpired.sorted(by: sortBackupsNewestFirst)
         let remainingQuota = max(0, options.limit - (protectedPresent ? 1 : 0))
         for stale in sortedRemaining.dropFirst(remainingQuota) {
-            removeManagedFileAndSidecars(at: stale.url, in: directory)
+            removeManagedFileAndSidecars(named: stale.id, in: dirFD)
         }
     }
 }
