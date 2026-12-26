@@ -32,7 +32,7 @@ extension MeetingStore {
         }
         let oldestDay = Self.legacyStatsDay(of: oldestDate, calendar: calendar)
         let countedCutoff = now.addingTimeInterval(-Self.legacyCountedRetention)
-        return try await database.write { database in
+        let removed = try await database.write { database in
             guard let days = try Int.fetchOne(
                 database, sql: "SELECT retentionDays FROM dictationHistoryPolicy WHERE id = 1")
             else { throw StorageError.missingLegacyDictationPolicy }
@@ -51,6 +51,10 @@ extension MeetingStore {
             removed.countedDictations = database.changesCount
             return removed
         }
+        if !removed.isEmpty {
+            _ = await checkpointWALForErasureIfPossible()
+        }
+        return removed
     }
 
     public func legacyDictationRows() async throws -> LegacyDictationRows {
@@ -62,14 +66,14 @@ extension MeetingStore {
         }
     }
 
-    /// Deletes every legacy history and stats row at once, and empties the search index;
-    /// content-free egress receipts stay. A logical delete: WAL pages and backups keep their copies
-    /// until SQLite or the user replaces them. Advances the history generation, so an older build
-    /// still running cannot save into history again; stats have no generation, and such a build
-    /// with counting on can count again.
+    /// Deletes every legacy history and stats row at once, empties the search index, and runs a
+    /// non-blocking WAL checkpoint (`PRAGMA secure_delete = ON` zeroes freed pages); content-free
+    /// egress receipts stay, while whole-database copies and Time Machine backups remain separate.
+    /// Advances the history generation, so an older build still running cannot save into history
+    /// again; stats have no generation, and such a build with counting on can count again.
     @discardableResult
     public func deleteAllLegacyDictationData() async throws -> LegacyDictationRows {
-        try await database.write { database in
+        let removed = try await database.write { database in
             var removed = LegacyDictationRows.none
             try database.execute(sql: "DELETE FROM dictationRecord")
             removed.history = database.changesCount
@@ -82,6 +86,10 @@ extension MeetingStore {
             try database.execute(sql: "INSERT INTO dictationRecordSearch(dictationRecordSearch) VALUES('delete-all')")
             return removed
         }
+        if !removed.isEmpty {
+            _ = await checkpointWALForErasureIfPossible()
+        }
+        return removed
     }
 
     static func legacyStatsDay(of date: Date, calendar: Calendar) -> String {

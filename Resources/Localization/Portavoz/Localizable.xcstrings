@@ -796,6 +796,16 @@
         }
       }
     },
+    "%d saved searches — kept until cleared.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%d búsquedas guardadas — se conservan hasta borrarlas."
+          }
+        }
+      }
+    },
     "%d saved searches.": {
       "localizations": {
         "es": {
@@ -1166,6 +1176,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Se registró 1 intento de transferencia remota. Es posible que el contenido haya salido de este Mac."
+          }
+        }
+      }
+    },
+    "1 saved search — kept until cleared.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 búsqueda guardada — se conserva hasta borrarla."
           }
         }
       }
@@ -7980,6 +8000,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Excluir de Spotlight"
+          }
+        }
+      }
+    },
+    "Existing searches stay on this Mac unless you clear them.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Las búsquedas guardadas se quedan en este Mac hasta que las borres."
           }
         }
       }
@@ -19146,6 +19176,16 @@
         }
       }
     },
+    "Stop saving recent searches?": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "¿Dejar de guardar las búsquedas recientes?"
+          }
+        }
+      }
+    },
     "Stops the current Portavoz meeting recording.": {
       "localizations": {
         "es": {
@@ -21991,6 +22031,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Desactivar"
+          }
+        }
+      }
+    },
+    "Turn off and clear": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Desactivar y borrar"
+          }
+        }
+      }
+    },
+    "Turn off and keep": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Desactivar y conservar"
           }
         }
       }

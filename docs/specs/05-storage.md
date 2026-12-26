@@ -1682,7 +1682,9 @@ ApplicationKit review updates.
 
 ## Search query history (v72)
 
-Schema v72 adds `searchQueryHistoryPolicy` (singleton `id = 1`, `isEnabled`, and monotonic `generation`) and `searchQueryHistory` (`id`, `scope`, `query`, `normalizedQuery`, `lastSearchedAt`, `sequence >= 1`, `UNIQUE(scope, normalizedQuery)`), indexed on `(scope, sequence DESC)`. Writes check `isEnabled` and optional `expectedGeneration` inside the SQLite write transaction so toggles or clearing atomically reject queued writes. Upserts refresh `query`, `lastSearchedAt`, and `sequence`, then prune entries beyond the configured cap; order and pruning follow `sequence` alone, so a clock moved back never misorders or prunes the newest write. Turning persistence off keeps saved rows but hides them from suggestions and recall until it is turned back on; Clear is the only erase. Rows carry no meeting identity, so permanently purging a meeting leaves any saved query that quotes its title or content until it is cleared or ages out of the cap. Neither table joins sync aggregates, exports, Markdown backups, Spotlight projections, or support diagnostics.
+Schema v72 adds `searchQueryHistoryPolicy` (singleton `id = 1`, `isEnabled`, and monotonic `generation`) and `searchQueryHistory` (`id`, `scope`, `query`, `normalizedQuery`, `lastSearchedAt`, `sequence >= 1`, `UNIQUE(scope, normalizedQuery)`), indexed on `(scope, sequence DESC)`. Writes check `isEnabled` and optional `expectedGeneration` inside the SQLite write transaction so toggles or clearing atomically reject queued writes. Upserts refresh `query`, `lastSearchedAt`, and `sequence`, then prune entries beyond the configured cap; order and pruning follow `sequence` alone, so a clock moved back never misorders or prunes the newest write. Turning persistence off with saved rows offers a choice between **Turn off and clear** (an atomic write that disables persistence, deletes all saved rows, and advances `generation` in one transaction) and **Turn off and keep** (keeping saved rows hidden from suggestions and recall until cleared or re-enabled). Rows carry no meeting identity, so permanently purging a meeting leaves any saved query that quotes its title or content until it is cleared or ages out of the cap. Neither table joins sync aggregates, exports, Markdown backups, Spotlight projections, or support diagnostics; whole-database copies — pre-migration backups (`pre-migration/`), the Markdown backup stage (a 0600 temporary file), and the user-requested launch recovery copy — as well as Time Machine backups still copy the entire SQLite file.
+
+Writable SQLite connections enable `PRAGMA secure_delete = ON` so deleted cells and freed B-tree pages are overwritten with zeroes going forward (clears performed before this setting took effect are not retroactively scrubbed without a `VACUUM`). Permanent-erasure paths (`clearSearchQueryHistory`, `removeSearchQuery`, atomic disable-and-clear, `purge(_:)`, and legacy retention erasure) also run a non-blocking truncating WAL checkpoint (`SQLITE_CHECKPOINT_TRUNCATE` with `PRAGMA busy_timeout = 0` inside an async barrier write) whenever rows are deleted. If an external reader holds `-wal`, erasure still succeeds and schedules at most one coalesced delayed retry, followed by foreground-activation and launch-time retries until truncation succeeds. Meeting `purge(_:)` zeroes base-table rows and truncates `-wal`; meeting FTS5 shadow tables (`segmentSearch`, `segmentCorrectedSearch`, `transcriptStructuralSearch`, `contextItemSearch`) append tombstones on trigger delete and retain tokens until FTS5 merges.
 
 File-backed production stores now run on a WAL-mode `DatabasePool` (concurrent readers, 5-second `busyTimeout`, mode `0600` sidecar files), superseding the original Band 3–4 single `DatabaseQueue` layout. Ephemeral test and preview stores (`MeetingStore.inMemory()`) clone a single lazily migrated v72 in-memory template via SQLite's online backup API (`sqlite3_backup`), refreshing `privacyReceiptCoverage.trackingStartedAt` per clone. The original scoped-observation slices
 added no migration; 3H adds only the schema-v7 receipt tables, while 3I adds no
@@ -2359,8 +2361,10 @@ deletes every history and stats row, keeps the content-free egress receipts, and
 the history generation (stats have none), and runs FTS5 `delete-all` on
 `dictationRecordSearch` in the same transaction, so no dictated word stays in its segments. A
 purge that removed history runs FTS5 `optimize` in its transaction, which merges the
-segments and drops the expired words. Both are logical deletes, not a forensic wipe of
-free pages, WAL pages or backups. Copied meeting notes stay: a deleted dictation
+segments and drops the expired words. Writable connections enable `PRAGMA secure_delete = ON`
+and run a non-blocking truncating WAL checkpoint after deleting rows so freed pages and WAL
+frames are overwritten/truncated, while whole-database copies and Time Machine backups remain
+separate. Copied meeting notes stay: a deleted dictation
 cascades only its note link. Everything is SQL, with no dictation type.
 `LegacyDictationFixture.swift`, compiled only in debug builds, seeds one stats day so a
 disposable UI-test library looks upgraded.
@@ -2391,11 +2395,13 @@ these tables. What the frozen migrations left in a 1.x library:
 
 Isolation: sync aggregates, per-meeting export/import, Spotlight, MCP/CLI,
 support diagnostics and settings transfer name their tables, so none reads
-dictation rows. Two paths copy the whole database file and therefore include
-them: the Markdown backup stage (a 0600 temporary file excluded from backup that
-renders only meetings) and the launch recovery copy the user requests when the
-database cannot open. Like meetings, the main database is part of Time Machine
-backups; deletion is a SQLite `DELETE`, not forensic erasure.
+dictation rows. Three paths copy the whole database file and therefore include
+them: pre-migration backups (`pre-migration/`), the Markdown backup stage (a 0600
+temporary file excluded from backup that renders only meetings), and the launch
+recovery copy the user requests when the database cannot open. Like meetings, the
+main database is part of Time Machine backups; `PRAGMA secure_delete = ON` and
+truncating WAL checkpoints scrub the active database and `-wal`, not external
+copies or backups.
 
 Upgrade coverage: a synthetic library at each dictation starting schema, from
 v54 to the latest, opens and reopens with every dictation row, policy, link,

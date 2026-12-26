@@ -270,6 +270,12 @@ public final class MeetingStore: Sendable {
     /// still never exposed publicly.
     let database: any DatabaseWriter
     let semanticVectorCache: SemanticVectorPackCache
+    let busyTimeoutMilliseconds: Int
+    let erasureWALCheckpointState = ErasureWALCheckpointState()
+
+    deinit {
+        erasureWALCheckpointState.cancelRetry()
+    }
 
     /// The platform Application Support container under `Portavoz/portavoz.sqlite`.
     public static var defaultDatabaseURL: URL {
@@ -338,6 +344,7 @@ public final class MeetingStore: Sendable {
         }
 
         self.semanticVectorCache = SemanticVectorPackCache()
+        self.busyTimeoutMilliseconds = Self.busyTimeoutMilliseconds(for: busyTimeout)
         let isReadOnly = mode == .readOnly
         let pool = try DatabasePool(
             path: databaseURL.path,
@@ -392,11 +399,16 @@ public final class MeetingStore: Sendable {
     private init(preMigratedDatabase: any DatabaseWriter) {
         self.database = preMigratedDatabase
         self.semanticVectorCache = SemanticVectorPackCache()
+        self.busyTimeoutMilliseconds = 0
     }
 
     /// Releases the transient packed semantic vector cache without touching SQLite rows.
     public func releaseSemanticSearchCache() {
         semanticVectorCache.clear()
+    }
+
+    private static func busyTimeoutMilliseconds(for timeout: TimeInterval) -> Int {
+        max(0, Int((timeout * 1_000).rounded()))
     }
 
     static func databaseConfiguration(
@@ -406,9 +418,12 @@ public final class MeetingStore: Sendable {
         var configuration = Configuration()
         configuration.readonly = readonly
         configuration.busyMode = busyTimeout > 0 ? .timeout(busyTimeout) : .immediateError
-        let busyMilliseconds = max(0, Int((busyTimeout * 1_000).rounded()))
+        let busyMilliseconds = Self.busyTimeoutMilliseconds(for: busyTimeout)
         configuration.prepareDatabase { database in
             try database.execute(sql: "PRAGMA busy_timeout = \(busyMilliseconds)")
+            if !database.configuration.readonly {
+                try database.execute(sql: "PRAGMA secure_delete = ON")
+            }
         }
         return configuration
     }
@@ -666,11 +681,11 @@ public final class MeetingStore: Sendable {
     /// the audio folder on disk is the caller's job (paths are app-side).
     public func purge(_ id: MeetingID) async throws {
         let key = id.rawValue.uuidString
-        try await database.write { db in
+        let purged = try await database.write { db -> Bool in
             guard
                 let record = try MeetingRecord.fetchOne(db, key: key),
                 record.deletedAt != nil
-            else { return }
+            else { return false }
             // `transcriptCorrection.supersedesCorrectionID` is a self-reference
             // with RESTRICT, which SQLite checks per row. Editing one line twice
             // builds such a chain, and the meeting cascade would then delete the
@@ -687,6 +702,10 @@ public final class MeetingStore: Sendable {
             // No foreign key reaches this table, and an import keeps its vocabulary there.
             try db.execute(sql: "DELETE FROM outboxEvent WHERE aggregateID = ?", arguments: [key])
             try db.execute(sql: "DELETE FROM meeting WHERE id = ?", arguments: [key])
+            return db.changesCount > 0
+        }
+        if purged {
+            _ = await checkpointWALForErasureIfPossible()
         }
     }
 

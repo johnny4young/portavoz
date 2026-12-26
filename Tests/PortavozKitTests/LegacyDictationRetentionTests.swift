@@ -208,13 +208,47 @@ final class LegacyDictationRetentionTests: XCTestCase {
     }
 
     func testDeletedDictationTextLeavesTheSearchIndex() async throws {
-        let store = try MeetingStore.inMemory()
-        _ = try await insertDictation(store, at: now, text: "Zanahoriaxq secreta.")
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("portavoz-legacy-erase-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let dbURL = root.appendingPathComponent("library.sqlite")
 
-        try await store.deleteAllLegacyDictationData()
+        var store: MeetingStore? = try MeetingStore(databaseURL: dbURL)
+        do {
+            let opened = try XCTUnwrap(store)
+            _ = try await insertDictation(opened, at: now, text: "Zanahoriaxq secreta.")
 
-        let indexed = try await indexHolds("zanahoriaxq", in: store)
-        XCTAssertFalse(indexed, "delete-all must not leave dictated words in the FTS5 segments")
+            try await opened.deleteAllLegacyDictationData()
+
+            let indexed = try await indexHolds("zanahoriaxq", in: opened)
+            XCTAssertFalse(indexed, "delete-all must not leave dictated words in the FTS5 segments")
+            XCTAssertFalse(
+                try databaseFilesContain("Zanahoriaxq", at: dbURL),
+                "erased text must not remain in .sqlite or -wal while open")
+            XCTAssertFalse(
+                try databaseFilesContain("zanahoriaxq", at: dbURL),
+                "lowercased indexed token must not remain in .sqlite or -wal while open")
+        }
+        store = nil
+
+        XCTAssertFalse(
+            try databaseFilesContain("Zanahoriaxq", at: dbURL),
+            "erased text must not remain on disk after close")
+        XCTAssertFalse(
+            try databaseFilesContain("zanahoriaxq", at: dbURL),
+            "lowercased indexed token must not remain on disk after close")
+    }
+
+    private func databaseFilesContain(_ sentinel: String, at dbURL: URL) throws -> Bool {
+        let needle = Data(sentinel.utf8)
+        for path in [dbURL.path, dbURL.path + "-wal"] where FileManager.default.fileExists(atPath: path) {
+            let bytes = try Data(contentsOf: URL(fileURLWithPath: path))
+            if bytes.range(of: needle) != nil {
+                return true
+            }
+        }
+        return false
     }
 
     func testPurgedDictationTextLeavesTheSearchIndexAndKeptRowsStaySearchable() async throws {

@@ -936,11 +936,6 @@ final class SettingsUITests: PortavozUITestCase {
         XCTAssertTrue(search.waitForValue("presupuesto", timeout: 5))
         typeKey(.return, modifierFlags: [], in: app)
 
-        let clearSearch = app.buttons["library-search-clear"]
-        XCTAssertTrue(clearSearch.waitForHittable(timeout: 5))
-        clearSearch.click()
-        XCTAssertTrue(search.waitForValue("", timeout: 5))
-
         typeKey(",", modifierFlags: .command, in: app)
         openCategory(
             "settings-category-data",
@@ -948,7 +943,7 @@ final class SettingsUITests: PortavozUITestCase {
             in: app)
 
         let toggle = app.control(withIdentifier: "settings-search-history-toggle")
-        XCTAssertTrue(toggle.waitForHittable(timeout: 5))
+        XCTAssertTrue(toggle.waitForEnabled(timeout: 5))
         XCTAssertTrue(Self.isOn(toggle))
 
         let count = app.staticTexts["settings-search-history-count"]
@@ -958,16 +953,84 @@ final class SettingsUITests: PortavozUITestCase {
         let clear = app.buttons["settings-search-history-clear"]
         XCTAssertTrue(clear.waitForEnabled(timeout: 5))
 
+        // 1. Turning off with saved searches presents the keep-vs-clear choice; Cancel keeps ON.
         toggle.click()
+        let disableAndClear = app.buttons["settings-search-history-disable-and-clear"]
+        let disableAndKeep = app.buttons["settings-search-history-disable-and-keep"]
+        let disableCancel = app.buttons["settings-search-history-disable-cancel"]
+        XCTAssertTrue(disableAndClear.waitForExistenceFast(timeout: 5))
+        XCTAssertTrue(disableAndKeep.waitForExistenceFast(timeout: 5))
+        XCTAssertTrue(disableCancel.waitForExistenceFast(timeout: 5))
+        attachScreenshot(of: app, named: "pr-settings-search-history-disable-choice")
+
+        disableCancel.click()
+        XCTAssertTrue(disableAndClear.waitForDisappearance(timeout: 5))
+        XCTAssertTrue(Self.isOn(toggle), "Cancel must leave persistence enabled")
+        XCTAssertTrue((count.value as? String)?.contains("1") == true)
+
+        // 2. Turn off and keep disables persistence, explains kept rows, and leaves Clear enabled.
+        toggle.click()
+        XCTAssertTrue(disableAndKeep.waitForExistenceFast(timeout: 5))
+        disableAndKeep.click()
         XCTAssertTrue(
             waitForUITestCondition(timeout: 5) { !Self.isOn(toggle) },
-            "toggling persistence off must persist cleanly")
+            "Turn off and keep must disable persistence")
+        XCTAssertTrue(
+            waitForUITestCondition(timeout: 5) { (count.value as? String)?.contains("kept until cleared") == true },
+            "kept saved searches must say they remain until cleared")
+        XCTAssertTrue(clear.isEnabled)
+        attachScreenshot(of: app, named: "pr-settings-search-history")
 
+        // 3. Clicking Clear while turned off & kept erases the kept rows and updates the empty caption.
         clear.click()
         XCTAssertTrue(
             waitForUITestCondition(timeout: 5) { !clear.isEnabled },
-            "clearing search history disables the clear button")
-        attachScreenshot(of: app, named: "pr-settings-search-history")
+            "Clear must disable once kept saved searches are erased")
+        XCTAssertTrue(
+            waitForUITestCondition(timeout: 5) { (count.value as? String) == "No saved searches." },
+            "Clear must report No saved searches.")
+        XCTAssertFalse(Self.isOn(toggle), "Clear must keep persistence turned off")
+
+        // 4. Turn back on, record a search in Library, return to Settings, and verify Turn off and clear.
+        toggle.click()
+        XCTAssertTrue(waitForUITestCondition(timeout: 5) { Self.isOn(toggle) })
+        typeKey("w", modifierFlags: .command, in: app)
+
+        XCTAssertTrue(search.waitForHittable(timeout: 5))
+        search.click()
+        typeKey(.return, modifierFlags: [], in: app)
+
+        typeKey(",", modifierFlags: .command, in: app)
+        if !toggle.waitForExistenceFast(timeout: 2) {
+            openCategory(
+                "settings-category-data",
+                revealing: "settings-search-history-toggle",
+                in: app)
+        }
+        XCTAssertTrue(toggle.waitForEnabled(timeout: 5))
+        XCTAssertTrue(waitForUITestCondition(timeout: 5) { (count.value as? String)?.contains("1") == true })
+
+        toggle.click()
+        XCTAssertTrue(disableAndClear.waitForExistenceFast(timeout: 5))
+        disableAndClear.click()
+        XCTAssertTrue(
+            waitForUITestCondition(timeout: 5) { !Self.isOn(toggle) },
+            "Turn off and clear must disable persistence")
+        XCTAssertTrue(
+            waitForUITestCondition(timeout: 5) { !clear.isEnabled },
+            "Turn off and clear must empty saved history and disable Clear")
+        XCTAssertTrue(
+            waitForUITestCondition(timeout: 5) { (count.value as? String) == "No saved searches." },
+            "Turn off and clear must report No saved searches.")
+
+        // 5. With zero saved searches, turning on then off disables immediately with no confirmation dialog.
+        toggle.click()
+        XCTAssertTrue(waitForUITestCondition(timeout: 5) { Self.isOn(toggle) })
+        toggle.click()
+        XCTAssertTrue(
+            waitForUITestCondition(timeout: 5) { !Self.isOn(toggle) },
+            "turning persistence off with zero saved searches must not require confirmation")
+        XCTAssertFalse(disableAndClear.exists)
     }
 
     @MainActor

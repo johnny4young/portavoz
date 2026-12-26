@@ -147,6 +147,7 @@ catchy entry for every user-visible change — feature name + what it gives you.
 
 ## December 25, 2026
 
+- **🧹 Search history clears cleanly on disk** — newly cleared search history now zeroes freed database pages and flushes the write-ahead log, and turning history off lets you choose whether to keep or clear saved searches.
 - **☁️ Ollama cloud models stay out** — Portavoz no longer lists, recommends, or uses Ollama models that run on Ollama’s servers, so your meeting text can’t leave through a “local” engine. If you had picked one, Settings and your summaries now say so.
 
 ## December 23, 2026
