@@ -2615,10 +2615,23 @@ consent marker and remains gateway-mandatory.
 
 The body contains static Apuntador instructions and the classified knowledge
 question only. No `RAGPassage`, transcript window, owner identity, or stored
-card content enters the transport metadata or body. Offline tests capture and
-decode the exact request, validate loopback classification and metadata
-rejection, and an architecture test prevents Apuntador, provenance, or app
-composition from restoring a direct network call.
+card content enters the transport metadata or body. Standard `/chat/completions`
+calls share `CompanionBYOKClient.standardAnswerMaxTokens` (400 tokens) across
+both `LiveCompanion` and `ProviderNeutralProvenanceCompanion`, while
+reasoning-compatible requests (`max_completion_tokens`, on 400 retry or cached
+variant reuse) expand to `CompanionBYOKClient.reasoningAnswerMaxTokens` (2,000
+tokens) with a 30-second default live request timeout. When a response hits the
+output-token cap (`finish_reason` or `done_reason` == `"length"`) without a
+visible answer — via a separate `reasoning`/`reasoning_content` field, an
+unclosed or empty-tail `<think>` block, OpenAI `completion_tokens_details.reasoning_tokens`,
+or blank content under the reasoning-compatible variant — the codec throws
+`IntelligenceError.reasoningBudgetExhausted`, provenance records
+`externalReasoningBudgetExhausted: true`, Apuntador falls back on-device, and
+Settings shows a one-time dismissible notice (`settings-byok-reasoning-notice`)
+that resets if the user changes the BYOK endpoint or model. Offline tests
+capture and decode the exact request, validate loopback classification and
+metadata rejection, and an architecture test prevents Apuntador, provenance, or
+app composition from restoring a direct network call.
 
 ### Summary egress enforcement (D68)
 

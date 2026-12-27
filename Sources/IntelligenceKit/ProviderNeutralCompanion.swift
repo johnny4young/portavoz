@@ -165,7 +165,7 @@ public struct ProviderNeutralProvenanceCompanion: Sendable {
                 let raw = try await byok.completeCompanionQuestion(
                     system: Self.knowledgeInstructions,
                     user: detection.question,
-                    maxTokens: 400,
+                    maxTokens: CompanionBYOKClient.standardAnswerMaxTokens,
                     context: CompanionDataEgressContext(
                         meetingID: request.meetingID,
                         consentSource: egressConsentSource))
@@ -186,6 +186,9 @@ public struct ProviderNeutralProvenanceCompanion: Sendable {
                 throw CancellationError()
             } catch {
                 try Task.checkCancellation()
+                if case IntelligenceError.reasoningBudgetExhausted = error {
+                    trace.externalReasoningBudgetExhausted = true
+                }
             }
         }
         if let local = try await localAnswerCard(

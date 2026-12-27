@@ -96,7 +96,9 @@ extension AppServices {
     /// async secret workflow. IntelligenceKit receives only explicit values.
     /// The stored Keychain API key is attached only when the current endpoint's
     /// host matches the host for which the key was saved.
-    func companionBYOKClient() async -> CompanionBYOKClient? {
+    func companionBYOKClient(
+        gateway: (any DataEgressGateway)? = nil
+    ) async -> CompanionBYOKClient? {
         let endpoint = defaults.string(forKey: BYOKSettings.endpointKey) ?? ""
         let endpointURL = BYOKSettings.endpointURL(from: endpoint)
         let savedKeyHost = defaults.string(forKey: BYOKSettings.apiKeyEndpointHostKey)
@@ -112,7 +114,43 @@ extension AppServices {
             endpoint: endpoint,
             model: defaults.string(forKey: BYOKSettings.modelKey) ?? "",
             apiKey: apiKey,
-            gateway: dataEgressGateway)
+            gateway: gateway ?? dataEgressGateway)?
+            .observingReasoningBudgetExhausted { [weak self] in
+                await MainActor.run { [weak self] in
+                    self?.recordBYOKReasoningBudgetExhausted()
+                }
+            }
+    }
+
+    private var persistsBYOKReasoningNoticeToDefaults: Bool {
+        !(usesTemporaryMeetingStore && defaults === UserDefaults.standard)
+    }
+
+    func recordBYOKReasoningBudgetExhausted() {
+        if persistsBYOKReasoningNoticeToDefaults {
+            BYOKSettings.recordReasoningBudgetExhausted(in: defaults)
+            showBYOKReasoningBudgetNotice = BYOKSettings.shouldShowReasoningBudgetNotice(in: defaults)
+        } else if !byokReasoningBudgetNoticeDismissedInMemory {
+            showBYOKReasoningBudgetNotice = true
+        }
+    }
+
+    func dismissBYOKReasoningBudgetNotice() {
+        if persistsBYOKReasoningNoticeToDefaults {
+            BYOKSettings.dismissReasoningBudgetNotice(in: defaults)
+        } else {
+            byokReasoningBudgetNoticeDismissedInMemory = true
+        }
+        showBYOKReasoningBudgetNotice = false
+    }
+
+    func resetBYOKReasoningBudgetNotice() {
+        if persistsBYOKReasoningNoticeToDefaults {
+            BYOKSettings.resetReasoningBudgetNotice(in: defaults)
+        } else {
+            byokReasoningBudgetNoticeDismissedInMemory = false
+        }
+        showBYOKReasoningBudgetNotice = false
     }
 
     /// Queries the provider's read-only `GET /models` catalog on explicit user

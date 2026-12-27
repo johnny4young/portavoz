@@ -672,6 +672,43 @@ final class SettingsUITests: PortavozUITestCase {
     }
 
     @MainActor
+    func testIntegrationsShowsBYOKReasoningBudgetNoticeOnceAndDismisses() throws {
+        let app = try XCUIApplication.portavoz(openSettings: true)
+        app.launchEnvironment["PORTAVOZ_UI_TEST_DEFAULTS"] =
+            #"{"byokReasoningBudgetNotice":"pending"}"#
+        app.launchPortavoz()
+        defer { finishUITestApplication(app) }
+
+        XCTAssertTrue(app.openSettingsCategory(
+            "settings-category-skills", revealing: "settings-byok-endpoint"))
+        let notice = app.control(withIdentifier: "settings-byok-reasoning-notice")
+        let dismiss = app.control(withIdentifier: "settings-byok-reasoning-notice-dismiss")
+        XCTAssertTrue(
+            notice.waitForExistenceFast(timeout: 5),
+            "a pending BYOK reasoning-budget fallback must surface the one-time Settings notice")
+        XCTAssertTrue(dismiss.exists)
+
+        let settingsWindow = app.windows.containing(
+            .any, identifier: "settings-category-list"
+        ).firstMatch
+        let settingsForm = settingsWindow.scrollViews.element(boundBy: 1)
+        XCTAssertTrue(
+            notice.revealVertically(
+                in: settingsForm,
+                maximumStep: max(settingsForm.frame.height, 240)),
+            "the BYOK reasoning notice must be scrolled into view before capturing UI evidence")
+        attachScreenshot(of: app, named: "pr-byok-reasoning-notice")
+
+        XCTAssertTrue(
+            dismiss.waitForHittable(timeout: 5),
+            "the BYOK reasoning notice Dismiss button must be hittable")
+        dismiss.click()
+        XCTAssertTrue(
+            notice.waitForDisappearance(timeout: 5),
+            "dismissing the BYOK reasoning notice must hide it")
+    }
+
+    @MainActor
     func testVoicePaneOffersTheMirrorOptIn() throws {
         // The post-meeting mirror (6a-2) lives in General; local voice enrollment
         // stays in Intelligence.

@@ -16,6 +16,9 @@ struct BYOKSettingsSection: View {
 
     let secrets: ManageSecrets
     let companionAvailable: Bool
+    var showReasoningBudgetNotice = false
+    var onDismissReasoningBudgetNotice: () -> Void = {}
+    var onResetReasoningBudgetNotice: () -> Void = {}
     var onListModels: ((URL, String?) async throws -> [String])?
 
     @State private var discoveredModels: [String] = []
@@ -99,6 +102,25 @@ struct BYOKSettingsSection: View {
             )
             .disabled(!isReady || !companionAvailable)
             .accessibilityIdentifier("settings-byok-enabled")
+            if showReasoningBudgetNotice {
+                HStack(alignment: .firstTextBaseline, spacing: 10) {
+                    Label(
+                        // swiftlint:disable:next line_length
+                        "Your reasoning model hit the token limit before answering, so Apuntador used the on-device model. Try a faster model.",
+                        systemImage: "exclamationmark.triangle"
+                    )
+                    .font(.caption)
+                    .foregroundStyle(PVDesign.caution)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("settings-byok-reasoning-notice")
+                    Spacer(minLength: 8)
+                    Button("Dismiss") {
+                        onDismissReasoningBudgetNotice()
+                    }
+                    .controlSize(.small)
+                    .accessibilityIdentifier("settings-byok-reasoning-notice-dismiss")
+                }
+            }
             HStack(spacing: 10) {
                 Text("Sends only the detected question, never audio or meeting text.")
                     .font(.caption)
@@ -118,6 +140,10 @@ struct BYOKSettingsSection: View {
             listModelsTask = nil
             isLoadingModels = false
             discoveredModels = []
+            onResetReasoningBudgetNotice()
+        }
+        .onChange(of: model) { _, _ in
+            onResetReasoningBudgetNotice()
         }
         .onDisappear {
             listModelsTask?.cancel()

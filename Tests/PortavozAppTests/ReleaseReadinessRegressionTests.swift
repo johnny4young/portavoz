@@ -63,6 +63,57 @@ final class ReleaseReadinessRegressionTests: XCTestCase {
         XCTAssertNil(client)
     }
 
+    func testCompanionBYOKReasoningBudgetNoticeShowsOnceAndResets() async throws {
+        let defaults = makeIsolatedDefaults().defaults
+        defaults.set(true, forKey: BYOKSettings.companionEnabledKey)
+        defaults.set("https://api.openai.com/v1", forKey: BYOKSettings.endpointKey)
+        defaults.set("o4-mini", forKey: BYOKSettings.modelKey)
+        defaults.set("api.openai.com", forKey: BYOKSettings.apiKeyEndpointHostKey)
+        let services = try AppServices(arguments: ["portavoz-app", "-use-temp-store"], defaults: defaults)
+        try await services.secrets.set("sk-secret-openai", for: .byokAPIKey)
+        XCTAssertFalse(services.showBYOKReasoningBudgetNotice)
+
+        let exhaustedPayload = Data(
+            #"{"choices":[{"message":{"content":"","reasoning":"thinking..."},"finish_reason":"length"}]}"#
+                .utf8)
+        let gateway = AppScriptedBYOKGateway(responses: [
+            DataEgressResponse(data: exhaustedPayload, statusCode: 200),
+            DataEgressResponse(data: exhaustedPayload, statusCode: 200),
+            DataEgressResponse(data: exhaustedPayload, statusCode: 200)
+        ])
+        let resolvedClient = await services.companionBYOKClient(gateway: gateway)
+        let client = try XCTUnwrap(resolvedClient)
+        let companion = ProviderNeutralProvenanceCompanion(
+            detector: AppFixedKnowledgeQuestionDetector(),
+            byok: client,
+            allowsFoundationModelChallenger: false)
+        let request = CompanionGenerationRequest(
+            meetingID: MeetingID(),
+            sourceTranscriptRevision: 0,
+            sourceCorrectionRevision: .accepted,
+            workflow: .liveRecording,
+            candidate: "What is the difference between var and let?",
+            recentTranscript: [],
+            ownerName: nil,
+            outputLanguage: "en",
+            askedAt: 10)
+
+        _ = await companion.generate(request)
+        XCTAssertTrue(services.showBYOKReasoningBudgetNotice)
+
+        services.dismissBYOKReasoningBudgetNotice()
+        XCTAssertFalse(services.showBYOKReasoningBudgetNotice)
+
+        // Second exhaustion stays dismissed.
+        _ = await companion.generate(request)
+        XCTAssertFalse(services.showBYOKReasoningBudgetNotice)
+
+        // Resetting (model/endpoint change) allows a new model to warn once again.
+        services.resetBYOKReasoningBudgetNotice()
+        _ = await companion.generate(request)
+        XCTAssertTrue(services.showBYOKReasoningBudgetNotice)
+    }
+
     func testDiskFullDoesNotMisreportAsMicrophoneFailure() async {
         let diskFull = RecordingController(defaults: makeIsolatedDefaults().defaults)
         XCTAssertFalse(diskFull.isDiskFull)
@@ -359,5 +410,38 @@ final class ReleaseReadinessRegressionTests: XCTestCase {
         host.rootView = field(placeholder: "Buscar reuniones")
         host.layoutSubtreeIfNeeded()
         XCTAssertEqual(try XCTUnwrap(searchField(in: host)).accessibilityLabel(), "Buscar reuniones")
+    }
+}
+
+private actor AppScriptedBYOKGateway: DataEgressGateway {
+    private var responses: [DataEgressResponse]
+
+    init(responses: [DataEgressResponse]) {
+        self.responses = responses
+    }
+
+    func perform(
+        _ networkRequest: URLRequest,
+        metadata: DataEgressRequest
+    ) async throws -> DataEgressResponse {
+        guard !responses.isEmpty else {
+            return DataEgressResponse(data: Data(), statusCode: 500)
+        }
+        return responses.removeFirst()
+    }
+}
+
+private struct AppFixedKnowledgeQuestionDetector: LiveQuestionDetecting {
+    func detect(
+        candidate: String,
+        ownerName: String?
+    ) async throws -> LiveQuestionDetection {
+        LiveQuestionDetection(
+            decision: .question,
+            question: candidate,
+            kind: .knowledge,
+            confidence: 0.95,
+            providerID: LiveQuestionAdmissionPolicy.providerID,
+            modelID: LiveQuestionAdmissionPolicy.modelID)
     }
 }

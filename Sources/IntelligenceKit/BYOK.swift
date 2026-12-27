@@ -202,6 +202,15 @@ public enum OpenAICompatibleChatCodec {
     private struct FinishReasonChoice: Decodable {
         let finishReason: String?
     }
+    private struct UsageResponse: Decodable {
+        let usage: UsageDetails?
+    }
+    private struct UsageDetails: Decodable {
+        let completionTokensDetails: CompletionTokensDetails?
+    }
+    private struct CompletionTokensDetails: Decodable {
+        let reasoningTokens: Int?
+    }
 
     /// True for an error body saying the prompt exceeded the model's context
     /// (OpenAI `context_length_exceeded`, or Ollama/llama.cpp wording). The
@@ -229,7 +238,17 @@ public enum OpenAICompatibleChatCodec {
         return reasons.contains("length")
     }
 
-    static func parseContent(_ data: Data) throws -> String {
+    /// True when OpenAI-style usage reports hidden reasoning tokens.
+    static func hasHiddenReasoningTokens(_ data: Data) -> Bool {
+        let decoder = JSONDecoder()
+        decoder.keyDecodingStrategy = .convertFromSnakeCase
+        guard let response = try? decoder.decode(UsageResponse.self, from: data),
+              let reasoningTokens = response.usage?.completionTokensDetails?.reasoningTokens
+        else { return false }
+        return reasoningTokens > 0
+    }
+
+    static func parseContent(_ data: Data, isReasoningVariant: Bool = false) throws -> String {
         let decoder = JSONDecoder()
         decoder.keyDecodingStrategy = .convertFromSnakeCase
         guard
@@ -240,9 +259,16 @@ public enum OpenAICompatibleChatCodec {
         }
         let answered = message.content.map { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
         if answered == true, let content = message.content { return content }
+        let hitTokenLimit = stoppedAtTokenLimit(data)
         // Thinking models can spend the whole token budget before answering.
         if message.hasReasoning {
+            if hitTokenLimit {
+                throw IntelligenceError.reasoningBudgetExhausted
+            }
             throw IntelligenceError.providerFailed("the model returned only its reasoning, no answer")
+        }
+        if hitTokenLimit && (hasHiddenReasoningTokens(data) || isReasoningVariant) {
+            throw IntelligenceError.reasoningBudgetExhausted
         }
         guard let content = message.content else {
             throw IntelligenceError.providerFailed("response is not a chat completion")
@@ -250,13 +276,17 @@ public enum OpenAICompatibleChatCodec {
         return content
     }
 
-    static func responseContent(data: Data, statusCode: Int) throws -> String {
+    static func responseContent(
+        data: Data,
+        statusCode: Int,
+        isReasoningVariant: Bool = false
+    ) throws -> String {
         guard (200..<300).contains(statusCode) else {
             // Only the provider's identifier-shaped error fields: free text may echo the prompt.
             let summary = providerErrorSummary(data).map { ", \($0)" } ?? ""
             throw IntelligenceError.providerFailed("HTTP \(statusCode) (\(data.count) bytes\(summary))")
         }
-        return try parseContent(data)
+        return try parseContent(data, isReasoningVariant: isReasoningVariant)
     }
 
     /// Content-free identifier summary (`code` or `type`, plus optional `param`)
@@ -305,10 +335,25 @@ public enum OpenAICompatibleChatCodec {
 
     /// Free-text answer without the model's reasoning. Throws when reasoning
     /// never finished, so callers fall back instead of showing it.
-    static func answerContent(data: Data, statusCode: Int) throws -> String {
-        let content = try responseContent(data: data, statusCode: statusCode)
+    static func answerContent(
+        data: Data,
+        statusCode: Int,
+        isReasoningVariant: Bool = false
+    ) throws -> String {
+        let content = try responseContent(
+            data: data,
+            statusCode: statusCode,
+            isReasoningVariant: isReasoningVariant)
         guard let answer = ReasoningEnvelope.visibleText(content) else {
+            if stoppedAtTokenLimit(data) {
+                throw IntelligenceError.reasoningBudgetExhausted
+            }
             throw IntelligenceError.providerFailed("the model's reasoning never finished, so it returned no answer")
+        }
+        if answer.isEmpty,
+           !content.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+           stoppedAtTokenLimit(data) {
+            throw IntelligenceError.reasoningBudgetExhausted
         }
         return answer
     }
@@ -445,7 +490,7 @@ struct CompanionDataEgressContext: Sendable {
 /// Companion's OpenAI-compatible adapter. Unlike the general summary client,
 /// it cannot perform transport without the shared egress policy gateway.
 public struct CompanionBYOKClient: Sendable {
-    public static let defaultRequestTimeout: TimeInterval = 60
+    public static let defaultRequestTimeout: TimeInterval = 30
 
     public let endpoint: URL
     public let model: String
@@ -453,6 +498,7 @@ public struct CompanionBYOKClient: Sendable {
     private let apiKey: String
     private let gateway: any DataEgressGateway
     private let variantCache: OpenAICompatibleRequestVariantCache
+    private var reasoningBudgetExhaustedHandler: (@Sendable () async -> Void)?
 
     public init(
         endpoint: URL,
@@ -470,6 +516,14 @@ public struct CompanionBYOKClient: Sendable {
         self.variantCache = variantCache
     }
 
+    public func observingReasoningBudgetExhausted(
+        _ handler: @escaping @Sendable () async -> Void
+    ) -> CompanionBYOKClient {
+        var copy = self
+        copy.reasoningBudgetExhaustedHandler = handler
+        return copy
+    }
+
     public var providerLabel: String { endpoint.host ?? "BYOK" }
 
     var destination: DataEgressDestination {
@@ -479,10 +533,11 @@ public struct CompanionBYOKClient: Sendable {
     func completeCompanionQuestion(
         system: String,
         user: String,
-        maxTokens: Int,
+        maxTokens: Int = CompanionBYOKClient.standardAnswerMaxTokens,
         context: CompanionDataEgressContext
     ) async throws -> String {
         let initialVariant = variantCache.variant(for: endpoint, model: model)
+        var effectiveVariant = initialVariant
         let metadata = DataEgressRequest(
             operation: .companionKnowledgeAnswer,
             destination: destination,
@@ -499,7 +554,7 @@ public struct CompanionBYOKClient: Sendable {
             system: system,
             user: user,
             temperature: initialVariant.omitsTemperature ? nil : 0.3,
-            maxTokens: maxTokens,
+            maxTokens: Self.tokenBudget(for: initialVariant, standardMaxTokens: maxTokens),
             tokenLimitField: initialVariant.tokenLimitField,
             timeoutInterval: requestTimeout)
         var response = try await gateway.perform(networkRequest, metadata: metadata)
@@ -508,6 +563,7 @@ public struct CompanionBYOKClient: Sendable {
             data: response.data,
             current: initialVariant
         ) {
+            effectiveVariant = retryVariant
             networkRequest = try OpenAICompatibleChatCodec.urlRequest(
                 endpoint: endpoint,
                 model: model,
@@ -515,7 +571,7 @@ public struct CompanionBYOKClient: Sendable {
                 system: system,
                 user: user,
                 temperature: retryVariant.omitsTemperature ? nil : 0.3,
-                maxTokens: maxTokens,
+                maxTokens: Self.tokenBudget(for: retryVariant, standardMaxTokens: maxTokens),
                 tokenLimitField: retryVariant.tokenLimitField,
                 timeoutInterval: requestTimeout)
             response = try await gateway.perform(networkRequest, metadata: metadata)
@@ -524,9 +580,15 @@ public struct CompanionBYOKClient: Sendable {
                 variantCache.remember(retryVariant, for: endpoint, model: model)
             }
         }
-        return try OpenAICompatibleChatCodec.answerContent(
-            data: response.data,
-            statusCode: response.statusCode)
+        do {
+            return try OpenAICompatibleChatCodec.answerContent(
+                data: response.data,
+                statusCode: response.statusCode,
+                isReasoningVariant: effectiveVariant == .reasoningCompatible)
+        } catch IntelligenceError.reasoningBudgetExhausted {
+            await reasoningBudgetExhaustedHandler?()
+            throw IntelligenceError.reasoningBudgetExhausted
+        }
     }
 }
 

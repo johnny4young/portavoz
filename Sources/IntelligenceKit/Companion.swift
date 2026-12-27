@@ -256,6 +256,7 @@ public struct CompanionProcessTrace: Equatable, Sendable {
     public internal(set) var externalDestinationScope: DataEgressDestinationScope?
     public internal(set) var externalTransferOccurred = false
     public internal(set) var externalTransferSucceeded = false
+    public internal(set) var externalReasoningBudgetExhausted = false
 
     public init(
         classifierInvoked: Bool = false,
@@ -421,7 +422,7 @@ public struct LiveCompanion: Sendable {
                     let answer = try await byok.completeCompanionQuestion(
                         system: Self.knowledgeInstructions,
                         user: question,
-                        maxTokens: 400,
+                        maxTokens: CompanionBYOKClient.standardAnswerMaxTokens,
                         context: egressContext ?? CompanionDataEgressContext(
                             meetingID: nil,
                             consentSource: .explicitCompanionClient))
@@ -432,6 +433,9 @@ public struct LiveCompanion: Sendable {
                     throw CancellationError()
                 } catch {
                     try Task.checkCancellation()
+                    if case IntelligenceError.reasoningBudgetExhausted = error {
+                        trace.externalReasoningBudgetExhausted = true
+                    }
                     trace.answerProviderID = CompanionGenerationAttempt.foundationProviderID
                     trace.answerModelID = CompanionGenerationAttempt.foundationModelID
                     rawAnswer = try await answerKnowledge(question)

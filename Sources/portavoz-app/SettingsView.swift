@@ -651,6 +651,9 @@ extension SettingsView {
             message: $byokMessage,
             secrets: services.secrets,
             companionAvailable: services.companionAvailable,
+            showReasoningBudgetNotice: services.showBYOKReasoningBudgetNotice,
+            onDismissReasoningBudgetNotice: { services.dismissBYOKReasoningBudgetNotice() },
+            onResetReasoningBudgetNotice: { services.resetBYOKReasoningBudgetNotice() },
             onListModels: { endpoint, draftKey in
                 try await services.listBYOKModels(
                     endpoint: endpoint,

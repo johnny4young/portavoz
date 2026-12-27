@@ -23321,6 +23321,22 @@
         }
       }
     },
+    "Your reasoning model hit the token limit before answering, so Apuntador used the on-device model. Try a faster model.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your reasoning model hit the token limit before answering, so Apuntador used the on-device model. Try a faster model."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tu modelo de razonamiento agotó los tokens antes de responder y Apuntador usó el modelo local. Prueba un modelo más rápido."
+          }
+        }
+      }
+    },
     "Your recording has stopped. Save or discard the unsaved change to continue.": {
       "localizations": {
         "en": {

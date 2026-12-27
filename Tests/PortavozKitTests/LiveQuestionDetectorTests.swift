@@ -289,6 +289,77 @@ final class ProviderNeutralProvenanceCompanionTests: XCTestCase {
         XCTAssertEqual(grounded.askedAt, request.askedAt)
     }
 
+    func testBYOKReasoningBudgetExhaustionRecordsProvenanceAndFallsBackToLocalAnswerer() async throws {
+        let endpoint = URL(string: "https://api.example.com/v1")!
+        let cache = OpenAICompatibleRequestVariantCache()
+        let gateway = CompanionScriptedGateway(responses: [
+            DataEgressResponse(
+                data: Data(
+                    #"{"choices":[{"message":{"content":"","reasoning":"thinking..."},"finish_reason":"length"}]}"#
+                        .utf8),
+                statusCode: 200),
+            DataEgressResponse(
+                data: Data(#"{"choices":[{"message":{"content":"Use let for constants."}}]}"#.utf8),
+                statusCode: 200)
+        ])
+        let noticeCounter = CompanionNoticeCounter()
+        let byok = CompanionBYOKClient(
+            endpoint: endpoint,
+            model: "reasoning-model",
+            apiKey: "sk-test",
+            gateway: gateway,
+            variantCache: cache
+        ).observingReasoningBudgetExhausted {
+            await noticeCounter.increment()
+        }
+        let companion = ProviderNeutralProvenanceCompanion(
+            detector: FixedLiveQuestionDetector(.init(
+                decision: .question,
+                question: "What is the difference between var and let?",
+                kind: .knowledge,
+                confidence: 0.95,
+                providerID: LiveQuestionAdmissionPolicy.providerID,
+                modelID: LiveQuestionAdmissionPolicy.modelID)),
+            byok: byok,
+            localAnswerer: FixedLocalCompanionAnswerer(answer: "Use let for constants."),
+            allowsFoundationModelChallenger: false)
+
+        let fallbackResult = await companion.generate(Self.request(
+            candidate: "What is the difference between var and let?",
+            ownerName: nil))
+        guard case .artifact(let fallbackArtifact) = fallbackResult else {
+            return XCTFail("expected local fallback artifact after BYOK reasoning exhaustion")
+        }
+        XCTAssertEqual(fallbackArtifact.card.answer, "Use let for constants.")
+        XCTAssertEqual(fallbackArtifact.card.source, "local-stub")
+        XCTAssertTrue(fallbackArtifact.generationRun.configJSON.contains(
+            #""externalReasoningBudgetExhausted":true"#))
+        XCTAssertTrue(fallbackArtifact.generationRun.configJSON.contains(
+            #""externalTransferOccurred":true"#))
+        XCTAssertTrue(fallbackArtifact.generationRun.configJSON.contains(
+            #""externalTransferSucceeded":false"#))
+        let noticeCount = await noticeCounter.value
+        XCTAssertEqual(noticeCount, 1)
+
+        // Cached reasoning variant sends the expanded reasoning budget and omits the exhausted flag on success.
+        cache.remember(.reasoningCompatible, for: endpoint, model: "reasoning-model")
+        let successResult = await companion.generate(Self.request(
+            candidate: "What is the difference between var and let?",
+            ownerName: nil))
+        guard case .artifact(let successArtifact) = successResult else {
+            return XCTFail("expected BYOK artifact on cached reasoning request")
+        }
+        XCTAssertEqual(successArtifact.card.source, "api.example.com")
+        XCTAssertFalse(successArtifact.generationRun.configJSON.contains("externalReasoningBudgetExhausted"))
+
+        let bodies = try await gateway.recordedBodyData().map {
+            try XCTUnwrap(JSONSerialization.jsonObject(with: $0) as? [String: Any])
+        }
+        XCTAssertEqual(bodies.count, 2)
+        XCTAssertEqual(bodies[0]["max_tokens"] as? Int, CompanionBYOKClient.standardAnswerMaxTokens)
+        XCTAssertEqual(bodies[1]["max_completion_tokens"] as? Int, CompanionBYOKClient.reasoningAnswerMaxTokens)
+    }
+
     private static func request(
         candidate: String,
         ownerName: String?
@@ -303,6 +374,61 @@ final class ProviderNeutralProvenanceCompanionTests: XCTestCase {
             ownerName: ownerName,
             outputLanguage: "en",
             askedAt: 10)
+    }
+}
+
+private actor CompanionScriptedGateway: DataEgressGateway {
+    private var responses: [DataEgressResponse]
+    private var requests: [URLRequest] = []
+
+    init(responses: [DataEgressResponse]) {
+        self.responses = responses
+    }
+
+    func perform(
+        _ networkRequest: URLRequest,
+        metadata: DataEgressRequest
+    ) async throws -> DataEgressResponse {
+        requests.append(networkRequest)
+        guard !responses.isEmpty else {
+            return DataEgressResponse(data: Data(), statusCode: 500)
+        }
+        return responses.removeFirst()
+    }
+
+    func recordedBodyData() -> [Data] {
+        requests.compactMap(\.httpBody)
+    }
+}
+
+private actor CompanionNoticeCounter {
+    private(set) var value = 0
+
+    func increment() {
+        value += 1
+    }
+}
+
+private struct FixedLocalCompanionAnswerer: LocalCompanionAnswering {
+    let providerID = "local-stub"
+    let modelID = "local-model"
+    let sourceLabel = "local-stub"
+    let answer: String
+
+    func answerKnowledge(
+        _ question: String,
+        instructions: String,
+        meetingID: MeetingID?
+    ) async throws -> String {
+        answer
+    }
+
+    func answerContext(
+        _ question: String,
+        passages: [RAGPassage],
+        meetingID: MeetingID?
+    ) async throws -> String {
+        answer
     }
 }
 

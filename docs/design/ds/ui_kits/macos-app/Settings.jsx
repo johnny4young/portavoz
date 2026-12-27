@@ -147,7 +147,7 @@ function PVPaneIntegrations() {
       <PVSecTitle>Modelo externo (BYOK)</PVSecTitle>
       <PVGroup>
         <PVRow first title="Endpoint compatible con OpenAI" control={<span style={{ font: "400 11px/1 var(--font-mono)", color: "rgba(255,255,255,0.6)" }}>https://api.openai.com/v1</span>} />
-        <PVRow title="Modelo" control={<span style={{ font: "400 11px/1 var(--font-mono)", color: "rgba(255,255,255,0.6)" }}>gpt-4o-mini</span>} />
+        <PVRow title="Modelo" control={<span style={{ font: "400 11px/1 var(--font-mono)", color: "rgba(255,255,255,0.6)" }}>your-model-id</span>} />
         <PVRow title="Clave API" control={<PVGhostBtn>Guardar en Keychain</PVGhostBtn>} />
         <PVRow title="Responder preguntas de conocimiento con este proveedor" sub="si el proveedor falla, la respuesta cae al modelo local" control={<PVToggle on={false} />} />
       </PVGroup>
