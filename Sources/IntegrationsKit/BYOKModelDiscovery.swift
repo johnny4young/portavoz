@@ -126,8 +126,11 @@ public enum BYOKModelDiscovery {
         knownOllamaEndpoints: LoopbackOllamaRegistry
     ) async throws -> [String] {
         let candidates = models.filter { !OllamaModelLocality.isCloudName($0) }
-        guard !candidates.isEmpty, let tagsURL = LoopbackModelGuard.tagsURL(for: endpoint) else {
-            return candidates
+        guard let tagsURL = LoopbackModelGuard.tagsURL(for: endpoint) else {
+            return fallbackLoopbackModels(
+                candidates,
+                endpoint: endpoint,
+                knownOllamaEndpoints: knownOllamaEndpoints)
         }
         do {
             let (tagsData, statusCode) = try await LoopbackModelGuard.fetchBoundedTagsData(
@@ -135,26 +138,68 @@ public enum BYOKModelDiscovery {
                 session: session,
                 timeoutInterval: min(timeoutInterval, 5),
                 maximumBytes: maximumResponseBytes)
-            if statusCode == 200 {
-                if let local = OllamaModelLocality.filterLocalModels(candidates, inTags: tagsData) {
-                    knownOllamaEndpoints.remember(endpoint: endpoint)
-                    return local
-                }
-                knownOllamaEndpoints.forget(endpoint: endpoint)
-                return candidates
-            }
-            if statusCode == 404 {
-                knownOllamaEndpoints.forget(endpoint: endpoint)
-            }
-            return candidates
+            return handleTagsResponse(
+                tagsData: tagsData,
+                statusCode: statusCode,
+                candidates: candidates,
+                endpoint: endpoint,
+                knownOllamaEndpoints: knownOllamaEndpoints)
         } catch is CancellationError {
             throw CancellationError()
         } catch let error as URLError where error.code == .cancelled {
             throw error
         } catch {
             try Task.checkCancellation()
-            return candidates
+            return fallbackLoopbackModels(
+                candidates,
+                endpoint: endpoint,
+                knownOllamaEndpoints: knownOllamaEndpoints)
         }
+    }
+
+    private static func handleTagsResponse(
+        tagsData: Data,
+        statusCode: Int,
+        candidates: [String],
+        endpoint: URL,
+        knownOllamaEndpoints: LoopbackOllamaRegistry
+    ) -> [String] {
+        if statusCode == 200 {
+            if let local = OllamaModelLocality.filterLocalModels(candidates, inTags: tagsData) {
+                knownOllamaEndpoints.remember(endpoint: endpoint)
+                return local
+            }
+            if isDefinitiveNonOllamaJSON(tagsData) {
+                knownOllamaEndpoints.forget(endpoint: endpoint)
+            }
+        } else if statusCode == 404 || statusCode == 405 {
+            knownOllamaEndpoints.forget(endpoint: endpoint)
+        }
+        return fallbackLoopbackModels(
+            candidates,
+            endpoint: endpoint,
+            knownOllamaEndpoints: knownOllamaEndpoints)
+    }
+
+    private static func fallbackLoopbackModels(
+        _ candidates: [String],
+        endpoint: URL,
+        knownOllamaEndpoints: LoopbackOllamaRegistry
+    ) -> [String] {
+        let requiresVerifiedTags = !BYOKSettings.isCustomLocalPort(endpoint)
+            || knownOllamaEndpoints.contains(endpoint: endpoint)
+        return requiresVerifiedTags ? [] : candidates
+    }
+
+    private static func isDefinitiveNonOllamaJSON(_ data: Data) -> Bool {
+        guard let object = try? JSONSerialization.jsonObject(with: data) else {
+            return false
+        }
+        if let dictionary = object as? [String: Any],
+           dictionary["models"] is [[String: Any]] {
+            return false
+        }
+        return true
     }
 
     private static func fetchBoundedData(

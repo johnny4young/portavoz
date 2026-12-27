@@ -405,25 +405,46 @@ final class BYOKReasoningCodecTests: XCTestCase {
         }
 
         let endpoint = URL(string: "http://127.0.0.1:11435/v1")!
-        let outcomes: [(String, Bool, (URLRequest) throws -> (HTTPURLResponse, Data))] = [
-            ("404 forgets", false, { request in
+        let outcomes: [(String, Bool, [String], (URLRequest) throws -> (HTTPURLResponse, Data))] = [
+            ("404 forgets", false, ["local-model"], { request in
                 (HTTPURLResponse(url: request.url!, statusCode: 404, httpVersion: nil, headerFields: nil)!, Data())
             }),
-            ("200 non-Ollama JSON forgets", false, { request in
+            ("405 forgets", false, ["local-model"], { request in
+                (HTTPURLResponse(url: request.url!, statusCode: 405, httpVersion: nil, headerFields: nil)!, Data())
+            }),
+            ("200 non-Ollama JSON forgets", false, ["local-model"], { request in
                 (
                     HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!,
                     Data(#"{"status":"ok"}"#.utf8)
                 )
             }),
-            ("timeout retains", true, { _ in
+            ("200 truncated JSON retains", true, [], { request in
+                (
+                    HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!,
+                    Data(#"{"models":["#.utf8)
+                )
+            }),
+            ("200 HTML retains", true, [], { request in
+                (
+                    HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!,
+                    Data("<html>502 Bad Gateway</html>".utf8)
+                )
+            }),
+            ("200 malformed Ollama payload retains", true, [], { request in
+                (
+                    HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!,
+                    Data(#"{"models":[{"name":123}]}"#.utf8)
+                )
+            }),
+            ("timeout retains", true, [], { _ in
                 throw URLError(.timedOut)
             }),
-            ("500 retains", true, { request in
+            ("500 retains", true, [], { request in
                 (HTTPURLResponse(url: request.url!, statusCode: 500, httpVersion: nil, headerFields: nil)!, Data())
             }),
         ]
 
-        for (label, shouldStayRemembered, tagsHandler) in outcomes {
+        for (label, shouldStayRemembered, expectedModels, tagsHandler) in outcomes {
             let registry = LoopbackOllamaRegistry()
             registry.remember(endpoint: endpoint)
             BYOKMockURLProtocol.handler = { request in
@@ -440,7 +461,7 @@ final class BYOKReasoningCodecTests: XCTestCase {
                 apiKey: nil,
                 session: session,
                 knownOllamaEndpoints: registry)
-            XCTAssertEqual(models, ["local-model"], label)
+            XCTAssertEqual(models, expectedModels, label)
             XCTAssertEqual(registry.contains(endpoint: endpoint), shouldStayRemembered, label)
         }
     }
@@ -541,6 +562,110 @@ final class BYOKReasoningCodecTests: XCTestCase {
             knownOllamaEndpoints: registry)
         XCTAssertEqual(models, ["local-model"])
         XCTAssertFalse(registry.contains(endpoint: endpoint))
+    }
+
+    func testBYOKModelDiscoveryHidesUnverifiedModelsOnDefaultPortWhenTagsFails() async throws {
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [BYOKMockURLProtocol.self]
+        let session = URLSession(configuration: configuration)
+        defer {
+            BYOKMockURLProtocol.handler = nil
+            session.invalidateAndCancel()
+        }
+
+        let endpoint = URL(string: "http://127.0.0.1:11434/v1")!
+        let failures: [(String, (URLRequest) throws -> (HTTPURLResponse, Data))] = [
+            ("503", { request in
+                (HTTPURLResponse(url: request.url!, statusCode: 503, httpVersion: nil, headerFields: nil)!, Data())
+            }),
+            ("302", { request in
+                (HTTPURLResponse(url: request.url!, statusCode: 302, httpVersion: nil, headerFields: nil)!, Data())
+            }),
+            ("timeout", { _ in
+                throw URLError(.timedOut)
+            }),
+            ("truncated JSON", { request in
+                (
+                    HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!,
+                    Data(#"{"models":["#.utf8)
+                )
+            }),
+        ]
+
+        for (label, tagsHandler) in failures {
+            BYOKMockURLProtocol.handler = { request in
+                if request.url?.path == "/api/tags" {
+                    return try tagsHandler(request)
+                }
+                let data = Data(#"{"data":[{"id":"my-alias"},{"id":"llama3.2:latest"}]}"#.utf8)
+                let response = HTTPURLResponse(
+                    url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!
+                return (response, data)
+            }
+            let models = try await BYOKModelDiscovery.listModels(
+                endpoint: endpoint,
+                apiKey: nil,
+                session: session,
+                knownOllamaEndpoints: LoopbackOllamaRegistry())
+            XCTAssertEqual(models, [], label)
+        }
+    }
+
+    func testBYOKModelDiscoveryQueriesTagsEvenWhenCandidatesAreEmpty() async throws {
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [BYOKMockURLProtocol.self]
+        let session = URLSession(configuration: configuration)
+        defer {
+            BYOKMockURLProtocol.handler = nil
+            session.invalidateAndCancel()
+        }
+
+        // Remembered port replaced by a non-Ollama server returning {"data":[]} is forgotten on /api/tags 404.
+        let replacedEndpoint = URL(string: "http://127.0.0.1:11435/v1")!
+        let forgetRegistry = LoopbackOllamaRegistry()
+        forgetRegistry.remember(endpoint: replacedEndpoint)
+        BYOKMockURLProtocol.handler = { request in
+            if request.url?.path == "/api/tags" {
+                return (
+                    HTTPURLResponse(url: request.url!, statusCode: 404, httpVersion: nil, headerFields: nil)!,
+                    Data()
+                )
+            }
+            return (
+                HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!,
+                Data(#"{"data":[]}"#.utf8)
+            )
+        }
+        let emptyModels = try await BYOKModelDiscovery.listModels(
+            endpoint: replacedEndpoint,
+            apiKey: nil,
+            session: session,
+            knownOllamaEndpoints: forgetRegistry)
+        XCTAssertEqual(emptyModels, [])
+        XCTAssertFalse(forgetRegistry.contains(endpoint: replacedEndpoint))
+
+        // Fresh custom-port Ollama listing only :cloud models is remembered via /api/tags.
+        let cloudOnlyEndpoint = URL(string: "http://127.0.0.1:11436/v1")!
+        let rememberRegistry = LoopbackOllamaRegistry()
+        BYOKMockURLProtocol.handler = { request in
+            if request.url?.path == "/api/tags" {
+                return (
+                    HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!,
+                    Data(#"{"models":[{"name":"gemma4:cloud"}]}"#.utf8)
+                )
+            }
+            return (
+                HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!,
+                Data(#"{"data":[{"id":"gemma4:cloud"}]}"#.utf8)
+            )
+        }
+        let filteredModels = try await BYOKModelDiscovery.listModels(
+            endpoint: cloudOnlyEndpoint,
+            apiKey: nil,
+            session: session,
+            knownOllamaEndpoints: rememberRegistry)
+        XCTAssertEqual(filteredModels, [])
+        XCTAssertTrue(rememberRegistry.contains(endpoint: cloudOnlyEndpoint))
     }
 }
 

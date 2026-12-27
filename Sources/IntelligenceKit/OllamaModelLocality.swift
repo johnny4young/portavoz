@@ -7,7 +7,7 @@ public enum OllamaModelLocality {
     /// Ollama tags its cloud models `cloud` or `<size>-cloud`, and runs them
     /// without a download. A registry port (`localhost:5000/model`) is not a tag.
     public static func isCloudName(_ name: String) -> Bool {
-        let model = lastComponent(of: normalized(name))
+        let model = lastComponent(of: withoutDigest(normalized(name)))
         guard let colon = model.lastIndex(of: ":") else { return false }
         let tag = model[model.index(after: colon)...]
         return tag == "cloud" || tag.hasSuffix("-cloud")
@@ -16,7 +16,8 @@ public enum OllamaModelLocality {
     /// Whether two Ollama model references name the same model after normalizing
     /// default registry prefixes, case, and an implicit `:latest` tag.
     public static func namesMatch(_ lhs: String, _ rhs: String) -> Bool {
-        guard !normalized(lhs).isEmpty, !normalized(rhs).isEmpty else { return false }
+        guard !withoutDigest(normalized(lhs)).isEmpty,
+              !withoutDigest(normalized(rhs)).isEmpty else { return false }
         return canonical(lhs) == canonical(rhs)
     }
 
@@ -48,7 +49,7 @@ public enum OllamaModelLocality {
         var remoteCanonicals: Set<String> = []
         for entry in tags.models where isEntryRemote(entry) {
             for candidate in [entry.name, entry.model].compactMap({ $0 })
-            where !normalized(candidate).isEmpty {
+            where !withoutDigest(normalized(candidate)).isEmpty {
                 remoteCanonicals.insert(canonical(candidate))
             }
         }
@@ -81,16 +82,27 @@ public enum OllamaModelLocality {
         name.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
     }
 
+    private static func withoutDigest(_ name: String) -> String {
+        let afterLastSlash = name.lastIndex(of: "/").map { name.index(after: $0) } ?? name.startIndex
+        guard let digestStart = name[afterLastSlash...].firstIndex(of: "@") else { return name }
+        return String(name[..<digestStart]).trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
     private static func lastComponent(of name: String) -> Substring {
         name.split(separator: "/").last ?? ""
     }
 
-    /// `llama3.2`, `library/llama3.2` and `llama3.2:latest` are one model.
+    /// `llama3.2`, `library/llama3.2`, `llama3.2:`, and `llama3.2:latest@sha256:...` are one model.
     private static func canonical(_ name: String) -> String {
-        var name = normalized(name)
+        var name = withoutDigest(normalized(name))
         for prefix in ["registry.ollama.ai/", "ollama.com/", "library/"] where name.hasPrefix(prefix) {
             name.removeFirst(prefix.count)
         }
-        return lastComponent(of: name).contains(":") ? name : "\(name):latest"
+        let component = lastComponent(of: name)
+        if let colon = component.lastIndex(of: ":") {
+            let tag = component[component.index(after: colon)...]
+            return tag.isEmpty ? "\(name)latest" : name
+        }
+        return "\(name):latest"
     }
 }

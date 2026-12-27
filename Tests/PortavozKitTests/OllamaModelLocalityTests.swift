@@ -82,6 +82,38 @@ final class OllamaModelLocalityTests: XCTestCase {
         XCTAssertNil(OllamaModelLocality.filterLocalModels(input, inTags: Data(#"{"error":"not ollama"}"#.utf8)))
     }
 
+    func testCloudNameAndCanonicalStripDigestsAndNormalizeEmptyTags() {
+        XCTAssertTrue(OllamaModelLocality.isCloudName("gpt-oss:120b-cloud@sha256:deadbeef"))
+        XCTAssertTrue(OllamaModelLocality.isCloudName("ollama.com/library/gemma4:cloud@sha256:abcdef"))
+        XCTAssertFalse(OllamaModelLocality.isCloudName("llama3.2:latest@sha256:deadbeef"))
+
+        let tags = Data("""
+            {"models":[
+              {"name":"my-alias:latest","remote_host":"https://ollama.com:443"},
+              {"name":"llama3.2:latest"}
+            ]}
+            """.utf8)
+        for alias in [
+            "my-alias:",
+            "my-alias:latest@sha256:deadbeef",
+            "my-alias@sha256:deadbeef",
+            "my-alias:@sha256:deadbeef",
+        ] {
+            XCTAssertEqual(OllamaModelLocality.isListedAsRemote(alias, inTags: tags), true, alias)
+            XCTAssertTrue(OllamaModelLocality.namesMatch(alias, "my-alias:latest"), alias)
+        }
+        XCTAssertEqual(
+            OllamaModelLocality.filterLocalModels(
+                [
+                    "my-alias:",
+                    "my-alias:latest@sha256:deadbeef",
+                    "gpt-oss:120b-cloud@sha256:deadbeef",
+                    "llama3.2:latest",
+                ],
+                inTags: tags),
+            ["llama3.2:latest"])
+    }
+
     func testBYOKSettingsDetectsCustomLocalPorts() {
         for nonCustom in [
             "http://localhost:11434/v1",

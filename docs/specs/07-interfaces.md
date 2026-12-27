@@ -284,13 +284,15 @@ model listed with `remote_host` or `remote_model`, which also covers a renamed
 copy. Both checks run before the receipt and the transport, and the lookup
 carries no meeting material. On port 11434 — and on any custom loopback
 `(scheme, effectivePort)` that has already answered valid Ollama `/api/tags`
-JSON in the current process (`LoopbackOllamaRegistry`) — the list has to answer;
-other local servers may not have one, and user-initiated
-`BYOKModelDiscovery.listModels` both filters renamed cloud aliases via
-`/api/tags` and forgets a remembered custom port only on a definitive non-Ollama
-response (HTTP `404` or HTTP `200` non-Ollama JSON). The rule covers summaries,
-enhanced notes, Ask, Apuntador, speaker naming, a BYOK endpoint that points at
-localhost, and CLI `summarize --byok`.
+JSON in the current process (`LoopbackOllamaRegistry`) — the list has to answer
+(and blocked `3xx` redirects, oversized `/api/tags` responses, and non-HTTP
+responses fail closed even on unremembered custom ports); other local servers
+may not have one, and user-initiated `BYOKModelDiscovery.listModels` filters
+renamed cloud aliases via `/api/tags`, returns `[]` on `:11434` or remembered
+custom ports when `/api/tags` cannot be verified, and forgets a remembered
+custom port only on HTTP `404`/`405` or valid, parseable non-Ollama JSON. The
+rule covers summaries, enhanced notes, Ask, Apuntador, speaker naming, a BYOK
+endpoint that points at localhost, and CLI `summarize --byok`.
 
 Manual Ask is the third gateway-backed model consumer. The app-owned Ollama
 adapter is pinned to `http://localhost:11434/v1`, declares

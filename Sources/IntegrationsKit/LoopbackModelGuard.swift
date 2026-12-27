@@ -50,9 +50,14 @@ final class LoopbackOllamaRegistry: @unchecked Sendable {
 /// Refuses a loopback request whose model runs on Ollama's servers, before a
 /// receipt could record it as local. The lookup carries no meeting material.
 struct LoopbackModelGuard {
+    typealias TagsFetcher = @Sendable (
+        URL, URLSession, TimeInterval, Int
+    ) async throws -> (data: Data, statusCode: Int)
+
     let session: URLSession
     let knownOllamaEndpoints: LoopbackOllamaRegistry
     let maximumTagsBytes: Int
+    let fetchTags: TagsFetcher
 
     /// Long enough for a Mac that is busy with a model; the list itself is instant.
     private static let timeout: TimeInterval = 10
@@ -60,11 +65,13 @@ struct LoopbackModelGuard {
     init(
         session: URLSession,
         knownOllamaEndpoints: LoopbackOllamaRegistry = .shared,
-        maximumTagsBytes: Int = BYOKModelDiscovery.maximumResponseBytes
+        maximumTagsBytes: Int = BYOKModelDiscovery.maximumResponseBytes,
+        fetchTags: @escaping TagsFetcher = LoopbackModelGuard.fetchBoundedTagsData
     ) {
         self.session = session
         self.knownOllamaEndpoints = knownOllamaEndpoints
         self.maximumTagsBytes = maximumTagsBytes
+        self.fetchTags = fetchTags
     }
 
     func verify(_ metadata: DataEgressRequest) async throws {
@@ -79,18 +86,15 @@ struct LoopbackModelGuard {
         let isCustomPort = BYOKSettings.isCustomLocalPort(url)
         let listing: (data: Data, statusCode: Int)
         do {
-            listing = try await Self.fetchBoundedTagsData(
-                from: url,
-                session: session,
-                timeoutInterval: Self.timeout,
-                maximumBytes: maximumTagsBytes)
+            listing = try await fetchTags(url, session, Self.timeout, maximumTagsBytes)
         } catch {
             try handleFetchError(error, model: model, url: url, isCustomPort: isCustomPort)
             return
         }
 
         guard listing.statusCode == 200 else {
-            if mustAnswer(url: url, isCustomPort: isCustomPort) {
+            if (300...399).contains(listing.statusCode)
+                || mustAnswer(url: url, isCustomPort: isCustomPort) {
                 throw DataEgressGatewayError.unverifiedLocalModel(model)
             }
             return
@@ -120,15 +124,16 @@ struct LoopbackModelGuard {
         url: URL,
         isCustomPort: Bool
     ) throws {
+        if error is CancellationError {
+            throw error
+        }
         try Task.checkCancellation()
         if let urlError = error as? URLError, urlError.code == .cancelled {
             throw urlError
         }
         switch error {
         case DataEgressGatewayError.responseTooLarge, DataEgressGatewayError.nonHTTPResponse:
-            if mustAnswer(url: url, isCustomPort: isCustomPort) {
-                throw DataEgressGatewayError.unverifiedLocalModel(model)
-            }
+            throw DataEgressGatewayError.unverifiedLocalModel(model)
         case let urlError as URLError where urlError.code == .timedOut:
             if !isCustomPort { throw urlError }
             if knownOllamaEndpoints.contains(endpoint: url) {

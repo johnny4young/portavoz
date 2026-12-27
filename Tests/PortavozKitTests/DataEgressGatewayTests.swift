@@ -929,6 +929,105 @@ final class DataEgressGatewayTests: XCTestCase {
         }
     }
 
+    func testTruncatedTagsDuringDiscoveryDoesNotEvictRememberedPortFromGateway() async throws {
+        let state = ReceiptTransportState.shared
+        let session = receiptSession()
+        defer { session.invalidateAndCancel(); state.reset() }
+        let registry = LoopbackOllamaRegistry()
+        let endpoint = URL(string: "http://127.0.0.1:11435/v1")!
+        registry.remember(endpoint: endpoint)
+
+        state.reset(
+            responseData: Data(#"{"data":[{"id":"my-alias"}]}"#.utf8),
+            tagsOutcome: .http(statusCode: 200, data: Data(#"{"models":["#.utf8)))
+        let discovered = try await BYOKModelDiscovery.listModels(
+            endpoint: endpoint,
+            apiKey: nil,
+            session: session,
+            knownOllamaEndpoints: registry)
+        XCTAssertEqual(discovered, [])
+        XCTAssertTrue(registry.contains(endpoint: endpoint))
+
+        state.reset(tagsOutcome: .error(URLError(.timedOut)))
+        let recorder = ReceiptRecorderProbe(state: state)
+        let gateway = URLSessionDataEgressGateway(
+            session: session,
+            receiptRecorder: recorder,
+            knownOllamaEndpoints: registry)
+        let (request, metadata) = try loopbackAskRequest(model: "my-alias", endpoint: endpoint)
+        await XCTAssertThrowsErrorAsync(try await gateway.perform(request, metadata: metadata)) { error in
+            XCTAssertEqual(error as? DataEgressGatewayError, .unverifiedLocalModel("my-alias"))
+        }
+        XCTAssertEqual(state.snapshot().requestCount, 0)
+        let events = await recorder.snapshot()
+        XCTAssertTrue(events.isEmpty)
+    }
+
+    func testUnrememberedCustomPortFailsClosedOnOversizedRedirectOrNonHTTPTags() async throws {
+        let state = ReceiptTransportState.shared
+        let session = receiptSession()
+        defer { session.invalidateAndCancel(); state.reset() }
+        let endpoint = URL(string: "http://127.0.0.1:11435/v1")!
+        let cases: [(String, TagsOutcome)] = [
+            (
+                "oversized 200",
+                .http(
+                    statusCode: 200,
+                    data: Data(repeating: UInt8(ascii: "x"), count: BYOKModelDiscovery.maximumResponseBytes + 1))
+            ),
+            ("blocked 302", .http(statusCode: 302, data: Data())),
+            ("non-HTTP", .nonHTTP),
+        ]
+
+        for (label, outcome) in cases {
+            state.reset(tagsOutcome: outcome)
+            let recorder = ReceiptRecorderProbe(state: state)
+            let gateway = URLSessionDataEgressGateway(
+                session: session,
+                receiptRecorder: recorder,
+                knownOllamaEndpoints: LoopbackOllamaRegistry())
+            let (request, metadata) = try loopbackAskRequest(model: "qwen-local", endpoint: endpoint)
+            await XCTAssertThrowsErrorAsync(try await gateway.perform(request, metadata: metadata)) { error in
+                XCTAssertEqual(error as? DataEgressGatewayError, .unverifiedLocalModel("qwen-local"), label)
+            }
+            XCTAssertEqual(state.snapshot().timeline, ["model-check"], label)
+            XCTAssertEqual(state.snapshot().requestCount, 0, label)
+            let events = await recorder.snapshot()
+            XCTAssertTrue(events.isEmpty, label)
+        }
+    }
+
+    func testLoopbackModelGuardRethrowsDirectCancellationErrorOnUnrememberedCustomPort() async throws {
+        let state = ReceiptTransportState.shared
+        let session = receiptSession()
+        defer { session.invalidateAndCancel(); state.reset() }
+        let endpoint = URL(string: "http://127.0.0.1:11435/v1")!
+        let (request, metadata) = try loopbackAskRequest(model: "qwen-local", endpoint: endpoint)
+
+        let guardCheck = LoopbackModelGuard(
+            session: session,
+            knownOllamaEndpoints: LoopbackOllamaRegistry(),
+            fetchTags: { _, _, _, _ in throw CancellationError() })
+        await XCTAssertThrowsErrorAsync(try await guardCheck.verify(metadata)) { error in
+            XCTAssertTrue(error is CancellationError, "expected CancellationError, got \(error)")
+        }
+
+        // Also verify URLSession cancellation aborts the gateway before receipt or transport.
+        state.reset(tagsOutcome: .error(URLError(.cancelled)))
+        let recorder = ReceiptRecorderProbe(state: state)
+        let gateway = URLSessionDataEgressGateway(
+            session: session,
+            receiptRecorder: recorder,
+            knownOllamaEndpoints: LoopbackOllamaRegistry())
+        await XCTAssertThrowsErrorAsync(try await gateway.perform(request, metadata: metadata)) { error in
+            XCTAssertEqual((error as? URLError)?.code, .cancelled)
+        }
+        XCTAssertEqual(state.snapshot().timeline, ["model-check"])
+        XCTAssertEqual(state.snapshot().requestCount, 0)
+        let events = await recorder.snapshot()
+        XCTAssertTrue(events.isEmpty)
+    }
+
     func testACloudNameIsOnlyRefusedOnLoopback() async throws {
         let state = ReceiptTransportState.shared
         state.reset()
