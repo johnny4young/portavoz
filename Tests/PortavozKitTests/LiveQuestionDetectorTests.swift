@@ -292,12 +292,14 @@ final class ProviderNeutralProvenanceCompanionTests: XCTestCase {
     func testBYOKReasoningBudgetExhaustionRecordsProvenanceAndFallsBackToLocalAnswerer() async throws {
         let endpoint = URL(string: "https://api.example.com/v1")!
         let cache = OpenAICompatibleRequestVariantCache()
+        let exhaustedResponse = DataEgressResponse(
+            data: Data(
+                #"{"choices":[{"message":{"content":"","reasoning":"thinking..."},"finish_reason":"length"}]}"#
+                    .utf8),
+            statusCode: 200)
         let gateway = CompanionScriptedGateway(responses: [
-            DataEgressResponse(
-                data: Data(
-                    #"{"choices":[{"message":{"content":"","reasoning":"thinking..."},"finish_reason":"length"}]}"#
-                        .utf8),
-                statusCode: 200),
+            exhaustedResponse,
+            exhaustedResponse,
             DataEgressResponse(
                 data: Data(#"{"choices":[{"message":{"content":"Use let for constants."}}]}"#.utf8),
                 statusCode: 200)
@@ -355,9 +357,10 @@ final class ProviderNeutralProvenanceCompanionTests: XCTestCase {
         let bodies = try await gateway.recordedBodyData().map {
             try XCTUnwrap(JSONSerialization.jsonObject(with: $0) as? [String: Any])
         }
-        XCTAssertEqual(bodies.count, 2)
+        XCTAssertEqual(bodies.count, 3)
         XCTAssertEqual(bodies[0]["max_tokens"] as? Int, CompanionBYOKClient.standardAnswerMaxTokens)
-        XCTAssertEqual(bodies[1]["max_completion_tokens"] as? Int, CompanionBYOKClient.reasoningAnswerMaxTokens)
+        XCTAssertEqual(bodies[1]["max_tokens"] as? Int, CompanionBYOKClient.reasoningAnswerMaxTokens)
+        XCTAssertEqual(bodies[2]["max_completion_tokens"] as? Int, CompanionBYOKClient.reasoningAnswerMaxTokens)
     }
 
     private static func request(

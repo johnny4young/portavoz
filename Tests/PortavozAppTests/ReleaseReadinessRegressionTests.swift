@@ -115,7 +115,7 @@ final class ReleaseReadinessRegressionTests: XCTestCase {
         XCTAssertTrue(services.showBYOKReasoningBudgetNotice)
     }
 
-    func testAppServicesReadsBYOKReasoningBudgetNoticeAfterInstallingUITestDefaults() throws {
+    func testAppServicesReadsBYOKReasoningBudgetNoticeAfterInstallingUITestDefaults() async throws {
         let isolatedDefaults = makeIsolatedDefaults().defaults
         let original = isolatedDefaults.volatileDomain(forName: UserDefaults.argumentDomain)
         defer { isolatedDefaults.setVolatileDomain(original, forName: UserDefaults.argumentDomain) }
