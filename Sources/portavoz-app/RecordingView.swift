@@ -337,7 +337,7 @@ private struct LiveRecordingCaptionsView: View {
                     // Live voices are unnamed, so grey; reading the cast would rebuild captions every refresh.
                     VoiceDot(tint: key == LiveVoiceStage.youKey ? .you : .grey, size: 7)
                     Text(LiveVoiceName.of(key: key))
-                        .font(.system(size: 12.5, weight: .bold))
+                        .pvScaledFont(size: 12.5, weight: .bold, relativeTo: .callout)
                         .foregroundStyle(nameInk(key))
                         .lineLimit(1)
                 }
@@ -348,7 +348,10 @@ private struct LiveRecordingCaptionsView: View {
             .frame(width: Self.marginWidth, alignment: .trailing)
             VStack(alignment: .leading, spacing: 4) {
                 Text(segment.text)
-                    .font(.system(size: active ? 21 : 16.5, weight: active ? .medium : .regular))
+                    .pvScaledFont(
+                        size: active ? 21 : 16.5,
+                        weight: active ? .medium : .regular,
+                        relativeTo: active ? .title2 : .body)
                     .lineSpacing(active ? 5 : 4)
                     .foregroundStyle(segment.isFinal ? PVDesign.ink : PVDesign.ink3)
                     .fixedSize(horizontal: false, vertical: true)
@@ -376,7 +379,7 @@ private struct LiveRecordingCaptionsView: View {
             // The language is named once, in the Translate picker; each
             // line carries only the mark and keeps the full name for
             // assistive technology.
-            Label(liveTranslationLabel, systemImage: "translate")
+            Label(liveTranslationLabel, systemImage: PVSymbol.translate)
                 .labelStyle(.iconOnly)
                 .font(.caption2.weight(.semibold))
                 .foregroundStyle(PVDesign.green)
@@ -386,7 +389,7 @@ private struct LiveRecordingCaptionsView: View {
                     "recording-live-translation-\(segmentID.uuidString)")
             Text(translated)
                 .font(.callout)
-                .foregroundStyle(.primary)
+                .foregroundStyle(PVDesign.ink)
         }
         .pvCard(.generated, padding: 8)
     }

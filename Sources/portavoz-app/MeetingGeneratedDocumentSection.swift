@@ -141,7 +141,7 @@ struct MeetingGeneratedDocumentSection: View {
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
-            Divider()
+            PVDivider()
                 .padding(.top, 6)
         }
         .onGeometryChange(for: Bool.self) { proxy in

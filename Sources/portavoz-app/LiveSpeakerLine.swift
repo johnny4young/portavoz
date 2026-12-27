@@ -96,7 +96,7 @@ struct RecordingHUDSpeaker: View {
             if let line {
                 LiveSpeakerGlyph(row: line.lead)
                 Text(line.name)
-                    .font(.system(size: 12.5, weight: .bold))
+                    .pvScaledFont(size: 12.5, weight: .bold, relativeTo: .callout)
                     .foregroundStyle(PVDesign.ink)
                     .lineLimit(1)
                     .frame(width: 52, alignment: .leading)

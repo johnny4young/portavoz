@@ -23,6 +23,11 @@ struct OnboardingView: View {
 
     private let lastStep = 4
 
+    init(initialStep: Int = 0, onFinish: @escaping () -> Void) {
+        self.onFinish = onFinish
+        _step = State(initialValue: initialStep)
+    }
+
     var body: some View {
         // The sheet is as tall as the step, so a short step leaves no empty
         // band above the footer; a long one scrolls past the cap.
@@ -138,18 +143,14 @@ struct OnboardingView: View {
         VStack(alignment: .leading, spacing: 4) {
             Label("Example", systemImage: PVSymbol.apuntador)
                 .font(.caption2.weight(.semibold))
-                .foregroundStyle(PVDesign.accent)
+                .foregroundStyle(PVDesign.green)
             Text("They asked: “When do we ship the report?”")
                 .font(.callout.weight(.semibold))
             Text("Friday, after the review — said at 12:40.")
                 .font(.callout)
-                .foregroundStyle(.ink3)
+                .foregroundStyle(PVDesign.ink2)
         }
-        .padding(10)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(PVDesign.accent.opacity(0.08), in: RoundedRectangle(cornerRadius: 8))
-        .overlay(
-            RoundedRectangle(cornerRadius: 8).strokeBorder(PVDesign.accent.opacity(0.25), lineWidth: 1))
+        .pvCard(.generated, padding: 10)
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier("onboarding-example-card")
     }
@@ -250,7 +251,7 @@ struct OnboardingView: View {
             .font(.title3)
             .lineLimit(2)
             .truncationMode(.head)
-            .foregroundStyle(.primary)
+            .foregroundStyle(PVDesign.ink)
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(12)
             .background(VoicePalette.me.opacity(0.14), in: RoundedRectangle(cornerRadius: 10))
@@ -277,7 +278,7 @@ struct OnboardingView: View {
                 detail: L10n.text("The other participants. macOS will ask on your first recording."),
                 done: false, action: nil, actionLabel: "")
             permissionRow(
-                icon: "calendar", title: L10n.text("Calendar (optional)"),
+                icon: PVSymbol.today, title: L10n.text("Calendar (optional)"),
                 detail: L10n.text("Pre-meeting briefs and speaker name suggestions."),
                 done: calendarConnected, action: requestCalendar,
                 actionLabel: L10n.text("Connect"))
@@ -297,7 +298,7 @@ struct OnboardingView: View {
                 .foregroundStyle(.ink3)
             modelPreparationStatus
             if let providerRecommendation {
-                Divider()
+                PVDivider()
                 Label(
                     providerRecommendation.localizedHeadline,
                     systemImage: PVSymbol.generate)

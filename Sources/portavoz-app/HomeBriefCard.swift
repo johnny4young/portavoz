@@ -129,7 +129,7 @@ struct HomeBriefCard: View {
                             colorScheme: colorScheme))
                         .frame(width: 10, height: 10)
                     Text(Self.name(person))
-                        .font(.system(size: 13.5, weight: .bold))
+                        .pvScaledFont(size: 13.5, weight: .bold, relativeTo: .callout)
                         .foregroundStyle(PVDesign.ink)
                         .lineLimit(1)
                 }
@@ -141,7 +141,7 @@ struct HomeBriefCard: View {
                             .foregroundStyle(PVDesign.ink)
                     } else {
                         Text(line.text)
-                            .font(.system(size: 13.5, weight: .medium))
+                            .pvScaledFont(size: 13.5, weight: .medium, relativeTo: .body)
                             .foregroundStyle(PVDesign.ink)
                     }
                     if let meta = Self.meta(line) {
