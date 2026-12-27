@@ -352,8 +352,8 @@ documentation says the device waits for the first tapped audio; a recording that
 starts in silence and late-joining calls over Bluetooth (AirPods HFP) with Zoom,
 Dia, Vivaldi, Opera, and Comet still require real-hardware verification that
 `system.caf` stays aligned with `microphone.caf` and that the silence notice
-behaves as expected. Rebuild gaps under half a second are not padded, so several
-late helpers can add up to a small offset.
+behaves as expected. Explicit rebuilds arm `pendingDiscontinuity` and pad gaps
+over `20 ms` (D725), so only sub-`20 ms` gaps go unpadded.
 
 ### Upstream FluidAudio 0.18.7 matched public evidence and remaining field gates
 

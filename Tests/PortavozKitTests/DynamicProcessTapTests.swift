@@ -1,6 +1,7 @@
 @testable import AudioCaptureKit
 import CoreAudio
 import Foundation
+import os
 import PortavozCore
 import XCTest
 
@@ -43,6 +44,25 @@ final class DynamicProcessTapTests: XCTestCase {
             AudioProcessCatalog.owningBundleID(
                 of: "company.thebrowser.Browser", responsible: { "company.thebrowser.dia" }),
             "company.thebrowser.Browser")
+    }
+
+    func testUnknownArcCoreEmbedderDoesNotLeakIntoArc() {
+        let helper = "company.thebrowser.browser.helper"
+        let diaBeta = AudioProcessCatalog.owningBundleID(
+            of: helper, responsible: { "company.thebrowser.dia.beta" })
+        XCTAssertEqual(diaBeta, "company.thebrowser.dia.beta")
+        XCTAssertFalse(
+            AudioProcessCatalog.bundleID(
+                diaBeta ?? "", belongsToAnyOf: ["company.thebrowser.browser"]),
+            "another ArcCore embedder must not match Arc")
+
+        let other = AudioProcessCatalog.owningBundleID(
+            of: helper, responsible: { "com.example.OtherBrowser" })
+        XCTAssertEqual(other, "com.example.OtherBrowser")
+        XCTAssertFalse(
+            AudioProcessCatalog.bundleID(
+                other ?? "", belongsToAnyOf: ["company.thebrowser.Browser", "company.thebrowser.dia"]),
+            "an unrelated ArcCore embedder must match neither Arc nor Dia")
     }
 
     func testRebuildDelayUsesLongerSettleWindowOnlyForProcessJoin() {
@@ -160,5 +180,73 @@ final class DynamicProcessTapTests: XCTestCase {
         let local = try report(frames: 10, added: [205])
         XCTAssertTrue(try report(frames: 10, added: nil).hasSameEvidence(as: local))
         XCTAssertFalse(try report(frames: 11, added: [205]).hasSameEvidence(as: local))
+    }
+
+    func testProcessJoinCoalescesImmediatelyWithDueHigherPriorityRebuild() {
+        let tap = ProcessTapSource(processIDs: [101], processDiscovery: { [101, 202] })
+        let scheduled = OSAllocatedUnfairLock<[@Sendable () -> Void]>(initialState: [])
+        let rebuilds = OSAllocatedUnfairLock<[(CaptureDiscontinuityReason?, [pid_t])]>(initialState: [])
+
+        tap.runOnRebuildQueueForTesting(
+            scheduler: { work in scheduled.withLock { $0.append(work) } },
+            onRebuild: { reason in
+                let pids = tap.capturedProcessIDs
+                rebuilds.withLock { $0.append((reason, pids)) }
+            },
+            body: {
+                tap.requestRebuildOnRebuildQueue(reason: .routeChange)
+                let dueRouteChange = scheduled.withLock { $0.removeFirst() }
+                tap.enqueueOnRebuildQueueForTesting(dueRouteChange)
+
+                tap.handleProcessListChanged(object: { AudioObjectID($0) })
+            }
+        )
+
+        tap.drainRebuildQueueForTesting()
+        while let next = scheduled.withLock({ $0.isEmpty ? nil : $0.removeFirst() }) {
+            tap.enqueueOnRebuildQueueForTesting(next)
+            tap.drainRebuildQueueForTesting()
+        }
+
+        let recorded = rebuilds.withLock { $0 }
+        XCTAssertEqual(
+            recorded.count, 1,
+            "due routeChange must absorb late process adoption without a redundant rebuild")
+        XCTAssertEqual(recorded.first?.0, .routeChange)
+        XCTAssertEqual(recorded.first?.1, [101, 202])
+    }
+
+    func testSwitchToGlobalSupersedesDueRouteChangeWithoutDoubleRebuild() {
+        let tap = ProcessTapSource(processIDs: [101])
+        let scheduled = OSAllocatedUnfairLock<[@Sendable () -> Void]>(initialState: [])
+        let rebuilds = OSAllocatedUnfairLock<[(CaptureDiscontinuityReason?, [pid_t])]>(initialState: [])
+
+        tap.runOnRebuildQueueForTesting(
+            scheduler: { work in scheduled.withLock { $0.append(work) } },
+            onRebuild: { reason in
+                let pids = tap.capturedProcessIDs
+                rebuilds.withLock { $0.append((reason, pids)) }
+            },
+            body: {
+                tap.requestRebuildOnRebuildQueue(reason: .routeChange)
+                let dueRouteChange = scheduled.withLock { $0.removeFirst() }
+                tap.enqueueOnRebuildQueueForTesting(dueRouteChange)
+
+                tap.switchToGlobalCaptureOnRebuildQueue(excluding: [777])
+            }
+        )
+
+        tap.drainRebuildQueueForTesting()
+        while let next = scheduled.withLock({ $0.isEmpty ? nil : $0.removeFirst() }) {
+            tap.enqueueOnRebuildQueueForTesting(next)
+            tap.drainRebuildQueueForTesting()
+        }
+
+        let recorded = rebuilds.withLock { $0 }
+        XCTAssertEqual(
+            recorded.count, 1,
+            "globalSwitch must invalidate the due routeChange immediately on rebuildQueue")
+        XCTAssertEqual(recorded.first?.0, .globalSwitch)
+        XCTAssertEqual(recorded.first?.1, [])
     }
 }

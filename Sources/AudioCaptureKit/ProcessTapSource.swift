@@ -90,6 +90,8 @@ public final class ProcessTapSource: RecoverableAudioCaptureSource,
     private var processPollTimer: DispatchSourceTimer?
     private var routeTransitions = AudioRouteTransitionGate()
     private var pendingRebuildReason: CaptureDiscontinuityReason?
+    private var testRebuildScheduler: (@Sendable (@escaping @Sendable () -> Void) -> Void)?
+    private var testRebuildHandler: (@Sendable (CaptureDiscontinuityReason?) -> Void)?
     /// Rate of the first graph; the stream promises this rate for its whole
     /// life, so a rebuild on a device with a different rate gets resampled.
     private var streamSampleRate: Double = 0
@@ -238,60 +240,12 @@ public final class ProcessTapSource: RecoverableAudioCaptureSource,
         pendingRebuildReason = nil
     }
 
-    static func rebuildPriority(for reason: CaptureDiscontinuityReason) -> Int {
-        switch reason {
-        case .recovery: 4
-        case .globalSwitch: 3
-        case .routeChange: 2
-        case .processJoined: 1
-        case .initialOffset, .clockJump, .unknown: 0
-        }
-    }
-
-    static func mergedRebuildReason(
-        current: CaptureDiscontinuityReason?,
-        incoming: CaptureDiscontinuityReason
-    ) -> CaptureDiscontinuityReason {
-        guard let current else { return incoming }
-        return rebuildPriority(for: current) > rebuildPriority(for: incoming) ? current : incoming
-    }
-
-    static func shouldRescheduleRebuild(
-        current: CaptureDiscontinuityReason?,
-        incoming: CaptureDiscontinuityReason
-    ) -> Bool {
-        !(incoming == .processJoined
-            && current.map { rebuildPriority(for: $0) > rebuildPriority(for: .processJoined) } ?? false)
-    }
-
-    static func rebuildDelay(for reason: CaptureDiscontinuityReason) -> TimeInterval {
-        reason == .processJoined
-            ? AudioRouteTransitionTiming.processJoinSettleDelay
-            : AudioRouteTransitionTiming.settleDelay
-    }
-
     /// Rebuilds the tap graph on the new default output. Runs serialized so a
     /// burst of change notifications can't race; retries shortly if the new
     /// device isn't ready yet.
     private func requestRebuild(reason: CaptureDiscontinuityReason) {
         rebuildQueue.async { [weak self] in
-            guard let self else { return }
-            guard Self.shouldRescheduleRebuild(
-                current: self.pendingRebuildReason,
-                incoming: reason
-            ) else {
-                return
-            }
-            guard let ticket = self.routeTransitions.request() else {
-                return
-            }
-            self.pendingRebuildReason = Self.mergedRebuildReason(
-                current: self.pendingRebuildReason,
-                incoming: reason)
-            self.scheduleRebuild(
-                ticket: ticket,
-                delay: Self.rebuildDelay(for: reason)
-            )
+            self?.requestRebuildOnRebuildQueue(reason: reason)
         }
     }
 
@@ -299,12 +253,18 @@ public final class ProcessTapSource: RecoverableAudioCaptureSource,
         ticket: AudioRouteTransitionGate.Ticket,
         delay: TimeInterval
     ) {
-        rebuildQueue.asyncAfter(deadline: .now() + delay) { [weak self] in
+        let work: @Sendable () -> Void = { [weak self] in
             guard
                 let self,
                 self.continuation != nil,
                 self.routeTransitions.admits(ticket)
             else {
+                return
+            }
+            if let testRebuildHandler = self.testRebuildHandler {
+                let reason = self.pendingRebuildReason
+                self.pendingRebuildReason = nil
+                testRebuildHandler(reason)
                 return
             }
             self.destroyGraph()
@@ -322,6 +282,11 @@ public final class ProcessTapSource: RecoverableAudioCaptureSource,
                     self.continuation?.finish(failure: .sourceFailed)
                 }
             }
+        }
+        if let testRebuildScheduler {
+            testRebuildScheduler(work)
+        } else {
+            rebuildQueue.asyncAfter(deadline: .now() + delay, execute: work)
         }
     }
 
@@ -360,14 +325,19 @@ public final class ProcessTapSource: RecoverableAudioCaptureSource,
                     done.resume()
                     return
                 }
-                self.processIDs = []
-                self.excludedProcessIDs = excluded
-                self.removeProcessListListener()
-                if self.continuation != nil {
-                    self.requestRebuild(reason: .globalSwitch)
-                }
+                self.switchToGlobalCaptureOnRebuildQueue(excluding: excluded)
                 done.resume()
             }
+        }
+    }
+
+    func switchToGlobalCaptureOnRebuildQueue(excluding excluded: [pid_t]) {
+        dispatchPrecondition(condition: .onQueue(rebuildQueue))
+        processIDs = []
+        excludedProcessIDs = excluded
+        removeProcessListListener()
+        if continuation != nil {
+            requestRebuildOnRebuildQueue(reason: .globalSwitch)
         }
     }
 
@@ -393,9 +363,14 @@ public final class ProcessTapSource: RecoverableAudioCaptureSource,
     }
 
     private func handleProcessListChanged() {
+        handleProcessListChanged(object: Self.processObject(for:))
+    }
+
+    func handleProcessListChanged(object: (pid_t) -> AudioObjectID?) {
+        dispatchPrecondition(condition: .onQueue(rebuildQueue))
         guard routeTransitions.isActive, let processDiscovery, !processIDs.isEmpty else { return }
-        if !adoptDiscoveredProcesses(processDiscovery(), object: Self.processObject(for:)).isEmpty {
-            requestRebuild(reason: .processJoined)
+        if !adoptDiscoveredProcesses(processDiscovery(), object: object).isEmpty {
+            requestRebuildOnRebuildQueue(reason: .processJoined)
         }
     }
 
@@ -447,7 +422,7 @@ public final class ProcessTapSource: RecoverableAudioCaptureSource,
             mElement: kAudioObjectPropertyElementMain
         )
         let listener: AudioObjectPropertyListenerBlock = { [weak self] _, _ in
-            self?.requestRebuild(reason: .routeChange)
+            self?.requestRebuildOnRebuildQueue(reason: .routeChange)
         }
         let status = AudioObjectAddPropertyListenerBlock(
             AudioObjectID(kAudioObjectSystemObject), &address, rebuildQueue, listener)
@@ -503,6 +478,84 @@ public final class ProcessTapSource: RecoverableAudioCaptureSource,
         continuation?.finish()
         continuation = nil
         failureHandler.withLock { $0 = nil }
+    }
+}
+
+// MARK: - Rebuild policy & testing hooks
+
+extension ProcessTapSource {
+    static func rebuildPriority(for reason: CaptureDiscontinuityReason) -> Int {
+        switch reason {
+        case .recovery: 4
+        case .globalSwitch: 3
+        case .routeChange: 2
+        case .processJoined: 1
+        case .initialOffset, .clockJump, .unknown: 0
+        }
+    }
+
+    static func mergedRebuildReason(
+        current: CaptureDiscontinuityReason?,
+        incoming: CaptureDiscontinuityReason
+    ) -> CaptureDiscontinuityReason {
+        guard let current else { return incoming }
+        return rebuildPriority(for: current) > rebuildPriority(for: incoming) ? current : incoming
+    }
+
+    static func shouldRescheduleRebuild(
+        current: CaptureDiscontinuityReason?,
+        incoming: CaptureDiscontinuityReason
+    ) -> Bool {
+        !(incoming == .processJoined
+            && current.map { rebuildPriority(for: $0) > rebuildPriority(for: .processJoined) } ?? false)
+    }
+
+    static func rebuildDelay(for reason: CaptureDiscontinuityReason) -> TimeInterval {
+        reason == .processJoined
+            ? AudioRouteTransitionTiming.processJoinSettleDelay
+            : AudioRouteTransitionTiming.settleDelay
+    }
+
+    func requestRebuildOnRebuildQueue(reason: CaptureDiscontinuityReason) {
+        dispatchPrecondition(condition: .onQueue(rebuildQueue))
+        guard Self.shouldRescheduleRebuild(
+            current: pendingRebuildReason,
+            incoming: reason
+        ) else {
+            return
+        }
+        guard let ticket = routeTransitions.request() else {
+            return
+        }
+        pendingRebuildReason = Self.mergedRebuildReason(
+            current: pendingRebuildReason,
+            incoming: reason)
+        scheduleRebuild(
+            ticket: ticket,
+            delay: Self.rebuildDelay(for: reason)
+        )
+    }
+
+    func runOnRebuildQueueForTesting(
+        scheduler: @escaping @Sendable (@escaping @Sendable () -> Void) -> Void,
+        onRebuild: @escaping @Sendable (CaptureDiscontinuityReason?) -> Void,
+        body: () -> Void
+    ) {
+        rebuildQueue.sync {
+            continuation = delivery
+            routeTransitions.activate()
+            testRebuildScheduler = scheduler
+            testRebuildHandler = onRebuild
+            body()
+        }
+    }
+
+    func enqueueOnRebuildQueueForTesting(_ block: @escaping @Sendable () -> Void) {
+        rebuildQueue.async(execute: block)
+    }
+
+    func drainRebuildQueueForTesting() {
+        rebuildQueue.sync {}
     }
 }
 

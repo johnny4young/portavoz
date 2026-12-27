@@ -90,9 +90,9 @@ public enum AudioProcessCatalog {
     /// Safari plays audio from `com.apple.WebKit.GPU`, and so does every app
     /// with a web view. Only Safari's own process counts as Safari; another
     /// app's, or one whose owner is unknown, is nil and never tapped.
-    /// Dia embeds `ArcCore.framework`, so its helpers report
-    /// `company.thebrowser.browser.helper*`; attribute them to Dia when macOS
-    /// holds Dia responsible.
+    /// Dia and other `ArcCore.framework` embedders report
+    /// `company.thebrowser.browser.helper*`; attribute them to the responsible
+    /// app so non-Arc embedders never leak into an Arc tap.
     static func owningBundleID(
         of bundleID: String,
         responsible: () -> String?
@@ -103,25 +103,39 @@ public enum AudioProcessCatalog {
         }
         let arcHelperPrefix = "company.thebrowser.browser."
         if lowered.hasPrefix(arcHelperPrefix),
-           let owner = responsible(),
-           owner.lowercased() == "company.thebrowser.dia" {
-            return "company.thebrowser.dia.\(bundleID.dropFirst(arcHelperPrefix.count))"
+           let owner = responsible() {
+            let ownerLowered = owner.lowercased()
+            if ownerLowered == "company.thebrowser.browser" || ownerLowered.hasPrefix(arcHelperPrefix) {
+                return bundleID
+            }
+            if ownerLowered == "company.thebrowser.dia" {
+                return "company.thebrowser.dia.\(bundleID.dropFirst(arcHelperPrefix.count))"
+            }
+            return owner
         }
         return bundleID
     }
+
+    private typealias ResponsiblePIDLookup = @convention(c) (pid_t) -> pid_t
+
+    private static let responsiblePIDLookup: ResponsiblePIDLookup? = {
+        guard let symbol = dlsym(
+            UnsafeMutableRawPointer(bitPattern: -2),
+            "responsibility_get_pid_responsible_for_pid"
+        ) else { return nil }
+        return unsafeBitCast(symbol, to: ResponsiblePIDLookup.self)
+    }()
 
     /// The app macOS holds responsible for a process. WebKit's processes are
     /// launchd children, so the parent PID says nothing, and no public API does.
     /// Looked up at runtime: without the symbol the owner stays unknown.
     static func responsibleBundleID(for pid: pid_t) -> String? {
-        typealias Lookup = @convention(c) (pid_t) -> pid_t
-        guard let symbol = dlsym(
-            UnsafeMutableRawPointer(bitPattern: -2), "responsibility_get_pid_responsible_for_pid")
-        else { return nil }
-        let owner = unsafeBitCast(symbol, to: Lookup.self)(pid)
+        guard let lookup = responsiblePIDLookup else { return nil }
+        let owner = lookup(pid)
+        guard owner > 0 else { return nil }
         var path = [UInt8](repeating: 0, count: 4 * Int(MAXPATHLEN))
         let length = Int(proc_pidpath(owner, &path, UInt32(path.count)))
-        guard owner > 0, length > 0,
+        guard length > 0,
               let executable = String(bytes: path[..<length], encoding: .utf8)
         else { return nil }
         // <App>.app/Contents/MacOS/<executable>
