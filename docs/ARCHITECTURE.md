@@ -5342,7 +5342,12 @@ fingerprints.
 
 Loopback alone does not make a request local, because Ollama answers for its
 cloud models on the same address. The gateway refuses those models by tag and by
-the server's own model list before it records or sends anything.
+the server's own bounded `/api/tags` list before it records or sends anything,
+loopback BYOK model discovery also hides renamed cloud aliases via `/api/tags`,
+and once a custom loopback port answers valid Ollama `/api/tags` JSON the
+process remembers that `(scheme, effectivePort)` and fails closed on later
+`/api/tags` failures until user-initiated discovery receives a definitive
+non-Ollama response.
 
 License checks are the other content-free path outside the gateway.
 `PolarValidator` calls only `https://api.polar.sh`, to activate, validate and

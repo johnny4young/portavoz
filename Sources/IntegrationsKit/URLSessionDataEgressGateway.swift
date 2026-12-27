@@ -9,6 +9,7 @@ public struct URLSessionDataEgressGateway: DataEgressGateway {
     private let receiptRecorder: any DataEgressEventRecorder
     private let now: @Sendable () -> Date
     private let makeEventID: @Sendable () -> DataEgressEventID
+    private let knownOllamaEndpoints: LoopbackOllamaRegistry
 
     /// The recorder is required by type, not by composition discipline: a
     /// gateway that cannot persist the attempt must not exist, so the
@@ -20,10 +21,26 @@ public struct URLSessionDataEgressGateway: DataEgressGateway {
         now: @escaping @Sendable () -> Date = { Date() },
         makeEventID: @escaping @Sendable () -> DataEgressEventID = { DataEgressEventID() }
     ) {
+        self.init(
+            session: session,
+            receiptRecorder: receiptRecorder,
+            now: now,
+            makeEventID: makeEventID,
+            knownOllamaEndpoints: .shared)
+    }
+
+    init(
+        session: URLSession = .shared,
+        receiptRecorder: any DataEgressEventRecorder,
+        now: @escaping @Sendable () -> Date = { Date() },
+        makeEventID: @escaping @Sendable () -> DataEgressEventID = { DataEgressEventID() },
+        knownOllamaEndpoints: LoopbackOllamaRegistry
+    ) {
         self.session = session
         self.receiptRecorder = receiptRecorder
         self.now = now
         self.makeEventID = makeEventID
+        self.knownOllamaEndpoints = knownOllamaEndpoints
     }
 
     public func perform(
@@ -31,7 +48,10 @@ public struct URLSessionDataEgressGateway: DataEgressGateway {
         metadata: DataEgressRequest
     ) async throws -> DataEgressResponse {
         try Self.validate(networkRequest, metadata: metadata)
-        try await LoopbackModelGuard(session: session).verify(metadata)
+        try await LoopbackModelGuard(
+            session: session,
+            knownOllamaEndpoints: knownOllamaEndpoints
+        ).verify(metadata)
         try await receiptRecorder.recordDataEgressEvent(DataEgressEvent(
             id: makeEventID(),
             request: metadata,

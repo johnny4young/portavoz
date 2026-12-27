@@ -43,6 +43,23 @@ public enum BYOKModelDiscovery {
         timeoutInterval: TimeInterval = 15,
         maximumResponseBytes: Int = Self.maximumResponseBytes
     ) async throws -> [String] {
+        try await listModels(
+            endpoint: endpoint,
+            apiKey: apiKey,
+            session: session,
+            timeoutInterval: timeoutInterval,
+            maximumResponseBytes: maximumResponseBytes,
+            knownOllamaEndpoints: .shared)
+    }
+
+    static func listModels(
+        endpoint: URL,
+        apiKey: String?,
+        session: URLSession? = nil,
+        timeoutInterval: TimeInterval = 15,
+        maximumResponseBytes: Int = Self.maximumResponseBytes,
+        knownOllamaEndpoints: LoopbackOllamaRegistry
+    ) async throws -> [String] {
         guard let validated = BYOKSettings.endpointURL(from: endpoint.absoluteString) else {
             throw BYOKModelDiscoveryError.invalidEndpoint
         }
@@ -81,13 +98,62 @@ public enum BYOKModelDiscovery {
                 http.statusCode,
                 summary: OpenAICompatibleChatCodec.providerErrorSummary(data))
         }
+        let models: [String]
         do {
-            let models = try OpenAICompatibleChatCodec.parseModelIDs(data)
-            // A local Ollama also lists the cloud models that the gateway refuses.
-            let isLocal = DataEgressDestination(url: validated).scope == .localDevice
-            return isLocal ? models.filter { !OllamaModelLocality.isCloudName($0) } : models
+            models = try OpenAICompatibleChatCodec.parseModelIDs(data)
         } catch {
             throw BYOKModelDiscoveryError.invalidPayload
+        }
+        // A local Ollama also lists cloud models and renamed cloud aliases that the gateway refuses.
+        guard DataEgressDestination(url: validated).scope == .localDevice else {
+            return models
+        }
+        return try await filterLoopbackModels(
+            models,
+            endpoint: validated,
+            session: effectiveSession,
+            timeoutInterval: timeoutInterval,
+            maximumResponseBytes: maximumResponseBytes,
+            knownOllamaEndpoints: knownOllamaEndpoints)
+    }
+
+    private static func filterLoopbackModels(
+        _ models: [String],
+        endpoint: URL,
+        session: URLSession,
+        timeoutInterval: TimeInterval,
+        maximumResponseBytes: Int,
+        knownOllamaEndpoints: LoopbackOllamaRegistry
+    ) async throws -> [String] {
+        let candidates = models.filter { !OllamaModelLocality.isCloudName($0) }
+        guard !candidates.isEmpty, let tagsURL = LoopbackModelGuard.tagsURL(for: endpoint) else {
+            return candidates
+        }
+        do {
+            let (tagsData, statusCode) = try await LoopbackModelGuard.fetchBoundedTagsData(
+                from: tagsURL,
+                session: session,
+                timeoutInterval: min(timeoutInterval, 5),
+                maximumBytes: maximumResponseBytes)
+            if statusCode == 200 {
+                if let local = OllamaModelLocality.filterLocalModels(candidates, inTags: tagsData) {
+                    knownOllamaEndpoints.remember(endpoint: endpoint)
+                    return local
+                }
+                knownOllamaEndpoints.forget(endpoint: endpoint)
+                return candidates
+            }
+            if statusCode == 404 {
+                knownOllamaEndpoints.forget(endpoint: endpoint)
+            }
+            return candidates
+        } catch is CancellationError {
+            throw CancellationError()
+        } catch let error as URLError where error.code == .cancelled {
+            throw error
+        } catch {
+            try Task.checkCancellation()
+            return candidates
         }
     }
 

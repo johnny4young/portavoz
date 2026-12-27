@@ -6403,6 +6403,16 @@
         }
       }
     },
+    "Custom local ports verify Ollama cloud models only when the server exposes /api/tags.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Los puertos locales personalizados solo verifican modelos en la nube de Ollama si el servidor expone /api/tags."
+          }
+        }
+      }
+    },
     "Custom recordings folder is unavailable (%@). Reconnect it before compressing or moving recordings.": {
       "localizations": {
         "es": {

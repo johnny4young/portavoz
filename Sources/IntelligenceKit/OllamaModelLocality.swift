@@ -13,6 +13,13 @@ public enum OllamaModelLocality {
         return tag == "cloud" || tag.hasSuffix("-cloud")
     }
 
+    /// Whether two Ollama model references name the same model after normalizing
+    /// default registry prefixes, case, and an implicit `:latest` tag.
+    public static func namesMatch(_ lhs: String, _ rhs: String) -> Bool {
+        guard !normalized(lhs).isEmpty, !normalized(rhs).isEmpty else { return false }
+        return canonical(lhs) == canonical(rhs)
+    }
+
     /// The metadata also covers a cloud model that was copied under another name.
     static func isRemote(name: String, remoteHost: String?, remoteModel: String?) -> Bool {
         [remoteHost, remoteModel].contains { $0?.isEmpty == false } || isCloudName(name)
@@ -28,11 +35,34 @@ public enum OllamaModelLocality {
         let wanted = canonical(model)
         return tags.models.contains { entry in
             [entry.name, entry.model].contains { $0.map(canonical) == wanted }
-                && isRemote(
-                    name: entry.name ?? entry.model ?? "",
-                    remoteHost: entry.remoteHost,
-                    remoteModel: entry.remoteModel)
+                && isEntryRemote(entry)
         }
+    }
+
+    /// Filters out cloud-named models and renamed cloud aliases reported in an
+    /// Ollama `/api/tags` payload. Returns `nil` when `data` is not an Ollama list.
+    public static func filterLocalModels(_ models: [String], inTags data: Data) -> [String]? {
+        let decoder = JSONDecoder()
+        decoder.keyDecodingStrategy = .convertFromSnakeCase
+        guard let tags = try? decoder.decode(Tags.self, from: data) else { return nil }
+        var remoteCanonicals: Set<String> = []
+        for entry in tags.models where isEntryRemote(entry) {
+            for candidate in [entry.name, entry.model].compactMap({ $0 })
+            where !normalized(candidate).isEmpty {
+                remoteCanonicals.insert(canonical(candidate))
+            }
+        }
+        return models.filter { model in
+            !isCloudName(model) && !remoteCanonicals.contains(canonical(model))
+        }
+    }
+
+    private static func isEntryRemote(_ entry: Entry) -> Bool {
+        isRemote(
+            name: entry.name ?? entry.model ?? "",
+            remoteHost: entry.remoteHost,
+            remoteModel: entry.remoteModel)
+            || (entry.model.map(isCloudName) ?? false)
     }
 
     // Only the identity and location fields, so another server's list with

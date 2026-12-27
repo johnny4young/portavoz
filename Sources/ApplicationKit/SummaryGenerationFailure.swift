@@ -45,6 +45,8 @@ public enum SummaryGenerationFailureCategory: String, Equatable, Sendable {
             return classify(error)
         case DataEgressGatewayError.cloudModel:
             return .cloudModelRefused
+        case DataEgressGatewayError.unverifiedLocalModel:
+            return .providerFailed
         case is MLXSummaryRuntimeError:
             return .notPrepared
         case let error as IntelligenceError:

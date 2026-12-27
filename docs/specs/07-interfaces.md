@@ -278,12 +278,19 @@ direct because those requests contain no meeting material.
 A loopback host does not prove that a model runs on this Mac, because Ollama
 answers for its cloud models on the same address (D737). The gateway refuses a
 loopback chat request for a `cloud` or `-cloud` tag, then reads that server's
-`/api/tags` before each request and refuses a model listed with `remote_host` or
-`remote_model`, which also covers a renamed copy. Both checks run before the
-receipt and the transport, and the lookup carries no meeting material. On port
-11434 the list has to answer; other local servers may not have one. The rule
-covers summaries, enhanced notes, Ask, Apuntador, speaker naming, a BYOK endpoint
-that points at localhost, and CLI `summarize --byok`.
+`/api/tags` (bounded to `BYOKModelDiscovery.maximumResponseBytes`,
+redirect-blocked, and without `Authorization`) before each request and refuses a
+model listed with `remote_host` or `remote_model`, which also covers a renamed
+copy. Both checks run before the receipt and the transport, and the lookup
+carries no meeting material. On port 11434 — and on any custom loopback
+`(scheme, effectivePort)` that has already answered valid Ollama `/api/tags`
+JSON in the current process (`LoopbackOllamaRegistry`) — the list has to answer;
+other local servers may not have one, and user-initiated
+`BYOKModelDiscovery.listModels` both filters renamed cloud aliases via
+`/api/tags` and forgets a remembered custom port only on a definitive non-Ollama
+response (HTTP `404` or HTTP `200` non-Ollama JSON). The rule covers summaries,
+enhanced notes, Ask, Apuntador, speaker naming, a BYOK endpoint that points at
+localhost, and CLI `summarize --byok`.
 
 Manual Ask is the third gateway-backed model consumer. The app-owned Ollama
 adapter is pinned to `http://localhost:11434/v1`, declares

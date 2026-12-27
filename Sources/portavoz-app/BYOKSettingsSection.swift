@@ -32,6 +32,10 @@ struct BYOKSettingsSection: View {
         BYOKSettings.endpointURL(from: endpoint)
     }
 
+    private var endpointIsCustomLocalPort: Bool {
+        validatedEndpoint.map(BYOKSettings.isCustomLocalPort) ?? false
+    }
+
     private var isReady: Bool {
         hasStoredKey
             && validatedEndpoint != nil
@@ -54,6 +58,14 @@ struct BYOKSettingsSection: View {
                 .font(.caption)
                 .foregroundStyle(PVDesign.caution)
                 .accessibilityIdentifier("settings-byok-endpoint-insecure")
+            } else if endpointIsCustomLocalPort {
+                Label(
+                    "Custom local ports verify Ollama cloud models only when the server exposes /api/tags.",
+                    systemImage: "info.circle"
+                )
+                .font(.caption)
+                .foregroundStyle(.ink3)
+                .accessibilityIdentifier("settings-byok-endpoint-custom-local-port")
             }
             HStack {
                 TextField("Model", text: $model, prompt: Text("Model identifier"))

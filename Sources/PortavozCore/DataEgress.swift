@@ -331,7 +331,7 @@ public enum DataEgressGatewayError: Error, Equatable, Sendable {
     case responseTooLarge(actualBytes: Int, maximumBytes: Int)
     /// A loopback server would run this model on somebody else's computer.
     case cloudModel(String)
-    /// Ollama answered without the model list that shows where the model runs.
+    /// Ollama did not confirm where the model runs (unanswered or incomplete model list).
     case unverifiedLocalModel(String)
 }
 
@@ -342,7 +342,7 @@ extension DataEgressGatewayError: LocalizedError {
         case .cloudModel(let model):
             "“\(model)” runs on Ollama’s servers, not on this Mac, so nothing was sent. Choose a local model."
         case .unverifiedLocalModel(let model):
-            "Ollama did not confirm that “\(model)” runs on this Mac, so nothing was sent. Update Ollama and try again."
+            "Ollama did not confirm that “\(model)” runs on this Mac, so nothing was sent. Check or update Ollama and try again."
         case .invalidMetadata, .nonHTTPResponse, .responseTooLarge:
             nil
         }

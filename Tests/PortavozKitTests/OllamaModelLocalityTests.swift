@@ -40,4 +40,64 @@ final class OllamaModelLocalityTests: XCTestCase {
         XCTAssertEqual(OllamaModelLocality.isListedAsRemote("not-installed", inTags: tags), false)
         XCTAssertNil(OllamaModelLocality.isListedAsRemote("llama3.2", inTags: Data(#"{"error":"no"}"#.utf8)))
     }
+
+    func testNamesMatchNormalizesRegistryCaseAndImplicitLatestTag() {
+        for variant in [
+            "notes",
+            "notes:latest",
+            "library/notes",
+            "registry.ollama.ai/library/notes:latest",
+            "ollama.com/library/Notes",
+            "  Notes:Latest  ",
+        ] {
+            XCTAssertTrue(OllamaModelLocality.namesMatch("notes:latest", variant), variant)
+            XCTAssertTrue(OllamaModelLocality.namesMatch(variant, "notes"), variant)
+        }
+        XCTAssertFalse(OllamaModelLocality.namesMatch("notes:latest", "notes:8b"))
+        XCTAssertFalse(OllamaModelLocality.namesMatch("notes:latest", "llama3.2:latest"))
+        XCTAssertFalse(OllamaModelLocality.namesMatch("", ""))
+        XCTAssertFalse(OllamaModelLocality.namesMatch("   ", "notes"))
+    }
+
+    func testFilterLocalModelsHidesCloudNamesAndRenamedAliases() {
+        let tags = Data("""
+            {"models":[
+              {"name":"my-alias:latest","remote_host":"https://ollama.com:443"},
+              {"model":"second-alias:latest","remote_model":"gpt-oss:120b"},
+              {"name":"llama3.2:latest"},
+              {"name":"qwen3:8b"}
+            ]}
+            """.utf8)
+        let input = [
+            "gemma4:cloud",
+            "llama3.2:latest",
+            "library/my-alias",
+            "my-alias",
+            "qwen3:8b",
+            "second-alias",
+        ]
+        XCTAssertEqual(
+            OllamaModelLocality.filterLocalModels(input, inTags: tags),
+            ["llama3.2:latest", "qwen3:8b"])
+        XCTAssertNil(OllamaModelLocality.filterLocalModels(input, inTags: Data(#"{"error":"not ollama"}"#.utf8)))
+    }
+
+    func testBYOKSettingsDetectsCustomLocalPorts() {
+        for nonCustom in [
+            "http://localhost:11434/v1",
+            "http://127.0.0.1:11434/v1",
+            "https://api.openai.com/v1",
+        ] {
+            XCTAssertFalse(BYOKSettings.isCustomLocalPort(URL(string: nonCustom)!), nonCustom)
+        }
+        for custom in [
+            "http://localhost:11435/v1",
+            "http://127.0.0.1:1234/v1",
+            "http://[::1]:11435/v1",
+            "http://localhost/v1",
+            "https://localhost:8443/v1",
+        ] {
+            XCTAssertTrue(BYOKSettings.isCustomLocalPort(URL(string: custom)!), custom)
+        }
+    }
 }

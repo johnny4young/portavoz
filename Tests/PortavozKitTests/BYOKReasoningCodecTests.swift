@@ -1,5 +1,5 @@
 import Foundation
-import IntegrationsKit
+@testable import IntegrationsKit
 @testable import IntelligenceKit
 import PortavozCore
 import XCTest
@@ -300,6 +300,267 @@ final class BYOKReasoningCodecTests: XCTestCase {
             XCTAssertEqual(error, .responseTooLarge)
         } catch {
             XCTFail("unexpected error: \(error)")
+        }
+    }
+
+    func testBYOKModelDiscoveryHidesRenamedOllamaCloudAliasesOnLoopback() async throws {
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [BYOKMockURLProtocol.self]
+        let session = URLSession(configuration: configuration)
+        defer {
+            BYOKMockURLProtocol.handler = nil
+            session.invalidateAndCancel()
+        }
+
+        let recorder = DiscoveryRequestRecorder()
+        BYOKMockURLProtocol.handler = { request in
+            let path = request.url?.path ?? ""
+            recorder.record(path: path, authorization: request.value(forHTTPHeaderField: "Authorization"))
+
+            if path == "/api/tags" {
+                let data = Data("""
+                    {"models":[
+                      {"name":"my-alias:latest","remote_host":"https://ollama.com:443","remote_model":"gpt-oss:120b"},
+                      {"name":"llama3.2:latest"}
+                    ]}
+                    """.utf8)
+                let response = HTTPURLResponse(
+                    url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!
+                return (response, data)
+            }
+            let data = Data(#"{"data":[{"id":"my-alias"},{"id":"gemma4:cloud"},{"id":"llama3.2:latest"}]}"#.utf8)
+            let response = HTTPURLResponse(
+                url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!
+            return (response, data)
+        }
+
+        let registry = LoopbackOllamaRegistry()
+        let endpoint = URL(string: "http://127.0.0.1:11435/v1")!
+        let models = try await BYOKModelDiscovery.listModels(
+            endpoint: endpoint,
+            apiKey: "sk-local-secret",
+            session: session,
+            knownOllamaEndpoints: registry)
+        XCTAssertEqual(models, ["llama3.2:latest"])
+        XCTAssertTrue(registry.contains(endpoint: endpoint))
+        XCTAssertTrue(registry.contains(endpoint: URL(string: "http://localhost:11435/v1")!))
+        let recorded = recorder.snapshot()
+        XCTAssertEqual(recorded.paths, ["/v1/models", "/api/tags"])
+        XCTAssertEqual(recorded.tagsAuthorizationHeaders, [nil])
+    }
+
+    func testBYOKModelDiscoveryAllowsNonOllamaLoopbackServersWhenTagsFailsOrReturns404() async throws {
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [BYOKMockURLProtocol.self]
+        let session = URLSession(configuration: configuration)
+        defer {
+            BYOKMockURLProtocol.handler = nil
+            session.invalidateAndCancel()
+        }
+
+        let endpoint = URL(string: "http://127.0.0.1:1234/v1")!
+        let cases: [(String, (URLRequest) throws -> (HTTPURLResponse, Data))] = [
+            ("404", { request in
+                (HTTPURLResponse(url: request.url!, statusCode: 404, httpVersion: nil, headerFields: nil)!, Data())
+            }),
+            ("non-ollama-json", { request in
+                (
+                    HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!,
+                    Data(#"{"error":"not ollama"}"#.utf8)
+                )
+            }),
+            ("timeout", { _ in
+                throw URLError(.timedOut)
+            }),
+        ]
+
+        for (label, tagsHandler) in cases {
+            let registry = LoopbackOllamaRegistry()
+            BYOKMockURLProtocol.handler = { request in
+                if request.url?.path == "/api/tags" {
+                    return try tagsHandler(request)
+                }
+                let data = Data(#"{"data":[{"id":"qwen-local"},{"id":"gemma4:cloud"}]}"#.utf8)
+                let response = HTTPURLResponse(
+                    url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!
+                return (response, data)
+            }
+            let models = try await BYOKModelDiscovery.listModels(
+                endpoint: endpoint,
+                apiKey: nil,
+                session: session,
+                knownOllamaEndpoints: registry)
+            XCTAssertEqual(models, ["qwen-local"], label)
+            XCTAssertFalse(registry.contains(endpoint: endpoint), label)
+        }
+    }
+
+    func testBYOKModelDiscoveryForgetsRememberedPortOnlyOnDefinitiveNonOllamaResponse() async throws {
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [BYOKMockURLProtocol.self]
+        let session = URLSession(configuration: configuration)
+        defer {
+            BYOKMockURLProtocol.handler = nil
+            session.invalidateAndCancel()
+        }
+
+        let endpoint = URL(string: "http://127.0.0.1:11435/v1")!
+        let outcomes: [(String, Bool, (URLRequest) throws -> (HTTPURLResponse, Data))] = [
+            ("404 forgets", false, { request in
+                (HTTPURLResponse(url: request.url!, statusCode: 404, httpVersion: nil, headerFields: nil)!, Data())
+            }),
+            ("200 non-Ollama JSON forgets", false, { request in
+                (
+                    HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!,
+                    Data(#"{"status":"ok"}"#.utf8)
+                )
+            }),
+            ("timeout retains", true, { _ in
+                throw URLError(.timedOut)
+            }),
+            ("500 retains", true, { request in
+                (HTTPURLResponse(url: request.url!, statusCode: 500, httpVersion: nil, headerFields: nil)!, Data())
+            }),
+        ]
+
+        for (label, shouldStayRemembered, tagsHandler) in outcomes {
+            let registry = LoopbackOllamaRegistry()
+            registry.remember(endpoint: endpoint)
+            BYOKMockURLProtocol.handler = { request in
+                if request.url?.path == "/api/tags" {
+                    return try tagsHandler(request)
+                }
+                let data = Data(#"{"data":[{"id":"local-model"}]}"#.utf8)
+                let response = HTTPURLResponse(
+                    url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!
+                return (response, data)
+            }
+            let models = try await BYOKModelDiscovery.listModels(
+                endpoint: endpoint,
+                apiKey: nil,
+                session: session,
+                knownOllamaEndpoints: registry)
+            XCTAssertEqual(models, ["local-model"], label)
+            XCTAssertEqual(registry.contains(endpoint: endpoint), shouldStayRemembered, label)
+        }
+    }
+
+    func testBYOKModelDiscoveryPropagatesCancellationDuringTagsLookup() async {
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [BYOKMockURLProtocol.self]
+        let session = URLSession(configuration: configuration)
+        defer {
+            BYOKMockURLProtocol.handler = nil
+            session.invalidateAndCancel()
+        }
+
+        BYOKMockURLProtocol.handler = { request in
+            if request.url?.path == "/api/tags" {
+                throw URLError(.cancelled)
+            }
+            let data = Data(#"{"data":[{"id":"llama3.2:latest"}]}"#.utf8)
+            let response = HTTPURLResponse(
+                url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!
+            return (response, data)
+        }
+
+        do {
+            _ = try await BYOKModelDiscovery.listModels(
+                endpoint: URL(string: "http://127.0.0.1:11434/v1")!,
+                apiKey: nil,
+                session: session,
+                knownOllamaEndpoints: LoopbackOllamaRegistry())
+            XCTFail("expected cancellation error to propagate")
+        } catch is CancellationError {
+            // Expected cancellation propagation.
+        } catch let error as URLError where error.code == .cancelled {
+            // Expected URLSession cancellation propagation.
+        } catch {
+            XCTFail("expected cancellation error, got \(error)")
+        }
+    }
+
+    func testBYOKModelDiscoveryDoesNotQueryTagsForRemoteEndpoints() async throws {
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [BYOKMockURLProtocol.self]
+        let session = URLSession(configuration: configuration)
+        defer {
+            BYOKMockURLProtocol.handler = nil
+            session.invalidateAndCancel()
+        }
+
+        let recorder = DiscoveryRequestRecorder()
+        BYOKMockURLProtocol.handler = { request in
+            recorder.record(
+                path: request.url?.path ?? "",
+                authorization: request.value(forHTTPHeaderField: "Authorization"))
+            let data = Data(#"{"data":[{"id":"gemma4:cloud"},{"id":"gpt-4.1"}]}"#.utf8)
+            let response = HTTPURLResponse(
+                url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!
+            return (response, data)
+        }
+
+        let models = try await BYOKModelDiscovery.listModels(
+            endpoint: URL(string: "https://api.example.com/v1")!,
+            apiKey: "sk-remote",
+            session: session,
+            knownOllamaEndpoints: LoopbackOllamaRegistry())
+        XCTAssertEqual(models, ["gemma4:cloud", "gpt-4.1"])
+        XCTAssertEqual(recorder.snapshot().paths, ["/v1/models"])
+    }
+
+    func testBYOKModelDiscoveryIgnoresOversizedTagsOnLoopback() async throws {
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [BYOKMockURLProtocol.self]
+        let session = URLSession(configuration: configuration)
+        defer {
+            BYOKMockURLProtocol.handler = nil
+            session.invalidateAndCancel()
+        }
+
+        let registry = LoopbackOllamaRegistry()
+        let endpoint = URL(string: "http://127.0.0.1:11435/v1")!
+        BYOKMockURLProtocol.handler = { request in
+            if request.url?.path == "/api/tags" {
+                let oversized = Data(repeating: UInt8(ascii: "x"), count: 1_024)
+                let response = HTTPURLResponse(
+                    url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!
+                return (response, oversized)
+            }
+            let data = Data(#"{"data":[{"id":"local-model"},{"id":"gemma4:cloud"}]}"#.utf8)
+            let response = HTTPURLResponse(
+                url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!
+            return (response, data)
+        }
+
+        let models = try await BYOKModelDiscovery.listModels(
+            endpoint: endpoint,
+            apiKey: nil,
+            session: session,
+            maximumResponseBytes: 128,
+            knownOllamaEndpoints: registry)
+        XCTAssertEqual(models, ["local-model"])
+        XCTAssertFalse(registry.contains(endpoint: endpoint))
+    }
+}
+
+private final class DiscoveryRequestRecorder: @unchecked Sendable {
+    private let lock = NSLock()
+    private var paths: [String] = []
+    private var tagsAuthorizationHeaders: [String?] = []
+
+    func record(path: String, authorization: String?) {
+        lock.withLock {
+            paths.append(path)
+            if path == "/api/tags" {
+                tagsAuthorizationHeaders.append(authorization)
+            }
+        }
+    }
+
+    func snapshot() -> (paths: [String], tagsAuthorizationHeaders: [String?]) {
+        lock.withLock {
+            (paths, tagsAuthorizationHeaders)
         }
     }
 }
