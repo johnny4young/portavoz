@@ -176,6 +176,7 @@ final class BYOKReasoningCodecTests: XCTestCase {
         XCTAssertEqual(CompanionBYOKClient.standardAnswerMaxTokens, 400)
         XCTAssertEqual(CompanionBYOKClient.reasoningAnswerMaxTokens, 2_000)
         XCTAssertEqual(CompanionBYOKClient.tokenBudget(for: .standard), 400)
+        XCTAssertEqual(CompanionBYOKClient.tokenBudget(for: .standard.withExpandedReasoningBudget), 2_000)
         XCTAssertEqual(CompanionBYOKClient.tokenBudget(for: .reasoningCompatible), 2_000)
         XCTAssertEqual(
             CompanionBYOKClient.tokenBudget(for: .reasoningCompatible, standardMaxTokens: 3_000),
@@ -210,7 +211,8 @@ final class BYOKReasoningCodecTests: XCTestCase {
         for (label, payload) in standardPayloads {
             let counter = ExhaustionCounter()
             let gateway = ScriptedBYOKGateway(responses: [
-                DataEgressResponse(data: Data(payload.utf8), statusCode: 200)
+                DataEgressResponse(data: Data(payload.utf8), statusCode: 200),
+                DataEgressResponse(data: Data(payload.utf8), statusCode: 200),
             ])
             let client = CompanionBYOKClient(
                 endpoint: URL(string: "https://api.example.com/v1")!,
@@ -237,6 +239,12 @@ final class BYOKReasoningCodecTests: XCTestCase {
             }
             let count = await counter.value
             XCTAssertEqual(count, 1, label)
+            let bodies = try await gateway.recordedBodyData().map {
+                try XCTUnwrap(JSONSerialization.jsonObject(with: $0) as? [String: Any])
+            }
+            XCTAssertEqual(bodies.count, 2, label)
+            XCTAssertEqual(bodies.first?["max_tokens"] as? Int, CompanionBYOKClient.standardAnswerMaxTokens, label)
+            XCTAssertEqual(bodies.last?["max_tokens"] as? Int, CompanionBYOKClient.reasoningAnswerMaxTokens, label)
         }
 
         // Proxy-stripped usage under cached .reasoningCompatible variant.
@@ -316,6 +324,120 @@ final class BYOKReasoningCodecTests: XCTestCase {
             XCTAssertNotEqual(error as? IntelligenceError, .reasoningBudgetExhausted)
             XCTAssertTrue(error.localizedDescription.contains("only its reasoning"))
         }
+    }
+
+    func testMaxTokensReasoningModelRetriesOnceAtExpandedBudgetAndCachesWithoutNotice() async throws {
+        let cache = OpenAICompatibleRequestVariantCache()
+        let counter = ExhaustionCounter()
+        let endpoint = URL(string: "https://openrouter.example.com/v1")!
+        let gateway = ScriptedBYOKGateway(responses: [
+            DataEgressResponse(
+                data: Data(
+                    #"{"choices":[{"message":{"content":"","reasoning_content":"step 1..."},"finish_reason":"length"}]}"#
+                        .utf8),
+                statusCode: 200),
+            DataEgressResponse(
+                data: Data(
+                    #"{"choices":[{"message":{"content":"Use let for immutable bindings.","reasoning_content":"done"},"finish_reason":"stop"}]}"#
+                        .utf8),
+                statusCode: 200),
+            DataEgressResponse(
+                data: Data(
+                    #"{"choices":[{"message":{"content":"Actors isolate mutable state.","reasoning_content":"done"},"finish_reason":"stop"}]}"#
+                        .utf8),
+                statusCode: 200),
+        ])
+        let client = CompanionBYOKClient(
+            endpoint: endpoint,
+            model: "deepseek-r1",
+            apiKey: "sk-test",
+            gateway: gateway,
+            variantCache: cache
+        ).observingReasoningBudgetExhausted {
+            await counter.increment()
+        }
+        let context = CompanionDataEgressContext(
+            meetingID: MeetingID(),
+            consentSource: .companionBYOKSettings)
+
+        let first = try await client.completeCompanionQuestion(
+            system: "sys", user: "var vs let?", context: context)
+        XCTAssertEqual(first, "Use let for immutable bindings.")
+        let countAfterFirst = await counter.value
+        XCTAssertEqual(countAfterFirst, 0)
+
+        let second = try await client.completeCompanionQuestion(
+            system: "sys", user: "what is an actor?", context: context)
+        XCTAssertEqual(second, "Actors isolate mutable state.")
+        let countAfterSecond = await counter.value
+        XCTAssertEqual(countAfterSecond, 0)
+
+        let bodies = try await gateway.recordedBodyData().map {
+            try XCTUnwrap(JSONSerialization.jsonObject(with: $0) as? [String: Any])
+        }
+        XCTAssertEqual(bodies.count, 3)
+        XCTAssertEqual(bodies[0]["max_tokens"] as? Int, CompanionBYOKClient.standardAnswerMaxTokens)
+        XCTAssertNil(bodies[0]["max_completion_tokens"])
+        XCTAssertEqual(bodies[1]["max_tokens"] as? Int, CompanionBYOKClient.reasoningAnswerMaxTokens)
+        XCTAssertNil(bodies[1]["max_completion_tokens"])
+        XCTAssertEqual(bodies[2]["max_tokens"] as? Int, CompanionBYOKClient.reasoningAnswerMaxTokens)
+        XCTAssertNil(bodies[2]["max_completion_tokens"])
+    }
+
+    func testMaxTokensReasoningModelStillExhaustedAtExpandedBudgetThrowsAndNotifiesOnce() async throws {
+        let cache = OpenAICompatibleRequestVariantCache()
+        let counter = ExhaustionCounter()
+        let endpoint = URL(string: "https://ollama.example.com/v1")!
+        let exhausted = Data(
+            #"{"choices":[{"message":{"content":"","reasoning_content":"still thinking..."},"finish_reason":"length"}]}"#
+                .utf8)
+        let gateway = ScriptedBYOKGateway(responses: [
+            DataEgressResponse(data: exhausted, statusCode: 200),
+            DataEgressResponse(data: exhausted, statusCode: 200),
+            DataEgressResponse(data: exhausted, statusCode: 200),
+        ])
+        let client = CompanionBYOKClient(
+            endpoint: endpoint,
+            model: "qwen3:14b",
+            apiKey: "sk-test",
+            gateway: gateway,
+            variantCache: cache
+        ).observingReasoningBudgetExhausted {
+            await counter.increment()
+        }
+        let context = CompanionDataEgressContext(
+            meetingID: MeetingID(),
+            consentSource: .companionBYOKSettings)
+
+        do {
+            _ = try await client.completeCompanionQuestion(
+                system: "sys", user: "q1", context: context)
+            XCTFail("expected reasoningBudgetExhausted after expanded retry")
+        } catch let error as IntelligenceError {
+            XCTAssertEqual(error, .reasoningBudgetExhausted)
+        }
+        let countAfterFirst = await counter.value
+        XCTAssertEqual(countAfterFirst, 1)
+
+        // Cached expanded budget skips the 400-token round-trip on the next question.
+        do {
+            _ = try await client.completeCompanionQuestion(
+                system: "sys", user: "q2", context: context)
+            XCTFail("expected reasoningBudgetExhausted on cached expanded budget")
+        } catch let error as IntelligenceError {
+            XCTAssertEqual(error, .reasoningBudgetExhausted)
+        }
+        let countAfterSecond = await counter.value
+        XCTAssertEqual(countAfterSecond, 2)
+
+        let bodies = try await gateway.recordedBodyData().map {
+            try XCTUnwrap(JSONSerialization.jsonObject(with: $0) as? [String: Any])
+        }
+        XCTAssertEqual(bodies.count, 3)
+        guard bodies.count == 3 else { return }
+        XCTAssertEqual(bodies[0]["max_tokens"] as? Int, CompanionBYOKClient.standardAnswerMaxTokens)
+        XCTAssertEqual(bodies[1]["max_tokens"] as? Int, CompanionBYOKClient.reasoningAnswerMaxTokens)
+        XCTAssertEqual(bodies[2]["max_tokens"] as? Int, CompanionBYOKClient.reasoningAnswerMaxTokens)
     }
 
     func testBYOKReasoningBudgetNoticeStateMachineShowsOnceAndResets() {

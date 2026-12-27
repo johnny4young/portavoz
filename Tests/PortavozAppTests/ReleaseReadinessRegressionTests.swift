@@ -67,7 +67,7 @@ final class ReleaseReadinessRegressionTests: XCTestCase {
         let defaults = makeIsolatedDefaults().defaults
         defaults.set(true, forKey: BYOKSettings.companionEnabledKey)
         defaults.set("https://api.openai.com/v1", forKey: BYOKSettings.endpointKey)
-        defaults.set("o4-mini", forKey: BYOKSettings.modelKey)
+        defaults.set("o4-mini-notice-regression", forKey: BYOKSettings.modelKey)
         defaults.set("api.openai.com", forKey: BYOKSettings.apiKeyEndpointHostKey)
         let services = try AppServices(arguments: ["portavoz-app", "-use-temp-store"], defaults: defaults)
         try await services.secrets.set("sk-secret-openai", for: .byokAPIKey)
@@ -77,6 +77,7 @@ final class ReleaseReadinessRegressionTests: XCTestCase {
             #"{"choices":[{"message":{"content":"","reasoning":"thinking..."},"finish_reason":"length"}]}"#
                 .utf8)
         let gateway = AppScriptedBYOKGateway(responses: [
+            DataEgressResponse(data: exhaustedPayload, statusCode: 200),
             DataEgressResponse(data: exhaustedPayload, statusCode: 200),
             DataEgressResponse(data: exhaustedPayload, statusCode: 200),
             DataEgressResponse(data: exhaustedPayload, statusCode: 200)
@@ -111,6 +112,19 @@ final class ReleaseReadinessRegressionTests: XCTestCase {
         // Resetting (model/endpoint change) allows a new model to warn once again.
         services.resetBYOKReasoningBudgetNotice()
         _ = await companion.generate(request)
+        XCTAssertTrue(services.showBYOKReasoningBudgetNotice)
+    }
+
+    func testAppServicesReadsBYOKReasoningBudgetNoticeAfterInstallingUITestDefaults() throws {
+        let isolatedDefaults = makeIsolatedDefaults().defaults
+        let original = isolatedDefaults.volatileDomain(forName: UserDefaults.argumentDomain)
+        defer { isolatedDefaults.setVolatileDomain(original, forName: UserDefaults.argumentDomain) }
+        let services = try AppServices(
+            arguments: ["portavoz-app", "-use-temp-store"],
+            environment: [
+                UITestDefaults.environmentKey: #"{"byokReasoningBudgetNotice":"pending"}"#
+            ],
+            defaults: isolatedDefaults)
         XCTAssertTrue(services.showBYOKReasoningBudgetNotice)
     }
 

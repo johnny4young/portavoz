@@ -2620,11 +2620,16 @@ calls share `CompanionBYOKClient.standardAnswerMaxTokens` (400 tokens) across
 both `LiveCompanion` and `ProviderNeutralProvenanceCompanion`, while
 reasoning-compatible requests (`max_completion_tokens`, on 400 retry or cached
 variant reuse) expand to `CompanionBYOKClient.reasoningAnswerMaxTokens` (2,000
-tokens) with a 30-second default live request timeout. When a response hits the
+tokens) with a 30-second default live request timeout. When a `max_tokens`-accepting
+reasoning model (for example DeepSeek-R1, Qwen3, Ollama, LM Studio, or OpenRouter)
+exhausts its reasoning budget at a cap below 2,000 tokens, `CompanionBYOKClient`
+retries once at `reasoningAnswerMaxTokens` (2,000) and caches
+`expandedReasoningBudget` per `(endpoint, model)` on 2xx so subsequent questions
+skip the 400-token round-trip. When a response still hits the
 output-token cap (`finish_reason` or `done_reason` == `"length"`) without a
 visible answer — via a separate `reasoning`/`reasoning_content` field, an
 unclosed or empty-tail `<think>` block, OpenAI `completion_tokens_details.reasoning_tokens`,
-or blank content under the reasoning-compatible variant — the codec throws
+or blank content under an expanded-budget variant — the codec throws
 `IntelligenceError.reasoningBudgetExhausted`, provenance records
 `externalReasoningBudgetExhausted: true`, Apuntador falls back on-device, and
 Settings shows a one-time dismissible notice (`settings-byok-reasoning-notice`)

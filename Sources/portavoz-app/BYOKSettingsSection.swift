@@ -107,7 +107,7 @@ struct BYOKSettingsSection: View {
                     Label(
                         // swiftlint:disable:next line_length
                         "Your reasoning model hit the token limit before answering, so Apuntador used the on-device model. Try a faster model.",
-                        systemImage: "exclamationmark.triangle"
+                        systemImage: PVSymbol.warning
                     )
                     .font(.caption)
                     .foregroundStyle(PVDesign.caution)

@@ -13,14 +13,22 @@ public enum OpenAICompatibleTokenLimitField: String, Codable, Equatable, Sendabl
 public struct OpenAICompatibleRequestVariant: Equatable, Sendable {
     public let tokenLimitField: OpenAICompatibleTokenLimitField
     public let omitsTemperature: Bool
+    public let expandedReasoningBudget: Bool
 
-    public static let standard = Self(tokenLimitField: .maxTokens, omitsTemperature: false)
+    public static let standard = Self(
+        tokenLimitField: .maxTokens, omitsTemperature: false, expandedReasoningBudget: false)
     public static let reasoningCompatible = Self(
-        tokenLimitField: .maxCompletionTokens, omitsTemperature: true)
+        tokenLimitField: .maxCompletionTokens, omitsTemperature: true, expandedReasoningBudget: true)
 
-    public init(tokenLimitField: OpenAICompatibleTokenLimitField, omitsTemperature: Bool) {
+    public init(
+        tokenLimitField: OpenAICompatibleTokenLimitField,
+        omitsTemperature: Bool,
+        expandedReasoningBudget: Bool? = nil
+    ) {
         self.tokenLimitField = tokenLimitField
         self.omitsTemperature = omitsTemperature
+        self.expandedReasoningBudget = expandedReasoningBudget
+            ?? (tokenLimitField == .maxCompletionTokens)
     }
 }
 
@@ -497,7 +505,7 @@ public struct CompanionBYOKClient: Sendable {
     public let requestTimeout: TimeInterval
     private let apiKey: String
     private let gateway: any DataEgressGateway
-    private let variantCache: OpenAICompatibleRequestVariantCache
+    let variantCache: OpenAICompatibleRequestVariantCache
     private var reasoningBudgetExhaustedHandler: (@Sendable () async -> Void)?
 
     public init(
@@ -530,6 +538,26 @@ public struct CompanionBYOKClient: Sendable {
         DataEgressDestination(url: endpoint.appendingPathComponent("chat/completions"))
     }
 
+    func performCompanionRequest(
+        system: String,
+        user: String,
+        variant: OpenAICompatibleRequestVariant,
+        maxTokens: Int,
+        metadata: DataEgressRequest
+    ) async throws -> DataEgressResponse {
+        let networkRequest = try OpenAICompatibleChatCodec.urlRequest(
+            endpoint: endpoint,
+            model: model,
+            apiKey: apiKey,
+            system: system,
+            user: user,
+            temperature: variant.omitsTemperature ? nil : 0.3,
+            maxTokens: maxTokens,
+            tokenLimitField: variant.tokenLimitField,
+            timeoutInterval: requestTimeout)
+        return try await gateway.perform(networkRequest, metadata: metadata)
+    }
+
     func completeCompanionQuestion(
         system: String,
         user: String,
@@ -538,6 +566,7 @@ public struct CompanionBYOKClient: Sendable {
     ) async throws -> String {
         let initialVariant = variantCache.variant(for: endpoint, model: model)
         var effectiveVariant = initialVariant
+        var effectiveMaxTokens = Self.tokenBudget(for: initialVariant, standardMaxTokens: maxTokens)
         let metadata = DataEgressRequest(
             operation: .companionKnowledgeAnswer,
             destination: destination,
@@ -547,34 +576,19 @@ public struct CompanionBYOKClient: Sendable {
             providerDisclosure: DataEgressProviderDisclosure(
                 providerID: providerLabel,
                 modelID: model))
-        var networkRequest = try OpenAICompatibleChatCodec.urlRequest(
-            endpoint: endpoint,
-            model: model,
-            apiKey: apiKey,
-            system: system,
-            user: user,
-            temperature: initialVariant.omitsTemperature ? nil : 0.3,
-            maxTokens: Self.tokenBudget(for: initialVariant, standardMaxTokens: maxTokens),
-            tokenLimitField: initialVariant.tokenLimitField,
-            timeoutInterval: requestTimeout)
-        var response = try await gateway.perform(networkRequest, metadata: metadata)
+        var response = try await performCompanionRequest(
+            system: system, user: user, variant: initialVariant,
+            maxTokens: effectiveMaxTokens, metadata: metadata)
         if let retryVariant = OpenAICompatibleChatCodec.unsupportedParameterRetryVariant(
             statusCode: response.statusCode,
             data: response.data,
             current: initialVariant
         ) {
             effectiveVariant = retryVariant
-            networkRequest = try OpenAICompatibleChatCodec.urlRequest(
-                endpoint: endpoint,
-                model: model,
-                apiKey: apiKey,
-                system: system,
-                user: user,
-                temperature: retryVariant.omitsTemperature ? nil : 0.3,
-                maxTokens: Self.tokenBudget(for: retryVariant, standardMaxTokens: maxTokens),
-                tokenLimitField: retryVariant.tokenLimitField,
-                timeoutInterval: requestTimeout)
-            response = try await gateway.perform(networkRequest, metadata: metadata)
+            effectiveMaxTokens = Self.tokenBudget(for: retryVariant, standardMaxTokens: maxTokens)
+            response = try await performCompanionRequest(
+                system: system, user: user, variant: retryVariant,
+                maxTokens: effectiveMaxTokens, metadata: metadata)
             // Cache only after the server accepts the retried dialect.
             if (200..<300).contains(response.statusCode) {
                 variantCache.remember(retryVariant, for: endpoint, model: model)
@@ -584,8 +598,18 @@ public struct CompanionBYOKClient: Sendable {
             return try OpenAICompatibleChatCodec.answerContent(
                 data: response.data,
                 statusCode: response.statusCode,
-                isReasoningVariant: effectiveVariant == .reasoningCompatible)
+                isReasoningVariant: effectiveVariant.usesExpandedReasoningBudget)
         } catch IntelligenceError.reasoningBudgetExhausted {
+            if effectiveMaxTokens < Self.reasoningAnswerMaxTokens {
+                do {
+                    return try await retryWithExpandedReasoningBudget(
+                        system: system, user: user, variant: effectiveVariant,
+                        standardMaxTokens: maxTokens, metadata: metadata)
+                } catch IntelligenceError.reasoningBudgetExhausted {
+                    await reasoningBudgetExhaustedHandler?()
+                    throw IntelligenceError.reasoningBudgetExhausted
+                }
+            }
             await reasoningBudgetExhaustedHandler?()
             throw IntelligenceError.reasoningBudgetExhausted
         }

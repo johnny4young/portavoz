@@ -1,10 +1,24 @@
 import Foundation
+import PortavozCore
+
+extension OpenAICompatibleRequestVariant {
+    public var usesExpandedReasoningBudget: Bool {
+        expandedReasoningBudget || tokenLimitField == .maxCompletionTokens
+    }
+
+    public var withExpandedReasoningBudget: Self {
+        Self(
+            tokenLimitField: tokenLimitField,
+            omitsTemperature: omitsTemperature,
+            expandedReasoningBudget: true)
+    }
+}
 
 extension CompanionBYOKClient {
     /// Default output cap for standard Apuntador knowledge answers.
     public static let standardAnswerMaxTokens = 400
-    /// Expanded output cap for reasoning-compatible models whose hidden thinking
-    /// shares `max_completion_tokens` with the visible answer.
+    /// Expanded output cap for reasoning models whose thinking tokens share
+    /// the output token limit with the visible answer.
     public static let reasoningAnswerMaxTokens = 2_000
 
     /// Resolves the output token budget for a `/chat/completions` dialect.
@@ -13,12 +27,32 @@ extension CompanionBYOKClient {
         standardMaxTokens: Int = standardAnswerMaxTokens,
         reasoningMaxTokens: Int = reasoningAnswerMaxTokens
     ) -> Int {
-        switch variant.tokenLimitField {
-        case .maxTokens:
+        guard variant.usesExpandedReasoningBudget else {
             return standardMaxTokens
-        case .maxCompletionTokens:
-            return max(standardMaxTokens, reasoningMaxTokens)
         }
+        return max(standardMaxTokens, reasoningMaxTokens)
+    }
+
+    func retryWithExpandedReasoningBudget(
+        system: String,
+        user: String,
+        variant: OpenAICompatibleRequestVariant,
+        standardMaxTokens: Int,
+        metadata: DataEgressRequest
+    ) async throws -> String {
+        let expandedVariant = variant.withExpandedReasoningBudget
+        let expandedMaxTokens = Self.tokenBudget(
+            for: expandedVariant, standardMaxTokens: standardMaxTokens)
+        let retryResponse = try await performCompanionRequest(
+            system: system, user: user, variant: expandedVariant,
+            maxTokens: expandedMaxTokens, metadata: metadata)
+        if (200..<300).contains(retryResponse.statusCode) {
+            variantCache.remember(expandedVariant, for: endpoint, model: model)
+        }
+        return try OpenAICompatibleChatCodec.answerContent(
+            data: retryResponse.data,
+            statusCode: retryResponse.statusCode,
+            isReasoningVariant: true)
     }
 }
 

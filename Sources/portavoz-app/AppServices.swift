@@ -321,12 +321,12 @@ final class AppServices {
         modelIdleReleaseScheduler: AppModelIdleReleaseScheduler = .init()
     ) throws {
         self.defaults = defaults
-        showBYOKReasoningBudgetNotice = BYOKSettings.shouldShowReasoningBudgetNotice(in: defaults)
         let storagePolicy = Self.prepareStoragePolicy(
             arguments: arguments,
             environment: environment,
             override: storagePolicy,
             defaults: defaults)
+        showBYOKReasoningBudgetNotice = BYOKSettings.shouldShowReasoningBudgetNotice(in: defaults)
         self.modelMemoryPreferences = modelMemoryPreferences ?? AppModelMemoryPreferences(defaults: defaults)
         self.modelIdleReleaseScheduler = modelIdleReleaseScheduler
         recording = RecordingController(defaults: defaults)
