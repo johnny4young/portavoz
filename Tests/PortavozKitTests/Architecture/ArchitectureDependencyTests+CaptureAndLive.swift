@@ -14,8 +14,7 @@ extension ArchitectureDependencyTests {
             of: "Sources/portavoz-app/AppServices+StartRecording.swift")
         let relay = try Self.contents(
             of: "Sources/portavoz-app/RecordingLevelRelay.swift")
-        let controller = try Self.contents(
-            of: "Sources/portavoz-app/RecordingController.swift")
+        let controller = try Self.recordingControllerContents()
 
         XCTAssertTrue(core.contains(
             "public struct PersistedAudioLevel: Equatable, Sendable"))
@@ -107,8 +106,7 @@ extension ArchitectureDependencyTests {
         XCTAssertFalse(toolbar.contains("liveVoices"))
         XCTAssertFalse(hud.contains("liveVoices"))
         XCTAssertTrue(hud.contains("RecordingHUDSpeaker(controller: controller)"))
-        let controller = try Self.contents(
-            of: "Sources/portavoz-app/RecordingController.swift")
+        let controller = try Self.recordingControllerContents()
         let levels = try XCTUnwrap(controller.range(of: "func applyRecordingLevels("))
         let levelsBody = controller[levels.lowerBound...].prefix(1_200)
         XCTAssertTrue(levelsBody.contains("liveVoices.setYouSpeaking("))
@@ -124,8 +122,7 @@ extension ArchitectureDependencyTests {
             of: "Sources/portavoz-app/LiveTranslation.swift")
         let wakeHub = try Self.contents(
             of: "Sources/portavoz-app/LiveTranslationWakeHub.swift")
-        let controller = try Self.contents(
-            of: "Sources/portavoz-app/RecordingController.swift")
+        let controller = try Self.recordingControllerContents()
         let translationAdapter = try Self.contents(
             of: "Sources/portavoz-app/RecordingController+LiveTranslation.swift")
         let stressGate = try Self.contents(
@@ -183,8 +180,7 @@ extension ArchitectureDependencyTests {
     func testLiveCompanionGenerationIsRecordingScopedAndBounded() throws {
         let coordinator = try Self.contents(
             of: "Sources/portavoz-app/LiveCompanionWorkCoordinator.swift")
-        let controller = try Self.contents(
-            of: "Sources/portavoz-app/RecordingController.swift")
+        let controller = try Self.recordingControllerContents()
         let detection = try Self.contents(
             of: "Sources/portavoz-app/RecordingController+CompanionDetection.swift")
         let stressGate = try Self.contents(
@@ -243,8 +239,7 @@ extension ArchitectureDependencyTests {
             of: "Sources/portavoz-app/LiveSummaryWindowPolicy.swift")
         let checkpoint = try Self.contents(
             of: "Sources/IntelligenceKit/DeterministicLiveSummary.swift")
-        let controller = try Self.contents(
-            of: "Sources/portavoz-app/RecordingController.swift")
+        let controller = try Self.recordingControllerContents()
         let appProviders = try Self.contents(
             of: "Sources/portavoz-app/AppServices+Application.swift")
         let resourceGovernor = try Self.contents(
@@ -446,8 +441,7 @@ extension ArchitectureDependencyTests {
             of: "Sources/IntelligenceKit/TurnEndpointPolicy.swift")
         // Detection lives in its own extension file; card-state mutation
         // stays in the main file behind recordCompanionOutcome.
-        let mainController = try Self.contents(
-            of: "Sources/portavoz-app/RecordingController.swift")
+        let mainController = try Self.recordingControllerContents()
         let detectionController = try Self.contents(
             of: "Sources/portavoz-app/RecordingController+CompanionDetection.swift")
         let controller = mainController + detectionController
@@ -511,8 +505,7 @@ extension ArchitectureDependencyTests {
         let core = try Self.contents(of: "Sources/PortavozCore/FailureCategory.swift")
         let start = try Self.contents(of: "Sources/ApplicationKit/StartRecording.swift")
         let stop = try Self.contents(of: "Sources/ApplicationKit/StopRecording.swift")
-        let controller = try Self.contents(
-            of: "Sources/portavoz-app/RecordingController.swift")
+        let controller = try Self.recordingControllerContents()
 
         for category in [
             "critical", "recoverable", "degradable", "external", "destructive",
@@ -540,8 +533,7 @@ extension ArchitectureDependencyTests {
             of: "Sources/portavoz-app/RecordingInterviewAssistModel.swift")
         let view = try Self.contents(
             of: "Sources/portavoz-app/RecordingInterviewAssistView.swift")
-        let controller = try Self.contents(
-            of: "Sources/portavoz-app/RecordingController.swift")
+        let controller = try Self.recordingControllerContents()
         let router = try Self.contents(
             of: "Sources/portavoz-app/AppSelectedAskMeetingAnswering.swift")
         let uiTest = try Self.contents(

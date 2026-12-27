@@ -180,7 +180,7 @@ extension AppServices {
                 teamID: draft.teamID,
                 secrets: secrets,
                 gateway: URLSessionDataEgressGateway(
-                    session: AppGitHubIssueNetworkPolicy.makeSession(),
+                    session: AppGitHubIssueNetworkPolicy.sharedSession,
                     receiptRecorder: store,
                     makeEventID: { eventID }))
         }

@@ -144,7 +144,7 @@ extension AppServices {
                 repository: draft.repository,
                 secrets: secrets,
                 gateway: URLSessionDataEgressGateway(
-                    session: AppGitHubIssueNetworkPolicy.makeSession(),
+                    session: AppGitHubIssueNetworkPolicy.sharedSession,
                     receiptRecorder: store,
                     makeEventID: { eventID }))
         }
@@ -161,6 +161,9 @@ extension AppServices {
 enum AppGitHubIssueNetworkPolicy {
     static let requestTimeout: TimeInterval = 15
     static let resourceTimeout: TimeInterval = 20
+    /// Reused across issue-skill publishes and status checks so ephemeral
+    /// sessions are not allocated and leaked per request.
+    static let sharedSession: URLSession = makeSession()
 
     static func makeSession() -> URLSession {
         let configuration = URLSessionConfiguration.ephemeral

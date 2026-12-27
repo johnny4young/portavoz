@@ -30,6 +30,8 @@ struct PlaybackCheckpointTracker {
     /// Where the current unfocused listening began; nil while a voice is focused.
     private var runStart: TimeInterval?
 
+    var hasPendingSeekSettle: Bool { hasPlayed && seekAt != nil }
+
     mutating func didPlay(at now: TimeInterval, from position: TimeInterval) {
         if !hasPlayed { lastCheckpointAt = now }
         hasPlayed = true

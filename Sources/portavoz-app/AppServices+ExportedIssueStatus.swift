@@ -37,7 +37,7 @@ extension AppServices {
         return AppExportedIssueStatusFetcher(
             secrets: secrets,
             gateway: URLSessionDataEgressGateway(
-                session: AppGitHubIssueNetworkPolicy.makeSession(),
+                session: AppGitHubIssueNetworkPolicy.sharedSession,
                 receiptRecorder: store))
     }
 }

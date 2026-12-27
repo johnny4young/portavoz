@@ -21,8 +21,12 @@ public actor SemanticCorpusIndexingCoordinator {
     private struct Flight {
         let id: UUID
         let demand: Demand
-        let task: Task<SemanticCorpusIndexingResult, Error>
-        var waiters: Set<UUID>
+        let task: Task<Void, Never>
+        var waiters: [UUID: CheckedContinuation<SemanticCorpusIndexingResult, Error>]
+        var drainingWaiter: CheckedContinuation<SemanticCorpusIndexingResult, Error>?
+        var isCancelling = false
+        var cancelledBeforeRegister: Set<UUID>
+        var completed: Result<SemanticCorpusIndexingResult, Error>?
     }
 
     private let operation: IndexSemanticCorpus
@@ -67,6 +71,11 @@ public actor SemanticCorpusIndexingCoordinator {
 
         var result = SemanticCorpusIndexingResult.empty
         while let flight = active {
+            if flight.isCancelling {
+                await flight.task.value
+                try Task.checkCancellation()
+                continue
+            }
             result += try await awaitFlight(flight)
             try Task.checkCancellation()
             if flight.demand.isComplete {
@@ -84,24 +93,36 @@ public actor SemanticCorpusIndexingCoordinator {
         demand: Demand,
         using embedder: any SemanticTextEmbedding
     ) async throws -> SemanticCorpusIndexingResult {
+        let flightID = UUID()
         let operation = operation
         let task = Task(priority: .utility) {
-            switch demand {
-            case .bounded(let limit):
-                try await operation.nextBatch(
-                    using: embedder,
-                    limit: limit)
-            case .complete(let batchSize):
-                try await operation.all(
-                    using: embedder,
-                    batchSize: batchSize)
+            let outcome: Result<SemanticCorpusIndexingResult, Error>
+            do {
+                let result: SemanticCorpusIndexingResult
+                switch demand {
+                case .bounded(let limit):
+                    result = try await operation.nextBatch(
+                        using: embedder,
+                        limit: limit)
+                case .complete(let batchSize):
+                    result = try await operation.all(
+                        using: embedder,
+                        batchSize: batchSize)
+                }
+                outcome = .success(result)
+            } catch {
+                outcome = .failure(error)
             }
+            self.finishFlight(id: flightID, outcome: outcome)
         }
         let flight = Flight(
-            id: UUID(),
+            id: flightID,
             demand: demand,
             task: task,
-            waiters: [])
+            waiters: [:],
+            drainingWaiter: nil,
+            cancelledBeforeRegister: [],
+            completed: nil)
         active = flight
         return try await awaitFlight(flight)
     }
@@ -109,27 +130,52 @@ public actor SemanticCorpusIndexingCoordinator {
     private func awaitFlight(
         _ flight: Flight
     ) async throws -> SemanticCorpusIndexingResult {
-        let waiterID = UUID()
+        try Task.checkCancellation()
         guard active?.id == flight.id else { return .empty }
-        active?.waiters.insert(waiterID)
+        let waiterID = UUID()
 
-        do {
-            let result = try await withTaskCancellationHandler {
-                try await flight.task.value
-            } onCancel: {
-                Task {
-                    await self.cancelWaiter(
-                        waiterID,
-                        flightID: flight.id)
-                }
+        return try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { continuation in
+                registerWaiter(
+                    waiterID,
+                    flightID: flight.id,
+                    continuation: continuation)
             }
-            completeWaiter(waiterID, flightID: flight.id)
-            try Task.checkCancellation()
-            return result
-        } catch {
-            completeWaiter(waiterID, flightID: flight.id)
-            throw error
+        } onCancel: {
+            Task {
+                await self.cancelWaiter(waiterID, flightID: flight.id)
+            }
         }
+    }
+
+    private func registerWaiter(
+        _ waiterID: UUID,
+        flightID: UUID,
+        continuation: CheckedContinuation<SemanticCorpusIndexingResult, Error>
+    ) {
+        guard var flight = active, flight.id == flightID else {
+            continuation.resume(returning: .empty)
+            return
+        }
+        if let completed = flight.completed {
+            continuation.resume(with: completed)
+            return
+        }
+        let cancelled = Task.isCancelled || flight.cancelledBeforeRegister.remove(waiterID) != nil
+        if cancelled {
+            if flight.waiters.isEmpty, !flight.isCancelling {
+                flight.isCancelling = true
+                flight.drainingWaiter = continuation
+                active = flight
+                flight.task.cancel()
+            } else {
+                active = flight
+                continuation.resume(throwing: CancellationError())
+            }
+            return
+        }
+        flight.waiters[waiterID] = continuation
+        active = flight
     }
 
     private func cancelWaiter(
@@ -137,19 +183,36 @@ public actor SemanticCorpusIndexingCoordinator {
         flightID: UUID
     ) {
         guard var flight = active, flight.id == flightID else { return }
-        flight.waiters.remove(waiterID)
-        active = flight
-        if flight.waiters.isEmpty {
+        guard let continuation = flight.waiters.removeValue(forKey: waiterID) else {
+            flight.cancelledBeforeRegister.insert(waiterID)
+            active = flight
+            return
+        }
+        if flight.waiters.isEmpty, !flight.isCancelling {
+            // Last waiter left: cancel the flight and wait for teardown so
+            // `active` is cleared before returning CancellationError.
+            flight.isCancelling = true
+            flight.drainingWaiter = continuation
+            active = flight
             flight.task.cancel()
+        } else {
+            // Other waiters remain: resume only this cancelled waiter now so it
+            // does not block behind the ongoing shared backfill.
+            active = flight
+            continuation.resume(throwing: CancellationError())
         }
     }
 
-    private func completeWaiter(
-        _ waiterID: UUID,
-        flightID: UUID
+    private func finishFlight(
+        id flightID: UUID,
+        outcome: Result<SemanticCorpusIndexingResult, Error>
     ) {
         guard var flight = active, flight.id == flightID else { return }
-        flight.waiters.remove(waiterID)
+        flight.completed = outcome
         active = nil
+        for continuation in flight.waiters.values {
+            continuation.resume(with: outcome)
+        }
+        flight.drainingWaiter?.resume(throwing: CancellationError())
     }
 }

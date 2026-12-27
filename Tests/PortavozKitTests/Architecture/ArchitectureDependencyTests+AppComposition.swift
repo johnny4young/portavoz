@@ -63,8 +63,7 @@ final class ArchitectureAppCompositionTests: ArchitectureDependencyTestCase {
             of: "Sources/IntelligenceKit/ProactiveMeetingAssist.swift")
         let model = try Self.contents(
             of: "Sources/portavoz-app/RecordingProactiveAssistModel.swift")
-        let controller = try Self.contents(
-            of: "Sources/portavoz-app/RecordingController.swift")
+        let controller = try Self.recordingControllerContents()
         let controllerState = try Self.contents(
             of: "Sources/portavoz-app/RecordingControllerState.swift")
         let detection = try Self.contents(
@@ -271,8 +270,7 @@ final class ArchitectureAppCompositionTests: ArchitectureDependencyTestCase {
     }
 
     func testAppRecordingStopEntersThroughApplicationKit() throws {
-        let controller = try Self.contents(
-            of: "Sources/portavoz-app/RecordingController.swift")
+        let controller = try Self.recordingControllerContents()
 
         XCTAssertTrue(controller.contains("services.stopRecording.execute"))
         XCTAssertFalse(controller.contains("services.store.installCapturedSnapshot"))
@@ -281,8 +279,7 @@ final class ArchitectureAppCompositionTests: ArchitectureDependencyTestCase {
     }
 
     func testAppRecordingStartEntersThroughApplicationKit() throws {
-        let controller = try Self.contents(
-            of: "Sources/portavoz-app/RecordingController.swift")
+        let controller = try Self.recordingControllerContents()
         let adapter = try Self.contents(
             of: "Sources/portavoz-app/AppServices+StartRecording.swift")
 

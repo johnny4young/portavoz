@@ -1,5 +1,5 @@
 import AVFoundation
-import ApplicationKit
+@testable import ApplicationKit
 import Foundation
 import os
 import PortavozCore
@@ -198,6 +198,41 @@ final class MeetingAudioWorkflowTests: XCTestCase {
         XCTAssertFalse(
             unchangedMutated.withLock { $0 },
             "periodic playback sync must not notify observers of unchanged properties")
+    }
+
+    func testSynchronizationLoopRunsOnlyWhilePlayingOrSettlingSeek() async throws {
+        let fixture = try MeetingAudioWorkflowFixture()
+        defer { fixture.remove() }
+        let prepared = try await PrepareMeetingPlayback(
+            resolver: fixture.resolver, compressionAdmission: AllowAudioCompression()
+        ).execute(PrepareMeetingPlaybackRequest(relativeAudioDirectory: "Audio/meeting", segments: []))
+        let session = try XCTUnwrap(prepared).session
+        defer { session.invalidate() }
+
+        XCTAssertFalse(
+            session.isSynchronizationLoopActive,
+            "paused session should not poll before playback begins")
+
+        session.play()
+        XCTAssertTrue(session.isSynchronizationLoopActive)
+
+        session.pause()
+        XCTAssertFalse(
+            session.isSynchronizationLoopActive,
+            "pausing without a pending seek should stop periodic wakeups")
+
+        var settledCheckpoints: [PlaybackCheckpoint] = []
+        session.onCheckpoint = { settledCheckpoints.append($0) }
+        session.seek(to: 0.4)
+        XCTAssertTrue(
+            session.isSynchronizationLoopActive,
+            "seeking after playback should keep polling until the seek checkpoint settles")
+
+        try await Task.sleep(for: .milliseconds(1_250))
+        XCTAssertFalse(
+            session.isSynchronizationLoopActive,
+            "polling should stop once the paused seek checkpoint has settled")
+        XCTAssertTrue(settledCheckpoints.contains { abs($0.seconds - 0.4) < 0.05 && !$0.isHeard })
     }
 
     private func assertMatchedWorkload(

@@ -40,10 +40,12 @@ public extension MeetingAudioChannelResolving {
 @Observable
 public final class MeetingPlaybackSession {
     private let player: MeetingPlayer
-    private var synchronizationTask: Task<Void, Never>?
+    @ObservationIgnored nonisolated(unsafe) private var synchronizationTask: Task<Void, Never>?
     private var checkpoints = PlaybackCheckpointTracker()
     private var seenEndCount = 0
     private var lastCheckpoint: PlaybackCheckpoint?
+
+    var isSynchronizationLoopActive: Bool { synchronizationTask != nil }
 
     public private(set) var currentTime: TimeInterval
     public private(set) var duration: TimeInterval
@@ -86,18 +88,10 @@ public final class MeetingPlaybackSession {
         canClearPlayback = player.canClearPlayback
         clearPlayback = player.clearPlayback
         seenEndCount = player.playedToEndCount
-        synchronizationTask = Task { [weak self] in
-            while !Task.isCancelled {
-                do {
-                    try await Task.sleep(for: .milliseconds(200))
-                } catch {
-                    return
-                }
-                guard let self else { return }
-                self.synchronize()
-            }
-        }
+        updateSynchronizationLoop()
     }
+
+    deinit { synchronizationTask?.cancel() }
 
     public func play() {
         player.play()
@@ -213,6 +207,23 @@ public final class MeetingPlaybackSession {
         if reachedEnd { isHeard = checkpoints.finishRun(duration: duration) }
         if checkpoints.shouldCheckpoint(isPlaying: isPlaying, reachedEnd: reachedEnd, at: uptime()) {
             emit(PlaybackCheckpoint(seconds: reachedEnd ? 0 : currentTime, isHeard: isHeard))
+        }
+        updateSynchronizationLoop()
+    }
+
+    private func updateSynchronizationLoop() {
+        guard isPlaying || checkpoints.hasPendingSeekSettle else {
+            synchronizationTask?.cancel()
+            synchronizationTask = nil
+            return
+        }
+        guard synchronizationTask == nil else { return }
+        synchronizationTask = Task { [weak self] in
+            while !Task.isCancelled {
+                guard (try? await Task.sleep(for: .milliseconds(200))) != nil,
+                      let self else { return }
+                self.synchronize()
+            }
         }
     }
 
