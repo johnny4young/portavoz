@@ -22,6 +22,103 @@ final class DynamicProcessTapTests: XCTestCase {
             "the raw helper ID alone never proves Safari")
     }
 
+    func testDiaArcCoreHelperIsAttributedToDiaWithoutAffectingArc() {
+        let helper = "company.thebrowser.browser.helper"
+        let renderer = "company.thebrowser.browser.helper.renderer"
+        XCTAssertEqual(
+            AudioProcessCatalog.owningBundleID(of: helper, responsible: { "company.thebrowser.dia" }),
+            "company.thebrowser.dia.helper")
+        XCTAssertEqual(
+            AudioProcessCatalog.owningBundleID(of: renderer, responsible: { "company.thebrowser.dia" }),
+            "company.thebrowser.dia.helper.renderer")
+        XCTAssertEqual(
+            AudioProcessCatalog.owningBundleID(of: helper, responsible: { "company.thebrowser.Browser" }),
+            helper,
+            "Arc's own helpers must remain Arc's")
+        XCTAssertEqual(
+            AudioProcessCatalog.owningBundleID(of: helper, responsible: { nil }),
+            helper,
+            "unknown owner keeps existing Arc fallback")
+        XCTAssertEqual(
+            AudioProcessCatalog.owningBundleID(
+                of: "company.thebrowser.Browser", responsible: { "company.thebrowser.dia" }),
+            "company.thebrowser.Browser")
+    }
+
+    func testRebuildDelayUsesLongerSettleWindowOnlyForProcessJoin() {
+        XCTAssertEqual(
+            ProcessTapSource.rebuildDelay(for: .processJoined),
+            AudioRouteTransitionTiming.processJoinSettleDelay)
+        for reason: CaptureDiscontinuityReason in [
+            .routeChange, .globalSwitch, .recovery, .initialOffset, .clockJump, .unknown
+        ] {
+            XCTAssertEqual(
+                ProcessTapSource.rebuildDelay(for: reason),
+                AudioRouteTransitionTiming.settleDelay,
+                "\(reason)")
+        }
+    }
+
+    func testMergedRebuildReasonPreservesHigherPriorityAcrossAllPairs() {
+        let ordered: [CaptureDiscontinuityReason] = [
+            .recovery, .globalSwitch, .routeChange, .processJoined, .initialOffset, .clockJump, .unknown
+        ]
+        for reason in ordered {
+            XCTAssertEqual(ProcessTapSource.mergedRebuildReason(current: nil, incoming: reason), reason)
+            XCTAssertEqual(ProcessTapSource.mergedRebuildReason(current: reason, incoming: reason), reason)
+        }
+        let strictlyHigherPairs: [(CaptureDiscontinuityReason, CaptureDiscontinuityReason)] = [
+            (.recovery, .globalSwitch),
+            (.recovery, .routeChange),
+            (.recovery, .processJoined),
+            (.recovery, .initialOffset),
+            (.globalSwitch, .routeChange),
+            (.globalSwitch, .processJoined),
+            (.globalSwitch, .clockJump),
+            (.routeChange, .processJoined),
+            (.routeChange, .unknown),
+            (.processJoined, .initialOffset),
+            (.processJoined, .clockJump),
+            (.processJoined, .unknown)
+        ]
+        for (higher, lower) in strictlyHigherPairs {
+            XCTAssertEqual(
+                ProcessTapSource.mergedRebuildReason(current: higher, incoming: lower), higher,
+                "\(higher) beats \(lower)")
+            XCTAssertEqual(
+                ProcessTapSource.mergedRebuildReason(current: lower, incoming: higher), higher,
+                "\(higher) upgrades \(lower)")
+        }
+        // Equal-priority non-rebuild reasons resolve to incoming.
+        XCTAssertEqual(
+            ProcessTapSource.mergedRebuildReason(current: .initialOffset, incoming: .clockJump),
+            .clockJump)
+        XCTAssertEqual(
+            ProcessTapSource.mergedRebuildReason(current: .clockJump, incoming: .unknown),
+            .unknown)
+    }
+
+    func testShouldRescheduleRebuildSuppressesOnlyProcessJoinedBehindHigherPriority() {
+        for higher: CaptureDiscontinuityReason in [.routeChange, .globalSwitch, .recovery] {
+            XCTAssertFalse(
+                ProcessTapSource.shouldRescheduleRebuild(current: higher, incoming: .processJoined),
+                "processJoined must not cancel or reset retries for \(higher)")
+        }
+        XCTAssertTrue(ProcessTapSource.shouldRescheduleRebuild(current: .recovery, incoming: .routeChange))
+        XCTAssertTrue(ProcessTapSource.shouldRescheduleRebuild(current: .recovery, incoming: .globalSwitch))
+        XCTAssertTrue(ProcessTapSource.shouldRescheduleRebuild(current: .globalSwitch, incoming: .routeChange))
+        for incoming: CaptureDiscontinuityReason in [
+            .processJoined, .routeChange, .globalSwitch, .recovery
+        ] {
+            XCTAssertTrue(
+                ProcessTapSource.shouldRescheduleRebuild(current: nil, incoming: incoming),
+                "nil -> \(incoming)")
+            XCTAssertTrue(
+                ProcessTapSource.shouldRescheduleRebuild(current: .processJoined, incoming: incoming),
+                "processJoined -> \(incoming)")
+        }
+    }
+
     func testAProcessJoinsOnceItIsRegisteredWithCoreAudio() {
         let tap = ProcessTapSource(processIDs: [101, 102])
         var registered: [pid_t: AudioObjectID] = [101: 1]

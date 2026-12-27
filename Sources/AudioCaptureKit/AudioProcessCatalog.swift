@@ -90,12 +90,24 @@ public enum AudioProcessCatalog {
     /// Safari plays audio from `com.apple.WebKit.GPU`, and so does every app
     /// with a web view. Only Safari's own process counts as Safari; another
     /// app's, or one whose owner is unknown, is nil and never tapped.
+    /// Dia embeds `ArcCore.framework`, so its helpers report
+    /// `company.thebrowser.browser.helper*`; attribute them to Dia when macOS
+    /// holds Dia responsible.
     static func owningBundleID(
         of bundleID: String,
         responsible: () -> String?
     ) -> String? {
-        guard bundleID.lowercased() == "com.apple.webkit.gpu" else { return bundleID }
-        return responsible() == "com.apple.Safari" ? "com.apple.Safari" : nil
+        let lowered = bundleID.lowercased()
+        if lowered == "com.apple.webkit.gpu" {
+            return responsible() == "com.apple.Safari" ? "com.apple.Safari" : nil
+        }
+        let arcHelperPrefix = "company.thebrowser.browser."
+        if lowered.hasPrefix(arcHelperPrefix),
+           let owner = responsible(),
+           owner.lowercased() == "company.thebrowser.dia" {
+            return "company.thebrowser.dia.\(bundleID.dropFirst(arcHelperPrefix.count))"
+        }
+        return bundleID
     }
 
     /// The app macOS holds responsible for a process. WebKit's processes are

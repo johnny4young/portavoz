@@ -330,26 +330,30 @@ Unmarked producers retain `CaptionCoalescer.trimOverlap` and its literal-repeat
 trade-off. Apple range previews keep their own authority; this contract does not
 silently change another engine, add speech admission or promise awaitable cleanup.
 
-### Chat calls that start mid-recording are not tapped
+### Global fallback does not dynamically update chat exclusions
 
-The per-app system tap decides once, at Start, which messaging-first apps
-(WhatsApp, Signal, Telegram, Loom, Lark/Feishu, Gather) are in a call. A chat
-call answered after Start is therefore missing from "Them" for that recording,
-and a chat helper process spawned after Start is not in a global fallback tap's
-exclusion list. Re-evaluating the tap when a messaging app starts using the
-microphone mid-recording needs a generation-fenced tap rebuild on the existing
-rebuild queue and field evidence that the rebuild gap stays aligned.
+Per-app taps now admit late-opening meeting-first apps and late browser or
+messaging-first calls mid-recording (once a browser or chat app uses the
+microphone), and preserve already-admitted chat apps when switching to global
+capture. However, when a recording starts in global-fallback mode (no recognized
+app running at Start), chat exclusions are still decided once at Start: a chat
+call answered later or a chat helper process spawned after Start does not
+dynamically update the global tap's exclusion list.
 
 ### Per-app capture joined after Start awaits field evidence
 
-Processes of the apps selected at Start join the tap mid-recording, but an app
-launched after Start does not, and Start still fails when none of the open
-meeting apps has reached Core Audio yet. The aggregate device uses
-`kAudioAggregateDeviceTapAutoStartKey`, whose documentation says the device
-waits for the first tapped audio; a recording that starts in silence must prove
-on real hardware that `system.caf` still lines up with `microphone.caf` and
-that the silence notice appears. Rebuild gaps under half a second are not
-padded, so several late helpers can add up to a small offset.
+Both late helpers of Start-time apps and newly opened meeting apps, browsers
+(including Dia, Vivaldi, Opera, and Comet), and microphone-active chat calls now
+join an active per-app tap mid-recording on the serialized rebuild queue with a
+0.5 s process-join settle window, and update the live tapped-apps list. Start
+still fails when none of the open meeting apps has reached Core Audio yet. The
+aggregate device uses `kAudioAggregateDeviceTapAutoStartKey`, whose
+documentation says the device waits for the first tapped audio; a recording that
+starts in silence and late-joining calls over Bluetooth (AirPods HFP) with Zoom,
+Dia, Vivaldi, Opera, and Comet still require real-hardware verification that
+`system.caf` stays aligned with `microphone.caf` and that the silence notice
+behaves as expected. Rebuild gaps under half a second are not padded, so several
+late helpers can add up to a small offset.
 
 ### Upstream FluidAudio 0.18.7 matched public evidence and remaining field gates
 

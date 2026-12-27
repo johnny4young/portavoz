@@ -149,6 +149,7 @@ public final class ProcessTapSource: RecoverableAudioCaptureSource,
             // aggregate device, or IOProc must release the partial graph
             // before the caller retries.
             routeTransitions.deactivate()
+            pendingRebuildReason = nil
             removeOutputDeviceListener()
             removeProcessListListener()
             destroyGraph()
@@ -170,7 +171,6 @@ public final class ProcessTapSource: RecoverableAudioCaptureSource,
     /// build it pins `streamSampleRate`; later builds resample to it.
     private func buildGraph() throws {
         let reason = pendingRebuildReason
-        pendingRebuildReason = nil
         let generation = beginCaptureGeneration(reason: reason)
         guard let continuation else { return }
 
@@ -235,6 +235,39 @@ public final class ProcessTapSource: RecoverableAudioCaptureSource,
         try check(status, "AudioDeviceCreateIOProcIDWithBlock")
         ioProcID = procID
         try check(AudioDeviceStart(aggregate, procID), "AudioDeviceStart")
+        pendingRebuildReason = nil
+    }
+
+    static func rebuildPriority(for reason: CaptureDiscontinuityReason) -> Int {
+        switch reason {
+        case .recovery: 4
+        case .globalSwitch: 3
+        case .routeChange: 2
+        case .processJoined: 1
+        case .initialOffset, .clockJump, .unknown: 0
+        }
+    }
+
+    static func mergedRebuildReason(
+        current: CaptureDiscontinuityReason?,
+        incoming: CaptureDiscontinuityReason
+    ) -> CaptureDiscontinuityReason {
+        guard let current else { return incoming }
+        return rebuildPriority(for: current) > rebuildPriority(for: incoming) ? current : incoming
+    }
+
+    static func shouldRescheduleRebuild(
+        current: CaptureDiscontinuityReason?,
+        incoming: CaptureDiscontinuityReason
+    ) -> Bool {
+        !(incoming == .processJoined
+            && current.map { rebuildPriority(for: $0) > rebuildPriority(for: .processJoined) } ?? false)
+    }
+
+    static func rebuildDelay(for reason: CaptureDiscontinuityReason) -> TimeInterval {
+        reason == .processJoined
+            ? AudioRouteTransitionTiming.processJoinSettleDelay
+            : AudioRouteTransitionTiming.settleDelay
     }
 
     /// Rebuilds the tap graph on the new default output. Runs serialized so a
@@ -242,15 +275,22 @@ public final class ProcessTapSource: RecoverableAudioCaptureSource,
     /// device isn't ready yet.
     private func requestRebuild(reason: CaptureDiscontinuityReason) {
         rebuildQueue.async { [weak self] in
-            guard let self, let ticket = self.routeTransitions.request() else {
+            guard let self else { return }
+            guard Self.shouldRescheduleRebuild(
+                current: self.pendingRebuildReason,
+                incoming: reason
+            ) else {
                 return
             }
-            if self.pendingRebuildReason != .recovery {
-                self.pendingRebuildReason = reason
+            guard let ticket = self.routeTransitions.request() else {
+                return
             }
+            self.pendingRebuildReason = Self.mergedRebuildReason(
+                current: self.pendingRebuildReason,
+                incoming: reason)
             self.scheduleRebuild(
                 ticket: ticket,
-                delay: AudioRouteTransitionTiming.settleDelay
+                delay: Self.rebuildDelay(for: reason)
             )
         }
     }
@@ -278,6 +318,7 @@ public final class ProcessTapSource: RecoverableAudioCaptureSource,
                         delay: AudioRouteTransitionTiming.retryDelay
                     )
                 } else {
+                    self.pendingRebuildReason = nil
                     self.continuation?.finish(failure: .sourceFailed)
                 }
             }
@@ -455,6 +496,7 @@ public final class ProcessTapSource: RecoverableAudioCaptureSource,
 
     private func stopOnRebuildQueue() {
         routeTransitions.deactivate()
+        pendingRebuildReason = nil
         removeOutputDeviceListener()
         removeProcessListListener()
         destroyGraph()
