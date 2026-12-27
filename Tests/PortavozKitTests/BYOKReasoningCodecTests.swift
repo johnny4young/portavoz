@@ -530,7 +530,7 @@ final class BYOKReasoningCodecTests: XCTestCase {
         XCTAssertEqual(recorder.snapshot().paths, ["/v1/models"])
     }
 
-    func testBYOKModelDiscoveryIgnoresOversizedTagsOnLoopback() async throws {
+    func testBYOKModelDiscoveryFailsClosedOnOversizedAndRedirectedTagsOnCustomLoopbackPort() async throws {
         let configuration = URLSessionConfiguration.ephemeral
         configuration.protocolClasses = [BYOKMockURLProtocol.self]
         let session = URLSession(configuration: configuration)
@@ -548,20 +548,79 @@ final class BYOKReasoningCodecTests: XCTestCase {
                     url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!
                 return (response, oversized)
             }
-            let data = Data(#"{"data":[{"id":"local-model"},{"id":"gemma4:cloud"}]}"#.utf8)
+            let data = Data(#"{"data":[{"id":"my-renamed-alias"},{"id":"gemma4:cloud"}]}"#.utf8)
             let response = HTTPURLResponse(
                 url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!
             return (response, data)
         }
 
-        let models = try await BYOKModelDiscovery.listModels(
+        let oversizedModels = try await BYOKModelDiscovery.listModels(
             endpoint: endpoint,
             apiKey: nil,
             session: session,
             maximumResponseBytes: 128,
             knownOllamaEndpoints: registry)
-        XCTAssertEqual(models, ["local-model"])
+        XCTAssertEqual(oversizedModels, [])
         XCTAssertFalse(registry.contains(endpoint: endpoint))
+
+        BYOKMockURLProtocol.handler = { request in
+            if request.url?.path == "/api/tags" {
+                let response = HTTPURLResponse(
+                    url: request.url!,
+                    statusCode: 302,
+                    httpVersion: nil,
+                    headerFields: ["Location": "http://127.0.0.1:11434/api/tags"])!
+                return (response, Data())
+            }
+            let data = Data(#"{"data":[{"id":"my-renamed-alias"}]}"#.utf8)
+            let response = HTTPURLResponse(
+                url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!
+            return (response, data)
+        }
+
+        let redirectedModels = try await BYOKModelDiscovery.listModels(
+            endpoint: endpoint,
+            apiKey: nil,
+            session: session,
+            knownOllamaEndpoints: registry)
+        XCTAssertEqual(redirectedModels, [])
+        XCTAssertFalse(registry.contains(endpoint: endpoint))
+    }
+
+    func testBYOKModelDiscoveryPreservesRememberedPortOnNullOrMalformedModelsArray() async throws {
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [BYOKMockURLProtocol.self]
+        let session = URLSession(configuration: configuration)
+        defer {
+            BYOKMockURLProtocol.handler = nil
+            session.invalidateAndCancel()
+        }
+
+        let registry = LoopbackOllamaRegistry()
+        let endpoint = URL(string: "http://127.0.0.1:11435/v1")!
+        registry.remember(endpoint: endpoint)
+
+        for payload in [#"{"models":null}"#, #"{"models":[null]}"#, #"{"models":"bad"}"#] {
+            BYOKMockURLProtocol.handler = { request in
+                if request.url?.path == "/api/tags" {
+                    let response = HTTPURLResponse(
+                        url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!
+                    return (response, Data(payload.utf8))
+                }
+                let data = Data(#"{"data":[{"id":"my-renamed-alias"}]}"#.utf8)
+                let response = HTTPURLResponse(
+                    url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!
+                return (response, data)
+            }
+
+            let models = try await BYOKModelDiscovery.listModels(
+                endpoint: endpoint,
+                apiKey: nil,
+                session: session,
+                knownOllamaEndpoints: registry)
+            XCTAssertEqual(models, [], "Malformed models payload \(payload) must fail closed")
+            XCTAssertTrue(registry.contains(endpoint: endpoint), "Malformed models payload \(payload) must not evict port")
+        }
     }
 
     func testBYOKModelDiscoveryHidesUnverifiedModelsOnDefaultPortWhenTagsFails() async throws {

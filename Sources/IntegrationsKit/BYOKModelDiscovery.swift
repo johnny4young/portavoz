@@ -148,6 +148,8 @@ public enum BYOKModelDiscovery {
             throw CancellationError()
         } catch let error as URLError where error.code == .cancelled {
             throw error
+        } catch DataEgressGatewayError.responseTooLarge, DataEgressGatewayError.nonHTTPResponse {
+            return []
         } catch {
             try Task.checkCancellation()
             return fallbackLoopbackModels(
@@ -172,6 +174,8 @@ public enum BYOKModelDiscovery {
             if isDefinitiveNonOllamaJSON(tagsData) {
                 knownOllamaEndpoints.forget(endpoint: endpoint)
             }
+        } else if (300...399).contains(statusCode) {
+            return []
         } else if statusCode == 404 || statusCode == 405 {
             knownOllamaEndpoints.forget(endpoint: endpoint)
         }
@@ -196,7 +200,7 @@ public enum BYOKModelDiscovery {
             return false
         }
         if let dictionary = object as? [String: Any],
-           dictionary["models"] is [[String: Any]] {
+           dictionary["models"] != nil {
             return false
         }
         return true
