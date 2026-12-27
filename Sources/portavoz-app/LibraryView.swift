@@ -160,13 +160,16 @@ struct LibraryView: View {
             TextField("Title", text: Binding(
                 get: { state.rename?.title ?? "" },
                 set: { perform(.renameTitleChanged($0)) }))
+                .accessibilityIdentifier("library-rename-field")
             Button("Save") {
                 // Capture before alert dismissal sends cancel.
                 if let rename = state.rename {
                     perform(.confirmRename(rename.meeting, title: rename.title))
                 }
             }
+            .accessibilityIdentifier("library-rename-save")
             Button("Cancel", role: .cancel) {}
+                .accessibilityIdentifier("library-rename-cancel")
         }
         .alert(
             "Import failed",
@@ -333,6 +336,7 @@ extension LibraryView {
             Button("Rename…") {
                 perform(.beginRename(meeting))
             }
+            .accessibilityIdentifier("library-meeting-rename-\(meeting.id.rawValue.uuidString)")
             Button("Delete", role: .destructive) {
                 perform(.delete(meeting.id))
             }

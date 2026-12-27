@@ -62,6 +62,7 @@ struct CompanionSettingsSection: View {
                 prompt: Text(NSFullUserName())
             )
             .autocorrectionDisabled()
+            .accessibilityIdentifier("settings-apuntador-user-name")
             Text(L10n.format(
                 "Cards addressed to “%@” are marked as asked to you.",
                 companionUserName.isEmpty ? NSFullUserName() : companionUserName))
