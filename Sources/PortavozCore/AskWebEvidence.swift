@@ -170,8 +170,10 @@ public enum AskWebURLValidator {
         return host
     }
 
+    /// Suffixes reserved for, or commonly used by, private networks (RFC 6762 and RFC 8375).
     private static func isPrivateName(_ host: String) -> Bool {
-        [".local", ".internal", ".lan", ".home", ".localhost"]
+        [".local", ".internal", ".lan", ".home", ".localhost", ".home.arpa",
+         ".corp", ".intranet", ".private", ".localdomain"]
             .contains(where: host.hasSuffix)
             || !host.contains(".")
     }

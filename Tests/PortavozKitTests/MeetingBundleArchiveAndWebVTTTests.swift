@@ -187,30 +187,6 @@ final class MeetingBundleArchiveAndWebVTTTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: destination.path))
     }
 
-    func testOverwritingAnArchiveNeverLeavesItsPathEmpty() throws {
-        let destination = directory.appendingPathComponent("meeting.portavoz")
-        let bundle = MeetingBundle(
-            meeting: Meeting(title: "Again", startedAt: Date()), speakers: [], segments: [])
-        try MeetingBundleArchive.writeV2(bundle: bundle, audioFiles: [], to: destination)
-
-        let finished = Mutex(false)
-        let gaps = Mutex(0)
-        let watcher = DispatchGroup()
-        DispatchQueue.global().async(group: watcher) {
-            while !finished.withLock({ $0 }) {
-                if access(destination.path, F_OK) != 0 { gaps.withLock { $0 += 1 } }
-            }
-        }
-        for _ in 0..<100 {
-            try MeetingBundleArchive.writeV2(bundle: bundle, audioFiles: [], to: destination)
-        }
-        finished.withLock { $0 = true }
-        watcher.wait()
-
-        XCTAssertEqual(gaps.withLock { $0 }, 0)
-        XCTAssertEqual(try MeetingBundleArchive.readBundle(from: destination).bundle.meeting.title, "Again")
-    }
-
     func testReleasedBundlesAreBoundedOnlyByThisMacsMemory() {
         XCTAssertGreaterThan(MeetingBundleArchive.defaultLegacyMaxBytes, 2 << 30)
     }

@@ -589,7 +589,8 @@ public enum BYOKSettings {
         guard hasStoredKey, !defaults.bool(forKey: apiKeyHostMigratedKey) else { return }
         defaults.set(true, forKey: apiKeyHostMigratedKey)
         guard defaults.string(forKey: apiKeyEndpointHostKey) == nil,
-              let host = endpointURL(from: defaults.string(forKey: endpointKey) ?? "")?.host?.lowercased()
+              // A saved URL with credentials is unusable, but its host still owns the key.
+              let host = secureURL(from: defaults.string(forKey: endpointKey) ?? "")?.host?.lowercased()
         else { return }
         defaults.set(host, forKey: apiKeyEndpointHostKey)
     }
@@ -598,14 +599,17 @@ public enum BYOKSettings {
     /// endpoints require HTTPS so credentials and requests are not sent in plaintext.
     /// Credentials inside the URL are refused: the API key belongs in the Keychain.
     public static func endpointURL(from raw: String) -> URL? {
+        guard let url = secureURL(from: raw), url.user == nil, url.password == nil else { return nil }
+        return url
+    }
+
+    private static func secureURL(from raw: String) -> URL? {
         let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         guard
             let url = URL(string: trimmed),
             let scheme = url.scheme?.lowercased(),
             let host = url.host?.lowercased(),
-            !host.isEmpty,
-            url.user == nil,
-            url.password == nil
+            !host.isEmpty
         else { return nil }
         if scheme == "https" {
             return url
