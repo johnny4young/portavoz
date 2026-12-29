@@ -4,12 +4,12 @@ import SwiftUI
 /// Borderless nonactivating floating panel used by pre-meeting and active-call
 /// nudge banners so clicks land without stealing focus from an active call.
 final class FloatingNudgePanel: NSPanel {
+    private static let screenMargin: CGFloat = 16
+
     override var canBecomeKey: Bool { true }
 
-    @MainActor
     static func present<Content: View>(
         size: NSSize,
-        topRightInset: CGFloat = 16,
         content: Content
     ) -> FloatingNudgePanel {
         let panel = FloatingNudgePanel(
@@ -33,8 +33,8 @@ final class FloatingNudgePanel: NSPanel {
         if let screen = NSScreen.main {
             let frame = screen.visibleFrame
             panel.setFrameOrigin(NSPoint(
-                x: frame.maxX - size.width - topRightInset,
-                y: frame.maxY - size.height - topRightInset))
+                x: frame.maxX - size.width - screenMargin,
+                y: frame.maxY - size.height - screenMargin))
         }
         panel.orderFrontRegardless()
         return panel

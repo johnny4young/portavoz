@@ -44,6 +44,7 @@ enum SummaryMaterialCondenser {
             guard !combined.isEmpty, combined.count < current.count else { break }
             current = combined
         }
+        // Sending it anyway would let a server truncate silently and summarize a fragment.
         guard current.count <= budget else {
             throw SummaryGenerationError.contextOverflow
         }
