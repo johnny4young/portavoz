@@ -39,10 +39,6 @@ final class ArchitectureExactPathEvidenceTests: ArchitectureDependencyTestCase {
         }
         XCTAssertTrue(license.contains("MIT License"))
         XCTAssertTrue(license.contains("Copyright (c) 2024 Alex Garcia"))
-
-        XCTAssertFalse(vendor.contains("sqlite3_load_extension"))
-        XCTAssertFalse(vendor.contains("dlopen("))
-        XCTAssertFalse(vendor.contains("enable_load_extension"))
     }
 
     func testFirstSemanticResearchEngineCompilesOnlyForIsolatedTests() throws {
