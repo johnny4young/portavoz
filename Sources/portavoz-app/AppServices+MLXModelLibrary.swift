@@ -9,8 +9,6 @@ extension AppServices {
 
     var selectedMLXDescriptor: ModelDescriptor { selectedMLXProfile.descriptor }
 
-    var recommendedMLXProfile: MLXSummaryProfile { mlxModels.recommendedProfile }
-
     var mlxDownloaded: Bool { mlxModels.activeIsInstalled }
 
     /// The verified model summaries run on. Waits for the launch check so a

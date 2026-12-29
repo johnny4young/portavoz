@@ -3,6 +3,7 @@ import AVFoundation
 import Foundation
 import IntelligenceKit
 import ModelStoreKit
+import PortavozCore
 import TranscriptionKit
 
 /// Shared bits for the hand-rolled argument parsing: no dependency on
@@ -128,6 +129,62 @@ enum CLISupport {
         guard !sorted.isEmpty else { return 0 }
         let rank = Int((Double(sorted.count - 1) * p).rounded())
         return sorted[rank]
+    }
+
+    static func deterministicUUID(namespace: String, identifier: String) -> UUID? {
+        let digest = OperationFingerprint.make(version: namespace, components: [identifier])
+        let compact = String(digest.prefix(32))
+        let value = [
+            compact.prefix(8),
+            compact.dropFirst(8).prefix(4),
+            compact.dropFirst(12).prefix(4),
+            compact.dropFirst(16).prefix(4),
+            compact.dropFirst(20).prefix(12)
+        ].map(String.init).joined(separator: "-")
+        return UUID(uuidString: value)
+    }
+
+    static func withTemporaryDirectory<Value>(
+        prefix: String,
+        operation: (URL) async throws -> Value
+    ) async throws -> Value {
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("\(prefix)-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        return try await operation(directory)
+    }
+
+    /// Prints model download/load progress common to CLI audio analysis commands.
+    /// Returns `true` when the progress event was handled.
+    @discardableResult
+    static func printSharedModelProgress(_ progress: AudioAnalysisProgress) -> Bool {
+        switch progress {
+        case .downloadingModel(let name, let megabytes):
+            print("Downloading \(name) (\(megabytes) MB, sha256-verified)…")
+            return true
+        case .downloadProgress(let percent, let path):
+            print("\r  \(percent)% \(path)", terminator: percent == 100 ? "\n" : "")
+            fflush(stdout)
+            return true
+        case .loadingTranscriptionModel:
+            print("Loading models (first load compiles for the ANE; can take ~a minute)…")
+            return true
+        default:
+            return false
+        }
+    }
+}
+
+extension ProcessInfo {
+    var cliMachineArchitecture: String {
+        var system = utsname()
+        uname(&system)
+        return withUnsafePointer(to: &system.machine) { pointer in
+            pointer.withMemoryRebound(to: CChar.self, capacity: 1) {
+                String(cString: $0)
+            }
+        }
     }
 }
 

@@ -152,7 +152,6 @@ enum PVDesign {
 
     // MARK: Spacing (12/16/24 core scale)
 
-    static let space1: CGFloat = 4
     static let space2: CGFloat = 8
     static let space3: CGFloat = 12   // tile padding, sidebar gutters
     static let space4: CGFloat = 16   // card padding, detail padding

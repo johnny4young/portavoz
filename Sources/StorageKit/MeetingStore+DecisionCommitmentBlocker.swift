@@ -286,33 +286,12 @@ private extension MeetingStore {
         _ evidence: DecisionCommitmentBlockerEvidence,
         in database: Database
     ) throws {
-        guard evidence.sourceTranscriptRevision >= 0,
-              !evidence.segmentIDs.isEmpty,
-              Set(evidence.segmentIDs).count == evidence.segmentIDs.count,
-              let meeting = try MeetingRecord.fetchOne(
-                  database,
-                  key: evidence.meetingID.rawValue.uuidString),
-              meeting.deletedAt == nil,
-              meeting.transcriptRevision == evidence.sourceTranscriptRevision
+        guard try hasValidAcceptedSegmentEvidence(
+            meetingID: evidence.meetingID,
+            sourceTranscriptRevision: evidence.sourceTranscriptRevision,
+            segmentIDs: evidence.segmentIDs,
+            in: database)
         else {
-            throw StorageError.invalidDecisionCommitmentBlocker(
-                "blocker evidence is stale or unavailable")
-        }
-        let keys = evidence.segmentIDs.map(\.uuidString)
-        let placeholders = Array(repeating: "?", count: keys.count).joined(separator: ",")
-        let count = try Int.fetchOne(
-            database,
-            sql: """
-                SELECT COUNT(*) FROM segment
-                WHERE id IN (\(placeholders))
-                  AND meetingID = ?
-                  AND deletedAt IS NULL
-                  AND isFinal = 1
-                  AND \(acceptedSegmentHasNoActiveCorrectionSQL)
-                """,
-            arguments: StatementArguments(
-                keys + [evidence.meetingID.rawValue.uuidString])) ?? 0
-        guard count == keys.count else {
             throw StorageError.invalidDecisionCommitmentBlocker(
                 "blocker evidence is stale or unavailable")
         }

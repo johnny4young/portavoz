@@ -1,10 +1,41 @@
 # Contributing to Portavoz
 
-Thanks for your interest! Portavoz is early — the most valuable contributions right now are issues: use cases, platform quirks, and model recommendations.
+Thanks for your interest! Bug reports, platform quirks, model benchmarks, documentation improvements, and focused pull requests are all welcome.
 
 By participating, you agree to the [Code of Conduct](CODE_OF_CONDUCT.md). Report
 security problems privately through GitHub's vulnerability-reporting form or
 the process in [SECURITY.md](SECURITY.md), never through a public issue.
+
+## Where to start
+
+Read only what you need for the area you plan to change:
+
+| Document | Purpose |
+|---|---|
+| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Implemented module graph, boundaries, and engineering rules |
+| [docs/specs/README.md](docs/specs/README.md) | As-built domain specs (capture, transcription, diarization, intelligence, storage, app, CLI/MCP, quality) |
+| [docs/GAPS.md](docs/GAPS.md) | Active product backlog and pending field validation |
+| [docs/DECISIONS.md](docs/DECISIONS.md) | Binding architectural decisions (`Dnnn`) and rationale |
+
+## Prerequisites & quick start
+
+- **Xcode 26.6+ / Swift 6.3** (targeting macOS 15.0 Sequoia+). If `xcode-select -p` points at Command Line Tools, export `DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer`.
+- **SwiftLint** (`brew install swiftlint`) and **Node.js** matching `.nvmrc`.
+- Pass `--disable-default-traits` to build and test without the embedded MLX summarizer (avoids downloading Xcode's Metal Toolchain).
+
+```sh
+# Faster local gate: hygiene, legacy tooling, perf ledger, strict SwiftLint, strict tests without MLX:
+make check-pr-local
+
+# Optional: install the pre-push hook backed by scripts/check-pr-local.sh (bypass: SKIP_LOCAL_PREPUSH=1)
+make install-hooks
+
+# Run the app on a disposable library with fictional data (never touches your real library):
+scripts/make-app.sh
+open -n dist/Portavoz.app --args -use-temp-store -seed-demo
+```
+
+Never test against your live release app (`/Applications/Portavoz.app`) or your production database; copy any real recordings to a scratch folder first.
 
 ## Ground rules
 
@@ -14,10 +45,17 @@ the process in [SECURITY.md](SECURITY.md), never through a public issue.
   `scripts/run-swift-tests.sh -Xswiftc -warnings-as-errors` compiles and runs
   test targets; a strict production build alone does not cover them.
 - **UI evidence follows impact.** Give every interactive control an
-  `accessibilityIdentifier`; use `make test-ui-changed UI_BASE=origin/main` to
-  run the feature-level XCUITest selectors chosen from the diff. No path runs the
-  complete English suite by itself: it runs only on a manual dispatch (`ui-nightly.yml`, or `ci.yml` with `full_ui`).
-  Spanish is checked by `LocalizationTests`, not by a UI pass.
+  `accessibilityIdentifier`; use `make test-ui-changed-fast UI_BASE=origin/main`
+  (or `make test-ui-changed UI_BASE=origin/main`) to run the feature-level
+  XCUITest selectors chosen from the diff. No path runs the complete English
+  suite by itself: it runs only on a manual dispatch (`ui-nightly.yml`, or
+  `ci.yml` with `full_ui`). Spanish is checked by `LocalizationTests`, not by a
+  UI pass.
+- **Localization & changelog.** Every user-visible string in `Sources/portavoz-app/`
+  belongs in `Resources/Localization/Portavoz/Localizable.xcstrings` with a
+  Spanish translation (`LocalizationTests` enforces this). Add one short,
+  end-user entry under today's date in [CHANGELOG.md](CHANGELOG.md) for
+  user-visible features or fixes.
 - **Domain types live in `PortavozCore`**; workflows live in `ApplicationKit`.
   Kits depend on Core (`AudioPlaybackKit` on nothing), never on `ApplicationKit` or on each other, except the
   edges in the [module graph](docs/ARCHITECTURE.md#current-module-graph):
@@ -37,16 +75,13 @@ the process in [SECURITY.md](SECURITY.md), never through a public issue.
 
 1. Open an issue describing the change before large PRs.
 2. Branch from `main`, use [Conventional Commits](https://www.conventionalcommits.org) (`feat:`, `fix:`, `docs:`...).
-3. Run `swift build -Xswiftc -warnings-as-errors` and
-   `scripts/run-swift-tests.sh -Xswiftc -warnings-as-errors` before pushing.
-4. Run `swiftlint lint --strict --no-cache` and
-   `scripts/check-repository-hygiene.sh` (Bash/Node). The separate
-   `scripts/check-legacy-tooling.sh` remains required in CI and release validation
-   until its Python contracts have equivalent replacements.
-5. For presentation changes, run the selected evidence:
+3. Run `make check-pr` before pushing: it includes the default-trait strict
+   tests and `scripts/check-legacy-tooling.sh`. `make check-pr-local` is the
+   faster loop while iterating; it skips embedded MLX.
+4. For presentation changes, run the selected evidence:
 
    ```sh
-   make test-ui-changed UI_BASE=origin/main UI_HEAD=HEAD
+   make test-ui-changed-fast UI_BASE=origin/main UI_HEAD=HEAD
    ```
 
    Use `make test-ui-release` only for an intentional full release gate.
