@@ -24,8 +24,8 @@ exclusivity. Implemented capabilities and remaining limits are owned by
    a planned integration must not be advertised as an available control.
 4. **ES/EN usability** — bilingual summaries, technical vocabulary, and translated
    captions, with visible model, language, and macOS availability limits.
-5. **A planned one-time purchase** — the intended entitlement model below, not
-   an assertion about every competitor's billing or a live checkout offer.
+5. **One-time purchase** — a perpetual Pro license sold through Polar.sh, beside
+   a Free tier that stays free; see [Pricing policy](#pricing-policy).
 6. **Fair Source** — FSL-1.1-MIT project code (converting to MIT after two years), with separate dependency and model terms.
 
 Founding user and archetype: a Spanish-speaking developer with meetings in English.
