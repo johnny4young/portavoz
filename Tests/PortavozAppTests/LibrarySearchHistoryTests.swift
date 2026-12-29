@@ -243,6 +243,25 @@ final class LibrarySearchHistoryTests: XCTestCase {
         XCTAssertEqual(model.persistenceToggleDecision(for: false), .confirmDisable)
     }
 
+    func testSearchHistoryCanStillBeTurnedOffWhenItsStateFailsToLoad() async {
+        let model = SearchHistorySettingsModel(client: SearchHistorySettingsModel.Client(
+            observeSettings: { AsyncThrowingStream { $0.finish(throwing: StubError.failed) } },
+            setPersistenceEnabled: { enabled, _ in
+                SearchQueryHistorySettingsState(isPersistenceEnabled: enabled, generation: 1, totalCount: 2)
+            },
+            clearAll: { throw StubError.failed }))
+
+        await model.observe()
+
+        XCTAssertNotNil(model.errorMessage)
+        XCTAssertEqual(
+            model.persistenceToggleDecision(for: false),
+            .confirmDisable,
+            "with an unknown count, turning off must ask about saved searches")
+        await model.setPersistenceEnabled(false)
+        XCTAssertFalse(model.isPersistenceEnabled)
+    }
+
     func testRecentSearchesSectionChangesTheSidebarListIdentity() async {
         let hidden = LibraryView.sectionKeys(
             query: "", showsRecentSearches: false, showsNoMeetings: false, groupKeys: ["this-week"])

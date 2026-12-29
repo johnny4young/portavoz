@@ -14,6 +14,12 @@ final class SearchHistorySettingsModel {
         var clearAll: @Sendable () async throws -> SearchQueryHistorySettingsState
     }
 
+    private enum CountStatus {
+        case loading
+        case current
+        case unknown
+    }
+
     enum PersistenceToggleDecision: Equatable {
         case ignore
         case confirmDisable
@@ -22,7 +28,7 @@ final class SearchHistorySettingsModel {
 
     private(set) var isPersistenceEnabled = true
     private(set) var totalCount = 0
-    private(set) var hasLoadedSnapshot = false
+    private var countStatus = CountStatus.loading
     private(set) var isUpdating = false
     private(set) var errorMessage: String?
 
@@ -30,7 +36,7 @@ final class SearchHistorySettingsModel {
     @ObservationIgnored private var latestGeneration = -1
 
     var canEditPersistence: Bool {
-        hasLoadedSnapshot && !isUpdating
+        countStatus != .loading && !isUpdating
     }
 
     init(client: Client) {
@@ -48,17 +54,18 @@ final class SearchHistorySettingsModel {
 
     func observe() async {
         // The model outlives the pane, so a count from an earlier visit may be stale.
-        hasLoadedSnapshot = false
+        countStatus = .loading
         do {
             for try await state in client.observeSettings() {
                 guard !Task.isCancelled else { return }
                 apply(state)
-                hasLoadedSnapshot = true
+                countStatus = .current
             }
         } catch is CancellationError {
             return
         } catch {
             guard !Task.isCancelled else { return }
+            countStatus = .unknown
             errorMessage = L10n.text("Could not load search history settings.")
         }
     }
@@ -67,7 +74,7 @@ final class SearchHistorySettingsModel {
         guard canEditPersistence, newValue != isPersistenceEnabled else {
             return .ignore
         }
-        if !newValue && totalCount > 0 {
+        if !newValue && (totalCount > 0 || countStatus == .unknown) {
             return .confirmDisable
         }
         return .apply(newValue)

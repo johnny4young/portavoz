@@ -6,9 +6,9 @@ extension MeetingStore {
         erasureWALCheckpointPending.withLock { $0 }
     }
 
-    /// Truncates `-wal` so erased rows do not linger in it. Never throws or waits for another
-    /// process: while one reads the log, the checkpoint stays pending for one retry after `delay`
-    /// and for `retryPendingErasureWALCheckpointIfNeeded()`.
+    /// Truncates `-wal` so erased rows do not linger in it. Never throws. A read that outlasts the
+    /// short wait, here or in another process, leaves the checkpoint pending for one retry after
+    /// `delay` and for `retryPendingErasureWALCheckpointIfNeeded()`.
     @discardableResult
     public func checkpointWALForErasureIfPossible(retryAfter delay: Duration? = .seconds(5)) async -> Bool {
         guard let pool = database as? DatabasePool, !pool.configuration.readonly else {
@@ -18,9 +18,10 @@ extension MeetingStore {
 
         // Unstructured, so cancelling the caller cannot skip the checkpoint or the timeout restore.
         await Task {
-            try? await pool.barrierWriteWithoutTransaction { db in
+            // Not a barrier: that would hold up every new read behind a long one.
+            try? await pool.writeWithoutTransaction { db in
                 let busyTimeout = try Int.fetchOne(db, sql: "PRAGMA busy_timeout") ?? 0
-                try db.execute(sql: "PRAGMA busy_timeout = 0")
+                try db.execute(sql: "PRAGMA busy_timeout = 250")
                 defer { try? db.execute(sql: "PRAGMA busy_timeout = \(busyTimeout)") }
                 _ = try db.checkpoint(.truncate)
                 self.erasureWALCheckpointPending.withLock { $0 = false }

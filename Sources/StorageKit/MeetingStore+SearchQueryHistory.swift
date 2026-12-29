@@ -128,11 +128,8 @@ extension MeetingStore {
 
     /// Removes one saved search query by identity.
     public func removeSearchQuery(id: UUID) async throws {
-        let deleted = try await database.write { db -> Bool in
-            try db.execute(
-                sql: "DELETE FROM searchQueryHistory WHERE id = ?",
-                arguments: [id.uuidString])
-            return db.changesCount > 0
+        let deleted = try await database.write { db in
+            try Self.eraseSearchQueries(where: "id = ?", arguments: [id.uuidString], in: db)
         }
         if deleted {
             _ = await checkpointWALForErasureIfPossible()
@@ -152,14 +149,11 @@ extension MeetingStore {
                 value: String(timestamp.timeIntervalSinceReferenceDate))
         }
         let (state, deleted) = try await database.write { db -> (SearchQueryHistorySettingsState, Bool) in
-            if let scope {
-                try db.execute(
-                    sql: "DELETE FROM searchQueryHistory WHERE scope = ?",
-                    arguments: [scope.rawValue])
+            let deletedRows = if let scope {
+                try Self.eraseSearchQueries(where: "scope = ?", arguments: [scope.rawValue], in: db)
             } else {
-                try db.execute(sql: "DELETE FROM searchQueryHistory")
+                try Self.eraseSearchQueries(in: db)
             }
-            let deletedRows = db.changesCount > 0
             try db.execute(
                 sql: """
                     UPDATE searchQueryHistoryPolicy
@@ -198,11 +192,7 @@ extension MeetingStore {
                 value: String(timestamp.timeIntervalSinceReferenceDate))
         }
         let (state, deleted) = try await database.write { db -> (SearchQueryHistorySettingsState, Bool) in
-            var deletedRows = false
-            if !enabled && clearExisting {
-                try db.execute(sql: "DELETE FROM searchQueryHistory")
-                deletedRows = db.changesCount > 0
-            }
+            let deletedRows = try !enabled && clearExisting && Self.eraseSearchQueries(in: db)
             try db.execute(
                 sql: """
                     UPDATE searchQueryHistoryPolicy
@@ -231,6 +221,30 @@ private extension MeetingStore {
     struct SearchHistoryPolicyRow: FetchableRecord, Decodable {
         let isEnabled: Bool
         let generation: Int
+    }
+
+    /// Erases the matching rows and returns whether there were any. It empties the table and
+    /// reinserts the rest, because after a partial `DELETE` SQLite can leave stale copies of the
+    /// erased text in the unused part of pages that still hold other rows.
+    static func eraseSearchQueries(
+        where condition: String = "TRUE",
+        arguments: StatementArguments = [],
+        in db: Database
+    ) throws -> Bool {
+        let columns = "id, scope, query, normalizedQuery, lastSearchedAt, sequence"
+        let kept = try Row.fetchAll(
+            db,
+            sql: "SELECT \(columns) FROM searchQueryHistory WHERE NOT (\(condition))",
+            arguments: arguments)
+        let total = try Int.fetchOne(db, sql: "SELECT COUNT(*) FROM searchQueryHistory") ?? 0
+        guard kept.count < total else { return false }
+        try db.execute(sql: "DELETE FROM searchQueryHistory")
+        for row in kept {
+            try db.execute(
+                sql: "INSERT INTO searchQueryHistory (\(columns)) VALUES (?, ?, ?, ?, ?, ?)",
+                arguments: StatementArguments(row.databaseValues))
+        }
+        return true
     }
 
     static func clampedSearchHistoryLimit(_ limit: Int) -> Int {

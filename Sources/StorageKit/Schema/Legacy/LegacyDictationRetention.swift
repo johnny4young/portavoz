@@ -67,7 +67,7 @@ extension MeetingStore {
     }
 
     /// Deletes every legacy history and stats row at once, empties the search index, and runs a
-    /// non-blocking WAL checkpoint (`PRAGMA secure_delete = ON` zeroes freed pages); content-free
+    /// truncating WAL checkpoint (`PRAGMA secure_delete = ON` zeroes freed pages); content-free
     /// egress receipts stay, while whole-database copies and Time Machine backups remain separate.
     /// Advances the history generation, so an older build still running cannot save into history
     /// again; stats have no generation, and such a build with counting on can count again.

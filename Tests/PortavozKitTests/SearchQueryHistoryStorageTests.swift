@@ -476,6 +476,72 @@ final class SearchQueryHistoryStorageTests: XCTestCase {
             "disable-and-clear sentinel remained on disk after closing store")
     }
 
+    func testClearDoesNotHoldUpReadsWhileAnotherReadIsRunning() async throws {
+        let (root, dbURL) = try makeTemporaryDatabaseURL(prefix: "portavoz-history-pool-reader")
+        defer { try? FileManager.default.removeItem(at: root) }
+
+        let store = try MeetingStore(databaseURL: dbURL)
+        try await store.recordSearchQuery("budget", scope: .library)
+
+        // Stands in for the whole-file copy a Markdown backup makes from the same pool.
+        let reading = expectation(description: "a long read holds its snapshot")
+        let release = DispatchSemaphore(value: 0)
+        let longRead = Task.detached {
+            try store.database.read { db in
+                _ = try Int.fetchOne(db, sql: "SELECT COUNT(*) FROM searchQueryHistory")
+                reading.fulfill()
+                _ = release.wait(timeout: .now() + 4)
+            }
+        }
+        await fulfillment(of: [reading], timeout: 5)
+
+        let started = ContinuousClock.now
+        async let cleared = store.clearSearchQueryHistory(scope: nil)
+        try await Task.sleep(for: .milliseconds(50))
+        _ = try await store.searchQueryHistorySettingsState()
+        let readElapsed = ContinuousClock.now - started
+        let count = try await cleared.totalCount
+        let clearElapsed = ContinuousClock.now - started
+        release.signal()
+        try await longRead.value
+
+        XCTAssertEqual(count, 0)
+        XCTAssertLessThan(readElapsed, .seconds(2))
+        XCTAssertLessThan(clearElapsed, .seconds(2))
+    }
+
+    func testClearingOneScopeLeavesNoStaleCopyInPagesStillInUse() async throws {
+        let (root, dbURL) = try makeTemporaryDatabaseURL(prefix: "portavoz-history-stale-cells")
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = try MeetingStore(databaseURL: dbURL)
+
+        // This seed makes SQLite 3.54 rebalance pages so that a plain scoped DELETE leaves text behind.
+        var state = UInt64(234) &* 0x9E37_79B9_7F4A_7C15 &+ 1
+        func random(below limit: UInt64) -> Int {
+            state = state &* 6_364_136_223_846_793_005 &+ 1_442_695_040_888_963_407
+            return Int((state >> 33) % limit)
+        }
+        var cleared: [String] = []
+        var keptCount = 0
+        for index in 0..<(20 + random(below: 60)) {
+            let scope: SearchQueryScope = random(below: 2) == 0 ? .library : .commandPalette
+            let marker = "r234n\(index)zq"
+            try await store.recordSearchQuery(
+                marker + String(repeating: "y", count: 5 + random(below: 180)), scope: scope)
+            if scope == .library { cleared.append(marker) } else { keptCount += 1 }
+        }
+        let keptBefore = try await store.searchQueryHistoryState(scope: .commandPalette)
+
+        let settings = try await store.clearSearchQueryHistory(scope: .library)
+
+        XCTAssertEqual(settings.totalCount, keptCount)
+        let keptAfter = try await store.searchQueryHistoryState(scope: .commandPalette)
+        XCTAssertEqual(keptAfter.entries, keptBefore.entries)
+        for marker in cleared {
+            XCTAssertFalse(try databaseFilesContain(marker, at: dbURL), "\(marker) survived the clear")
+        }
+    }
+
     private func makeTemporaryDatabaseURL(prefix: String) throws -> (root: URL, dbURL: URL) {
         let root = FileManager.default.temporaryDirectory
             .appendingPathComponent("\(prefix)-\(UUID().uuidString)")
