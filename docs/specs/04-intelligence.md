@@ -2646,7 +2646,8 @@ not in the command body (D75/D103).
 Only the gateway-backed client is public; the shared chat codec is internal and
 transport-free. Remote BYOK endpoints require `https://` (`http://` is accepted
 only for hosts the shared egress classifier calls local-device: `localhost`,
-`*.localhost`, `127/8`, `::1`; the CLI `--byok` flag applies the same rule,
+`*.localhost`, `127/8`, `::1`), and an endpoint with a user name or password in
+its URL is refused (the CLI `--byok` flag applies the same rule,
 and the gateway rejects any remote summary or Apuntador chat request that is
 not HTTPS). Settings names a rejected endpoint inline
 (`settings-byok-endpoint-insecure`) instead of only disabling the toggle.

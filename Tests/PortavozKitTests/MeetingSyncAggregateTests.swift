@@ -828,6 +828,37 @@ final class MeetingSyncAggregateTests: XCTestCase {
         XCTAssertTrue(pending.isEmpty)
     }
 
+    func testRemoteTimesNoClockLabelCanShowAreRejected() async throws {
+        let source = try MeetingStore.inMemory()
+        let seed = try await seedMeeting(in: source)
+        let envelope = try await latestEnvelope(in: source)
+        guard case .upsert(let aggregate) = envelope.mutation else {
+            return XCTFail("Expected aggregate")
+        }
+        let segment = TranscriptSegment(
+            meetingID: seed.meeting.id, channel: .system, text: "Far away.", startTime: 0, endTime: 1e300)
+        let remote = MeetingSyncEnvelope(
+            meetingID: seed.meeting.id,
+            sourceDeviceID: UUID(),
+            generation: envelope.generation,
+            changedAt: envelope.changedAt,
+            mutation: .upsert(MeetingSyncAggregate(
+                meeting: aggregate.meeting,
+                speakers: aggregate.speakers,
+                segments: aggregate.segments
+                    + [MeetingSyncTimed(value: segment, createdAt: Date(), updatedAt: Date())],
+                summaries: aggregate.summaries,
+                contextItems: aggregate.contextItems,
+                companionCards: aggregate.companionCards)))
+        let destination = try MeetingStore.inMemory()
+
+        await XCTAssertMeetingSyncThrowsAsync {
+            _ = try await destination.applyRemoteMeetingSyncEnvelope(remote)
+        }
+        let detail = try await destination.detail(seed.meeting.id)
+        XCTAssertNil(detail)
+    }
+
     func testImmutableSummaryCollisionFailsBeforeReplacingLocalAggregate() async throws {
         let source = try MeetingStore.inMemory()
         let seed = try await seedMeeting(in: source)

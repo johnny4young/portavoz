@@ -596,13 +596,16 @@ public enum BYOKSettings {
 
     /// A usable HTTPS URL (or loopback HTTP URL) with a host, or nil. Remote
     /// endpoints require HTTPS so credentials and requests are not sent in plaintext.
+    /// Credentials inside the URL are refused: the API key belongs in the Keychain.
     public static func endpointURL(from raw: String) -> URL? {
         let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         guard
             let url = URL(string: trimmed),
             let scheme = url.scheme?.lowercased(),
             let host = url.host?.lowercased(),
-            !host.isEmpty
+            !host.isEmpty,
+            url.user == nil,
+            url.password == nil
         else { return nil }
         if scheme == "https" {
             return url

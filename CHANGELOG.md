@@ -147,7 +147,7 @@ catchy entry for every user-visible change — feature name + what it gives you.
 
 ## December 29, 2026
 
-- **🧱 Sturdier shared files, web links, and sync** — replacing a `.portavoz` file never loses the old copy midway, a damaged one with impossible times is refused instead of crashing the app, Ask only opens public web addresses, and turning on sync right at launch no longer quits Portavoz.
+- **🧱 Sturdier shared files, web links, and sync** — replacing a `.portavoz` file never loses the old copy midway, a damaged one with impossible times is refused instead of crashing the app, Ask only opens public web addresses, provider addresses can’t carry a password, and turning on sync right at launch no longer quits Portavoz.
 
 ## December 25, 2026
 
