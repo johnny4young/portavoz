@@ -87,47 +87,13 @@ public struct OpenAICompatibleSummaryProvider: SummaryProvider {
     }
 
     private func preparedMaterial(for request: SummaryRequest, budget: Int?) async throws -> String {
-        let transcript = TranscriptFormatter.formatWithEvidence(
-            segments: request.segments, speakers: request.speakers).text
-        guard let budget, transcript.count > budget else {
-            return transcript
+        try await SummaryMaterialCondenser.prepare(
+            for: request,
+            budget: budget,
+            maximumPasses: Self.maximumCondensePasses
+        ) { system, user in
+            try await completeSummary(system: system, user: user, meetingID: request.meetingID)
         }
-        let mapSystem = PromptFactory.notesInstructions(
-            targetLanguage: request.targetLanguage,
-            glossary: request.glossary,
-            glossaryEntries: request.glossaryEntries,
-            detail: request.detail)
-        var current = transcript
-        for _ in 0..<Self.maximumCondensePasses where current.count > budget {
-            let chunks = TranscriptFormatter.chunk(current, budget: budget)
-            var notes: [String] = []
-            notes.reserveCapacity(chunks.count)
-            for (index, chunk) in chunks.enumerated() {
-                try Task.checkCancellation()
-                let raw = try await completeSummary(
-                    system: mapSystem,
-                    user: PromptFactory.notesPrompt(
-                        chunk: chunk, index: index, total: chunks.count),
-                    meetingID: request.meetingID)
-                // Never fall back to raw unfinished reasoning blocks (`<think>...`),
-                // which would inject chain-of-thought into the reduce pass.
-                guard let visible = ReasoningEnvelope.visibleText(raw)?
-                    .trimmingCharacters(in: .whitespacesAndNewlines),
-                    !visible.isEmpty
-                else {
-                    throw SummaryGenerationError.reasoningUnfinished
-                }
-                notes.append(visible)
-            }
-            let combined = notes.joined(separator: "\n\n")
-            guard !combined.isEmpty, combined.count < current.count else { break }
-            current = combined
-        }
-        // Sending it anyway would let the server truncate silently and summarize a fragment.
-        guard current.count <= budget else {
-            throw SummaryGenerationError.contextOverflow
-        }
-        return current
     }
 
     // MARK: - Prompt/response contract (static + pure for tests)

@@ -398,18 +398,9 @@ struct AskQualityCorpusMapping: Sendable {
         namespace: String,
         identifier: String
     ) throws -> UUID {
-        let digest = OperationFingerprint.make(
-            version: namespace,
-            components: [identifier])
-        let compact = String(digest.prefix(32))
-        let value = [
-            compact.prefix(8),
-            compact.dropFirst(8).prefix(4),
-            compact.dropFirst(12).prefix(4),
-            compact.dropFirst(16).prefix(4),
-            compact.dropFirst(20).prefix(12)
-        ].map(String.init).joined(separator: "-")
-        guard let result = UUID(uuidString: value) else {
+        guard let result = CLISupport.deterministicUUID(
+            namespace: namespace, identifier: identifier)
+        else {
             throw AskQualityBenchmarkError.invalidFixture("invalid identity digest")
         }
         return result
