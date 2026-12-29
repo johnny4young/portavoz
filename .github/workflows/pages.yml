@@ -66,7 +66,6 @@ jobs:
           node scripts/generate-rss.mjs --published-tags "$tags"
 
       - name: Check site structure
-        if: ${{ env.CLOUDFLARE_API_TOKEN == '' }}
         run: ./scripts/check-site.sh
 
       # A release deploy must show its own DMG size. A push deploy that cannot
@@ -92,13 +91,6 @@ jobs:
           PUBLIC_POLAR_CHECKOUT_MAC_BUNDLE: ${{ vars.PUBLIC_POLAR_CHECKOUT_MAC_BUNDLE }}
           PUBLIC_TURNSTILE_SITE_KEY: ${{ vars.PUBLIC_TURNSTILE_SITE_KEY }}
         run: node scripts/inject_site_config.mjs site/index.html
-
-      - name: Cache Wrangler CLI
-        if: ${{ env.CLOUDFLARE_API_TOKEN != '' }}
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ~/.npm
-          key: wrangler-${{ runner.os }}-4.112.0
 
       # Guarded by the Cloudflare secrets so a fork (or this repo before the
       # secrets exist) doesn't fail the workflow.

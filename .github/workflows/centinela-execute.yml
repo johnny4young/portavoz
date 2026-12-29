@@ -10,22 +10,8 @@ on:
 
 permissions: {}
 
-concurrency:
-  group: centinela-execute-${{ github.event.issue.number || github.event.pull_request.number || github.run_id }}
-  cancel-in-progress: false
-
 jobs:
   execute:
-    if: >-
-      (github.event_name == 'issues' && github.event.label.name == 'centinela: draft-pr')
-      || (
-        github.event_name == 'issue_comment'
-        && github.event.comment.user.type != 'Bot'
-        && (
-          contains(github.event.comment.body, '/centinela draft-pr')
-          || contains(github.event.comment.body, '/centinela fix-nits')
-        )
-      )
     permissions:
       contents: write
       pull-requests: write

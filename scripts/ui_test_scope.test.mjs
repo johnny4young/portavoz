@@ -2,7 +2,6 @@ import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import {
-  cpSync,
   mkdirSync,
   mkdtempSync,
   readdirSync,
@@ -15,7 +14,7 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, relative, resolve } from 'node:path';
-import test, { after } from 'node:test';
+import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 
 import * as safety from './check-ui-interruption-safety.mjs';
@@ -126,28 +125,11 @@ function minimalCatalogRoot(methods, { withOwner = true } = {}) {
   return dir;
 }
 
-let emptyGitTemplate = null;
-let stackedRepoTemplate = null;
-
-function ensureEmptyGitTemplate() {
-  if (!emptyGitTemplate) {
-    emptyGitTemplate = mkdtempSync(join(tmpdir(), 'ui-scope-git-tpl-'));
-    runGit(emptyGitTemplate, 'init', '-q', '-b', 'main');
-    runGit(emptyGitTemplate, 'config', 'user.email', 'fixture@example.invalid');
-    runGit(emptyGitTemplate, 'config', 'user.name', 'Fixture');
-    runGit(emptyGitTemplate, 'config', 'core.hooksPath', '/dev/null');
-  }
-  return emptyGitTemplate;
-}
-
-after(() => {
-  if (emptyGitTemplate) rmSync(emptyGitTemplate, { recursive: true, force: true });
-  if (stackedRepoTemplate) rmSync(stackedRepoTemplate.dir, { recursive: true, force: true });
-});
-
 function withCatalogRevisions(before, after, fn, { commitAfter = true } = {}) {
   return withTempDir('ui-scope-cat-', (dir) => {
-    cpSync(ensureEmptyGitTemplate(), dir, { recursive: true });
+    runGit(dir, 'init', '-q', '-b', 'main');
+    runGit(dir, 'config', 'user.email', 'fixture@example.invalid');
+    runGit(dir, 'config', 'user.name', 'Fixture');
     const catalogPath = join(dir, uiScope.CATALOG);
     mkdirSync(dirname(catalogPath), { recursive: true });
     writeFileSync(catalogPath, JSON.stringify(before), 'utf8');
@@ -1888,31 +1870,11 @@ test('ui harness forbids blind sleeps and native existence polling', () => {
   assert.ok(settingsSource.includes('downloadFrame.maxY - visibleFormFrame.maxY'));
 });
 
-function ensureStackedRepoTemplate() {
-  if (!stackedRepoTemplate) {
-    const dir = mkdtempSync(join(tmpdir(), 'ui-scope-stack-tpl-'));
-    cpSync(ensureEmptyGitTemplate(), dir, { recursive: true });
-    const writeCommit = (relPath, content) => {
-      const target = join(dir, relPath);
-      mkdirSync(dirname(target), { recursive: true });
-      writeFileSync(target, content, 'utf8');
-      runGit(dir, 'add', relPath);
-      runGit(dir, 'commit', '-qm', `Add ${relPath}`);
-      return runGit(dir, 'rev-parse', 'HEAD').trim();
-    };
-    const rootSha = writeCommit('README.md', 'base\n');
-    runGit(dir, 'update-ref', 'refs/remotes/origin/main', rootSha);
-    const parentSha = writeCommit('Sources/portavoz-app/LegacyDictationViews.swift', 'parent view\n');
-    const headSha = writeCommit('docs/GAPS.md', 'child documentation\n');
-    stackedRepoTemplate = { dir, rootSha, parentSha, headSha };
-  }
-  return stackedRepoTemplate;
-}
-
 function withStackedRepo(fn) {
-  const { dir: tplDir, rootSha, parentSha, headSha } = ensureStackedRepoTemplate();
   return withTempDir('ui-scope-stack-', (repo) => {
-    cpSync(tplDir, repo, { recursive: true });
+    runGit(repo, 'init', '-q');
+    runGit(repo, 'config', 'user.email', 'fixture@example.invalid');
+    runGit(repo, 'config', 'user.name', 'Fixture');
     const writeCommit = (relPath, content) => {
       const target = join(repo, relPath);
       mkdirSync(dirname(target), { recursive: true });
@@ -1921,6 +1883,10 @@ function withStackedRepo(fn) {
       runGit(repo, 'commit', '-qm', `Add ${relPath}`);
       return runGit(repo, 'rev-parse', 'HEAD').trim();
     };
+    const rootSha = writeCommit('README.md', 'base\n');
+    runGit(repo, 'update-ref', 'refs/remotes/origin/main', rootSha);
+    const parentSha = writeCommit('Sources/portavoz-app/LegacyDictationViews.swift', 'parent view\n');
+    const headSha = writeCommit('docs/GAPS.md', 'child documentation\n');
     const select = (prBase, head, ...extra) => {
       const res = spawnSync(
         process.execPath,

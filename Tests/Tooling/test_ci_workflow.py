@@ -989,20 +989,6 @@ class NightlyUIWorkflowTests(unittest.TestCase):
         self.assertEqual(self.workflow.count("DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer"), 4)
         self.assertEqual(self.workflow.count("run: scripts/verify-ci-toolchain.sh 26 26.6"), 4)
 
-    def test_centinela_execute_gates_macos_runs_and_update_cask_serializes(self):
-        centinela_exec = (ROOT / ".github/workflows/centinela-execute.yml").read_text(encoding="utf-8")
-        update_cask = (ROOT / ".github/workflows/update-cask.yml").read_text(encoding="utf-8")
-        ci = (ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8")
-        swiftlint_runner = (ROOT / "scripts/run-ci-swiftlint.sh").read_text(encoding="utf-8")
-
-        self.assertIn("concurrency:\n", centinela_exec)
-        self.assertIn("    if: >-", centinela_exec)
-        self.assertIn("centinela: draft-pr", centinela_exec)
-        self.assertIn("/centinela fix-nits", centinela_exec)
-        self.assertIn("concurrency:\n  group: update-cask\n", update_cask)
-        self.assertIn("Cache checksum-pinned SwiftLint 0.65.0", ci)
-        self.assertIn("PORTAVOZ_SWIFTLINT_CACHE_DIR", swiftlint_runner)
-
 
 if __name__ == "__main__":
     unittest.main()
