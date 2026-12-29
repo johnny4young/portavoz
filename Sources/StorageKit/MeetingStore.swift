@@ -480,34 +480,31 @@ public final class MeetingStore: Sendable {
     }
 
     public func save(_ segments: [TranscriptSegment]) async throws {
-        guard !segments.isEmpty else { return }
         try await database.write { db in
             let now = Date()
-            var existingByID: [String: SegmentRecord] = [:]
-            existingByID.reserveCapacity(segments.count)
-            let allKeys = segments.map(\.id.uuidString)
-            for start in stride(from: 0, to: allKeys.count, by: 500) {
-                let chunk = Array(allKeys[start..<min(allKeys.count, start + 500)])
-                for record in try SegmentRecord.fetchAll(db, keys: chunk) {
-                    existingByID[record.id] = record
+            for start in stride(from: 0, to: segments.count, by: 500) {
+                let chunk = segments[start..<min(start + 500, segments.count)]
+                var stored: [String: SegmentRecord] = [:]
+                for record in try SegmentRecord.fetchAll(db, keys: chunk.map(\.id.uuidString)) {
+                    stored[record.id] = record
                 }
-            }
-            for segment in segments {
-                let key = segment.id.uuidString
-                let existing = existingByID[key]
-                var record = SegmentRecord(
-                    segment, createdAt: existing?.createdAt ?? now, updatedAt: now)
-                record.deletedAt = existing?.deletedAt
-                record.generationRunID = existing?.generationRunID
-                // Text unchanged → the stored embedding stays valid.
-                if existing?.text == segment.text {
-                    record.embedding = existing?.embedding
-                    record.embeddingFingerprint = existing?.embeddingFingerprint
+                for segment in chunk {
+                    let existing = stored[segment.id.uuidString]
+                    var record = SegmentRecord(
+                        segment, createdAt: existing?.createdAt ?? now, updatedAt: now)
+                    record.deletedAt = existing?.deletedAt
+                    record.generationRunID = existing?.generationRunID
+                    // Text unchanged → the stored embedding stays valid.
+                    if existing?.text == segment.text {
+                        record.embedding = existing?.embedding
+                        record.embeddingFingerprint = existing?.embeddingFingerprint
+                    }
+                    try record.save(db)
+                    try Self.syncSegmentWordsOnDirectSave(
+                        segment, saved: record, existing: existing, in: db)
+                    // A repeated ID in one call updates the row just written.
+                    stored[record.id] = record
                 }
-                try record.save(db)
-                try Self.syncSegmentWordsOnDirectSave(
-                    segment, saved: record, existing: existing, in: db)
-                existingByID[key] = record
             }
         }
     }

@@ -15,6 +15,11 @@ final class AskWebRetrievalTests: XCTestCase {
             "http://example.com/article",
             "https://localhost/article",
             "https://127.0.0.1/article",
+            "https://127.1/article",
+            "https://2130706433/article",
+            "https://0x7f000001/article",
+            "https://0300.0250.0.1/article",
+            "https://intranet/article",
             "https://[::1]/article",
             "https://printer.local/article",
             "https://user:password@example.com/article",
@@ -156,6 +161,15 @@ final class AskWebRetrievalTests: XCTestCase {
             ISO8601DateFormatter().date(from: visibleDate))
         XCTAssertEqual(parsed.text, "Public evidence.")
         XCTAssertFalse(parsed.text.contains("private transcript"))
+    }
+
+    func testDocumentParserClosesOnlySelfClosedForeignElements() {
+        let html = """
+            <svg viewBox="0 0 1 1"/><p>Public evidence.</p>
+            <script src=https://cdn.example/a/>private transcript</script>
+            """
+
+        XCTAssertEqual(AskWebDocumentParser.parse(Data(html.utf8)).text, "Public evidence.")
     }
 
     func testDocumentParserDoesNotTreatDataAttributeAsPublishedDate() {

@@ -84,6 +84,12 @@ extension MeetingStore {
             throw StorageError.invalidImportedMeeting(
                 "segments must be unique, belong to the meeting, and reference its cast")
         }
+        guard snapshot.segments.allSatisfy({ isPlausibleTime($0.startTime) && isPlausibleTime($0.endTime) }),
+            snapshot.contextItems.allSatisfy({ isPlausibleTime($0.timestamp) }),
+            snapshot.companionCards.allSatisfy({ isPlausibleTime($0.askedAt) })
+        else {
+            throw StorageError.invalidImportedMeeting("times must be plausible recording offsets")
+        }
         try validateImportedSummary(
             snapshot.summary,
             meetingID: meetingID,
@@ -107,6 +113,11 @@ extension MeetingStore {
             throw StorageError.invalidImportedMeeting(
                 "Companion card IDs and evidence must belong to the imported aggregate")
         }
+    }
+
+    /// Clock labels convert seconds to `Int`, which traps on NaN and huge values.
+    private static func isPlausibleTime(_ seconds: TimeInterval) -> Bool {
+        abs(seconds) < 1_000_000_000
     }
 
     private static func validImportedCompanionEvidence(

@@ -141,7 +141,6 @@ public enum AskWebURLValidator {
             guard url.scheme?.lowercased() == "https",
                   url.port == nil || url.port == 443,
                   destination.scope == .remote,
-                  hasPublicMultiLabelDomain(host),
                   !isLiteralIPAddress(host),
                   !isPrivateName(host)
             else { throw AskWebRetrievalError.blockedURL }
@@ -174,22 +173,15 @@ public enum AskWebURLValidator {
     private static func isPrivateName(_ host: String) -> Bool {
         [".local", ".internal", ".lan", ".home", ".localhost"]
             .contains(where: host.hasSuffix)
-            || host == "localhost"
+            || !host.contains(".")
     }
 
-    private static func hasPublicMultiLabelDomain(_ host: String) -> Bool {
-        let labels = host.split(separator: ".", omittingEmptySubsequences: false)
-        guard labels.count >= 2,
-              labels.allSatisfy({ !$0.isEmpty }),
-              let tld = labels.last,
-              tld.contains(where: \.isLetter)
-        else { return false }
-        return true
-    }
-
+    /// A numeric last label is an IPv4 literal in any spelling the resolver
+    /// accepts, such as `127.1`, `2130706433` or `0x7f.1`; no public domain has one.
     private static func isLiteralIPAddress(_ host: String) -> Bool {
         if host.contains(":") { return true }
-        return DataEgressDestination.parseIPv4Literal(host) != nil
+        guard let last = host.split(separator: ".").last else { return false }
+        return last.hasPrefix("0x") || last.allSatisfy(\.isNumber)
     }
 }
 

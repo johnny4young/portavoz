@@ -84,15 +84,9 @@ final class MeetingSyncModel {
         await client.exposure()
     }
 
-    private var startRequested = false
-
     func start() async {
         guard !didStart else { return }
         didStart = true
-        if isBusy {
-            startRequested = true
-            return
-        }
         await perform(workloadClass: .maintenance) {
             await self.client.resumeIfConsented()
         }
@@ -114,8 +108,9 @@ final class MeetingSyncModel {
         await send(.pause)
     }
 
+    /// Actions sent before `start()` wait for it, so resuming never races a user action.
     func send(_ action: Action) async {
-        guard !isBusy else {
+        guard didStart, !isBusy else {
             queuedActions.append(action)
             return
         }
@@ -227,14 +222,6 @@ private extension MeetingSyncModel {
     }
 
     func drainRequestedWork() async {
-        if startRequested {
-            startRequested = false
-            await perform(workloadClass: .maintenance) {
-                await self.client.resumeIfConsented()
-            }
-            hasLoadedState = true
-            return
-        }
         if !queuedActions.isEmpty {
             let action = queuedActions.removeFirst()
             await performAction(action)

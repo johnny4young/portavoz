@@ -46,7 +46,7 @@ public enum MarkdownVaultExporter {
     private static let neutralizedMarkerPrefix = "<!-- portavoz\u{200B}:"
 
     public static func fileName(for meeting: Meeting) -> String {
-        let day = formatLocalDay(meeting.startedAt)
+        let day = makeLocalDayFormatter().string(from: meeting.startedAt)
         let slug = slugify(meeting.title)
         let shortID = shortIdentifier(for: meeting.id)
         return "\(day)-\(slug)-\(shortID).md"
@@ -61,7 +61,7 @@ public enum MarkdownVaultExporter {
         speakers: [Speaker],
         summary: SummaryDraft?
     ) -> String {
-        let isoDate = meeting.startedAt.formatted(.iso8601)
+        let isoDate = makeISO8601Formatter().string(from: meeting.startedAt)
         let durationMinutes: Int = {
             guard let endedAt = meeting.endedAt else { return 0 }
             return max(0, Int((endedAt.timeIntervalSince(meeting.startedAt) / 60).rounded()))
@@ -507,14 +507,18 @@ private extension MarkdownVaultExporter {
             : String(format: "%02d:%02d", minutes, secs)
     }
 
-    private static func formatLocalDay(_ date: Date) -> String {
-        var calendar = Calendar(identifier: .iso8601)
-        calendar.timeZone = .current
-        let components = calendar.dateComponents([.year, .month, .day], from: date)
-        return String(
-            format: "%04d-%02d-%02d",
-            components.year ?? 0,
-            components.month ?? 0,
-            components.day ?? 0)
+    private static func makeLocalDayFormatter() -> DateFormatter {
+        let formatter = DateFormatter()
+        formatter.calendar = Calendar(identifier: .iso8601)
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.timeZone = .current
+        formatter.dateFormat = "yyyy-MM-dd"
+        return formatter
+    }
+
+    private static func makeISO8601Formatter() -> ISO8601DateFormatter {
+        let formatter = ISO8601DateFormatter()
+        formatter.formatOptions = [.withInternetDateTime]
+        return formatter
     }
 }

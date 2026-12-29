@@ -3,6 +3,7 @@ import Foundation
 import IntegrationsKit
 import Observation
 import PortavozCore
+import Synchronization
 import XCTest
 
 @testable import StorageKit
@@ -559,6 +560,25 @@ final class LibraryModelTests: XCTestCase {
         XCTAssertEqual(second, .failed(TodaySpeakerRenameMessages.busy), "Bruno is refused, not silently dropped")
         XCTAssertEqual(firstOutcome, .saved)
         XCTAssertEqual(client.renameRequests, ["S1->Elena"])
+    }
+
+    func testEndingALibrarySearchCancelsItsSemanticPass() async throws {
+        let (lexical, sink) = AsyncThrowingStream<[SearchHit], Error>.makeStream()
+        defer { sink.finish() }
+        sink.yield([])
+        let started = Mutex(false)
+        let cancelled = Mutex(false)
+        let search = makeApplicationLibrarySearchStream(lexical: lexical) {
+            started.withLock { $0 = true }
+            try? await Task.sleep(for: .seconds(60))
+            cancelled.withLock { $0 = Task.isCancelled }
+            return []
+        }
+
+        let consumer = Task { for try await _ in search {} }
+        await waitUntil { started.withLock { $0 } }
+        consumer.cancel()
+        await waitUntil { cancelled.withLock { $0 } }
     }
 
     private func waitUntil(_ condition: () -> Bool) async {

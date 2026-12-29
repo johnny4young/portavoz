@@ -152,8 +152,7 @@ public enum SubtitleExport {
     /// classic subtitle bug class is unit slippage (centiseconds read as
     /// milliseconds), so the math stays in integer milliseconds throughout.
     static func timestamp(_ seconds: TimeInterval, separator: String) -> String {
-        let clamped = seconds.isFinite ? min(max(0, seconds), 359_999.999) : 0
-        let totalMilliseconds = Int((clamped * 1000).rounded())
+        let totalMilliseconds = Int((max(0, seconds) * 1000).rounded())
         let milliseconds = totalMilliseconds % 1000
         let totalSeconds = totalMilliseconds / 1000
         return String(

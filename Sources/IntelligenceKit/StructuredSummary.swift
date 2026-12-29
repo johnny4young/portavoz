@@ -375,18 +375,15 @@ extension StructuredSummary {
         return tags
     }
 
-    private static let inlineEvidenceRegex = try? NSRegularExpression(pattern: inlineEvidencePattern)
-    private static let exactEvidenceTagRegex = try? NSRegularExpression(pattern: exactEvidenceTagPattern)
-
     private static func strippingInlineEvidenceTags(from text: String) -> (String, [String]) {
-        guard let bracketRegex = Self.inlineEvidenceRegex else {
+        guard let bracketRegex = try? NSRegularExpression(pattern: inlineEvidencePattern) else {
             return (text, [])
         }
         let fullRange = NSRange(text.startIndex..., in: text)
         let matches = bracketRegex.matches(in: text, range: fullRange)
         guard !matches.isEmpty else { return (text, []) }
         var rescued: [String] = []
-        if let tagRegex = Self.exactEvidenceTagRegex {
+        if let tagRegex = try? NSRegularExpression(pattern: exactEvidenceTagPattern) {
             for match in matches {
                 guard let swiftRange = Range(match.range, in: text) else { continue }
                 let segment = String(text[swiftRange])

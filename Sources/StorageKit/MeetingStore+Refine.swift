@@ -185,28 +185,16 @@ private extension MeetingStore {
         in db: Database
     ) throws {
         let key = meetingID.rawValue.uuidString
+        let foreign = Column("meetingID") != key
         let speakerKeys = speakers.map(\.id.rawValue.uuidString)
-        for start in stride(from: 0, to: speakerKeys.count, by: 500) {
-            let chunk = Array(speakerKeys[start..<min(speakerKeys.count, start + 500)])
-            let placeholders = Array(repeating: "?", count: chunk.count).joined(separator: ",")
-            let conflict = try Bool.fetchOne(
-                db,
-                sql: "SELECT EXISTS(SELECT 1 FROM speaker WHERE id IN (\(placeholders)) AND meetingID != ?)",
-                arguments: StatementArguments(chunk + [key])) ?? false
-            if conflict {
-                throw StorageError.invalidRefinedMeeting(
-                    "cannot move an existing speaker between meetings")
-            }
+        guard try SpeakerRecord.filter(keys: speakerKeys).filter(foreign).fetchCount(db) == 0 else {
+            throw StorageError.invalidRefinedMeeting(
+                "cannot move an existing speaker between meetings")
         }
         let segmentKeys = segments.map(\.id.uuidString)
         for start in stride(from: 0, to: segmentKeys.count, by: 500) {
-            let chunk = Array(segmentKeys[start..<min(segmentKeys.count, start + 500)])
-            let placeholders = Array(repeating: "?", count: chunk.count).joined(separator: ",")
-            let conflict = try Bool.fetchOne(
-                db,
-                sql: "SELECT EXISTS(SELECT 1 FROM segment WHERE id IN (\(placeholders)) AND meetingID != ?)",
-                arguments: StatementArguments(chunk + [key])) ?? false
-            if conflict {
+            let chunk = segmentKeys[start..<min(start + 500, segmentKeys.count)]
+            guard try SegmentRecord.filter(keys: chunk).filter(foreign).fetchCount(db) == 0 else {
                 throw StorageError.invalidRefinedMeeting(
                     "cannot move an existing segment between meetings")
             }

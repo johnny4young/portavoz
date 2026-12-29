@@ -42,41 +42,9 @@ extension AppServices: LibraryModelClient {
         } else {
             allowSemantic = true
         }
-        return AsyncThrowingStream(bufferingPolicy: .bufferingNewest(1)) { continuation in
-            let task = Task {
-                let semanticTask = Task {
-                    guard allowSemantic else { return [LibrarySearchHit]() }
-                    guard let hits = try? await semanticSearch.search(query) else {
-                        return []
-                    }
-                    return hits.map(makeApplicationSearchHit)
-                }
-                defer { semanticTask.cancel() }
-                do {
-                    var semanticHits: [LibrarySearchHit]?
-                    for try await lexical in lexicalStream {
-                        let lexicalHits = lexical.map(makeApplicationSearchHit)
-                        continuation.yield(lexicalHits)
-                        if semanticHits == nil {
-                            semanticHits = await withTaskCancellationHandler {
-                                await semanticTask.value
-                            } onCancel: {
-                                semanticTask.cancel()
-                            }
-                        }
-                        continuation.yield(fuseLibrarySearch(
-                            lexical: lexicalHits,
-                            semantic: semanticHits ?? [],
-                            limit: 20))
-                    }
-                    continuation.finish()
-                } catch is CancellationError {
-                    continuation.finish()
-                } catch {
-                    continuation.finish(throwing: error)
-                }
-            }
-            continuation.onTermination = { _ in task.cancel() }
+        return makeApplicationLibrarySearchStream(lexical: lexicalStream) {
+            guard allowSemantic else { return [] }
+            return (try? await semanticSearch.search(query)) ?? []
         }
     }
 
@@ -364,6 +332,35 @@ private func makeApplicationTrashItem(
     _ item: MeetingStore.DeletedMeeting
 ) -> LibraryTrashItem {
     LibraryTrashItem(meeting: item.meeting, deletedAt: item.deletedAt)
+}
+
+/// Yields exact hits first, then the same hits fused with one semantic pass.
+/// The pass is a child task: ending the stream cancels it with its query.
+func makeApplicationLibrarySearchStream(
+    lexical: AsyncThrowingStream<[SearchHit], Error>,
+    semantic: @escaping @Sendable () async -> [SearchHit]
+) -> AsyncThrowingStream<[LibrarySearchHit], Error> {
+    AsyncThrowingStream(bufferingPolicy: .bufferingNewest(1)) { continuation in
+        let task = Task {
+            async let semanticHits = semantic().map(makeApplicationSearchHit)
+            do {
+                for try await hits in lexical {
+                    let lexicalHits = hits.map(makeApplicationSearchHit)
+                    continuation.yield(lexicalHits)
+                    continuation.yield(fuseLibrarySearch(
+                        lexical: lexicalHits,
+                        semantic: await semanticHits,
+                        limit: 20))
+                }
+                continuation.finish()
+            } catch is CancellationError {
+                continuation.finish()
+            } catch {
+                continuation.finish(throwing: error)
+            }
+        }
+        continuation.onTermination = { _ in task.cancel() }
+    }
 }
 
 private func makeApplicationSearchHit(_ hit: SearchHit) -> LibrarySearchHit {

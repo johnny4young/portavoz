@@ -84,9 +84,7 @@ public struct URLSessionDataEgressGateway: DataEgressGateway {
         guard let url = networkRequest.url,
               let scheme = url.scheme?.lowercased(),
               scheme == "http" || scheme == "https",
-              url.host != nil,
-              url.user == nil,
-              url.password == nil
+              url.host != nil
         else {
             throw DataEgressGatewayError.invalidMetadata(
                 "destination is not an HTTP endpoint")

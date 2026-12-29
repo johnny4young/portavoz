@@ -65,8 +65,6 @@ public enum SummarySpeakerRename {
             itemIDs: itemIDs)
     }
 
-    private static let wordRegex = try? NSRegularExpression(pattern: "[\\p{L}\\p{M}\\p{N}_]+")
-
     /// Finds occurrences of known multi-word names in prose regardless of case
     /// or diacritics, whole or shortened ("Ana Lee" for "Ana Lee Smith").
     private static func protectedRanges(
@@ -75,7 +73,7 @@ public enum SummarySpeakerRename {
         sparing spared: [[String]]
     ) -> [NSRange] {
         guard !spared.isEmpty,
-              let wordPattern = Self.wordRegex
+              let wordPattern = try? NSRegularExpression(pattern: "[\\p{L}\\p{M}\\p{N}_]+")
         else { return [] }
         let matches = wordPattern.matches(in: text, range: NSRange(text.startIndex..., in: text))
         let tokens: [(nsRange: NSRange, range: Range<String.Index>, key: String?)] = matches.compactMap { match in

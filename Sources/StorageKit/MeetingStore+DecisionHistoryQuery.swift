@@ -79,20 +79,18 @@ extension MeetingStore {
         rootTopicID: String,
         in database: Database
     ) throws -> Bool {
-        let uniqueDecisionIDs = Array(Set(links.map(\.decisionID)))
-        for start in stride(from: 0, to: uniqueDecisionIDs.count, by: 500) {
-            let chunk = Array(uniqueDecisionIDs[start..<min(uniqueDecisionIDs.count, start + 500)])
-            let placeholders = Array(repeating: "?", count: chunk.count).joined(separator: ",")
-            let count = try Int.fetchOne(
+        let decisionIDs = Array(Set(links.map(\.decisionID)))
+        for start in stride(from: 0, to: decisionIDs.count, by: 500) {
+            let chunk = Array(decisionIDs[start..<min(start + 500, decisionIDs.count)])
+            let projected = try Int.fetchOne(
                 database,
                 sql: """
                     SELECT COUNT(DISTINCT decisionID)
                     FROM meetingMemoryGraphDecisionTopic
-                    WHERE topicID = ?
-                      AND decisionID IN (\(placeholders))
+                    WHERE topicID = ? AND decisionID IN (\(databaseQuestionMarks(count: chunk.count)))
                     """,
-                arguments: StatementArguments([rootTopicID] + chunk)) ?? 0
-            guard count == chunk.count else { return false }
+                arguments: StatementArguments([rootTopicID] + chunk))
+            guard projected == chunk.count else { return false }
         }
         return true
     }
@@ -104,8 +102,7 @@ extension MeetingStore {
         in database: Database
     ) throws -> MeetingMemoryGraphQueryResult {
         var page = DecisionHistoryPage(itemLimit: query.itemLimit)
-        for link in links {
-            if page.isComplete { break }
+        for link in links where !page.isComplete {
             guard let continuity = try matchingDecisionHistory(
                 link: link,
                 filter: query.filter,

@@ -85,7 +85,6 @@ enum AskWebDocumentParser {
               !trimmed.hasPrefix("!") && !trimmed.hasPrefix("?")
         else { return }
         let isClosing = trimmed.hasPrefix("/")
-        let isSelfClosing = !isClosing && trimmed.hasSuffix("/")
         let body = isClosing ? trimmed.dropFirst() : Substring(trimmed)
         let name = body.prefix { !$0.isWhitespace && $0 != "/" }
             .lowercased()
@@ -96,9 +95,11 @@ enum AskWebDocumentParser {
             if let index = hiddenStack.lastIndex(of: name) {
                 hiddenStack.removeSubrange(index...)
             }
-        } else if !isSelfClosing {
+        } else {
             if name == "title" { isInsideTitle = true }
-            if hiddenElements.contains(name) { hiddenStack.append(name) }
+            // HTML honors `/>` only on foreign elements; a self-closed `<script/>` still opens.
+            let closesItself = name == "svg" && trimmed.hasSuffix("/")
+            if hiddenElements.contains(name), !closesItself { hiddenStack.append(name) }
             if hiddenStack.isEmpty,
                observedDate == nil,
                name == "time",
@@ -106,12 +107,6 @@ enum AskWebDocumentParser {
                let date = ISO8601DateFormatter().date(from: value) {
                 observedDate = date
             }
-        } else if hiddenStack.isEmpty,
-                  observedDate == nil,
-                  name == "time",
-                  let value = attribute("datetime", in: trimmed),
-                  let date = ISO8601DateFormatter().date(from: value) {
-            observedDate = date
         }
         if blockElements.contains(name), !text.hasSuffix(" ") {
             text.append(" ")

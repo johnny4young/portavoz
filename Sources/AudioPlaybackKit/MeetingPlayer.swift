@@ -225,7 +225,6 @@ public final class MeetingPlayer {
     }
 
     public func seek(to seconds: TimeInterval) {
-        guard seconds.isFinite else { return }
         let clamped = max(0, min(seconds, duration))
         currentTime = clamped
         guard !isInvalidated else { return }
