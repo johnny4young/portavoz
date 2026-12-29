@@ -8004,16 +8004,6 @@
         }
       }
     },
-    "Existing searches stay on this Mac unless you clear them.": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Las búsquedas guardadas se quedan en este Mac hasta que las borres."
-          }
-        }
-      }
-    },
     "Expand each note with what the transcript shows around its moment": {
       "localizations": {
         "es": {

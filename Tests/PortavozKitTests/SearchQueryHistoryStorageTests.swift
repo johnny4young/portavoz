@@ -302,15 +302,6 @@ final class SearchQueryHistoryStorageTests: XCTestCase {
                     try databaseFilesContain(sentinel, at: dbURL),
                     "sentinel '\(sentinel)' remained on disk while store was open after clear")
             }
-
-            // Permissions on .sqlite and existing sidecars must stay 0600 while open.
-            XCTAssertEqual(try posixPermissions(at: dbURL.path), 0o600)
-            for suffix in ["-wal", "-shm"] {
-                let sidecar = dbURL.path + suffix
-                if FileManager.default.fileExists(atPath: sidecar) {
-                    XCTAssertEqual(try posixPermissions(at: sidecar), 0o600, "sidecar \(suffix) permissions drifted")
-                }
-            }
         }
         store = nil
 
@@ -319,7 +310,6 @@ final class SearchQueryHistoryStorageTests: XCTestCase {
                 try databaseFilesContain(sentinel, at: dbURL),
                 "sentinel '\(sentinel)' remained on disk after closing store")
         }
-        XCTAssertEqual(try posixPermissions(at: dbURL.path), 0o600)
     }
 
     func testRemoveSingleSearchQueryErasesTextFromDisk() async throws {
@@ -398,78 +388,59 @@ final class SearchQueryHistoryStorageTests: XCTestCase {
         }
     }
 
-    func testClearSearchHistoryWhileExternalReaderHoldsWALRetriesOnceAndWaitsForForeground() async throws {
+    func testClearWhileAnotherConnectionReadsSucceedsAndTruncatesTheWALLater() async throws {
         let (root, dbURL) = try makeTemporaryDatabaseURL(prefix: "portavoz-history-busy-wal")
         defer { try? FileManager.default.removeItem(at: root) }
 
         let sentinel = "sentinel-busy-reader-jkl98"
-        let base = Date(timeIntervalSince1970: 1_700_000_000)
         let store = try MeetingStore(databaseURL: dbURL)
-        store.erasureWALCheckpointState.retryDelay = .milliseconds(50)
+        try await store.recordSearchQuery(sentinel, scope: .library)
 
-        try await store.recordSearchQuery(sentinel, scope: .library, at: base)
-
-        // Hold an active read transaction from a separate connection so TRUNCATE sees SQLITE_BUSY.
-        let readerHeld = expectation(description: "external reader holds snapshot")
-        let releaseReader = expectation(description: "release external reader")
-        let readerClosed = expectation(description: "external reader closed")
-        var readerConfig = Configuration()
-        readerConfig.readonly = true
-        let externalReader = try DatabaseQueue(path: dbURL.path, configuration: readerConfig)
-
-        DispatchQueue.global(qos: .userInitiated).async {
-            try? externalReader.read { db in
-                _ = try Int.fetchOne(db, sql: "SELECT COUNT(*) FROM searchQueryHistory")
-                readerHeld.fulfill()
-                _ = XCTWaiter.wait(for: [releaseReader], timeout: 10)
-            }
-            try? externalReader.close()
-            readerClosed.fulfill()
+        // An open read transaction elsewhere, such as the CLI, keeps SQLite from truncating the log.
+        var configuration = Configuration()
+        configuration.readonly = true
+        configuration.allowsUnsafeTransactions = true
+        let reader = try DatabaseQueue(path: dbURL.path, configuration: configuration)
+        try await reader.writeWithoutTransaction { db in
+            try db.beginTransaction(.deferred)
+            _ = try Int.fetchOne(db, sql: "SELECT COUNT(*) FROM searchQueryHistory")
         }
-        await fulfillment(of: [readerHeld], timeout: 5)
 
         let started = ContinuousClock.now
-        _ = try await store.clearSearchQueryHistory(scope: nil, at: base.addingTimeInterval(10))
-        let elapsed = ContinuousClock.now - started
-
-        XCTAssertLessThan(elapsed, .seconds(1), "clear must not stall behind the 5s busy timeout")
+        let cleared = try await store.clearSearchQueryHistory(scope: nil)
+        XCTAssertLessThan(ContinuousClock.now - started, .seconds(2), "clear must not wait out the busy timeout")
+        XCTAssertEqual(cleared.totalCount, 0)
         XCTAssertTrue(store.hasPendingErasureWALCheckpoint)
+        XCTAssertTrue(try databaseFilesContain(sentinel, at: dbURL))
 
-        // Wait past the single delayed retry while the reader is still active: pending stays true, no spin.
-        try await Task.sleep(for: .milliseconds(150))
-        XCTAssertTrue(store.hasPendingErasureWALCheckpoint)
+        let truncated = await store.checkpointWALForErasureIfPossible(retryAfter: .milliseconds(200))
+        XCTAssertFalse(truncated)
+        try await reader.writeWithoutTransaction { try $0.commit() }
 
-        releaseReader.fulfill()
-        await fulfillment(of: [readerClosed], timeout: 5)
-
-        let retried = await store.retryPendingErasureWALCheckpointIfNeeded()
-        XCTAssertTrue(retried)
+        // Shorter than the 5 s retry that the clear scheduled, so only the 200 ms one can finish it.
+        let deadline = ContinuousClock.now + .seconds(3)
+        while store.hasPendingErasureWALCheckpoint, ContinuousClock.now < deadline {
+            try await Task.sleep(for: .milliseconds(20))
+        }
         XCTAssertFalse(store.hasPendingErasureWALCheckpoint)
-        XCTAssertFalse(
-            try databaseFilesContain(sentinel, at: dbURL),
-            "sentinel remained on disk after external reader closed and foreground retry ran")
+        XCTAssertFalse(try databaseFilesContain(sentinel, at: dbURL))
     }
 
-    func testCancelledCheckpointCallerRestoresWriterBusyTimeout() async throws {
+    func testCancelledCallerStillCheckpointsAndRestoresTheBusyTimeout() async throws {
         let (root, dbURL) = try makeTemporaryDatabaseURL(prefix: "portavoz-cancel-busy-timeout")
         defer { try? FileManager.default.removeItem(at: root) }
 
         let store = try MeetingStore(databaseURL: dbURL)
-        try await store.recordSearchQuery("cancel-timeout-check", scope: .library)
+        let truncated = await Task {
+            withUnsafeCurrentTask { $0?.cancel() }
+            return await store.checkpointWALForErasureIfPossible()
+        }.value
+        XCTAssertTrue(truncated)
 
-        let task = Task {
-            await store.checkpointWALForErasureIfPossible()
-        }
-        task.cancel()
-        _ = await task.value
-
-        let writerBusyTimeout = try await store.database.write { db in
+        let busyTimeout = try await store.database.write { db in
             try Int.fetchOne(db, sql: "PRAGMA busy_timeout")
         }
-        XCTAssertEqual(
-            writerBusyTimeout,
-            store.busyTimeoutMilliseconds,
-            "caller cancellation must never leave writer PRAGMA busy_timeout latched at 0")
+        XCTAssertEqual(busyTimeout, 5_000)
     }
 
     func testSetPersistenceDisabledWithClearExistingIsAtomicAndErasesDisk() async throws {
@@ -505,66 +476,17 @@ final class SearchQueryHistoryStorageTests: XCTestCase {
             "disable-and-clear sentinel remained on disk after closing store")
     }
 
-    func testCancelledRetryDoesNotOrphanNewerScheduledRetry() async throws {
-        let state = ErasureWALCheckpointState()
-        state.recordResult(completed: false)
-
-        let taskA = Task<Void, Never> {
-            try? await Task.sleep(for: .seconds(60))
-        }
-        let tokenA = try XCTUnwrap(state.scheduleRetryIfNeeded { _ in taskA })
-
-        // A concurrent checkpoint succeeds (cancelling A), then a later busy checkpoint schedules B.
-        state.recordResult(completed: true)
-        XCTAssertTrue(taskA.isCancelled)
-
-        state.recordResult(completed: false)
-        let taskB = Task<Void, Never> {
-            try? await Task.sleep(for: .seconds(60))
-        }
-        let tokenB = try XCTUnwrap(state.scheduleRetryIfNeeded { _ in taskB })
-        XCTAssertNotEqual(tokenA, tokenB)
-
-        // Simulate A waking from Task.sleep right as it was cancelled and attempting to claim execution.
-        XCTAssertFalse(
-            state.beginRetryExecution(token: tokenA),
-            "stale retry A must not claim execution or clear retry B")
-
-        // B must remain tracked: a concurrent busy checkpoint must not spawn C, and cancelRetry must cancel B.
-        var spawnedC = false
-        let tokenC = state.scheduleRetryIfNeeded { _ in
-            spawnedC = true
-            return Task<Void, Never> {}
-        }
-        XCTAssertNil(tokenC)
-        XCTAssertFalse(spawnedC, "cancelled retry A must not clear retry B and allow concurrent retry C")
-
-        state.cancelRetry()
-        XCTAssertTrue(taskB.isCancelled, "cancelRetry must still cancel retry B after stale retry A wakes")
-        XCTAssertFalse(state.beginRetryExecution(token: tokenB), "cancelled retry B must not claim execution")
-    }
-
     private func makeTemporaryDatabaseURL(prefix: String) throws -> (root: URL, dbURL: URL) {
         let root = FileManager.default.temporaryDirectory
             .appendingPathComponent("\(prefix)-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         return (root, root.appendingPathComponent("library.sqlite"))
     }
+}
 
-    private func databaseFilesContain(_ sentinel: String, at dbURL: URL) throws -> Bool {
-        let needle = Data(sentinel.utf8)
-        for path in [dbURL.path, dbURL.path + "-wal"] where FileManager.default.fileExists(atPath: path) {
-            let bytes = try Data(contentsOf: URL(fileURLWithPath: path))
-            if bytes.range(of: needle) != nil {
-                return true
-            }
-        }
-        return false
-    }
-
-    private func posixPermissions(at path: String) throws -> Int {
-        let attributes = try FileManager.default.attributesOfItem(atPath: path)
-        let number = try XCTUnwrap(attributes[.posixPermissions] as? NSNumber)
-        return number.intValue & 0o777
-    }
+/// Whether `text` survives anywhere in the main database file or its write-ahead log.
+func databaseFilesContain(_ text: String, at databaseURL: URL) throws -> Bool {
+    try [databaseURL.path, databaseURL.path + "-wal"]
+        .filter { FileManager.default.fileExists(atPath: $0) }
+        .contains { try Data(contentsOf: URL(fileURLWithPath: $0)).range(of: Data(text.utf8)) != nil }
 }

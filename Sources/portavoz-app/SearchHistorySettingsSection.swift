@@ -17,7 +17,7 @@ struct SearchHistorySettingsSection: View {
                     .accessibilityIdentifier("settings-search-history-count")
                 Spacer()
                 Button("Clear search history", role: .destructive) {
-                    Task { @MainActor in await model.clearAll() }
+                    Task { await model.clearAll() }
                 }
                 .disabled(!model.canEditPersistence || model.totalCount == 0)
                 .accessibilityIdentifier("settings-search-history-clear")
@@ -30,32 +30,21 @@ struct SearchHistorySettingsSection: View {
             }
         }
         .task { await model.observe() }
-        .onChange(of: model.isPersistenceEnabled) { _, isEnabled in
-            if !isEnabled { confirmingDisable = false }
-        }
-        .onChange(of: model.totalCount) { _, count in
-            if count == 0 { confirmingDisable = false }
-        }
-        .onChange(of: model.hasLoadedSnapshot) { _, hasLoaded in
-            if !hasLoaded { confirmingDisable = false }
-        }
         .confirmationDialog(
             "Stop saving recent searches?",
             isPresented: $confirmingDisable,
             titleVisibility: .visible
         ) {
             Button("Turn off and clear", role: .destructive) {
-                Task { @MainActor in await model.setPersistenceEnabled(false, clearExisting: true) }
+                Task { await model.setPersistenceEnabled(false, clearExisting: true) }
             }
             .accessibilityIdentifier("settings-search-history-disable-and-clear")
             Button("Turn off and keep") {
-                Task { @MainActor in await model.setPersistenceEnabled(false, clearExisting: false) }
+                Task { await model.setPersistenceEnabled(false, clearExisting: false) }
             }
             .accessibilityIdentifier("settings-search-history-disable-and-keep")
             Button("Cancel", role: .cancel) {}
                 .accessibilityIdentifier("settings-search-history-disable-cancel")
-        } message: {
-            Text("Existing searches stay on this Mac unless you clear them.")
         }
     }
 
@@ -69,7 +58,7 @@ struct SearchHistorySettingsSection: View {
                 case .confirmDisable:
                     confirmingDisable = true
                 case .apply(let enabled):
-                    Task { @MainActor in await model.setPersistenceEnabled(enabled) }
+                    Task { await model.setPersistenceEnabled(enabled) }
                 }
             })
     }

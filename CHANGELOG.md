@@ -145,9 +145,12 @@ catchy entry for every user-visible change — feature name + what it gives you.
 - **⚙️ Settings, seven panes and a window you can resize** — voice and Apuntador live with Intelligence, sync and background activity with Your data; every automation shows its switch and when it last ran.
 - **🎯 Plainer words, one icon per idea, warnings unlike errors** — "sources" instead of "evidence", "activity" instead of "receipts", one privacy line instead of five, a single icon for each concept, and an orange circle for "keep an eye on it" versus a red triangle for "stopped".
 
+## December 29, 2026
+
+- **🧹 Search history clears cleanly on disk** — clearing your recent searches now wipes their text from your library file too, and turning history off asks whether to keep or clear the ones you saved.
+
 ## December 25, 2026
 
-- **🧹 Search history clears cleanly on disk** — newly cleared search history now zeroes freed database pages and flushes the write-ahead log, and turning history off lets you choose whether to keep or clear saved searches.
 - **☁️ Ollama cloud models stay out** — Portavoz no longer lists, recommends, or uses Ollama models that run on Ollama’s servers, so your meeting text can’t leave through a “local” engine. If you had picked one, Settings and your summaries now say so.
 
 ## December 23, 2026

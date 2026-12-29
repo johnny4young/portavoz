@@ -1,6 +1,7 @@
 import Foundation
 import GRDB
 import PortavozCore
+import Synchronization
 
 public enum StorageError: Error, LocalizedError {
     /// D4: the database never stores invalid paths or escapes the audio root.
@@ -270,12 +271,8 @@ public final class MeetingStore: Sendable {
     /// still never exposed publicly.
     let database: any DatabaseWriter
     let semanticVectorCache: SemanticVectorPackCache
-    let busyTimeoutMilliseconds: Int
-    let erasureWALCheckpointState = ErasureWALCheckpointState()
-
-    deinit {
-        erasureWALCheckpointState.cancelRetry()
-    }
+    /// Set while rows erased on purpose may still sit in `-wal`.
+    let erasureWALCheckpointPending = Mutex(false)
 
     /// The platform Application Support container under `Portavoz/portavoz.sqlite`.
     public static var defaultDatabaseURL: URL {
@@ -344,7 +341,6 @@ public final class MeetingStore: Sendable {
         }
 
         self.semanticVectorCache = SemanticVectorPackCache()
-        self.busyTimeoutMilliseconds = Self.busyTimeoutMilliseconds(for: busyTimeout)
         let isReadOnly = mode == .readOnly
         let pool = try DatabasePool(
             path: databaseURL.path,
@@ -399,16 +395,11 @@ public final class MeetingStore: Sendable {
     private init(preMigratedDatabase: any DatabaseWriter) {
         self.database = preMigratedDatabase
         self.semanticVectorCache = SemanticVectorPackCache()
-        self.busyTimeoutMilliseconds = 0
     }
 
     /// Releases the transient packed semantic vector cache without touching SQLite rows.
     public func releaseSemanticSearchCache() {
         semanticVectorCache.clear()
-    }
-
-    private static func busyTimeoutMilliseconds(for timeout: TimeInterval) -> Int {
-        max(0, Int((timeout * 1_000).rounded()))
     }
 
     static func databaseConfiguration(
@@ -418,7 +409,7 @@ public final class MeetingStore: Sendable {
         var configuration = Configuration()
         configuration.readonly = readonly
         configuration.busyMode = busyTimeout > 0 ? .timeout(busyTimeout) : .immediateError
-        let busyMilliseconds = Self.busyTimeoutMilliseconds(for: busyTimeout)
+        let busyMilliseconds = max(0, Int((busyTimeout * 1_000).rounded()))
         configuration.prepareDatabase { database in
             try database.execute(sql: "PRAGMA busy_timeout = \(busyMilliseconds)")
             if !database.configuration.readonly {

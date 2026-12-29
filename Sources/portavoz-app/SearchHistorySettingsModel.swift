@@ -28,7 +28,6 @@ final class SearchHistorySettingsModel {
 
     @ObservationIgnored private let client: Client
     @ObservationIgnored private var latestGeneration = -1
-    @ObservationIgnored private var activeObservationToken = 0
 
     var canEditPersistence: Bool {
         hasLoadedSnapshot && !isUpdating
@@ -48,25 +47,18 @@ final class SearchHistorySettingsModel {
     }
 
     func observe() async {
-        activeObservationToken += 1
-        let token = activeObservationToken
+        // The model outlives the pane, so a count from an earlier visit may be stale.
         hasLoadedSnapshot = false
-        defer {
-            if activeObservationToken == token {
-                hasLoadedSnapshot = false
-            }
-        }
         do {
             for try await state in client.observeSettings() {
-                guard !Task.isCancelled, activeObservationToken == token else { return }
-                if apply(state) {
-                    hasLoadedSnapshot = true
-                }
+                guard !Task.isCancelled else { return }
+                apply(state)
+                hasLoadedSnapshot = true
             }
         } catch is CancellationError {
             return
         } catch {
-            guard !Task.isCancelled, activeObservationToken == token else { return }
+            guard !Task.isCancelled else { return }
             errorMessage = L10n.text("Could not load search history settings.")
         }
     }
@@ -87,7 +79,7 @@ final class SearchHistorySettingsModel {
         defer { isUpdating = false }
         do {
             let confirmed = try await client.setPersistenceEnabled(enabled, clearExisting)
-            _ = apply(confirmed)
+            apply(confirmed)
             errorMessage = nil
         } catch is CancellationError {
             return
@@ -102,7 +94,7 @@ final class SearchHistorySettingsModel {
         defer { isUpdating = false }
         do {
             let confirmed = try await client.clearAll()
-            _ = apply(confirmed)
+            apply(confirmed)
             errorMessage = nil
         } catch is CancellationError {
             return
@@ -111,12 +103,10 @@ final class SearchHistorySettingsModel {
         }
     }
 
-    @discardableResult
-    private func apply(_ state: SearchQueryHistorySettingsState) -> Bool {
-        guard state.generation >= latestGeneration else { return false }
+    private func apply(_ state: SearchQueryHistorySettingsState) {
+        guard state.generation >= latestGeneration else { return }
         latestGeneration = state.generation
         isPersistenceEnabled = state.isPersistenceEnabled
         totalCount = state.totalCount
-        return true
     }
 }

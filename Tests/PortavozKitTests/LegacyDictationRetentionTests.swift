@@ -240,17 +240,6 @@ final class LegacyDictationRetentionTests: XCTestCase {
             "lowercased indexed token must not remain on disk after close")
     }
 
-    private func databaseFilesContain(_ sentinel: String, at dbURL: URL) throws -> Bool {
-        let needle = Data(sentinel.utf8)
-        for path in [dbURL.path, dbURL.path + "-wal"] where FileManager.default.fileExists(atPath: path) {
-            let bytes = try Data(contentsOf: URL(fileURLWithPath: path))
-            if bytes.range(of: needle) != nil {
-                return true
-            }
-        }
-        return false
-    }
-
     func testPurgedDictationTextLeavesTheSearchIndexAndKeptRowsStaySearchable() async throws {
         let store = try MeetingStore.inMemory()
         _ = try await insertDictation(store, at: now.addingTimeInterval(-60 * 86_400), text: "Zanahoriaxq secreta.")
