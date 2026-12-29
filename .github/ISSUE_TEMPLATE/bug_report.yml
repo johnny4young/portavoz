@@ -7,8 +7,8 @@ body:
       value: |
         Thanks for the report. Portavoz is local-first: **please don't paste audio,
         transcripts, or summaries** unless you're sure they contain nothing private.
-        For diagnostics, prefer **Settings › Data & privacy › Export support diagnostics**
-        (redacted JSON with zero meeting content).
+        For diagnostics, prefer **Settings › Data & privacy › Export redacted support file…**
+        (JSON with no meeting text). Redact names before sharing other logs.
   - type: textarea
     id: what-happened
     attributes:
@@ -83,7 +83,7 @@ body:
     id: logs
     attributes:
       label: Redacted support diagnostics or logs (optional)
-      description: Paste output from Settings › Data & privacy › Export support diagnostics, or redacted Console output.
+      description: Paste the file from Settings › Data & privacy › Export redacted support file…, or Console output (with the peak/error summary if capture is involved). Redact anything private.
       render: shell
     validations:
       required: false

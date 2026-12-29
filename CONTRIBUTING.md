@@ -24,7 +24,7 @@ Read only what you need for the area you plan to change:
 - Pass `--disable-default-traits` to build and test without the embedded MLX summarizer (avoids downloading Xcode's Metal Toolchain).
 
 ```sh
-# Fast, low-SSD pre-PR gate (hygiene, legacy tooling, perf ledger, strict SwiftLint, strict Swift tests):
+# Faster local gate: hygiene, legacy tooling, perf ledger, strict SwiftLint, strict tests without MLX:
 make check-pr-local
 
 # Optional: install the pre-push hook backed by scripts/check-pr-local.sh (bypass: SKIP_LOCAL_PREPUSH=1)
@@ -32,7 +32,7 @@ make install-hooks
 
 # Run the app on a disposable library with fictional data (never touches your real library):
 scripts/make-app.sh
-open dist/Portavoz.app --args -use-temp-store -seed-demo
+open -n dist/Portavoz.app --args -use-temp-store -seed-demo
 ```
 
 Never test against your live release app (`/Applications/Portavoz.app`) or your production database; copy any real recordings to a scratch folder first.
@@ -75,7 +75,9 @@ Never test against your live release app (`/Applications/Portavoz.app`) or your 
 
 1. Open an issue describing the change before large PRs.
 2. Branch from `main`, use [Conventional Commits](https://www.conventionalcommits.org) (`feat:`, `fix:`, `docs:`...).
-3. Run `make check-pr-local` (or `make check-pr` for the full default-trait build including MLX) before pushing.
+3. Run `make check-pr` before pushing: it includes the default-trait strict
+   tests and `scripts/check-legacy-tooling.sh`. `make check-pr-local` is the
+   faster loop while iterating; it skips embedded MLX.
 4. For presentation changes, run the selected evidence:
 
    ```sh

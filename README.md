@@ -56,6 +56,8 @@ Both the app bundle and its disk image are independently signed, notarized,
 and stapled, so Homebrew extraction and direct DMG installation cross the same
 Gatekeeper boundary.
 
+Capture, live + refine transcription, on-device diarization, bilingual summaries (three local engines), audio playback, co-authoring notes, pre-meeting briefs, and the live companion are all built and measured (see below). Every feature that ships lands in the [changelog](CHANGELOG.md).
+
 ### macOS compatibility
 
 | Capability | macOS 15 Sequoia | macOS 26 Tahoe+ |
@@ -65,23 +67,21 @@ Gatekeeper boundary.
 | Local search (FTS5 + bilingual expansion), playback, clips & exports | Yes | Yes |
 | Local summaries via Ollama or embedded MLX (4B / 9B / 26B / 35B) | Yes | Yes |
 | GitHub/Linear Issues, Obsidian/Logseq vault sync, CLI & local MCP server | Yes | Yes |
-| Apple Intelligence summaries, Ask synthesis & live Apuntador answers | Requires Ollama / MLX / BYOK | Yes (on-device) |
-| Apple SpeechAnalyzer live engine & on-device transcript translation | No | Yes |
+| Written answers in Ask and live Apuntador | Ollama or MLX (Apuntador also BYOK) | Also Apple Intelligence |
+| Apple SpeechAnalyzer live engine & saved-transcript translation | No | Yes |
 
 ### MCP & CLI quick start
 
-Install `portavoz-cli` from **Settings › Integrations** (or Homebrew, which links it automatically) and connect your local AI tools over stdio with zero network listeners:
+Homebrew links `portavoz-cli` onto your path. With the DMG, install it from **Settings › Automations**, which also copies a `claude mcp add` command. The server speaks stdio and opens no network listener; a client you connect can read every meeting.
 
 ```sh
 # Connect Claude Code to your local Portavoz meeting library
 claude mcp add portavoz -- portavoz-cli mcp
 
-# Inspect recent meetings or search from the terminal
-portavoz-cli meetings list --limit 10
+# List meetings, or ask across them (a written answer needs Apple Intelligence)
+portavoz-cli meetings list
 portavoz-cli ask "what did we decide about SQLite WAL?"
 ```
-
-Capture, live + refine transcription, on-device diarization, bilingual summaries (three local engines), audio playback, co-authoring notes, pre-meeting briefs, and the live companion are all built and measured (see below). Every feature that ships lands in the [changelog](CHANGELOG.md).
 
 ## What you get
 
@@ -123,7 +123,7 @@ Everything below runs on your Mac. Grouped by what you're doing:
 - **Menu-bar resident** — recording state, live Apuntador cards, one-click record and ask, and your next calendar meeting, with the window closed.
 - **Pre-meeting briefs** from your calendar, with verifiable citations, and recordings born with the real event name.
 - **Review suggestions that wait for you** — optional titles, uncertain speaker names, summary structures, and summary retries are admitted against one meeting revision, stay inert until you accept them, expose a tiny dismiss action, and never make a failed rename look saved.
-- **Developer glue** — review-first action items → **GitHub Issues** and **Linear Issues** directly from Meeting Detail, a local **MCP server** so your AI tools can ask "what did I agree to yesterday?", installed with the app (Settings › Integrations puts `portavoz-cli` on your path and copies the `claude mcp add` command; Homebrew links it for you), a native **Start recording** action in the Shortcuts action picker (add it once to a custom Shortcut for reliable Spotlight/Siri invocation on macOS), plus Shortcuts automation on meeting end.
+- **Developer glue** — review-first action items → **GitHub Issues** and **Linear Issues** directly from Meeting Detail, a local **MCP server** so your AI tools can ask "what did I agree to yesterday?", installed with the app (Settings › Automations puts `portavoz-cli` on your path and copies the `claude mcp add` command; Homebrew links it for you), a native **Start recording** action in the Shortcuts action picker (add it once to a custom Shortcut for reliable Spotlight/Siri invocation on macOS), plus Shortcuts automation on meeting end.
 
 **Own your data**
 - **Open format** — a WAL-mode SQLite file (`DatabasePool`) you own, canonical Markdown, opt-in automatic **Markdown / Obsidian vault sync** (preserving your own notes outside Portavoz's managed markers), diarized SRT/WebVTT subtitles, and portable `.portavoz` bundles. Full-library backup reads one consistent snapshot, shows partial progress honestly, resumes safe interrupted work after relaunch, and publishes Markdown without replacing existing files; per-meeting bundles optionally include audio, and **trash** restores meetings before automatic purge after 30 days. No accounts, no lock-in.
