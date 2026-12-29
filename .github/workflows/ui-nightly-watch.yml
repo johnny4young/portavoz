@@ -1,7 +1,6 @@
 name: Nightly UI watch
 
-# A schedule that never fires cannot report its own absence, so this also runs
-# on every main push and has its own schedule.
+# Manual health check for stale nightly UI evidence and main's newest push run.
 on:
   workflow_dispatch:
 

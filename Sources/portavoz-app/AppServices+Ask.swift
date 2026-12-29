@@ -542,7 +542,7 @@ private struct UITestAskMeetingRetrieval: AskMeetingRetrieving {
     ) async throws -> [AskSearchResult] {
         try await store.search(
             query,
-            meetingID: try Self.meetingID(for: source),
+            meetingID: try LocalAskMeetingRetrieval.meetingID(for: source),
             limit: limit)
             .map(Self.searchResult)
     }
@@ -556,7 +556,7 @@ private struct UITestAskMeetingRetrieval: AskMeetingRetrieving {
     ) async throws -> [AskCitation] {
         let citations = try await store.search(
             question,
-            meetingID: try Self.meetingID(for: source),
+            meetingID: try LocalAskMeetingRetrieval.meetingID(for: source),
             limit: limit,
             requireAll: false
         ).map { hit in
@@ -599,21 +599,6 @@ private struct UITestAskMeetingRetrieval: AskMeetingRetrieving {
             continueEnvironmentKey: hasEvidence
                 ? "PORTAVOZ_UI_TEST_ASK_EVIDENCE_CONTINUE_PATH"
                 : "PORTAVOZ_UI_TEST_ASK_EMPTY_CONTINUE_PATH")
-    }
-
-    private static func meetingID(
-        for source: AskSourceScope
-    ) throws -> MeetingID? {
-        switch source {
-        case .library:
-            nil
-        case .meeting(let meetingID):
-            meetingID
-        case .notes:
-            throw AskSourcePolicyError.notesRequireTypedAdapter
-        case .web:
-            throw AskSourcePolicyError.webUnavailable
-        }
     }
 }
 
