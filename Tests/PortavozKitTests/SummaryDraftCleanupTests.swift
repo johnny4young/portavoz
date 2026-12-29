@@ -61,6 +61,20 @@ final class SummaryDraftCleanupTests: XCTestCase {
         XCTAssertEqual(markdown.components(separatedBy: "Se confirmó la fecha de salida.").count, 2)
     }
 
+    func testDraftMatchesRepeatedOverviewSentencesAcrossCaseAccentsAndParagraphs() {
+        let generated = StructuredSummary(
+            overview: "Contexto general del trimestre.\n\n"
+                + "Aprobamos la migración a WAL. El siguiente paso es medir la latencia.",
+            sections: [.init(heading: "Decisiones", bullets: ["▸ aprobamos la migracion a wal"])],
+            actionItems: [])
+        let request = SummaryRequest(
+            meetingID: meeting, segments: [], speakers: [],
+            recipe: .general, targetLanguage: "es", glossary: [])
+
+        XCTAssertTrue(generated.draft(for: request).markdown.hasPrefix(
+            "Contexto general del trimestre.\n\nEl siguiente paso es medir la latencia.\n\n## Decisiones"))
+    }
+
     func testDraftKeepsOverviewWhenEverySentenceIsRepeated() {
         let generated = StructuredSummary(
             overview: "Se confirmó la fecha de salida.",

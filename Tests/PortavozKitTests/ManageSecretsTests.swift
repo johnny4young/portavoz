@@ -27,8 +27,10 @@ final class ManageSecretsTests: XCTestCase {
 
     @MainActor
     func testOperationsExecuteOffMainThread() async throws {
-        let observer = MainThreadObservingSecretStorage()
-        let secrets = ManageSecrets(storage: observer)
+        let onMainThread = Mutex<[Bool]>([])
+        let secrets = ManageSecrets(storage: SecretStorageProbe {
+            onMainThread.withLock { $0.append(Thread.isMainThread) }
+        })
         let identifier = SecretIdentifier(rawValue: "thread.check")
 
         try await secrets.set("value", for: identifier)
@@ -36,80 +38,49 @@ final class ManageSecretsTests: XCTestCase {
         _ = try await secrets.value(for: identifier)
         try await secrets.delete(identifier)
 
-        XCTAssertEqual(observer.callCount, 4)
-        XCTAssertFalse(observer.everCalledOnMainThread)
+        XCTAssertEqual(onMainThread.withLock { $0 }, [false, false, false, false])
     }
 
-    func testStorageErrorsPropagateAcrossBoundary() async {
-        let secrets = ManageSecrets(storage: FailingSecretStorage())
+    func testStorageErrorsReachTheCaller() async {
+        struct Unavailable: Error {}
+        let secrets = ManageSecrets(storage: SecretStorageProbe { throw Unavailable() })
         let identifier = SecretIdentifier(rawValue: "failing.secret")
+        let operations: [(name: String, run: () async throws -> Void)] = [
+            ("set", { try await secrets.set("value", for: identifier) }),
+            ("value", { _ = try await secrets.value(for: identifier) }),
+            ("contains", { _ = try await secrets.contains(identifier) }),
+            ("delete", { try await secrets.delete(identifier) }),
+        ]
 
-        do {
-            _ = try await secrets.value(for: identifier)
-            XCTFail("expected storage read error to propagate")
-        } catch let error as FailingSecretStorage.StubError {
-            XCTAssertEqual(error, .unavailable)
-        } catch {
-            XCTFail("unexpected error: \(error)")
-        }
-
-        do {
-            try await secrets.set("v", for: identifier)
-            XCTFail("expected storage write error to propagate")
-        } catch let error as FailingSecretStorage.StubError {
-            XCTAssertEqual(error, .unavailable)
-        } catch {
-            XCTFail("unexpected error: \(error)")
+        for operation in operations {
+            do {
+                try await operation.run()
+                XCTFail("\(operation.name) hid the storage error")
+            } catch {
+                XCTAssertTrue(error is Unavailable, "\(operation.name) threw \(error)")
+            }
         }
     }
 }
 
-private final class MainThreadObservingSecretStorage: SecretStoring, Sendable {
-    private struct State {
-        var values: [SecretIdentifier: String] = [:]
-        var callCount = 0
-        var everCalledOnMainThread = false
-    }
+private struct SecretStorageProbe: SecretStoring {
+    let onAccess: @Sendable () throws -> Void
+    private let backing = TestSecretStorage()
 
-    private let state = Mutex(State())
-
-    var callCount: Int { state.withLock(\.callCount) }
-    var everCalledOnMainThread: Bool { state.withLock(\.everCalledOnMainThread) }
-
-    private func recordThread() {
-        let isMain = Thread.isMainThread
-        state.withLock {
-            $0.callCount += 1
-            if isMain { $0.everCalledOnMainThread = true }
-        }
-    }
+    init(onAccess: @escaping @Sendable () throws -> Void) { self.onAccess = onAccess }
 
     func value(for identifier: SecretIdentifier) throws -> String? {
-        recordThread()
-        return state.withLock { $0.values[identifier] }
+        try onAccess()
+        return try backing.value(for: identifier)
     }
 
-    func contains(_ identifier: SecretIdentifier) throws -> Bool {
-        recordThread()
-        return state.withLock { $0.values[identifier] != nil }
-    }
-
-    func set(_ value: String, for identifier: SecretIdentifier) throws {
-        recordThread()
-        state.withLock { $0.values[identifier] = value }
+    func set(_ secret: String, for identifier: SecretIdentifier) throws {
+        try onAccess()
+        try backing.set(secret, for: identifier)
     }
 
     func delete(_ identifier: SecretIdentifier) throws {
-        recordThread()
-        state.withLock { _ = $0.values.removeValue(forKey: identifier) }
+        try onAccess()
+        try backing.delete(identifier)
     }
-}
-
-private struct FailingSecretStorage: SecretStoring {
-    enum StubError: Error, Equatable { case unavailable }
-
-    func value(for _: SecretIdentifier) throws -> String? { throw StubError.unavailable }
-    func contains(_: SecretIdentifier) throws -> Bool { throw StubError.unavailable }
-    func set(_: String, for _: SecretIdentifier) throws { throw StubError.unavailable }
-    func delete(_: SecretIdentifier) throws { throw StubError.unavailable }
 }

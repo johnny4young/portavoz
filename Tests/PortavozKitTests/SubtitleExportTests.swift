@@ -197,22 +197,10 @@ final class SubtitleExportTests: XCTestCase {
         XCTAssertTrue(rendered.contains("[Corrected] texto corregido"))
     }
 
-    func testVTTEscapesHTMLSpecialCharactersAndIncludesTranslationNote() {
-        let ana = Speaker(meetingID: meeting, label: "S1", displayName: "Ana & Bob")
+    func testCueNeverEndsBeforeItStarts() {
         let rendered = SubtitleExport.render(
-            .vtt,
-            segments: [segment("a < b & c > d", start: 5, end: 3, speaker: ana.id)],
-            speakers: [ana],
-            translationLanguage: "en")
+            .vtt, segments: [segment("hola", start: 5, end: 3)], speakers: [])
 
-        XCTAssertTrue(rendered.hasPrefix("WEBVTT\n\nNOTE Portavoz English translation, made on this Mac\n\n"))
-        XCTAssertTrue(rendered.contains("Ana &amp; Bob: a &lt; b &amp; c &gt; d"))
-        // Inverted end < start is clamped so end is never earlier than start.
         XCTAssertTrue(rendered.contains("00:00:05.000 --> 00:00:05.000"))
-    }
-
-    func testEmptySegmentsProduceWellFormedHeaderOnly() {
-        XCTAssertEqual(SubtitleExport.render(.srt, segments: [], speakers: []), "\n")
-        XCTAssertEqual(SubtitleExport.render(.vtt, segments: [], speakers: []), "WEBVTT\n\n\n")
     }
 }

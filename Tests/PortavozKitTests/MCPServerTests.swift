@@ -27,8 +27,8 @@ final class MCPServerTests: XCTestCase {
         ])
     }
 
-    private func send(_ line: String) async -> [String: Any]? {
-        guard let response = await makeServer().handleLine(line) else { return nil }
+    private func send(_ line: String, to server: MCPServer? = nil) async -> [String: Any]? {
+        guard let response = await (server ?? makeServer()).handleLine(line) else { return nil }
         return try? JSONSerialization.jsonObject(with: Data(response.utf8)) as? [String: Any]
     }
 
@@ -113,33 +113,36 @@ final class MCPServerTests: XCTestCase {
         XCTAssertEqual(((badArgs?["error"] as? [String: Any])?["code"] as? Int), -32602)
     }
 
-    func testPingStringIDNullArgumentsAndMalformedSchemaFallback() async {
+    func testPingEchoesAStringID() async {
         let ping = await send(#"{"jsonrpc":"2.0","id":"req-1","method":"ping"}"#)
         XCTAssertEqual(ping?["id"] as? String, "req-1")
         XCTAssertNotNil(ping?["result"] as? [String: Any])
+    }
 
+    func testMalformedEnvelopesReturnProtocolErrors() async {
         let missingMethod = await send(#"{"jsonrpc":"2.0","id":"req-2"}"#)
         XCTAssertEqual(missingMethod?["id"] as? String, "req-2")
         XCTAssertEqual(((missingMethod?["error"] as? [String: Any])?["code"] as? Int), -32600)
 
         let nonObjectRoot = await send("[1, 2, 3]")
         XCTAssertEqual(((nonObjectRoot?["error"] as? [String: Any])?["code"] as? Int), -32700)
+    }
 
+    func testMalformedSchemaAndNullArgumentsFallBackToAnEmptyObject() async {
         let server = MCPServer(tools: [
-            MCPTool(name: "broken_schema", description: "Fallback schema.", inputSchema: "not-json") { data in
+            MCPTool(name: "raw", description: "Returns its arguments.", inputSchema: "not-json") { data in
                 String(decoding: data, as: UTF8.self)
             }
         ])
-        let listLine = await server.handleLine(#"{"jsonrpc":"2.0","id":10,"method":"tools/list"}"#)
-        let listObj = listLine.flatMap { try? JSONSerialization.jsonObject(with: Data($0.utf8)) as? [String: Any] }
-        let tools = (listObj?["result"] as? [String: Any])?["tools"] as? [[String: Any]]
-        let schema = tools?.first?["inputSchema"] as? [String: Any]
-        XCTAssertEqual(schema?["type"] as? String, "object")
 
-        let nullArgsLine = await server.handleLine(
-            #"{"jsonrpc":"2.0","id":11,"method":"tools/call","params":{"name":"broken_schema","arguments":null}}"#)
-        let nullArgsObj = nullArgsLine.flatMap { try? JSONSerialization.jsonObject(with: Data($0.utf8)) as? [String: Any] }
-        let content = ((nullArgsObj?["result"] as? [String: Any])?["content"] as? [[String: Any]])?.first
-        XCTAssertEqual(content?["text"] as? String, "{}")
+        let list = await send(#"{"jsonrpc":"2.0","id":10,"method":"tools/list"}"#, to: server)
+        let tools = (list?["result"] as? [String: Any])?["tools"] as? [[String: Any]]
+        XCTAssertEqual(tools?.first?["inputSchema"] as? [String: String], ["type": "object"])
+
+        let call = await send(
+            #"{"jsonrpc":"2.0","id":11,"method":"tools/call","params":{"name":"raw","arguments":null}}"#,
+            to: server)
+        let content = (call?["result"] as? [String: Any])?["content"] as? [[String: Any]]
+        XCTAssertEqual(content?.first?["text"] as? String, "{}")
     }
 }
