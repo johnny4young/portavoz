@@ -65,6 +65,17 @@ test('repository hygiene fails when the isolated-defaults helper is gone', () =>
   assert.equal(result.status, 1, result.stdout + result.stderr);
   assert.match(result.stderr, /No UserDefaults suite found in Tests\/PortavozTestSupport\/IsolatedUserDefaults\.swift/);
 });
+test('repository hygiene ignores the global git config', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'hygiene-global-git-'));
+  try {
+    writeFileSync(join(dir, 'ignore'), 'PLAN.md\n');
+    writeFileSync(join(dir, 'config'), `[core]\n\texcludesFile = ${join(dir, 'ignore')}\n`);
+    const result = fixture(repo => writeFileSync(join(repo, '.gitignore'),
+      readFileSync(new URL('.gitignore', root), 'utf8').replace('/PLAN.md\n', '')), {GIT_CONFIG_GLOBAL: join(dir, 'config')});
+    assert.equal(result.status, 1, result.stdout + result.stderr);
+    assert.match(result.stderr, /Expected local artifact is not ignored: PLAN\.md/);
+  } finally { rmSync(dir, {recursive: true, force: true}); }
+});
 test('repository hygiene rejects mutable actions without Python', () => {
   const result = fixture(dir => writeFileSync(join(dir, '.github/workflows/fixture.yml'), 'steps:\n  - uses: actions/checkout@main\n'));
   assert.equal(result.status, 1, result.stdout + result.stderr);

@@ -190,12 +190,7 @@ enum CompanionQuestionPresentation {
             return text
         }
 
-        let protected = Set((protectedName ?? "")
-            .folding(
-                options: [.caseInsensitive, .diacriticInsensitive],
-                locale: Locale(identifier: "en_US_POSIX"))
-            .split { !$0.isLetter && !$0.isNumber }
-            .map(String.init))
+        let protected = Set(BilingualFunctionWords.foldedTokens(in: protectedName ?? ""))
         var result = text
         for (index, word) in words.enumerated().reversed() {
             let folded = word.value.folding(

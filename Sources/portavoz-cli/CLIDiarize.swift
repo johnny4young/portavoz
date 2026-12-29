@@ -99,14 +99,8 @@ enum DiarizeCommand {
     }
 
     private static func printProgress(_ progress: AudioAnalysisProgress) {
+        if CLISupport.printSharedModelProgress(progress) { return }
         switch progress {
-        case .downloadingModel(let name, let megabytes):
-            print("Downloading \(name) (\(megabytes) MB, sha256-verified)…")
-        case .downloadProgress(let percent, let path):
-            print("\r  \(percent)% \(path)", terminator: percent == 100 ? "\n" : "")
-            fflush(stdout)
-        case .loadingTranscriptionModel:
-            print("Loading models (first load compiles for the ANE; can take ~a minute)…")
         case .diarizing(let fileName):
             print("Diarizing \(fileName ?? "")…")
         case .transcribingForAttribution:
