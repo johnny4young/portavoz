@@ -959,7 +959,9 @@ final class SettingsUITests: PortavozUITestCase {
         XCTAssertTrue(disableAndClear.waitForExistenceFast(timeout: 5))
         XCTAssertTrue(disableAndKeep.waitForExistenceFast(timeout: 5))
         XCTAssertTrue(app.buttons["settings-search-history-disable-cancel"].exists)
-        attachScreenshot(of: app, named: "pr-settings-search-history-disable-choice")
+        // The PR artifact keeps the first six names in order, which the pr-data- one reaches.
+        attachScreenshot(
+            of: app, names: ["pr-settings-search-history-turn-off", "pr-data-search-history-turn-off"])
 
         disableAndKeep.click()
         XCTAssertTrue(
