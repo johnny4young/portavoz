@@ -24,6 +24,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: update-cask
+  cancel-in-progress: false
+
 jobs:
   update-cask:
     name: Bump the portavoz cask

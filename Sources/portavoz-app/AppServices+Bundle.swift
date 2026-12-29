@@ -45,18 +45,6 @@ extension AppServices {
             to: destination)
     }
 
-    /// Builds one `.portavoz` payload. SwiftUI retains only the native save
-    /// panel and its localized presentation state.
-    func exportMeetingBundle(
-        meetingID: MeetingID,
-        includeAudio: Bool
-    ) async throws -> Data {
-        try await exportMeetingBundleUseCase.execute(
-            ExportMeetingBundleRequest(
-                meetingID: meetingID,
-                includeAudio: includeAudio))
-    }
-
     private var exportMeetingBundleUseCase: ExportMeetingBundle {
         ExportMeetingBundle(
             store: store,
