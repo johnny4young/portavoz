@@ -24605,7 +24605,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Tú creas estas reglas. Solo ejecutan trabajo reversible en esta Mac y puedes pausarlas o eliminarlas en cualquier momento."
+            "value": "Tú creas estas reglas. Solo ejecutan trabajo reversible en este Mac y puedes pausarlas o eliminarlas en cualquier momento."
           }
         }
       }
@@ -24615,7 +24615,17 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Dos horas antes de cada próximo evento del calendario, Portavoz prepara un resumen con citas desde tu biblioteca local. Nada se envía, se comparte ni se guarda en un archivo."
+            "value": "Hasta dos horas antes de cada próximo evento del calendario, Portavoz prepara un brief con citas desde tu biblioteca local. Nada se envía, se comparte ni se escribe en un archivo."
+          }
+        }
+      }
+    },
+    "Portavoz stopped before starting background work. Your original library has not been changed or deleted.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Portavoz se detuvo antes de iniciar trabajo en segundo plano. Tu biblioteca original no se modificó ni se eliminó."
           }
         }
       }

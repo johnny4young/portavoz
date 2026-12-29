@@ -1834,7 +1834,7 @@
     {
       "path": "Sources/portavoz-app/MeetingDetailRefineReviewSheet.swift",
       "category": "keyboard",
-      "source": ".keyboardShortcut(.defaultAction)",
+      "source": ".keyboardShortcut(draft.looksLossy ? nil : .defaultAction)",
       "occurrences": 1
     },
     {
@@ -4400,7 +4400,7 @@
         }
       ],
       "screenshots": [
-        "meeting-detail-post-meeting-mirror"
+        "pr-meeting-detail-post-meeting-mirror"
       ]
     },
     {

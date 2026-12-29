@@ -146,6 +146,7 @@ export const FEATURE_TESTS = Object.freeze({
     testId('MeetingDetailUITests', 'testFailedDurableProcessingOffersOneRecoveryAction'),
     testId('MeetingDetailUITests', 'testNoAppleIntelligenceSummaryFailureOpensExactSetupAndExplainsApuntador'),
     testId('MeetingDetailUITests', 'testRunningRefineCanBeCanceledWithoutChangingTheTranscript'),
+    testId('MeetingRefineReviewUITests', 'testReturnDoesNotApplyARefineDraftTheSheetWarnsAgainst'),
   ]),
   'meeting-summary': Object.freeze([
     testId('MeetingDetailUITests', 'testMeetingReviewSurfacesRemainCompleteAndActionable'),

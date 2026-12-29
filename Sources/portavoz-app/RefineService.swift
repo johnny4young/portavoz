@@ -61,6 +61,22 @@ final class RefineService {
         }
     }
 
+    /// A temp-store draft the review sheet warns against: it covers almost
+    /// none of the speech it would replace.
+    func seedLossyDraftForUITest(_ meetingID: MeetingID) {
+        let arguments = ProcessInfo.processInfo.arguments
+        guard arguments.contains("-use-temp-store"),
+            arguments.contains("-seed-refine-draft")
+        else { return }
+        phases[meetingID] = .draft(RefineDraft(
+            sourceTranscriptRevision: 0, language: "es", speakers: [],
+            segments: [TranscriptSegment(
+                meetingID: meetingID, channel: .system, text: "Revisemos.",
+                startTime: 0, endTime: 2, isFinal: true)],
+            oldSegmentCount: 12, oldSpeakerCount: 2,
+            oldSpeechSeconds: 600, meetingSeconds: nil))
+    }
+
     func start(
         meetingID: MeetingID,
         meeting: Meeting,

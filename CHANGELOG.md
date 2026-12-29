@@ -147,7 +147,7 @@ catchy entry for every user-visible change — feature name + what it gives you.
 
 ## December 26, 2026
 
-- **🌐 Complete Spanish copy & keyboard-ready voice strips** — recovery, automatic local rules, and the Ask meeting picker now stay translated in Spanish, voice turn strips work from the keyboard (Return/Space), and the Mirror card drops its redundant footer tagline.
+- **🌐 Complete Spanish copy & keyboard-ready voice strips** — recovery, automatic local rules, and the Ask meeting picker now stay translated in Spanish, voice turn strips work under keyboard navigation (Return/Space), Return applies a reviewed Refine draft unless the sheet warns against it, and the Mirror card drops its footer tagline.
 
 ## December 25, 2026
 

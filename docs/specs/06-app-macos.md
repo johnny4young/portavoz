@@ -4519,7 +4519,8 @@ mirror, and live language switch via ⌘,). Every launch receives a
 unique disposable `PORTAVOZ_AUDIO_ROOT` in addition to `-use-temp-store`, so
 neither SQLite, audio, nor the encrypted participant-voice gallery can touch
 the user's library or Keychain. `-seed-recovery`,
-`-seed-processing`, `-seed-refine-running`, `-seed-just-recorded`,
+`-seed-processing`, `-seed-refine-running`, `-seed-refine-draft`,
+`-seed-just-recorded`,
 `-seed-scale` with optional `-scale-auto-summary-update`,
 `-simulate-recording-start-failure`, `-simulate-system-capture-stall`, and
 `-simulate-live-transcript-browsing`, `-simulate-live-apuntador`, and

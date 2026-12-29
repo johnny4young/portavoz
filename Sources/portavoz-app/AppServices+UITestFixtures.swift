@@ -734,6 +734,7 @@ extension AppServices {
 
     func seedRunningRefineIfRequested(for meetingID: MeetingID) {
         refines.seedRunningForUITest(meetingID)
+        refines.seedLossyDraftForUITest(meetingID)
     }
 
     /// Marks the disposable seed as freshly recorded so XCUITest can exercise

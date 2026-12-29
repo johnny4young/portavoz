@@ -47,7 +47,8 @@ struct MeetingDetailRefineReviewSheet: View {
                 Button("Discard", role: .cancel, action: actions.discard)
                 Button("Apply") { actions.apply(draft) }
                     .buttonStyle(.pvPrimary)
-                    .keyboardShortcut(.defaultAction)
+                    // Return must not apply a draft the sheet warns against.
+                    .keyboardShortcut(draft.looksLossy ? nil : .defaultAction)
                     .accessibilityIdentifier("refine-review-apply")
                     .disabled(draft.segments.isEmpty)
             }

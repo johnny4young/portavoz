@@ -412,7 +412,8 @@ struct VoiceTurnsStrip: View {
             }
             .frame(height: 18)
             .help("Play the turn you click")
-            .focusable()
+            // Focus only under keyboard navigation, so a click does not keep Space and Return.
+            .focusable(interactions: .activate)
             .onKeyPress(keys: [.return, .space]) { _ in
                 onActivate?()
                 return .handled
