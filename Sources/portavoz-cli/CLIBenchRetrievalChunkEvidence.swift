@@ -433,7 +433,7 @@ enum RetrievalChunkEvidenceBenchmark {
         let process = ProcessInfo.processInfo
         let host = Observation.Host(
             operatingSystem: process.operatingSystemVersionString,
-            architecture: machineArchitecture(),
+            architecture: ProcessInfo.processInfo.cliMachineArchitecture,
             processorCount: process.processorCount,
             physicalMemoryBytes: process.physicalMemory)
         let corpus = Observation.Corpus(
@@ -642,15 +642,5 @@ enum RetrievalChunkEvidenceBenchmark {
         mach_timebase_info(&timebase)
         return Double(ticks) * Double(timebase.numer)
             / Double(timebase.denom) / 1_000_000
-    }
-
-    private static func machineArchitecture() -> String {
-        var system = utsname()
-        uname(&system)
-        return withUnsafePointer(to: &system.machine) { pointer in
-            pointer.withMemoryRebound(to: CChar.self, capacity: 1) {
-                String(cString: $0)
-            }
-        }
     }
 }

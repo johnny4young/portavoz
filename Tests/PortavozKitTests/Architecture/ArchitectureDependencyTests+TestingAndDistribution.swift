@@ -1788,10 +1788,14 @@ final class ArchitectureTestingAndDistributionTests: ArchitectureDependencyTestC
         XCTAssertFalse(placement.contains("viewDidMoveToWindow"),
                        "attachment precedes native frame restoration")
         XCTAssertFalse(placement.contains("NSApp.windows"))
-        for file in ["CommandPalette.swift", "RecordingHUD.swift", "MeetingReminder.swift"] {
+        for file in ["CommandPalette.swift", "RecordingHUD.swift", "FloatingNudgePanel.swift"] {
             let panel = try Self.contents(of: "Sources/portavoz-app/\(file)")
             XCTAssertTrue(panel.contains(
                 "panel.level = UITestWindowPlacement.floatingPanelLevel()"), file)
+        }
+        for file in ["MeetingReminder.swift", "ActiveCallNudge.swift"] {
+            let nudge = try Self.contents(of: "Sources/portavoz-app/\(file)")
+            XCTAssertTrue(nudge.contains("FloatingNudgePanel.present("), file)
         }
         XCTAssertTrue(settingsCapture.contains(
             "UITestWindowPlacement.positionSettingsWindow"))

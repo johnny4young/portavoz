@@ -29,6 +29,42 @@ extension MeetingStore {
         )
         """
 
+    /// Whether every segment is an accepted row of this live meeting at exactly
+    /// this transcript revision. Empty or duplicate evidence is invalid.
+    static func hasValidAcceptedSegmentEvidence(
+        meetingID: MeetingID,
+        sourceTranscriptRevision: Int,
+        segmentIDs: [UUID],
+        in database: Database
+    ) throws -> Bool {
+        guard sourceTranscriptRevision >= 0,
+              !segmentIDs.isEmpty,
+              Set(segmentIDs).count == segmentIDs.count,
+              let meeting = try MeetingRecord.fetchOne(
+                  database,
+                  key: meetingID.rawValue.uuidString),
+              meeting.deletedAt == nil,
+              meeting.transcriptRevision == sourceTranscriptRevision
+        else {
+            return false
+        }
+        let keys = segmentIDs.map(\.uuidString)
+        let placeholders = Array(repeating: "?", count: keys.count).joined(separator: ",")
+        let count = try Int.fetchOne(
+            database,
+            sql: """
+                SELECT COUNT(*)
+                FROM segment
+                WHERE id IN (\(placeholders))
+                  AND meetingID = ?
+                  AND deletedAt IS NULL
+                  AND isFinal = 1
+                  AND \(acceptedSegmentHasNoActiveCorrectionSQL)
+                """,
+            arguments: StatementArguments(keys + [meetingID.rawValue.uuidString])) ?? 0
+        return count == keys.count
+    }
+
     /// The search-lane variant (T28b/D313): only corrections that change what
     /// text exists — replaceText and the structural kinds — remove a segment
     /// from accepted-text serving. An active `changeSpeaker` leaves the text
