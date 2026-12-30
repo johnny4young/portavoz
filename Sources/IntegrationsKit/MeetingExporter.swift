@@ -367,27 +367,6 @@ public enum MeetingExporter {
     public static func pdf(fromMarkdown markdown: String) throws -> Data {
         try pdf(from: pdfItems(fromMarkdown: markdown))
     }
-
-    /// Flattened attributed-string representation for callers outside PDF pagination.
-    static func attributedString(fromMarkdown markdown: String) -> NSAttributedString {
-        let output = NSMutableAttributedString()
-        let codeFont = CTFontCreateWithName("Courier" as CFString, 10, nil)
-        let fontKey = NSAttributedString.Key(kCTFontAttributeName as String)
-        for item in pdfItems(fromMarkdown: markdown) {
-            switch item {
-            case .text(let attributed):
-                output.append(attributed)
-            case .table(let table):
-                let plainLines = formatPlainTable(table, wrapInFence: false).joined(separator: "\n")
-                output.append(NSAttributedString(string: plainLines + "\n", attributes: [fontKey: codeFont]))
-            }
-        }
-        return output
-    }
-
-    static func pdf(from attributed: NSAttributedString) throws -> Data {
-        try pdf(from: [.text(attributed)])
-    }
 }
 
 extension MeetingExporter {

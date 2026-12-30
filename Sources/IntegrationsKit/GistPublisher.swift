@@ -87,7 +87,11 @@ public struct GistPublisher: Sendable {
         struct GistResponse: Decodable { let html_url: String }
         guard
             let parsed = try? JSONDecoder().decode(GistResponse.self, from: data),
-            let url = URL(string: parsed.html_url)
+            let url = URL(string: parsed.html_url),
+            url.scheme == "https",
+            url.host == "gist.github.com",
+            url.user == nil,
+            url.password == nil
         else {
             throw PublishError.malformedResponse
         }

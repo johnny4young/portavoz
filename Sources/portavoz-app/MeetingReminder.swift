@@ -49,29 +49,9 @@ final class MeetingReminderController {
             },
             onDismiss: { [weak self] in self?.close() })
 
-        let panel = ReminderPanel(
-            contentRect: NSRect(x: 0, y: 0, width: 380, height: 64),
-            styleMask: [.borderless, .nonactivatingPanel],
-            backing: .buffered,
-            defer: false)
-        panel.level = UITestWindowPlacement.floatingPanelLevel()
-        panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
-        panel.isMovableByWindowBackground = true
-        panel.backgroundColor = .clear
-        panel.isOpaque = false
-        panel.hasShadow = true
-        panel.sharingType = .none
-        panel.contentView = NSHostingView(
-            rootView: AnyView(
-                content
-                    .portavozLocalized()
-                    .portavozSurfaceAppearance()
-                    .tint(PVDesign.controlTint)))
-        if let screen = NSScreen.main {
-            let frame = screen.visibleFrame
-            panel.setFrameOrigin(NSPoint(x: frame.maxX - 396, y: frame.maxY - 80))
-        }
-        panel.orderFrontRegardless()
+        let panel = FloatingNudgePanel.present(
+            size: NSSize(width: 380, height: 64),
+            content: content)
         self.panel = panel
 
         // The banner is a nudge, not a modal: it leaves on its own once the
@@ -86,12 +66,6 @@ final class MeetingReminderController {
         panel?.orderOut(nil)
         panel = nil
     }
-}
-
-/// Borderless panels refuse key status by default; the banner needs it so
-/// its buttons land clicks without activating the app over the meeting.
-private final class ReminderPanel: NSPanel {
-    override var canBecomeKey: Bool { true }
 }
 
 struct ReminderBannerView: View {

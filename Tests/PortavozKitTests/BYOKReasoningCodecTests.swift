@@ -86,6 +86,17 @@ final class BYOKReasoningCodecTests: XCTestCase {
         XCTAssertNil(defaults.string(forKey: BYOKSettings.apiKeyEndpointHostKey))
     }
 
+    func testLegacyKeySavedBesideAURLWithCredentialsWorksOnceTheURLIsClean() throws {
+        let defaults = makeIsolatedDefaults().defaults
+        defaults.set("https://user:secret@api.example.com/v1", forKey: BYOKSettings.endpointKey)
+
+        BYOKSettings.migrateStoredKeyHostIfNeeded(in: defaults, hasStoredKey: true)
+
+        let retyped = try XCTUnwrap(BYOKSettings.endpointURL(from: "https://api.example.com/v1"))
+        XCTAssertTrue(BYOKSettings.canAttachStoredKey(
+            to: retyped, savedKeyHost: defaults.string(forKey: BYOKSettings.apiKeyEndpointHostKey)))
+    }
+
     func testStoredKeyHostMatchAndCacheKeyPathCaseSensitivity() throws {
         let openAI = URL(string: "https://api.openai.com/v1")!
         let other = URL(string: "https://evil.example.com/v1")!

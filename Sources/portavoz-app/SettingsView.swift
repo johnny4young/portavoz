@@ -334,10 +334,6 @@ extension SettingsView {
         LearnedVocabularyStore.saveGlossaryEntries(entries)
     }
 
-    private var vocabularyTerms: [String] {
-        GlossaryStore.plainTerms(vocabularyEntries)
-    }
-
     private var vocabularySection: some View {
         Section("Vocabulary") {
             ForEach(vocabularyEntries) { entry in

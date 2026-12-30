@@ -89,7 +89,7 @@ struct HomeView: View {
         let page = state.pageCast(pickUp: rows)
         return VStack(alignment: .leading, spacing: PVDesign.space4) {
             agendaSection(page)
-            Divider()
+            PVDivider()
             ViewThatFits(in: .horizontal) {
                 HStack(alignment: .top, spacing: 44) {
                     yoursToDo(page).frame(maxWidth: .infinity, alignment: .topLeading)

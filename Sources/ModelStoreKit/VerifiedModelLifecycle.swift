@@ -32,6 +32,7 @@ public actor VerifiedModelLifecycle {
     private let removeModel: RemovalOperation
     private var verified: [String: ModelStore.VerifiedInstallation] = [:]
     private var verifications: [String: Verification] = [:]
+    private var invalidationEpochs: [String: UInt64] = [:]
     private var mutations: [String: Mutation] = [:]
 
     public init(store: ModelStore) {
@@ -82,6 +83,7 @@ public actor VerifiedModelLifecycle {
                 return cached
             }
 
+            let startEpoch = invalidationEpochs[key, default: 0]
             let verification: Verification
             if let current = verifications[key] {
                 verification = current
@@ -96,14 +98,16 @@ public actor VerifiedModelLifecycle {
             }
 
             let installation = await verification.task.value
-            guard verifications[key]?.generation == verification.generation else {
+            guard invalidationEpochs[key, default: 0] == startEpoch else {
                 // A mutation or explicit invalidation superseded this result.
                 // Loop until the caller receives evidence for current state.
                 requiresVerification = false
                 continue
             }
-            verifications[key] = nil
-            verified[key] = installation
+            if verifications[key]?.generation == verification.generation {
+                verifications[key] = nil
+                verified[key] = installation
+            }
             return installation
         }
     }
@@ -178,6 +182,7 @@ public actor VerifiedModelLifecycle {
     }
 
     private func invalidateEvidence(key: String) {
+        invalidationEpochs[key, default: 0] &+= 1
         verified[key] = nil
         verifications[key]?.task.cancel()
         verifications[key] = nil

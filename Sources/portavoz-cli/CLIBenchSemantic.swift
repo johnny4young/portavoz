@@ -278,7 +278,7 @@ private enum SemanticBenchmark {
             ? "installed"
             : "missing"
 
-        return try await withSemanticTemporaryDirectory { directory in
+        return try await CLISupport.withTemporaryDirectory(prefix: "portavoz-bench-semantic") { directory in
             let databaseURL = directory.appendingPathComponent("semantic.sqlite")
             let (store, storeOpen) = try await sampleStage {
                 try MeetingStore(databaseURL: databaseURL)
@@ -351,7 +351,7 @@ private enum SemanticBenchmark {
             buildConfiguration: input.buildConfiguration,
             host: .init(
                 operatingSystem: ProcessInfo.processInfo.operatingSystemVersionString,
-                architecture: ProcessInfo.processInfo.semanticMachineArchitecture,
+                architecture: ProcessInfo.processInfo.cliMachineArchitecture,
                 processorCount: ProcessInfo.processInfo.processorCount,
                 physicalMemoryBytes: ProcessInfo.processInfo.physicalMemory),
             configuration: .init(
@@ -637,26 +637,4 @@ private func semanticMilliseconds(since start: ContinuousClock.Instant) -> Doubl
     let components = duration.components
     return Double(components.seconds) * 1_000
         + Double(components.attoseconds) / 1_000_000_000_000_000
-}
-
-private func withSemanticTemporaryDirectory<Value>(
-    operation: (URL) async throws -> Value
-) async throws -> Value {
-    let directory = FileManager.default.temporaryDirectory
-        .appendingPathComponent("portavoz-bench-semantic-\(UUID().uuidString)", isDirectory: true)
-    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-    defer { try? FileManager.default.removeItem(at: directory) }
-    return try await operation(directory)
-}
-
-private extension ProcessInfo {
-    var semanticMachineArchitecture: String {
-        var system = utsname()
-        uname(&system)
-        return withUnsafePointer(to: &system.machine) { pointer in
-            pointer.withMemoryRebound(to: CChar.self, capacity: 1) {
-                String(cString: $0)
-            }
-        }
-    }
 }
