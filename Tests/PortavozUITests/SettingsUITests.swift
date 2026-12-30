@@ -1371,7 +1371,7 @@ final class SettingsUITests: PortavozUITestCase {
         confirm.click()
         let empty = app.staticTexts["settings-db-backups-empty"]
         XCTAssertTrue(empty.waitForExistenceFast(timeout: 10))
-        XCTAssertTrue(app.staticTexts["settings-db-backups-status"].waitForExistenceFast(timeout: 5))
+        XCTAssertFalse(app.control(withIdentifier: "settings-db-backups-failure").exists)
         XCTAssertTrue(
             footnote.revealVertically(
                 in: settingsForm,

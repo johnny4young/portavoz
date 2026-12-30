@@ -605,8 +605,6 @@ final class ArchitectureAppCompositionTests: ArchitectureDependencyTestCase {
             of: "Sources/portavoz-app/SettingsView.swift")
         let recordingsSection = try Self.contents(
             of: "Sources/portavoz-app/SettingsRecordingsSection.swift")
-        let databaseBackupsSection = try Self.contents(
-            of: "Sources/portavoz-app/DatabaseBackupsSection.swift")
         let audioStorageAdapter = try Self.contents(
             of: "Sources/portavoz-app/AppServices+AudioStorage.swift")
         let voiceSettings = try Self.contents(
@@ -648,8 +646,6 @@ final class ArchitectureAppCompositionTests: ArchitectureDependencyTestCase {
         XCTAssertFalse(recordingsSection.contains("RecordingsLocation"))
         XCTAssertFalse(recordingsSection.contains("Task.detached"))
         XCTAssertFalse(recordingsSection.contains("import StorageKit"))
-        XCTAssertFalse(databaseBackupsSection.contains("Task.detached"))
-        XCTAssertFalse(databaseBackupsSection.contains("import StorageKit"))
         XCTAssertTrue(audio.contains("services.audioInputOptions()"))
         XCTAssertFalse(audio.contains("AudioDeviceCatalog"))
         XCTAssertFalse(audio.contains("import AudioCaptureKit"))

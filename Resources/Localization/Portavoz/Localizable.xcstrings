@@ -24660,62 +24660,12 @@
         }
       }
     },
-    "%d leftover backup files · %@": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%d archivos residuales de copias de seguridad · %@"
-          }
-        }
-      }
-    },
-    "%d leftover files": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%d archivos residuales"
-          }
-        }
-      }
-    },
     "1 backup · %@": {
       "localizations": {
         "es": {
           "stringUnit": {
             "state": "translated",
             "value": "1 copia de seguridad · %@"
-          }
-        }
-      }
-    },
-    "1 leftover backup file · %@": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "1 archivo residual de copia de seguridad · %@"
-          }
-        }
-      }
-    },
-    "1 leftover file": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "1 archivo residual"
-          }
-        }
-      }
-    },
-    "Checking database backups": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Comprobando copias de seguridad de la base de datos"
           }
         }
       }
@@ -24750,26 +24700,6 @@
         }
       }
     },
-    "Database backups removed.": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Copias de seguridad de la base de datos eliminadas."
-          }
-        }
-      }
-    },
-    "Date unavailable": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Fecha no disponible"
-          }
-        }
-      }
-    },
     "Delete backups": {
       "localizations": {
         "es": {
@@ -24790,32 +24720,12 @@
         }
       }
     },
-    "Deleting…": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Eliminando…"
-          }
-        }
-      }
-    },
     "No database backups on disk.": {
       "localizations": {
         "es": {
           "stringUnit": {
             "state": "translated",
             "value": "No hay copias de seguridad de la base de datos en el disco."
-          }
-        }
-      }
-    },
-    "Older database backups could not be removed after permanent deletion. Try deleting them below.": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "No se pudieron quitar las copias de seguridad anteriores de la base de datos tras la eliminación permanente. Intenta eliminarlas abajo."
           }
         }
       }

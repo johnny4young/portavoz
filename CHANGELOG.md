@@ -147,11 +147,12 @@ catchy entry for every user-visible change — feature name + what it gives you.
 
 ## December 29, 2026
 
+- **🧳 Deleted meetings leave the backups too** — the copies Portavoz makes before updating your library now go when you permanently delete a meeting, expire after 14 days, and can be seen and deleted in Settings › Data & privacy.
+- **🧱 Sturdier shared files, web links, and sync** — a damaged `.portavoz` file with impossible times is refused instead of crashing the app, Ask only opens public web addresses, provider addresses can’t carry a password, and turning on sync right at launch no longer quits Portavoz.
 - **🧹 Search history clears cleanly on disk** — clearing your recent searches now wipes their text from your library file too, and turning history off asks whether to keep or clear the ones you saved.
 
 ## December 25, 2026
 
-- **🧹 Database backups expire & clear on permanent delete** — pre-update database backups now expire automatically after 14 days, clear when you permanently delete a meeting (or after 30-day trash expiry), and can be inspected or deleted anytime in Settings › Data & privacy.
 - **☁️ Ollama cloud models stay out** — Portavoz no longer lists, recommends, or uses Ollama models that run on Ollama’s servers, so your meeting text can’t leave through a “local” engine. If you had picked one, Settings and your summaries now say so.
 
 ## December 23, 2026

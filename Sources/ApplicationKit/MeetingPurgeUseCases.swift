@@ -28,7 +28,8 @@ public protocol MeetingPurgeStore: Sendable {
     func purge(_ id: MeetingID) async throws
     func meetingPurgeCandidates() async throws -> [MeetingPurgeCandidate]
     func meetingPurgeCandidate(_ id: MeetingID) async throws -> MeetingPurgeCandidate?
-    func deletePreMigrationBackups() async -> PreMigrationBackupDeletionResult
+    /// Returns whether no copy is left.
+    func deletePreMigrationBackups() async -> Bool
 }
 
 extension MeetingStore: MeetingPurgeStore {
@@ -70,38 +71,18 @@ public struct PurgeMeetingResult: Equatable, Sendable {
     /// True when there was no referenced directory or removal completed. False
     /// means the tombstone was kept so the meeting stays in Recently deleted.
     public let audioRemovalSucceeded: Bool
-    /// Number of Portavoz-managed files in `pre-migration/` that could not be removed.
-    public let failedPreMigrationBackupCount: Int
-
-    public var preMigrationBackupRemovalSucceeded: Bool {
-        failedPreMigrationBackupCount == 0
-    }
-
-    public init(
-        audioRemovalSucceeded: Bool,
-        failedPreMigrationBackupCount: Int = 0
-    ) {
-        self.audioRemovalSucceeded = audioRemovalSucceeded
-        self.failedPreMigrationBackupCount = max(0, failedPreMigrationBackupCount)
-    }
+    /// False means the meeting was purged but a database copy still holds it.
+    public let backupRemovalSucceeded: Bool
 }
 
 public struct PurgeExpiredTrashResult: Equatable, Sendable {
     public let attempted: Int
-    public let failedPreMigrationBackupCount: Int
-
-    public var preMigrationBackupRemovalSucceeded: Bool {
-        failedPreMigrationBackupCount == 0
-    }
-
-    public init(attempted: Int, failedPreMigrationBackupCount: Int = 0) {
-        self.attempted = max(0, attempted)
-        self.failedPreMigrationBackupCount = max(0, failedPreMigrationBackupCount)
-    }
+    public let backupRemovalSucceeded: Bool
 }
 
-/// Permanently removes audio, then purges the tombstoned aggregate and any
-/// pre-migration database backups that may still retain deleted rows.
+/// Permanently removes audio, then the tombstoned aggregate, then the database
+/// copies that still hold it. Copies stay when the purge fails: nothing was
+/// erased, and they may be the way back from a bad migration.
 ///
 /// When audio removal fails the row is kept, so no audio outlives the meeting
 /// that owns it and the purge can be retried. A busy acquisition or storage
@@ -120,52 +101,28 @@ public struct PurgeMeeting: ApplicationUseCase {
 
     public func execute(_ request: PurgeMeetingRequest) async throws -> PurgeMeetingResult {
         if let acquisition {
-            return try await acquisition.withAcquisitionAccess {
-                try await purge(request, deletePreMigrationBackups: true).result
-            }
+            return try await acquisition.withAcquisitionAccess { try await purge(request) }
         }
-        return try await purge(request, deletePreMigrationBackups: true).result
+        return try await purge(request)
     }
 
-    func executeBatchItem(
-        _ request: PurgeMeetingRequest
-    ) async throws -> (result: PurgeMeetingResult, didPurge: Bool) {
-        if let acquisition {
-            return try await acquisition.withAcquisitionAccess {
-                try await purge(request, deletePreMigrationBackups: false)
-            }
-        }
-        return try await purge(request, deletePreMigrationBackups: false)
-    }
-
-    private func purge(
-        _ request: PurgeMeetingRequest,
-        deletePreMigrationBackups: Bool
-    ) async throws -> (result: PurgeMeetingResult, didPurge: Bool) {
+    private func purge(_ request: PurgeMeetingRequest) async throws -> PurgeMeetingResult {
         guard let candidate = try await store.meetingPurgeCandidate(request.meetingID),
               request.deletedBefore.map({ candidate.deletedAt < $0 }) ?? true else {
-            return (PurgeMeetingResult(audioRemovalSucceeded: true), false)
+            return PurgeMeetingResult(audioRemovalSucceeded: true, backupRemovalSucceeded: true)
         }
         // A removed folder's hold row stays; its expiry finds nothing to delete.
         for relativePath in candidate.heldAudioDirectories + [candidate.audioDirectory].compactMap({ $0 }) {
             do {
                 try await audioFiles.removeAudioDirectory(relativePath)
             } catch {
-                return (PurgeMeetingResult(audioRemovalSucceeded: false), false)
+                return PurgeMeetingResult(audioRemovalSucceeded: false, backupRemovalSucceeded: true)
             }
         }
         try await store.purge(request.meetingID)
-        let failedBackupCount: Int
-        if deletePreMigrationBackups {
-            failedBackupCount = await store.deletePreMigrationBackups().failedCount
-        } else {
-            failedBackupCount = 0
-        }
-        return (
-            PurgeMeetingResult(
-                audioRemovalSucceeded: true,
-                failedPreMigrationBackupCount: failedBackupCount),
-            true)
+        return PurgeMeetingResult(
+            audioRemovalSucceeded: true,
+            backupRemovalSucceeded: await store.deletePreMigrationBackups())
     }
 }
 
@@ -185,19 +142,15 @@ public struct PurgeExpiredTrash: ApplicationUseCase {
     public func execute(_ cutoff: Date) async throws -> PurgeExpiredTrashResult {
         let expired = try await store.meetingPurgeCandidates()
             .filter { $0.deletedAt < cutoff }
-        var purgedAny = false
+        var backupRemovalSucceeded = true
         for candidate in expired {
             let request = PurgeMeetingRequest(meetingID: candidate.meetingID, deletedBefore: cutoff)
-            if let outcome = try? await purgeMeeting.executeBatchItem(request), outcome.didPurge {
-                purgedAny = true
+            if let result = try? await purgeMeeting.execute(request), !result.backupRemovalSucceeded {
+                backupRemovalSucceeded = false
             }
         }
-        let backupRemoval = purgedAny
-            ? await store.deletePreMigrationBackups()
-            : .none
         return PurgeExpiredTrashResult(
-            attempted: expired.count,
-            failedPreMigrationBackupCount: backupRemoval.failedCount)
+            attempted: expired.count, backupRemovalSucceeded: backupRemovalSucceeded)
     }
 }
 

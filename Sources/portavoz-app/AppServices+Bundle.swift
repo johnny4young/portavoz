@@ -282,19 +282,15 @@ struct AppImportMeetingBundleFiles: ImportMeetingBundleFiles {
 
 extension AppServices {
     /// Permanently removes a trashed meeting: its stored rows (FTS cleans via
-    /// triggers), its audio folder on disk, and any pre-migration database backups.
+    /// triggers), its audio folder on disk, and the database copies that hold it.
     func purgeMeeting(meetingID: MeetingID) async throws {
         let request = PurgeMeetingRequest(meetingID: meetingID)
-        defer {
-            requestSearchReconciliation()
-            databaseBackups.requestRefresh()
-        }
+        defer { requestSearchReconciliation() }
         do {
             let result = try await meetingPurge.purge(request)
+            await databaseBackups.refresh()
             if !result.audioRemovalSucceeded { throw AudioImportQueueError.partialRemoval }
-            if !result.preMigrationBackupRemovalSucceeded {
-                throw AudioImportQueueError.preMigrationBackupsRemain
-            }
+            if !result.backupRemovalSucceeded { throw AudioImportQueueError.preMigrationBackupsRemain }
         } catch AudioImportFileError.acquisitionBusy {
             throw AudioImportQueueError.busy
         }
@@ -305,14 +301,9 @@ extension AppServices {
     func purgeExpiredTrash() async {
         await Self.removeAbandonedBundleStages()
         let cutoff = Date().addingTimeInterval(-30 * 86_400)
-        let result = (try? await meetingPurge.expired(cutoff))
-            ?? PurgeExpiredTrashResult(attempted: 0, failedPreMigrationBackupCount: 0)
-        if result.attempted > 0 { requestSearchReconciliation() }
-        if !result.preMigrationBackupRemovalSucceeded {
-            databaseBackups.recordPurgeFailure()
-        } else if result.attempted > 0 {
-            databaseBackups.requestRefresh()
-        }
+        guard let result = try? await meetingPurge.expired(cutoff), result.attempted > 0 else { return }
+        requestSearchReconciliation()
+        await databaseBackups.refreshAfterPurge(backupRemovalSucceeded: result.backupRemovalSucceeded)
     }
 
     /// Deletes meeting copies that a crash left in the temporary folder. The

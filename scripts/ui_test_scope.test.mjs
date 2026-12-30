@@ -440,21 +440,16 @@ test('database launch recovery selects failure and normal shell evidence', () =>
     assert.ok(isSubset(FEATURE_TESTS['main-shell'], selection.tests), path);
   }
   const storage = selectPaths(['Sources/StorageKit/MeetingStore+LaunchRecovery.swift']);
-  assertSetsEqual(storage.tests, [...recovery, ...FEATURE_TESTS['settings-data']]);
-  const preMigrationStorage = selectPaths(['Sources/StorageKit/MeetingStore+PreMigrationBackups.swift']);
-  assertSetsEqual(preMigrationStorage.tests, [...recovery, ...FEATURE_TESTS['settings-data']]);
-
+  assert.deepEqual(storage.tests, recovery);
   for (const path of [
     'Sources/portavoz-app/DatabaseBackupsSection.swift',
     'Sources/portavoz-app/DatabaseBackupsModel.swift',
     'Sources/PortavozCore/PreMigrationBackup.swift',
-    'Sources/ApplicationKit/ManagePreMigrationBackups.swift',
+    'Sources/ApplicationKit/PreMigrationBackupStore.swift',
+    'Sources/StorageKit/MeetingStore+PreMigrationBackups.swift',
   ]) {
-    const selection = selectPaths([path]);
-    assert.deepEqual(selection.tests, FEATURE_TESTS['settings-data'], path);
+    assert.deepEqual(selectPaths([path]).tests, FEATURE_TESTS['settings-data'], path);
   }
-  const purge = selectPaths(['Sources/ApplicationKit/MeetingPurgeUseCases.swift']);
-  assertSetsEqual(purge.tests, [...FEATURE_TESTS.library, ...FEATURE_TESTS['settings-data']]);
 });
 
 test('resource benchmark owners select startup canaries', () => {

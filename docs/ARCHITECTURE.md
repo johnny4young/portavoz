@@ -1106,6 +1106,7 @@ owners. Adopted read surfaces do not observe a global invalidation counter.
 | Resident menu bar | `MenuBarModel` | menu-bar scene |
 | Private sync | `MeetingSyncModel` | application process |
 | Whole-library backup | `LibraryMarkdownBackupModel` | application process |
+| Pre-migration database backups | `DatabaseBackupsModel` | application process |
 | Skills Settings | policy/activity snapshot + independent proposal snapshot + receipt inspection | one Settings window |
 | Background work status | `BackgroundWorkCenterModel` | application process |
 | Spotlight reconciliation | `SpotlightIndexer` | application process |

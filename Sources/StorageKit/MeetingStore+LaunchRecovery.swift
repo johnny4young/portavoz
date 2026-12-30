@@ -102,15 +102,14 @@ extension MeetingStore {
     /// Inspects an existing database file through a strictly read-only
     /// connection so a newer-version file is rejected without modifying a byte,
     /// and backs up any database with pending migrations before writing.
-    /// Returns the newly created backup URL when a backup was written.
+    /// Returns the backup it created, if any.
     @discardableResult
     static func guardExistingDatabaseSchema(
         at databaseURL: URL,
         mode: OpenMode,
         migrator: DatabaseMigrator,
         busyTimeout: TimeInterval,
-        availableSpaceProvider: ((URL) -> UInt64?)?,
-        now: Date = Date()
+        availableSpaceProvider: ((URL) -> UInt64?)?
     ) throws -> URL? {
         let inspector = try DatabaseQueue(
             path: databaseURL.path,
@@ -144,7 +143,6 @@ extension MeetingStore {
                     of: databaseURL,
                     fromVersion: status.appliedCount,
                     maxBackups: maxPreMigrationBackups,
-                    at: now,
                     availableSpaceProvider: availableSpaceProvider)
             }
             return nil
@@ -185,7 +183,11 @@ extension MeetingStore {
         }
 
         let backupRoot = preMigrationBackupDirectory(for: databaseURL)
-        try ensureSafePreMigrationDirectory(at: backupRoot)
+        try manager.createDirectory(
+            at: backupRoot,
+            withIntermediateDirectories: true,
+            attributes: [.posixPermissions: 0o700])
+        try manager.setAttributes([.posixPermissions: 0o700], ofItemAtPath: backupRoot.path)
 
         let formatter = ISO8601DateFormatter()
         formatter.formatOptions = [.withFullDate, .withTime, .withDashSeparatorInDate]
@@ -194,7 +196,12 @@ extension MeetingStore {
         let name = "portavoz-v\(paddedVersion)-\(stamp)-\(UUID().uuidString.prefix(8)).sqlite"
         let stageURL = backupRoot.appendingPathComponent(".\(name).partial")
         let finalURL = backupRoot.appendingPathComponent(name)
-        defer { try? manager.removeItem(at: stageURL) }
+        defer {
+            // SQLite keeps `-wal` and `-shm` after the last close on Apple platforms.
+            for suffix in ["", "-wal", "-shm", "-journal"] {
+                try? manager.removeItem(atPath: stageURL.path + suffix)
+            }
+        }
 
         guard manager.createFile(
             atPath: stageURL.path,

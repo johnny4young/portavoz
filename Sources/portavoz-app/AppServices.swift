@@ -101,7 +101,7 @@ final class AppServices {
     /// Device-local search query history manager and shared Settings owner.
     @ObservationIgnored let searchQueryHistory: ManageSearchQueryHistory
     let searchHistorySettings: SearchHistorySettingsModel
-    /// Process-scoped owner for automatic pre-migration database backups in Settings.
+    /// Process-scoped, so a failed removal at launch still shows when Settings opens.
     let databaseBackups: DatabaseBackupsModel
     /// One content-free projection receives typed events from the five
     /// existing background owners. It never polls or schedules work itself.
@@ -352,7 +352,7 @@ final class AppServices {
         let searchQueryHistory = ManageSearchQueryHistory.local(store: store)
         self.searchQueryHistory = searchQueryHistory
         searchHistorySettings = SearchHistorySettingsModel(manager: searchQueryHistory)
-        databaseBackups = DatabaseBackupsModel(manager: ManagePreMigrationBackups(store: store))
+        databaseBackups = DatabaseBackupsModel(store: store)
         let backgroundWork = BackgroundWorkCenterModel()
         self.backgroundWork = backgroundWork
         postCaptureProcessing = PostCaptureProcessingSupervisor(
