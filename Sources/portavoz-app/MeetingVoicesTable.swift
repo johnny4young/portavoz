@@ -412,6 +412,12 @@ struct VoiceTurnsStrip: View {
             }
             .frame(height: 18)
             .help("Play the turn you click")
+            // Focus only under keyboard navigation, so a click does not keep Space and Return.
+            .focusable(interactions: .activate)
+            .onKeyPress(keys: [.return, .space], phases: .down) { _ in
+                onActivate?()
+                return .handled
+            }
             .accessibilityElement()
             .accessibilityLabel(L10n.text("Turns"))
             .accessibilityValue(turns.count.formatted())
