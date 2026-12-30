@@ -128,21 +128,43 @@ final class ActiveCallNudgeTests: XCTestCase {
 
     func testAnAppThatOpensAfterStartJoinsOnlyWhenItCanBeTheCall() {
         let start = Self.tapping("com.apple.Safari", named: "Safari")
-        let cases: [(late: ActiveAudioProcess, joins: String?)] = [
-            (Self.process(70, "us.zoom.xos"), "Zoom"),
-            (Self.process(70, "us.zoom.xos.helper", output: true), "Zoom"),
-            (Self.process(70, "us.zoom.xos.helper"), nil),
-            (Self.process(70, "com.vivaldi.Vivaldi.helper", output: true), nil),
-            (Self.process(70, "com.vivaldi.Vivaldi.helper", input: true), "Vivaldi"),
-            (Self.process(70, "net.whatsapp.WhatsApp", output: true), nil),
-            (Self.process(70, "net.whatsapp.WhatsApp", input: true, output: true), "WhatsApp"),
-            (Self.process(70, "com.spotify.client", input: true, output: true), nil)
+        let cases: [(late: ActiveAudioProcess, calls: Set<String>, joins: String?)] = [
+            (Self.process(70, "us.zoom.xos"), [], "Zoom"),
+            (Self.process(70, "us.zoom.xos.helper", output: true), [], "Zoom"),
+            (Self.process(70, "us.zoom.xos.helper"), [], nil),
+            (Self.process(70, "com.vivaldi.Vivaldi.helper", input: true), [], nil),
+            (Self.process(70, "com.vivaldi.Vivaldi.helper"), ["com.vivaldi.Vivaldi"], "Vivaldi"),
+            (Self.process(70, "net.whatsapp.WhatsApp", output: true), [], nil),
+            (Self.process(70, "net.whatsapp.WhatsApp"), ["net.whatsapp.WhatsApp"], "WhatsApp"),
+            (Self.process(70, "com.spotify.client", input: true, output: true), [], nil)
         ]
-        for (late, joins) in cases {
+        for (late, calls, joins) in cases {
             let updated = MeetingAppDetector.updated(
-                start, with: [Self.process(61, "com.apple.Safari"), late])
+                start, with: [Self.process(61, "com.apple.Safari"), late], calls: calls)
             XCTAssertEqual(updated.processIDs, joins == nil ? [61] : [61, 70], "\(late)")
             XCTAssertEqual(updated.appNames, ["Safari"] + [joins].compactMap { $0 }, "\(late)")
+        }
+    }
+
+    func testAChatAppJoinsOnlyAfterRecordingAndPlayingForTwoPolls() {
+        let whatsApp = "net.whatsapp.WhatsApp"
+        let call = [Self.process(70, whatsApp, input: true), Self.process(71, whatsApp + ".helper", output: true)]
+        let voiceNote = [Self.process(70, whatsApp, input: true), Self.process(71, whatsApp + ".helper")]
+        let sound = [Self.process(70, whatsApp, output: true)]
+        // Each snapshot with its second, and whether WhatsApp has joined at the end.
+        let cases: [(name: String, polls: [(Int, [ActiveAudioProcess])], joins: Bool)] = [
+            ("call", [(0, call), (3, call)], true),
+            ("voice note, then playback", [(0, voiceNote), (3, voiceNote), (6, sound), (9, sound)], false),
+            ("one poll", [(0, call), (3, sound), (6, call)], false),
+            ("two process-list changes", [(0, call), (0, call)], false)
+        ]
+        for (name, polls, joins) in cases {
+            let live = MeetingAppDetector.LiveTapSelection(Self.tapping("us.zoom.xos", named: "Zoom"))
+            let start = ContinuousClock.now
+            for (second, processes) in polls {
+                _ = live.update(with: processes, now: start + .seconds(second))
+            }
+            XCTAssertEqual(live.tappedBundleIDs.contains(whatsApp), joins, name)
         }
     }
 
@@ -151,13 +173,13 @@ final class ActiveCallNudgeTests: XCTestCase {
         let joined = MeetingAppDetector.updated(start, with: [
             Self.process(10, "com.microsoft.teams2"),
             Self.process(20, "us.zoom.xos"),
-            Self.process(30, "ai.perplexity.comet.helper", input: true)
-        ])
+            Self.process(30, "ai.perplexity.comet.helper")
+        ], calls: ["ai.perplexity.comet"])
         XCTAssertEqual(joined.appNames, ["Microsoft Teams (work)", "Comet", "Zoom"])
 
         let muted = MeetingAppDetector.updated(joined, with: [
             Self.process(31, "ai.perplexity.comet.helper.renderer", output: true)
-        ])
+        ], calls: [])
         XCTAssertEqual(muted.processIDs, [31])
         XCTAssertEqual(muted.tappedBundleIDs, joined.tappedBundleIDs)
         XCTAssertEqual(muted.appNames, joined.appNames)

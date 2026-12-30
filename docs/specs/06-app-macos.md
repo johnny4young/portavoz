@@ -2045,15 +2045,19 @@ macOS holds `com.apple.Safari` responsible for it. That owner comes from
 `responsibility_get_pid_responsible_for_pid`, which is not public API: it is
 looked up at runtime, and without it the process stays out of the tap. Dia is
 built on Arc's framework and its helpers report `company.thebrowser.browser.helper`,
-so the same owner lookup tells Dia from Arc; without it they count as Arc.
+so the same owner lookup tells Dia from Arc; with any other owner, or none, they
+count as Arc.
 
 After Start, `MeetingAppDetector.updated` decides which apps join an active
 per-app tap. A meeting-first app joins when it opens, or when one of its helpers
 plays or records; an idle helper alone does not count. A browser or messaging
-app joins only once one of its processes uses the microphone, so its other
-sounds stay out of "Them". An app that joined stays for the rest of the
-recording. `LiveTapSelection` holds that growing selection, and
-`RecordingTappedAppsModel` shows each new name in the stage and the capture note.
+app joins only once it has recorded and played together for two polls, as a call
+does; a voice note or a voice search records without playing. An app that joined
+stays until Stop, even after its call ends: its later notifications, voice notes
+and media also reach "Them", and **Capture all system audio** does not exclude
+it. `LiveTapSelection` holds that growing selection, and
+`RecordingTappedAppsModel` shows each new name in the stage and in the capture
+note, which returns if the user had dismissed it.
 
 When nothing qualifies at Start, the recording falls back to
 the global tap, built with `ProcessTapSource(globalExcludingProcessIDs:)` so the

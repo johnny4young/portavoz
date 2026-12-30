@@ -33,7 +33,7 @@ extension AppServices {
         } else if isSystemAudioClippingFixture {
             runtime = UITestSystemAudioClippingRuntime()
         } else if fixtureRequested("-simulate-per-app-silence") {
-            runtime = UITestPerAppSilenceRuntime()
+            runtime = UITestPerAppCaptureRuntime()
         } else if fixtureRequested("-simulate-call-ended") {
             runtime = UITestCallEndedRuntime(
                 exhaustsCountdown: fixtureRequested("-simulate-call-ended-timeout"))
@@ -156,10 +156,6 @@ private struct UITestSystemCaptureStallRuntime: StartRecordingRuntime {
 }
 
 actor UITestSystemCaptureStallSession: StartRecordingSession {
-    private let tappedAppsAfterJoin: [String]?
-
-    init(tappedAppsAfterJoin: [String]? = nil) { self.tappedAppsAfterJoin = tappedAppsAfterJoin }
-
     func stop() async -> StopRecordingCapture {
         StopRecordingCapture(publishedFiles: [:])
     }
@@ -167,40 +163,6 @@ actor UITestSystemCaptureStallSession: StartRecordingSession {
     func voiceprint() async -> Voiceprint? { nil }
     func cancelVoiceprintRead() async {}
     nonisolated func setMicrophoneMuted(_ value: Bool) {}
-    nonisolated func setTappedMeetingAppsHandler(_ handler: @escaping @Sendable ([String]) -> Void) {
-        if let tappedAppsAfterJoin { handler(tappedAppsAfterJoin) }
-    }
-}
-
-private struct UITestPerAppSilenceRuntime: StartRecordingRuntime {
-    func prepare(
-        preferences: StartRecordingPreferencesSnapshot
-    ) async throws -> StartRecordingPreparedRuntime {
-        StartRecordingPreparedRuntime(
-            channels: [.microphone, .system],
-            tappedMeetingApps: ["Zoom"],
-            liveTranscriptionAvailable: true)
-    }
-
-    func startCapture(
-        _ request: StartRecordingCaptureRequest
-    ) async throws -> any StartRecordingSession {
-        for index in 0..<510 {
-            let timestamp = Double(index) * 0.02
-            if index.isMultiple(of: 25) {
-                request.callbacks.level(PersistedAudioLevel(
-                    channel: .microphone, peak: 0.35, rms: 0.2,
-                    timestamp: timestamp, duration: 0.02))
-            }
-            request.callbacks.level(PersistedAudioLevel(
-                channel: .system, peak: 0.0, rms: 0.0,
-                timestamp: timestamp, duration: 0.02))
-        }
-        return UITestSystemCaptureStallSession(tappedAppsAfterJoin: ["Zoom", "Vivaldi"])
-    }
-
-    func cancelPreparation() async {}
-    func scheduleIdleRelease() async {}
 }
 
 private struct UITestSystemAudioClippingRuntime: StartRecordingRuntime {

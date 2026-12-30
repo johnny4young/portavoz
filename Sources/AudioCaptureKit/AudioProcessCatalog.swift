@@ -92,13 +92,17 @@ public enum AudioProcessCatalog {
     /// app's, or one whose owner is unknown, is nil and never tapped.
     ///
     /// Dia is built on Arc's framework and names its helpers after Arc, so the
-    /// owner tells them apart. An unknown owner keeps the reported name.
+    /// owner tells them apart. Any other owner, such as the terminal that
+    /// started Arc, keeps the reported name.
     static func owningBundleID(
         of bundleID: String,
         responsible: () -> String?
     ) -> String? {
         let reported = bundleID.lowercased()
-        if reported.hasPrefix("company.thebrowser.browser.") { return responsible() ?? bundleID }
+        if reported.hasPrefix("company.thebrowser.browser.") {
+            let dia = "company.thebrowser.dia"
+            return responsible() == dia ? dia : bundleID
+        }
         guard reported == "com.apple.webkit.gpu" else { return bundleID }
         return responsible() == "com.apple.Safari" ? "com.apple.Safari" : nil
     }

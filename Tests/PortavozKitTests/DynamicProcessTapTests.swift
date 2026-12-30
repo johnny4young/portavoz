@@ -24,11 +24,11 @@ final class DynamicProcessTapTests: XCTestCase {
 
     func testDiaHelpersNamedAfterArcCountAsDia() {
         let helper = "company.thebrowser.browser.helper"
-        let owners: [(responsible: String?, app: String?)] = [
+        let owners: [(responsible: String?, app: String)] = [
             ("company.thebrowser.dia", "company.thebrowser.dia"),
             ("company.thebrowser.Browser", "company.thebrowser.Browser"),
             (nil, "company.thebrowser.Browser"),
-            ("com.example.OtherBrowser", nil)
+            ("com.apple.Terminal", "company.thebrowser.Browser")
         ]
         for (responsible, app) in owners {
             let owner = AudioProcessCatalog.owningBundleID(of: helper, responsible: { responsible })
@@ -51,6 +51,18 @@ final class DynamicProcessTapTests: XCTestCase {
             XCTAssertNil(ProcessTapSource.rebuildDelay(for: .processJoined, pending: reason), "\(reason)")
             XCTAssertEqual(ProcessTapSource.rebuildDelay(for: reason, pending: .processJoined), settle)
         }
+    }
+
+    func testAJoinedProcessNeverPostponesTheRetryOfAFailedRebuild() throws {
+        // No such process: the rebuild fails before it reaches the hardware.
+        let tap = ProcessTapSource(processIDs: [.max])
+        tap.beginAdmittingRebuilds()
+        let routeChange = try XCTUnwrap(tap.admitRebuild(reason: .routeChange))
+        tap.rebuild(ticket: routeChange.ticket)
+
+        XCTAssertNil(
+            tap.admitRebuild(reason: .processJoined),
+            "a new ticket would cancel the scheduled retry and reset its budget")
     }
 
     func testAProcessJoinsOnceItIsRegisteredWithCoreAudio() {

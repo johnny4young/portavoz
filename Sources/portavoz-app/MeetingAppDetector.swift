@@ -159,17 +159,18 @@ enum MeetingAppDetector {
     }
 
     /// `selection` after a later Core Audio snapshot. Its apps stay in. A call
-    /// app joins when it opens or plays; a browser or chat app only once it uses
-    /// the microphone, so its other sounds stay out of "Them".
+    /// app joins when it opens or plays; a browser or chat app only once it is in
+    /// `calls`, so its other sounds stay out of "Them".
     static func updated(
         _ selection: TapSelection,
-        with audioProcesses: [ActiveAudioProcess]
+        with audioProcesses: [ActiveAudioProcess],
+        calls: Set<String>
     ) -> TapSelection {
         let owned = audioProcesses.compactMap { process in
             canonicalBundleID(for: process.bundleID).map { (process: process, owner: $0) }
         }
         let joined = Set(owned.filter { process, owner in
-            guard kind(of: owner) == .meetingFirst else { return process.isRunningInput }
+            guard kind(of: owner) == .meetingFirst else { return calls.contains(owner) }
             // A helper can outlive its app, so an idle one alone proves nothing.
             return process.isRunningInput || process.isRunningOutput
                 || catalogBundleID(for: process.bundleID) != nil
@@ -184,12 +185,30 @@ enum MeetingAppDetector {
             tappedBundleIDs: tapped)
     }
 
+    /// The apps recording and playing in this snapshot, as a call does. A voice
+    /// note or a voice search records without playing.
+    static func appsRecordingAndPlaying(in audioProcesses: [ActiveAudioProcess]) -> Set<String> {
+        let owners = { (processes: [ActiveAudioProcess]) in
+            Set(processes.compactMap { canonicalBundleID(for: $0.bundleID) })
+        }
+        return owners(audioProcesses.filter(\.isRunningInput))
+            .intersection(owners(audioProcesses.filter(\.isRunningOutput)))
+    }
+
     /// The selection of an active per-app tap, which grows as call apps join.
     final class LiveTapSelection: Sendable {
-        private let state: OSAllocatedUnfairLock<(selection: TapSelection, handler: (@Sendable ([String]) -> Void)?)>
+        /// Under one 3 s poll, so a call counts from the second poll that sees it
+        /// but not from two process-list changes in a row.
+        static let callConfirmation: Duration = .seconds(2)
+
+        private let state: OSAllocatedUnfairLock<(
+            selection: TapSelection,
+            callSince: [String: ContinuousClock.Instant],
+            handler: (@Sendable ([String]) -> Void)?
+        )>
 
         init(_ selection: TapSelection) {
-            state = OSAllocatedUnfairLock(initialState: (selection, nil))
+            state = OSAllocatedUnfairLock(initialState: (selection, [:], nil))
         }
 
         var tappedBundleIDs: Set<String> { state.withLock(\.selection.tappedBundleIDs) }
@@ -204,10 +223,18 @@ enum MeetingAppDetector {
         }
 
         /// Admits the call apps in the snapshot; returns every process to tap.
-        func update(with audioProcesses: [ActiveAudioProcess]) -> [pid_t] {
-            state.withLock {
+        func update(
+            with audioProcesses: [ActiveAudioProcess],
+            now: ContinuousClock.Instant = .now
+        ) -> [pid_t] {
+            let active = MeetingAppDetector.appsRecordingAndPlaying(in: audioProcesses)
+            return state.withLock {
+                let known = $0.callSince
+                $0.callSince = Dictionary(uniqueKeysWithValues: active.map { ($0, known[$0] ?? now) })
+                let calls = $0.callSince.filter { now - $0.value >= Self.callConfirmation }
                 let previousNames = $0.selection.appNames
-                $0.selection = MeetingAppDetector.updated($0.selection, with: audioProcesses)
+                $0.selection = MeetingAppDetector.updated(
+                    $0.selection, with: audioProcesses, calls: Set(calls.keys))
                 if $0.selection.appNames != previousNames { $0.handler?($0.selection.appNames) }
                 return $0.selection.processIDs
             }

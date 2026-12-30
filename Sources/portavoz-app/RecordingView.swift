@@ -27,8 +27,9 @@ struct RecordingView: View {
     /// A hard-limited call may remain usable, so the quality warning is
     /// dismissable without changing or attenuating captured audio.
     @State private var clippingWarningDismissed = false
-    /// One-tap dismiss for the "capturing app directly" note.
-    @State private var appTapNoteDismissed = false
+    /// The apps the user dismissed the "capturing app directly" note for, so
+    /// an app that joins later shows it again.
+    @State private var acknowledgedTappedApps: [String] = []
     /// Where the user put the divider between the captions and the assist
     /// area, kept across recordings.
     @AppStorage("recording.assist.fraction")
@@ -486,7 +487,7 @@ extension RecordingView {
                 symbol: "waveform.badge.clock"))
         }
         list.append(contentsOf: translationNotices)
-        if !controller.tappedMeetingApps.isEmpty && !appTapNoteDismissed {
+        if !controller.tappedMeetingApps.isEmpty && controller.tappedMeetingApps != acknowledgedTappedApps {
             list.append(RecordingNotice(
                 id: "recording-app-tap",
                 severity: .info,
@@ -497,7 +498,7 @@ extension RecordingView {
                 actions: [RecordingNotice.Action(
                     title: L10n.text("Got it"),
                     identifier: "recording-app-tap-dismiss",
-                    prominent: false) { appTapNoteDismissed = true }]))
+                    prominent: false) { acknowledgedTappedApps = controller.tappedMeetingApps }]))
         }
         return list
     }
