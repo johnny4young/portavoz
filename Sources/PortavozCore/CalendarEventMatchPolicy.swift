@@ -90,6 +90,7 @@ public enum CalendarEventMatchPolicy {
 
     /// Values in other slots the recording could belong to as well: every other
     /// ongoing event, and any that overlaps the winner and would match by itself.
+    /// The meeting a handoff leaves behind is not one: the user is joining the next.
     public static func rivalValues<Value>(
         in candidates: [Candidate<Value>],
         at now: Date,
@@ -97,8 +98,10 @@ public enum CalendarEventMatchPolicy {
     ) -> [Value] {
         let timed = timed(candidates)
         guard let winner = winner(in: timed, at: now, window: window) else { return [] }
+        let left = winner.startDate > now
+            ? self.winner(in: timed.filter { $0.startDate <= now }, at: now, window: window) : nil
         return timed.filter { event in
-            guard !sharesSlot(event, winner) else { return false }
+            guard !sharesSlot(event, winner), !(left.map { sharesSlot(event, $0) } ?? false) else { return false }
             if event.startDate <= now && now < event.endDate { return true }
             return event.startDate < winner.endDate && winner.startDate < event.endDate
                 && self.winner(in: [event], at: now, window: window) != nil

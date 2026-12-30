@@ -293,6 +293,28 @@ final class SuggestMeetingSpeakerNamesTests: XCTestCase {
         XCTAssertEqual(refusedAgain.names, [])
     }
 
+    func testAModelThatCannotAnswerLeavesTheUncertainInvitee() async throws {
+        struct Deferred: PostCaptureDeferrableError { var postCaptureRetryDelay: TimeInterval? { 60 } }
+        let detail = Self.oneOnOneDetail()
+        func suggest(throwing error: any Error, declined: [String] = []) async throws -> [String] {
+            try await SuggestMeetingSpeakerNames(
+                library: QueryMeetingLibrary(reader: SpeakerNameLibraryReader(detail: detail)),
+                candidates: SpeakerNameCandidates(events: [["Ana"]], guestsAreCertain: false),
+                proposer: SpeakerNameProposer(proposals: [], error: error))
+                .execute(.init(meetingID: detail.meeting.id, declinedNames: declined)).map(\.name)
+        }
+        let standIn = try await suggest(throwing: SpeakerNameTestError.generation)
+        XCTAssertEqual(standIn, ["Ana"])
+        for (error, declined) in [
+            (SpeakerNameTestError.generation, ["Ana"]), (CancellationError(), []), (Deferred(), []),
+        ] as [(any Error, [String])] {
+            do {
+                let names = try await suggest(throwing: error, declined: declined)
+                XCTFail("\(error) must reach the caller, not \(names)")
+            } catch {}
+        }
+    }
+
     private static func oneOnOneDetail(line: String = "Sounds good, let's share screen.") -> MeetingLibraryDetail {
         let meeting = Meeting(title: "1:1", startedAt: Date(timeIntervalSince1970: 1_760_000_000))
         let me = Speaker(meetingID: meeting.id, label: "Me", isMe: true)
@@ -422,12 +444,12 @@ private actor SpeakerNameProposer: MeetingSpeakerNameProposing {
     }
 
     let proposals: [MeetingNameProposal]
-    let error: SpeakerNameTestError?
+    let error: (any Error)?
     private(set) var calls: [Call] = []
 
     init(
         proposals: [MeetingNameProposal],
-        error: SpeakerNameTestError? = nil
+        error: (any Error)? = nil
     ) {
         self.proposals = proposals
         self.error = error

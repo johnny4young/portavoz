@@ -307,15 +307,17 @@ Field request: remember a participant's voice across meetings to autosuggest the
   go to the model and the normal verification. Only a
   certain guest list skips the model or is applied by the pass after capture
   (`SuggestMeetingSpeakerNames.namesOnlyWhoJoined`). Otherwise the transcript
-  is asked first and the invitee stays a suggestion when it answers nothing.
+  is asked first and the invitee stays a suggestion when the model names nobody
+  or fails; cancelled or deferred work still reaches the caller.
   `guestsAreCertain` is false when a guest declined, delegated or has no usable
   name (an address, a mailing list, a repeated name), the organizer is missing
-  from the list, the event was cancelled, or an entry that could be another
+  from the list (matched by mail address, or by name when either has none), the event was cancelled, or an entry that could be another
   copy (same start with the same title, invite or guests, directly or through a
   third copy, declined ones included) shows someone else. An unlinked meeting
   also counts `CalendarEventMatchPolicy.rivalValues`: other ongoing events, and
   those that overlap the matched one and would match alone, not declined and
-  with other guests. A guest dropped for resembling the owner without being an
+  with other guests. The meeting that a back-to-back handoff leaves behind does
+  not count. A guest dropped for resembling the owner without being an
   exact match, or for matching a glossary term, is a doubt too.
 - **Defense in depth:** `NameSuggestionFilter` also verifies the concrete
   Foundation Models output before the app adapter maps it into the application

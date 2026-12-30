@@ -157,7 +157,8 @@ public struct SuggestMeetingSpeakerNames: ApplicationUseCase {
             ownerName: request.ownerName,
             takenNames: takenNames,
             excludedEntityNames: request.excludedEntityNames)].compactMap(\.self))
-        // With any doubt the transcript is asked first, and the invitee stands in.
+        // With any doubt the transcript is asked first, and the invitee stands in when
+        // it names nobody or cannot be read.
         if !oneOnOne.isEmpty, Self.namesOnlyWhoJoined(
             matched, ownerName: request.ownerName, excludedEntityNames: request.excludedEntityNames) {
             return oneOnOne
@@ -167,10 +168,18 @@ public struct SuggestMeetingSpeakerNames: ApplicationUseCase {
         let activeUnnamed = Self.unnamedLabels(activeSpeakers)
         guard request.allowsModel, !activeUnnamed.isEmpty else { return oneOnOne }
         let segments = try detail.transcriptGenerationMaterial().segments
-        let proposals = try await proposer.proposeNames(
-            segments: segments,
-            speakers: activeSpeakers,
-            attendeeCandidates: attendeeCandidates)
+        let proposals: [MeetingNameProposal]
+        do {
+            proposals = try await proposer.proposeNames(
+                segments: segments,
+                speakers: activeSpeakers,
+                attendeeCandidates: attendeeCandidates)
+        } catch {
+            // Cancelled or deferred work must reach the caller, which asks again.
+            if oneOnOne.isEmpty || Task.isCancelled || error is CancellationError
+                || error is any PostCaptureDeferrableError { throw error }
+            return oneOnOne
+        }
         let verified = allowed(Self.verified(
             proposals,
             transcriptLines: segments.map(\.text),

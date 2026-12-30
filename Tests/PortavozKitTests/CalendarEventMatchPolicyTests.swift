@@ -256,6 +256,16 @@ final class CalendarEventMatchPolicyTests: XCTestCase {
         XCTAssertTrue(matched((0, 30, declined), (0, 60, ana)).areCertain)
         XCTAssertTrue(matched((0, 30, copy("focus", [], title: "Focus")), (0, 60, ana)).areCertain)
         XCTAssertTrue(matched((-30, 0, group), (0, 30, ana)).areCertain, "the meeting before it has ended")
+        XCTAssertEqual(
+            matched(atMinute: -4, (-60, 0, group), (0, 30, ana)),
+            .init(events: [["Ana"]], areCertain: true), "joined early from the meeting before it")
+        let another = copy("another", ["Eva"], invite: "3", title: "Review")
+        XCTAssertFalse(
+            matched(atMinute: -4, (-60, 0, group), (0, 30, ana), (-90, 30, another)).areCertain,
+            "a third meeting is still running")
+        XCTAssertFalse(
+            matched(atMinute: -4, (-60, 0, group), (0, 60, ana), (0, 30, another)).areCertain,
+            "a third meeting starts with it")
         XCTAssertTrue(matched((0, 30, ana), (30, 60, group)).areCertain, "the next one has not started")
     }
 
@@ -279,6 +289,7 @@ final class CalendarEventMatchPolicyTests: XCTestCase {
             var isCurrentUser = false
             var participantType = EKParticipantType.person
             var participantStatus = EKParticipantStatus.accepted
+            var address: String?
         }
         let ana = Participant(name: "Ana"), user = Participant(name: "user@example.com", isCurrentUser: true)
         func guests(
@@ -289,12 +300,19 @@ final class CalendarEventMatchPolicyTests: XCTestCase {
         let certain = [
             guests(ana), guests(ana, organizer: user), guests(ana, organizer: ana), guests(ana, status: .none),
             guests(ana, Participant(name: "Room 4", participantType: .room)),
+            guests(
+                Participant(name: "Ana", address: "mailto:ana@example.com"),
+                organizer: Participant(name: "ana@example.com", address: "mailto:ana@example.com")),
+            guests(Participant(name: "Ana", address: "mailto:ana@example.com"), organizer: ana),
         ]
         let uncertain = [
             guests(ana, Participant(name: "luis@example.com")), guests(ana, Participant(name: nil)),
             guests(ana, Participant(name: "Design team", participantType: .group)), guests(ana, ana),
             guests(ana, status: .canceled), guests(ana, organizer: Participant(name: "Luis")),
             guests(ana, organizer: Participant(name: nil)),
+            guests(
+                Participant(name: "Ana", address: "mailto:ana@example.com"),
+                organizer: Participant(name: "Ana", address: "mailto:ana@example.org")),
             guests(Participant(name: "Ana", participantStatus: .declined)),
             guests(Participant(name: "Ana", participantStatus: .delegated)),
         ]

@@ -281,11 +281,10 @@ public struct CalendarAttendeeSource: Sendable {
     static func guests<Participant: CalendarParticipant>(
         among participants: [Participant], organizer: Participant?, status: EKEventStatus
     ) -> (names: [String], areCertain: Bool) {
-        func key(_ participant: Participant) -> String? { participant.name?.lowercased() }
         var names: [String] = []
         var areCertain = status != .canceled
         if let organizer, !organizer.isCurrentUser {
-            areCertain = areCertain && participants.contains { key($0) != nil && key($0) == key(organizer) }
+            areCertain = areCertain && participants.contains { $0.isSamePerson(as: organizer) }
         }
         for guest in participants where !guest.isCurrentUser && ![.room, .resource].contains(guest.participantType) {
             if [.declined, .delegated].contains(guest.participantStatus) { areCertain = false }
@@ -324,6 +323,25 @@ protocol CalendarParticipant {
     var participantType: EKParticipantType { get }
     var participantStatus: EKParticipantStatus { get }
     var name: String? { get }
+    /// Compared in memory only.
+    var address: String? { get }
 }
 
-extension EKParticipant: CalendarParticipant {}
+extension CalendarParticipant {
+    /// The name decides only when either address is unknown.
+    func isSamePerson(as other: Self) -> Bool {
+        if let address, let otherAddress = other.address { return address == otherAddress }
+        return name != nil && name?.lowercased() == other.name?.lowercased()
+    }
+}
+
+extension EKParticipant: CalendarParticipant {
+    /// Some servers give a server path, or nothing at all, which `url` cannot
+    /// return as nil: only a mail address identifies a person.
+    var address: String? {
+        guard let url = value(forKey: "URL") as? URL, url.scheme?.lowercased() == "mailto",
+              url.absoluteString.contains("@")
+        else { return nil }
+        return url.absoluteString.lowercased()
+    }
+}
