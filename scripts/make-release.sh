@@ -6,7 +6,7 @@
 #   scripts/make-release.sh 0.1.0
 #
 # For a real (distributable) release also export:
-#   PORTAVOZ_SIGN_IDENTITY="Developer ID Application: …"
+#   PORTAVOZ_SIGN_IDENTITY="<certificate SHA-1>"
 #   PORTAVOZ_NOTARY_PROFILE=<notarytool keychain profile>
 #   PORTAVOZ_PROVISIONING_PROFILE=<Developer ID .provisionprofile with CloudKit + APNs>
 #   PORTAVOZ_POLAR_ORGANIZATION_ID=<Polar organization UUID>
