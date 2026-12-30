@@ -1287,7 +1287,9 @@ nil, clear a live meeting's link afterwards (D741). A change also deletes, in
 the same transaction, the old event's brief sources that point to the meeting, the new event's
 sources for occurrences that start after the meeting ended, and the meeting's
 `suggested` names from the calendar; `applied` ones keep their Undo. Setting the
-same link writes nothing. `applyAutomaticSpeakerName` and
+same link writes nothing. A merge whose target takes the source's link deletes
+the target's suggestions the same way, and one that keeps another link leaves
+the source's behind. `applyAutomaticSpeakerName` and
 `replaceSpeakerNameSuggestions` take the link a calendar name was read with and
 leave that name out when the stored link differs.
 `declineSpeakerNameProposal(_:at:)` declines a dismissed name even when it was

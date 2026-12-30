@@ -304,7 +304,12 @@ Field request: remember a participant's voice across meetings to autosuggest the
   eligible attendee (not the owner, not taken, case/diacritic-deduplicated),
   the workflow returns it as a calendar-candidate suggestion without invoking a
   model. Overlapping bookings never take the shortcut: their merged attendees
-  go to the model and the normal verification.
+  go to the model and the normal verification. The pass after capture applies
+  that name only when `mayHaveMoreGuests` is false. It is true when a guest has
+  no usable name (an address, a mailing list) or when an entry that could be
+  another copy of the event (same start with the same title, invite or guests,
+  directly or through a third copy, declined ones included) shows someone else.
+  The name then stays a suggestion.
 - **Defense in depth:** `NameSuggestionFilter` also verifies the concrete
   Foundation Models output before the app adapter maps it into the application
   contract. The model has fabricated names with fabricated evidence, so neither

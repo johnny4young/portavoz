@@ -1,7 +1,9 @@
+import EventKit
 import Foundation
-import IntegrationsKit
 import PortavozCore
 import XCTest
+
+@testable import IntegrationsKit
 
 final class CalendarEventMatchPolicyTests: XCTestCase {
     private typealias Policy = CalendarEventMatchPolicy
@@ -203,6 +205,55 @@ final class CalendarEventMatchPolicyTests: XCTestCase {
         XCTAssertEqual(
             guests(copy("a", ["Ana"], invite: "1"), copy("linked", [], invite: "2"), copy("b", ["Luis"], invite: "2")),
             ["Luis"])
+    }
+
+    func testCopiesThatDisagreeLeaveTheGuestListOpen() {
+        func isOpen(_ copies: CalendarAttendeeSource.Copy...) -> Bool? {
+            CalendarAttendeeSource.linkedEvent("linked", in: copies, near: base)?.mayHaveMoreGuests
+        }
+        let linked = copy("linked", ["Ana"], invite: "1")
+        XCTAssertEqual(isOpen(linked, copy("b", ["ANA"], invite: "2"), copy("c", [], invite: "3")), false)
+        XCTAssertEqual(isOpen(linked, copy("b", ["Luis"], invite: "2", title: "Review")), false, "another meeting")
+        XCTAssertEqual(isOpen(linked, copy("b", ["Ana", "Luis"], invite: "2")), true)
+        XCTAssertEqual(isOpen(linked, copy("b", ["Ana", "Luis"], invite: "2", declined: true)), true)
+        XCTAssertEqual(
+            isOpen(
+                linked, copy("c", ["Ana", "Luis"], invite: "2", title: "Busy"),
+                copy("b", ["Ana"], invite: "2", title: "Hold")),
+            true, "tied to the linked copy only through a third one")
+    }
+
+    func testAnUnlinkedMeetingReadsItsOtherCopiesBeforeItCountsAsAOneToOne() {
+        func matched(_ copies: CalendarAttendeeSource.Copy...) -> CalendarAttendeeSource.MatchedGuests {
+            CalendarAttendeeSource.matchedGuests([copies[0]], among: copies)
+        }
+        let one = copy("a", ["Ana"], invite: "1")
+        let longer: CalendarAttendeeSource.Copy = (UpcomingEvent(
+            id: "b", title: "1:1", startDate: base, attendees: ["Ana", "Luis"],
+            endDate: base.addingTimeInterval(3_600)), "1")
+        XCTAssertEqual(matched(one), .init(events: [["Ana"]], mayHaveMoreGuests: false))
+        XCTAssertEqual(matched(one, longer), .init(events: [["Ana"]], mayHaveMoreGuests: true))
+    }
+
+    func testAGuestWithoutANameStillCounts() {
+        struct Participant: CalendarParticipant {
+            var name: String?
+            var isCurrentUser = false
+            var participantType = EKParticipantType.person
+        }
+        let ana = Participant(name: "Ana"), user = Participant(name: "user@example.com", isCurrentUser: true)
+        let alone = CalendarAttendeeSource.guests(
+            among: [ana, user, Participant(name: "Room 4", participantType: .room)])
+        XCTAssertEqual(alone.names, ["Ana"])
+        XCTAssertFalse(alone.hasUnnamed)
+        for guest in [
+            Participant(name: "luis@example.com"), Participant(name: nil),
+            Participant(name: "Design team", participantType: .group),
+        ] {
+            let group = CalendarAttendeeSource.guests(among: [ana, user, guest])
+            XCTAssertEqual(group.names, ["Ana"])
+            XCTAssertTrue(group.hasUnnamed)
+        }
     }
 
     func testThePickerListsASyncedMeetingOnce() {

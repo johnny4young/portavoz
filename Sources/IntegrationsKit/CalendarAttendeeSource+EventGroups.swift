@@ -9,8 +9,8 @@ extension CalendarAttendeeSource {
     public func attendeesByEvent(
         around date: Date,
         window: CalendarEventMatchPolicy.Window = CalendarEventMatchPolicy.attendeeLookup
-    ) async -> [[String]] {
-        guard await Self.requestAccess() else { return [] }
+    ) async -> MatchedGuests {
+        guard await Self.requestAccess() else { return MatchedGuests(events: [], mayHaveMoreGuests: false) }
         let store = EKEventStore()
         // Reach back a full default duration so an event without an end that
         // started earlier still reaches the policy as ongoing; a minute past
@@ -21,38 +21,35 @@ extension CalendarAttendeeSource {
             end: date.addingTimeInterval(window.leadGrace + 60),
             calendars: nil)
         let candidates = store.events(matching: predicate).compactMap { event in
-            event.startDate.map { start in
+            Self.copy(of: event).map { copy in
                 CalendarEventMatchPolicy.Candidate(
-                    identifier: event.eventIdentifier ?? event.calendarItemIdentifier,
-                    startDate: start,
+                    identifier: copy.event.id,
+                    startDate: copy.event.startDate,
                     endDate: event.endDate,
                     isAllDay: event.isAllDay,
-                    isDeclinedByUser: Self.isDeclinedByUser(event),
-                    value: event)
+                    isDeclinedByUser: copy.event.isDeclinedByUser,
+                    value: copy)
             }
         }
-        let matchedEvents = CalendarEventMatchPolicy.matchingValues(
-            in: candidates, at: date, window: window)
-        return CalendarAttendeeGroups.distinct(matchedEvents.map { event in
-            CalendarAttendeeGroups.Event(
-                externalID: event.calendarItemExternalIdentifier,
-                start: event.startDate,
-                end: event.endDate ?? event.startDate,
-                names: Self.attendeeNames(of: event))
-        })
+        return Self.matchedGuests(
+            CalendarEventMatchPolicy.matchingValues(in: candidates, at: date, window: window),
+            among: candidates.map(\.value))
     }
 
-    private static func attendeeNames(of event: EKEvent) -> [String] {
-        var seen = Set<String>()
-        return (event.attendees ?? []).compactMap { participant in
-            guard !participant.isCurrentUser,
-                  participant.participantType == .person,
-                  let name = participant.name,
-                  !name.contains("@"),  // raw addresses aren't names
-                  seen.insert(name.lowercased()).inserted
-            else { return nil }
-            return name
-        }
+    /// Guests per distinct meeting among the `matched` entries. `copies` are all
+    /// the entries around them, where another copy may show who is missing.
+    static func matchedGuests(_ matched: [Copy], among copies: [Copy]) -> MatchedGuests {
+        let events = CalendarAttendeeGroups.distinct(matched.map(identity(of:)))
+        return MatchedGuests(
+            events: events,
+            mayHaveMoreGuests: showsOthers(than: events.flatMap(\.self), matched, in: copies))
+    }
+
+    public struct MatchedGuests: Equatable, Sendable {
+        /// Named attendees per distinct meeting.
+        public let events: [[String]]
+        /// Someone beyond `events` may be invited, so one name is no one-to-one.
+        public let mayHaveMoreGuests: Bool
     }
 }
 
@@ -78,6 +75,11 @@ public enum CalendarAttendeeGroups {
             if let externalID, !externalID.isEmpty, externalID == other.externalID { return true }
             return start == other.start && end == other.end && people == other.people
         }
+    }
+
+    static func allNames(in events: [Event]) -> [String] {
+        var seen = Set<String>()
+        return events.flatMap(\.names).filter { seen.insert($0.lowercased()).inserted }
     }
 
     /// Named attendees per distinct meeting, in calendar order.

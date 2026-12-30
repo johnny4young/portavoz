@@ -110,7 +110,7 @@ public struct CalendarAttendeeSource: Sendable {
         }
     }
 
-    private static func identity(of copy: Copy) -> CalendarAttendeeGroups.Event {
+    static func identity(of copy: Copy) -> CalendarAttendeeGroups.Event {
         CalendarAttendeeGroups.Event(
             externalID: copy.externalID,
             start: copy.event.startDate,
@@ -119,10 +119,11 @@ public struct CalendarAttendeeSource: Sendable {
     }
 
     private static func sharesSlot(_ one: UpcomingEvent, _ other: UpcomingEvent) -> Bool {
-        func title(_ event: UpcomingEvent) -> String {
-            event.title.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        }
-        return title(one) == title(other) && one.startDate == other.startDate && one.endDate == other.endDate
+        title(of: one) == title(of: other) && one.startDate == other.startDate && one.endDate == other.endDate
+    }
+
+    private static func title(of event: UpcomingEvent) -> String {
+        event.title.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
     }
 
     private static func prefers(_ candidate: UpcomingEvent, over existing: UpcomingEvent) -> Bool {
@@ -180,7 +181,7 @@ public struct CalendarAttendeeSource: Sendable {
         return store.events(matching: predicate).filter { !$0.isAllDay }.compactMap(copy(of:))
     }
 
-    private static func copy(of event: EKEvent) -> Copy? {
+    static func copy(of event: EKEvent) -> Copy? {
         upcoming(from: event).map { ($0, event.calendarItemExternalIdentifier) }
     }
 
@@ -204,23 +205,47 @@ public struct CalendarAttendeeSource: Sendable {
     /// The linked copy nearest `date` with the guests of its synced copies: a
     /// calendar can omit them. A same-title copy without a shared invite lends
     /// its guests only when no other meeting could claim the slot and it was not declined.
+    /// A copy that shows anyone else leaves the guest list open.
     public static func linkedEvent(_ identifier: String, in copies: [Copy], near date: Date) -> UpcomingEvent? {
         guard let linked = copies.filter({ $0.event.id == identifier })
             .min(by: { isNearer($0.event, than: $1.event, to: date) })
         else { return nil }
         let own = identity(of: linked)
         let sameInvite = copies.map(identity(of:)).filter { $0.start == own.start && $0.isSameMeeting(as: own) }
-        var guests = CalendarAttendeeGroups.distinct([own] + sameInvite)
+        var guests = CalendarAttendeeGroups.allNames(in: [own] + sameInvite)
         if guests.isEmpty {
-            guests = CalendarAttendeeGroups.distinct(
+            let groups = CalendarAttendeeGroups.distinct(
                 copies.filter { !$0.event.isDeclinedByUser && sharesSlot($0.event, linked.event) }.map(identity(of:)))
+            guests = groups.count == 1 ? groups[0] : []
         }
-        guard guests.count == 1 else { return linked.event }
         let event = linked.event
         return UpcomingEvent(
-            id: event.id, title: event.title, startDate: event.startDate, attendees: guests[0],
+            id: event.id, title: event.title, startDate: event.startDate, attendees: guests,
             endDate: event.endDate, platform: event.platform, recurrence: event.recurrence,
-            isDeclinedByUser: event.isDeclinedByUser)
+            isDeclinedByUser: event.isDeclinedByUser,
+            mayHaveMoreGuests: showsOthers(than: guests, [linked], in: copies))
+    }
+
+    /// True when `matched`, or any entry that could be another copy of it, shows
+    /// a guest outside `names`. Copies chain: two can be tied only through a third.
+    static func showsOthers(than names: [String], _ matched: [Copy], in copies: [Copy]) -> Bool {
+        var related = matched
+        var rest = copies
+        while let index = rest.firstIndex(where: { copy in related.contains { mayBeCopies($0, copy) } }) {
+            related.append(rest.remove(at: index))
+        }
+        let known = Set(names.map { $0.lowercased() })
+        return related.contains { copy in
+            copy.event.mayHaveMoreGuests || copy.event.attendees.contains { !known.contains($0.lowercased()) }
+        }
+    }
+
+    /// Looser than `sharesSlot`: it only withholds an automatic name, so a
+    /// declined copy or one with another end still counts.
+    private static func mayBeCopies(_ one: Copy, _ other: Copy) -> Bool {
+        one.event.startDate == other.event.startDate
+            && (title(of: one.event) == title(of: other.event)
+                || identity(of: one).isSameMeeting(as: identity(of: other)))
     }
 
     private static func isNearer(_ one: UpcomingEvent, than other: UpcomingEvent, to date: Date) -> Bool {
@@ -233,28 +258,34 @@ public struct CalendarAttendeeSource: Sendable {
               let identifier = event.eventIdentifier,
               UpcomingEvent.isValidIdentity(identifier)
         else { return nil }
-        var names: [String] = []
-        var seen = Set<String>()
-        for participant in event.attendees ?? [] {
-            guard
-                !participant.isCurrentUser,
-                participant.participantType == .person,
-                let name = participant.name,
-                !name.contains("@"),
-                seen.insert(name.lowercased()).inserted
-            else { continue }
-            names.append(name)
-        }
+        let guests = guests(among: event.attendees ?? [])
         return UpcomingEvent(
             id: identifier,
             title: event.title ?? "Meeting",
             startDate: event.startDate,
-            attendees: names,
+            attendees: guests.names,
             endDate: event.endDate,
             platform: MeetingPlatform.detect(
                 in: [event.url?.absoluteString, event.location, event.notes]),
             recurrence: event.recurrenceRules?.first.flatMap(recurrence),
-            isDeclinedByUser: isDeclinedByUser(event))
+            isDeclinedByUser: isDeclinedByUser(event),
+            mayHaveMoreGuests: guests.hasUnnamed)
+    }
+
+    /// The people invited besides the user. A mailing list, or a guest known only
+    /// by address, has no usable name but still means more people may join.
+    static func guests(among participants: [some CalendarParticipant]) -> (names: [String], hasUnnamed: Bool) {
+        var names: [String] = []
+        var hasUnnamed = false
+        for participant in participants
+        where !participant.isCurrentUser && ![.room, .resource].contains(participant.participantType) {
+            guard participant.participantType == .person, let name = participant.name, !name.contains("@") else {
+                hasUnnamed = true
+                continue
+            }
+            if !names.contains(where: { $0.lowercased() == name.lowercased() }) { names.append(name) }
+        }
+        return (names, hasUnnamed)
     }
 
     static func isDeclinedByUser(_ event: EKEvent) -> Bool {
@@ -273,3 +304,12 @@ public struct CalendarAttendeeSource: Sendable {
         }
     }
 }
+
+/// The part of an `EKParticipant` that naming reads; EventKit cannot build one.
+protocol CalendarParticipant {
+    var isCurrentUser: Bool { get }
+    var participantType: EKParticipantType { get }
+    var name: String? { get }
+}
+
+extension EKParticipant: CalendarParticipant {}

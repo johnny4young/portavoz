@@ -217,6 +217,34 @@ struct MeetingMergeRecordsTests {
         } == "event-2")
     }
 
+    @Test(arguments: [
+        (nil, "event-2", ["Nadia", "Pablo"]),
+        ("event-1", "event-2", ["Carlos", "Nadia"]),
+        ("event-1", nil, ["Carlos", "Nadia"]),
+        ("event-1", "event-1", ["Carlos", "Nadia", "Pablo"])
+    ] as [(String?, String?, [String])])
+    func onlyNamesFromTheLinkItKeepsStaySuggested(earlierLink: String?, laterLink: String?, kept: [String]) async throws {
+        let store = try MeetingStore.inMemory()
+        let (earlier, later) = try await pair(in: store)
+        func suggest(_ names: [(String, SpeakerNameSource)], in meeting: Meeting, link: String?) async throws {
+            try await store.setCalendarEventID(link, for: meeting.id)
+            let speakers = names.indices.map { Speaker(meetingID: meeting.id, label: "S\($0 + 1)") }
+            try await store.save(speakers)
+            try await store.replaceSpeakerNameSuggestions(zip(speakers, names).map { speaker, name in
+                SpeakerNameProposal(
+                    meetingID: meeting.id, speakerID: speaker.id, speakerLabel: speaker.label, name: name.0,
+                    source: name.1, evidence: nil, state: .suggested, createdAt: Self.base)
+            }, for: meeting.id, linkedEventID: link)
+        }
+        try await suggest([("Carlos", .calendar), ("Nadia", .transcript)], in: earlier, link: earlierLink)
+        try await suggest([("Pablo", .calendar)], in: later, link: laterLink)
+
+        try await store.commitMerge(earlier, later, at: Self.mergedAt)
+
+        #expect(try await store.speakerNameProposals(for: earlier.id).map(\.name).sorted() == kept)
+        #expect(try await store.calendarEventID(for: earlier.id) == earlierLink ?? laterLink)
+    }
+
     @Test
     func aTranscriptWithoutAudioStillEndsAfterTheLaterPart() async throws {
         let store = try MeetingStore.inMemory()

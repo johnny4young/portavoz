@@ -275,6 +275,15 @@ extension MeetingStore {
             arguments: [meetingID.rawValue.uuidString, speakerID.rawValue.uuidString])
     }
 
+    /// Applied names stay: they keep their own Undo.
+    static func deleteCalendarSuggestions(of meetingKey: String, in db: Database) throws {
+        try db.execute(
+            sql: "DELETE FROM speakerNameProposal WHERE meetingID = ? AND state = ? AND source = ?",
+            arguments: [
+                meetingKey, SpeakerNameProposalState.suggested.rawValue, SpeakerNameSource.calendar.rawValue
+            ])
+    }
+
     static func upsert(_ proposal: SpeakerNameProposal, in db: Database) throws {
         try db.execute(
             sql: """

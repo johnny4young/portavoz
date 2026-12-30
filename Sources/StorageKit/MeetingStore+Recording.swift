@@ -102,11 +102,7 @@ extension MeetingStore {
                     OR (eventID = ? AND eventStartAt >= (SELECT endedAt FROM meeting WHERE id = ?))
                     """,
                 arguments: [key, oldEventID, eventID, key])
-            try db.execute(
-                sql: "DELETE FROM speakerNameProposal WHERE meetingID = ? AND state = ? AND source = ?",
-                arguments: [
-                    key, SpeakerNameProposalState.suggested.rawValue, SpeakerNameSource.calendar.rawValue
-                ])
+            try Self.deleteCalendarSuggestions(of: key, in: db)
         }
     }
 

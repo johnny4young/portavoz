@@ -246,7 +246,8 @@ private extension NameSpeakersBeforeSummary {
         }
     }
 
-    /// Exactly one matched event, one eligible invitee and one unnamed remote voice.
+    /// Exactly one matched event whose guests are all known, one eligible invitee
+    /// and one unnamed remote voice.
     func applyCalendarOneOnOne(
         _ detail: MeetingLibraryDetail,
         pass: Pass,
@@ -266,7 +267,7 @@ private extension NameSpeakersBeforeSummary {
             report.skips.append(await skip(error, stage: .calendar))
             return
         }
-        guard matched.events.count == 1,
+        guard matched.events.count == 1, !matched.mayHaveMoreGuests,
               let suggestion = SuggestMeetingSpeakerNames.deterministicOneOnOneSuggestion(
                 unnamedLabels: [speaker.label],
                 attendeeCandidates: matched.events[0],

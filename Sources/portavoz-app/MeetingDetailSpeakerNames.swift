@@ -9,6 +9,7 @@ struct MeetingDetailSpeakerNames {
     var isSuggesting = false
     var voice = MeetingDetailVoiceSuggestions()
     var proposals = MeetingDetailNameProposals()
+    private(set) var rejected = MeetingDetailRejectedNames()
     var automatic: [SpeakerNameProposal] = []
     /// Speakers whose Undo or Keep is being saved; their controls wait.
     var resolving: Set<SpeakerID> = []
@@ -20,17 +21,22 @@ struct MeetingDetailSpeakerNames {
         return lifecycle != .processing && lifecycle != .captured
     }
 
+    /// The no-model calendar rule waits for a cast that processing has settled.
+    static func offersCalendarNames(_ lifecycle: MeetingLifecycleState?) -> Bool {
+        lifecycle == .ready || lifecycle == .needsAttention
+    }
+
     mutating func receiveStored(_ stored: [SpeakerNameProposal], speakers: [Speaker], offersUndo: Bool) {
         proposals.receive(stored)
         automatic = offersUndo ? SpeakerNameProposalPolicy.applied(stored, speakers: speakers) : []
         merge(SpeakerNameProposalPolicy.suggested(stored, speakers: speakers).map(\.nameSuggestion), speakers: speakers)
     }
 
-    /// Adds chips for unnamed voices that have none and were not dismissed.
+    /// Adds chips for unnamed voices that have none, except names already refused.
     mutating func merge(_ incoming: [MeetingNameSuggestion], speakers: [Speaker]) {
         let unnamed = Set(speakers.filter { !$0.isMe && $0.displayName == nil }.map(\.label))
         for suggestion in incoming where unnamed.contains(suggestion.label)
-            && !proposals.isDismissed(suggestion)
+            && !rejected.contains(suggestion.name, for: suggestion.label)
             && !suggestions.contains(where: { $0.label == suggestion.label }) {
             suggestions.append(suggestion)
         }
@@ -56,15 +62,10 @@ struct MeetingDetailSpeakerNames {
     /// never a re-diarized one's, or the invitee of a calendar chip, which has no
     /// row but which a later naming pass could apply.
     mutating func dismissSuggestion(label: String, speakers: [Speaker]) -> SpeakerNameProposal? {
-        let suggestion = suggestions.first { $0.label == label }
+        guard let suggestion = suggestions.first(where: { $0.label == label }) else { return nil }
         suggestions.removeAll { $0.label == label }
-        if let suggestion, suggestion.isFromCalendar {
-            proposals.dismissInvitee(suggestion.name, for: label)
-        } else {
-            proposals.dismiss(label)
-        }
-        guard let suggestion, let speaker = speakers.first(where: { $0.label == label && !$0.isMe })
-        else { return nil }
+        rejected.reject(suggestion.name, for: label)
+        guard let speaker = speakers.first(where: { $0.label == label && !$0.isMe }) else { return nil }
         if let stored = proposals.stored(for: speaker.id, name: suggestion.name) { return stored }
         guard suggestion.isFromCalendar else { return nil }
         return SpeakerNameProposal(
@@ -72,24 +73,22 @@ struct MeetingDetailSpeakerNames {
             source: .calendar, evidence: suggestion.name, state: .suggested, createdAt: Date())
     }
 
-    /// Retires the Undo; an undone name is not offered again while the meeting is
-    /// open. After a calendar name the label stays open for another event's guest.
+    mutating func dismissVoice(label: String) {
+        for match in voice.offered where match.speakerLabel == label { rejected.reject(match.name, for: label) }
+        voice.remove(label)
+    }
+
+    /// Retires the Undo; an undone name is not offered again while the meeting is open.
     mutating func resolve(_ applied: SpeakerNameProposal, undone: Bool) {
         automatic.removeAll { $0.speakerID == applied.speakerID }
-        guard undone else { return }
-        voice.dismiss(applied.speakerLabel)
-        if applied.source == .calendar {
-            proposals.rejectInvitee(applied.name, for: applied.speakerLabel)
-        } else {
-            proposals.dismiss(applied.speakerLabel)
-        }
+        if undone { rejected.reject(applied.name, for: applied.speakerLabel) }
     }
 
     /// Clears pending chips and stored proposal tracking after an explicit rename.
     mutating func speakerNamed(_ speaker: Speaker) {
         automatic.removeAll { $0.speakerID == speaker.id }
         suggestions.removeAll { $0.label == speaker.label }
-        voice.accepted(speaker.label)
+        voice.remove(speaker.label)
         proposals.remove(speakerID: speaker.id)
     }
 

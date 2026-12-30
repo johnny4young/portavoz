@@ -110,7 +110,9 @@ extension AppServices {
                 linkedEvent: { id, date in
                     CalendarLinkUITestFixture.events(near: date).first { $0.id == id }
                 },
-                attendeesByEvent: { CalendarLinkUITestFixture.events(near: $0).map(\.attendees) })
+                attendeesByEvent: {
+                    MeetingNameCandidates(events: CalendarLinkUITestFixture.events(near: $0).map(\.attendees))
+                })
         }
         let disposable = usesTemporaryMeetingStore
         return AppCalendarMeetingNameCandidates(
@@ -172,17 +174,20 @@ struct AppCalendarMeetingNameCandidates: MeetingNameCandidateProviding {
     var linkedEvent: @Sendable (String, Date) -> UpcomingEvent? = {
         CalendarAttendeeSource().event(matching: $0, near: $1)
     }
-    var attendeesByEvent: @Sendable (Date) async -> [[String]] = {
-        await CalendarAttendeeSource().attendeesByEvent(around: $0)
+    var attendeesByEvent: @Sendable (Date) async -> MeetingNameCandidates = {
+        let guests = await CalendarAttendeeSource().attendeesByEvent(around: $0)
+        return MeetingNameCandidates(events: guests.events, mayHaveMoreGuests: guests.mayHaveMoreGuests)
     }
 
     func candidates(for meetingID: MeetingID, around date: Date) async -> MeetingNameCandidates {
         guard await hasAccess() else { return MeetingNameCandidates(events: []) }
         do {
             if let id = try await linkedEventID(meetingID), let event = linkedEvent(id, date) {
-                return MeetingNameCandidates(events: event.attendees.isEmpty ? [] : [event.attendees])
+                return MeetingNameCandidates(
+                    events: event.attendees.isEmpty ? [] : [event.attendees],
+                    mayHaveMoreGuests: event.mayHaveMoreGuests)
             }
-            return MeetingNameCandidates(events: await attendeesByEvent(date))
+            return await attendeesByEvent(date)
         } catch {
             // An unreadable link must not name people from another event.
             return MeetingNameCandidates(events: [])

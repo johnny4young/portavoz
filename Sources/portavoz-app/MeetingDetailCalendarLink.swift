@@ -15,7 +15,7 @@ struct MeetingDetailCalendarLinkState: Equatable {
     /// nil while they load.
     private(set) var nearbyEvents: [UpcomingEvent]?
     var isUpdating = false
-    /// Counts the user's edits, so a read that began before one is dropped.
+    /// Counts link changes made here, so a read that began before one is dropped.
     private(set) var edits = 0
 
     mutating func receive(_ link: MeetingDetailCalendarLink, readAt edits: Int) {
@@ -31,6 +31,8 @@ struct MeetingDetailCalendarLinkState: Equatable {
         link.canLink = events != nil
         if link.title == nil { link.title = events?.first { $0.id == link.eventID }?.title }
     }
+
+    mutating func dropEarlierReads() { edits += 1 }
 
     mutating func linked(to event: UpcomingEvent?) {
         edits += 1
@@ -75,7 +77,6 @@ extension MeetingDetailModel {
             return .operationFailed(message)
         }
         mutateCalendarLink { $0.linked(to: event) }
-        mutateSpeakerNames { $0.proposals.calendarLinkChanged() }
         recordLastActionError(nil)
         await replaceCalendarNameSuggestions()
         return nil

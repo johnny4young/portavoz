@@ -1,6 +1,8 @@
 import ApplicationKit
 import Foundation
+import IntegrationsKit
 import PortavozCore
+import StorageKit
 import XCTest
 
 @testable import portavoz_app
@@ -20,7 +22,7 @@ final class CalendarLinkCandidatesTests: XCTestCase {
                 let attendees = ["one-to-one": ["Elena"], "focus": []][id]
                 return attendees.map { UpcomingEvent(id: id, title: id, startDate: date, attendees: $0) }
             },
-            attendeesByEvent: { _ in [["Elena"], ["Carlos", "Sofia"]] })
+            attendeesByEvent: { _ in MeetingNameCandidates(events: [["Elena"], ["Carlos", "Sofia"]]) })
         return await provider.candidates(for: MeetingID(), around: Self.start).events
     }
 
@@ -44,6 +46,71 @@ final class CalendarLinkCandidatesTests: XCTestCase {
         XCTAssertEqual(denied, [])
         XCTAssertEqual(unreadable, [])
     }
+
+    /// The name applied without a tap and the one offered as a chip for one
+    /// unnamed voice, in a meeting linked to the event "linked".
+    private func names(
+        fromLinkedCopies copies: [CalendarAttendeeSource.Copy]
+    ) async throws -> (applied: String?, offered: [String]) {
+        let store = try MeetingStore.inMemory()
+        let meeting = Meeting(
+            title: "Sync", startedAt: Self.start, endedAt: Self.start.addingTimeInterval(600), lifecycleState: .ready)
+        try await store.save(meeting)
+        try await store.save([Speaker(meetingID: meeting.id, label: "S1")])
+        try await store.setCalendarEventID("linked", for: meeting.id)
+        let provider = AppCalendarMeetingNameCandidates(
+            hasAccess: { true },
+            linkedEventID: { try await store.calendarEventID(for: $0) },
+            linkedEvent: { CalendarAttendeeSource.linkedEvent($0, in: copies, near: $1) },
+            attendeesByEvent: { _ in MeetingNameCandidates(events: []) })
+        let chips = try await SuggestMeetingSpeakerNames(
+            library: .local(store: store), candidates: provider, proposer: NobodyProposer())
+            .execute(.init(meetingID: meeting.id, allowsModel: false))
+        _ = await NameSpeakersBeforeSummary(
+            library: .local(store: store), voices: nil, candidates: provider, proposer: nil,
+            proposals: store, ownerName: { "Morgan Lee" })
+            .execute(meeting.id)
+        let applied = try await store.detail(meeting.id)?.speakers.first?.displayName
+        return (applied, chips.map(\.name))
+    }
+
+    func testAGroupSyncedToThreeCalendarsNeverNamesAGuestByItself() async throws {
+        func copy(
+            _ id: String, _ guests: [String], _ invite: String, hidden: Bool = false
+        ) -> CalendarAttendeeSource.Copy {
+            (UpcomingEvent(
+                id: id, title: "Sync", startDate: Self.start, attendees: guests,
+                endDate: Self.start.addingTimeInterval(1_800), mayHaveMoreGuests: hidden), invite)
+        }
+        let agreeing = try await names(fromLinkedCopies: [
+            copy("linked", ["Ana"], "1"), copy("b", ["ana"], "2"), copy("c", [], "3"),
+        ])
+        XCTAssertEqual(agreeing.applied, "Ana", "a real one-to-one is still named")
+
+        let disagreeing = try await names(fromLinkedCopies: [
+            copy("linked", ["Ana"], "1"), copy("b", ["Ana"], "2"), copy("c", ["Ana", "Luis"], "3"),
+        ])
+        XCTAssertNil(disagreeing.applied, "one copy knows a guest the others omit")
+        XCTAssertEqual(disagreeing.offered, ["Ana"])
+
+        let partial = try await names(fromLinkedCopies: [
+            copy("linked", ["Ana"], "1"), copy("b", [], "2", hidden: true), copy("c", ["Ana"], "3"),
+        ])
+        XCTAssertNil(partial.applied, "one copy shows a guest without a name")
+        XCTAssertEqual(partial.offered, ["Ana"])
+
+        let sharedInvite = try await names(fromLinkedCopies: [
+            copy("linked", ["Ana"], "1"), copy("b", ["Ana", "Luis"], "1"), copy("c", ["Ana"], "2"),
+        ])
+        XCTAssertNil(sharedInvite.applied)
+        XCTAssertEqual(sharedInvite.offered, [], "the invite itself names two guests")
+    }
+}
+
+private struct NobodyProposer: MeetingSpeakerNameProposing {
+    func proposeNames(
+        segments: [TranscriptSegment], speakers: [Speaker], attendeeCandidates: [String]
+    ) async throws -> [MeetingNameProposal] { [] }
 }
 
 struct MeetingDetailCalendarFake {
@@ -86,8 +153,10 @@ final class MeetingDetailCalendarLinkTests: XCTestCase {
         MeetingNameSuggestion(label: "S1", name: name, evidence: .calendarCandidate(name))
     }
 
-    private func openModel(_ client: MeetingDetailModelClientFake) async -> MeetingDetailModel {
-        client.voiceSuggestionsResult = []
+    private func openModel(
+        _ client: MeetingDetailModelClientFake, voice: [MeetingVoiceSuggestion] = []
+    ) async -> MeetingDetailModel {
+        client.voiceSuggestionsResult = voice
         client.calendar.link = MeetingDetailCalendarLink(eventID: "old", title: "Old", canLink: true)
         client.deterministicNameSuggestionsResult = [suggestion("Carlos")]
         let model = MeetingDetailModel(meetingID: fixture.meeting.id, client: client)
@@ -182,6 +251,93 @@ final class MeetingDetailCalendarLinkTests: XCTestCase {
 
         client.deterministicNameSuggestionsResult = [suggestion("Elena")]
         _ = await model.linkCalendarEvent(review)
+        XCTAssertEqual(model.state.nameSuggestions.map(\.name), ["Elena"])
+    }
+
+    func testARefusedNameFromAnotherSourceDoesNotSilenceTheLinkedEventsGuest() async {
+        enum Refusal: CaseIterable { case transcriptChip, voiceChip, undoneVoiceName }
+        for refusal in Refusal.allCases {
+            let client = MeetingDetailModelClientFake(updates: [
+                .core(refusal == .undoneVoiceName ? fixture.core : fixture.unnamedCore),
+            ])
+            client.nameSuggestionsResult = [
+                MeetingNameSuggestion(label: "S1", name: "Ana", evidence: .transcript("Gracias, Ana.")),
+            ]
+            if refusal == .undoneVoiceName {
+                client.speakerNameProposalsResult = [fixture.proposal(name: "Ana", source: .voice, state: .applied)]
+            }
+            let model = await openModel(client, voice: refusal == .voiceChip ? [
+                MeetingVoiceSuggestion(speakerLabel: "S1", name: "Ana", distance: 0.2, speechSeconds: 12),
+            ] : [])
+            switch refusal {
+            case .transcriptChip:
+                await model.send(.loadNameSuggestions)
+                XCTAssertEqual(model.state.nameSuggestions.map(\.name), ["Ana"])
+                await model.dismissNameSuggestion(label: "S1")
+            case .voiceChip:
+                XCTAssertEqual(model.state.voiceSuggestions.map(\.name), ["Ana"])
+                model.dismissVoiceSuggestion(speakerLabel: "S1")
+            case .undoneVoiceName:
+                _ = await model.send(.undoAutomaticName(fixture.speaker.id))
+                client.speakerNameProposalsResult = []
+                client.updates = [.core(fixture.unnamedCore)]
+                await model.observe()
+            }
+
+            client.deterministicNameSuggestionsResult = [suggestion("Ana")]
+            _ = await model.linkCalendarEvent(nil)
+            XCTAssertTrue(model.state.nameSuggestions.isEmpty, "\(refusal): the refused name stays away")
+
+            client.deterministicNameSuggestionsResult = [suggestion("Elena")]
+            _ = await model.linkCalendarEvent(review)
+            XCTAssertEqual(model.state.nameSuggestions.map(\.name), ["Elena"], "\(refusal)")
+        }
+    }
+
+    private func core(_ lifecycle: MeetingLifecycleState) -> MeetingReviewCore {
+        var meeting = fixture.meeting
+        meeting.lifecycleState = lifecycle
+        return MeetingReviewCore(meeting: meeting, speakers: [fixture.unnamedSpeaker], segments: [fixture.segment])
+    }
+
+    func testAMeetingThatNeedsAttentionStillGetsTheNewEventsGuest() async {
+        let client = MeetingDetailModelClientFake(updates: [.core(core(.needsAttention))])
+        let model = await openModel(client)
+        XCTAssertEqual(model.state.nameSuggestions.map(\.name), ["Carlos"])
+
+        client.deterministicNameSuggestionsResult = [suggestion("Elena")]
+        _ = await model.linkCalendarEvent(review)
+        XCTAssertEqual(model.state.nameSuggestions.map(\.name), ["Elena"])
+    }
+
+    func testALinkChangedWhileProcessingOffersItsGuestOnceItEnds() async {
+        let client = MeetingDetailModelClientFake(updates: [.core(fixture.unnamedCore)])
+        let model = await openModel(client)
+        client.updates = [.core(core(.processing))]
+        await model.observe()
+        client.deterministicNameSuggestionsResult = [suggestion("Elena")]
+        _ = await model.linkCalendarEvent(review)
+        XCTAssertTrue(model.state.nameSuggestions.isEmpty, "the cast may still change")
+
+        client.updates = [.core(fixture.unnamedCore)]
+        await model.observe()
+        await model.send(.loadVoiceSuggestions)
+        XCTAssertEqual(model.state.nameSuggestions.map(\.name), ["Elena"])
+    }
+
+    func testAMergeThatAdoptsALinkReplacesTheNamesShown() async {
+        let client = MeetingDetailModelClientFake(updates: [.core(fixture.unnamedCore)])
+        let model = await openModel(client)
+        client.meetingMergeResult = MeetingMergeResult(
+            targetMeetingID: fixture.meeting.id, sourceMeetingID: MeetingID(), offsetSeconds: 60,
+            mergedAudioDuration: nil, newAudioDirectory: nil, copiedSegmentCount: 0, copiedContextItemCount: 0,
+            copiedCompanionCardCount: 0, newTranscriptRevision: 1)
+        client.calendar.link = MeetingDetailCalendarLink(eventID: "review", title: "Review", canLink: true)
+        client.deterministicNameSuggestionsResult = [suggestion("Elena")]
+
+        _ = await model.mergeWithMeeting(MeetingID())
+
+        XCTAssertEqual(model.state.calendarLink.link.eventID, "review")
         XCTAssertEqual(model.state.nameSuggestions.map(\.name), ["Elena"])
     }
 

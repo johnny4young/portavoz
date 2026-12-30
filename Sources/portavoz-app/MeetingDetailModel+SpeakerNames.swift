@@ -4,7 +4,7 @@ import PortavozCore
 
 extension MeetingDetailModel {
     func dismissVoiceSuggestion(speakerLabel: String) {
-        mutateSpeakerNames { $0.voice.dismiss(speakerLabel) }
+        mutateSpeakerNames { $0.dismissVoice(label: speakerLabel) }
     }
 
     func acceptNameSuggestion(_ original: Speaker, name: String) async -> Effect {
@@ -85,10 +85,23 @@ extension MeetingDetailModel {
         await offerCalendarName()
     }
 
+    /// A merge may have adopted the other part's calendar link and changed the
+    /// stored suggestions, so nothing read before it counts.
+    func reloadCalendarNamesAfterMerge() async {
+        mutateCalendarLink { $0.dropEarlierReads() }
+        await loadCalendarLink()
+        mutateSpeakerNames { $0.dropCalendarSuggestions() }
+        await loadSpeakerNameProposals()
+        await offerCalendarName()
+    }
+
     /// `undone` just lost its name, which the open projection may still show.
     private func offerCalendarName(undone: SpeakerID? = nil) async {
-        guard state.readModel?.meeting.lifecycleState == .ready,
-              let found = try? await readWithCurrentCalendarLink({
+        guard MeetingDetailSpeakerNames.offersCalendarNames(state.readModel?.meeting.lifecycleState) else {
+            mutateSpeakerNames { $0.proposals.oweDeterministicPass() }
+            return
+        }
+        guard let found = try? await readWithCurrentCalendarLink({
                   try await client.meetingDetailDeterministicNameSuggestions(meetingID)
               }),
               var speakers = state.readModel?.speakers
@@ -167,12 +180,12 @@ private extension MeetingDetailModel {
         let loaded = (try? await client.meetingDetailVoiceSuggestions(meetingID)) ?? []
         let speakers = state.readModel?.speakers ?? []
         mutateSpeakerNames { names in
-            names.voice.receive(loaded, speakers: speakers)
+            names.voice.receive(loaded, speakers: speakers, rejected: names.rejected)
             names.reconcileSources()
         }
     }
 
-    /// Stored names and suggestions show without a tap. A ready meeting with
+    /// Stored names and suggestions show without a tap. A settled meeting with
     /// none for its unnamed voices gets the no-model calendar rule once, as a chip.
     func loadSpeakerNameProposals() async {
         guard let detail = state.readModel else { return }
@@ -190,7 +203,7 @@ private extension MeetingDetailModel {
                 stored, speakers: detail.speakers,
                 offersUndo: MeetingDetailSpeakerNames.offersUndo(detail.meeting.lifecycleState))
         }
-        guard detail.meeting.lifecycleState == .ready,
+        guard MeetingDetailSpeakerNames.offersCalendarNames(detail.meeting.lifecycleState),
               mutateSpeakerNames({ $0.proposals.beginDeterministicPass(stored: stored, speakers: detail.speakers) })
         else { return }
         // Runs to completion once claimed, matching evaluateVoiceSuggestions().
