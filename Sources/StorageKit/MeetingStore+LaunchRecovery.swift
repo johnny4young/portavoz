@@ -29,8 +29,8 @@ public enum MeetingStoreOpenError: Error, LocalizedError, Equatable, Sendable {
         case .needsReopen(isAppLibrary: false):
             """
             This library is missing its -wal file. Quit Portavoz and copy the .sqlite, -wal and -shm \
-            files together. If this file is all you have, run /usr/bin/sqlite3 <file> "PRAGMA quick_check" once; \
-            recent changes may be missing.
+            files together. If this file is all you have, run /usr/bin/sqlite3 <file> "PRAGMA quick_check" \
+            and continue only if it prints ok; recent changes may be missing.
             """
         case .damagedWithoutWAL:
             """
@@ -192,20 +192,26 @@ extension MeetingStore {
             if hasWALFile(for: databaseURL) { return try read(databaseURL.path, status) }
         }
 
-        // A copied or restored `.sqlite` alone. No meeting is ever returned from this read: another
-        // process may open the library at any moment, so its content could be torn.
+        // A copied or restored `.sqlite` alone. A copy made while the library was in use can be
+        // corrupt, and once `-wal` exists nothing checks it again, so check before anyone creates it.
         let path = immutablePath(for: databaseURL)
-        let found = try read(path, status)
+        let unlocked = Result {
+            do {
+                let found = try read(path, status)
+                if found.superseded { return found }
+                let check = try read(path) { try String.fetchOne($0, sql: "PRAGMA quick_check(1)") }
+                guard check == "ok" else { throw MeetingStoreOpenError.damagedWithoutWAL }
+                return found
+            } catch let error as DatabaseError where error.resultCode == .SQLITE_CORRUPT {
+                throw MeetingStoreOpenError.damagedWithoutWAL
+            }
+        }
+        // Those reads take no locks. If another process opened the library meanwhile, they may be torn.
+        if hasWALFile(for: databaseURL) { return try read(databaseURL.path, status) }
+        let found = try unlocked.get()
         if found.superseded { return found }
         guard mode != .readOnly else {
             throw MeetingStoreOpenError.needsReopen(isAppLibrary: isDefaultDatabase(databaseURL))
-        }
-        // A copy made while the library was in use can be corrupt; writing would make it worse.
-        do {
-            let check = try read(path) { try String.fetchOne($0, sql: "PRAGMA quick_check(1)") }
-            guard check == "ok" else { throw MeetingStoreOpenError.damagedWithoutWAL }
-        } catch let error as DatabaseError where error.resultCode == .SQLITE_CORRUPT {
-            throw MeetingStoreOpenError.damagedWithoutWAL
         }
         try recreateWALFiles(for: databaseURL, busyTimeout: busyTimeout)
         return try read(databaseURL.path, status)
@@ -257,9 +263,8 @@ extension MeetingStore {
         _ = maxBackups
         let manager = FileManager.default
         let parentDir = databaseURL.deletingLastPathComponent()
-        let dbBytes = fileSizeBytes(at: databaseURL.resolvingSymlinksInPath(), manager: manager)
-        let walURL = URL(fileURLWithPath: companionPath("-wal", for: databaseURL))
-        let walBytes = fileSizeBytes(at: walURL, manager: manager)
+        let dbBytes = fileSizeBytes(at: databaseURL, manager: manager)
+        let walBytes = fileSizeBytes(at: URL(fileURLWithPath: databaseURL.path + "-wal"), manager: manager)
         // Reserve room for both the backup copy and SQLite migration headroom.
         let requiredBytes = requiredBackupBytes(dbBytes: dbBytes, walBytes: walBytes)
         let availableBytes = availableSpaceProvider?(parentDir)

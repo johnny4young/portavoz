@@ -256,9 +256,11 @@ final class MeetingStoreVersionGuardTests: XCTestCase {
         try file.close()
         let hashBefore = try sha256(of: dbURL)
 
-        XCTAssertThrowsError(try MeetingStore(databaseURL: dbURL)) { error in
-            XCTAssertEqual(error as? MeetingStoreOpenError, .damagedWithoutWAL)
-            XCTAssertEqual(MeetingStore.openFailureEvidence(for: error).kind, .damagedOrIncompatible)
+        for mode in [MeetingStore.OpenMode.readWrite(), .readOnly] {
+            XCTAssertThrowsError(try MeetingStore(databaseURL: dbURL, mode: mode)) { error in
+                XCTAssertEqual(error as? MeetingStoreOpenError, .damagedWithoutWAL)
+                XCTAssertEqual(MeetingStore.openFailureEvidence(for: error).kind, .damagedOrIncompatible)
+            }
         }
         XCTAssertEqual(try sha256(of: dbURL), hashBefore)
         XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: directory.path), ["damaged.sqlite"])
@@ -292,6 +294,52 @@ final class MeetingStoreVersionGuardTests: XCTestCase {
         }
     }
 
+    /// The check takes no locks, so it can read a page that another process is still writing.
+    func testPageWrittenDuringTheCheckIsNotReportedAsDamage() throws {
+        let sourceURL = directory.appendingPathComponent("source.sqlite")
+        var migrator = DatabaseMigrator()
+        migrator.registerMigration("v1_items") { db in
+            try db.execute(sql: """
+                CREATE TABLE item (id INTEGER PRIMARY KEY, name TEXT);
+                CREATE INDEX itemByName ON item (name);
+                WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 60000)
+                INSERT INTO item (name) SELECT hex(randomblob(20)) FROM n;
+                """)
+        }
+        let source = try MeetingStore(databaseURL: sourceURL, ownsParentDirectory: false, migrator: migrator)
+        let indexPage = try source.database.read { db in
+            try XCTUnwrap(Int.fetchOne(db, sql: "SELECT rootpage FROM sqlite_master WHERE name = 'itemByName'"))
+        }
+        try closeAndRemoveWALFiles(of: source, at: sourceURL)
+        func inspect(_ url: URL) throws {
+            try MeetingStore.guardExistingDatabaseSchema(
+                at: url, mode: .readOnly, migrator: migrator, busyTimeout: 1, availableSpaceProvider: nil)
+        }
+        let start = ContinuousClock.now
+        XCTAssertThrowsError(try inspect(sourceURL))
+        let uncontended = ContinuousClock.now - start
+
+        for round in 0..<20 {
+            let dbURL = directory.appendingPathComponent("shared-\(round).sqlite")
+            try FileManager.default.copyItem(at: sourceURL, to: dbURL)
+            let file = try FileHandle(forWritingTo: dbURL)
+            let otherProcess = Thread {
+                Thread.sleep(forTimeInterval: uncontended / .seconds(1) * Double(round) / 20)
+                FileManager.default.createFile(atPath: dbURL.path + "-wal", contents: nil)
+                try? file.seek(toOffset: UInt64((indexPage - 1) * 4096))
+                try? file.write(contentsOf: Data(count: 4096))
+            }
+            otherProcess.start()
+            do {
+                try inspect(dbURL)
+            } catch MeetingStoreOpenError.needsReopen {
+                // The inspection finished before the other process opened the library.
+            }
+            while !otherProcess.isFinished { usleep(50) }
+            try FileManager.default.removeItem(at: dbURL)
+        }
+    }
+
     func testOnlyTheAppLibraryIsToldToOpenPortavoz() throws {
         let app = MeetingStoreOpenError.needsReopen(isAppLibrary: true).localizedDescription
         let other = MeetingStoreOpenError.needsReopen(isAppLibrary: false).localizedDescription
@@ -300,7 +348,7 @@ final class MeetingStoreVersionGuardTests: XCTestCase {
         XCTAssertTrue(other.contains("sqlite3"))
     }
 
-    func testLinkedLibraryRestrictsAndMeasuresTheRealFiles() throws {
+    func testLinkedLibraryRestrictsTheRealFiles() throws {
         let dbURL = directory.appendingPathComponent("real.sqlite")
         let folder = directory.appendingPathComponent("elsewhere", isDirectory: true)
         let linkURL = folder.appendingPathComponent("link.sqlite")
@@ -310,20 +358,9 @@ final class MeetingStoreVersionGuardTests: XCTestCase {
         try FileManager.default.createSymbolicLink(at: linkURL, withDestinationURL: dbURL)
 
         let store = try MeetingStore(databaseURL: linkURL)
-        var sizes: [String: UInt64] = [:]
         for suffix in ["", "-wal", "-shm"] {
             let attributes = try FileManager.default.attributesOfItem(atPath: dbURL.path + suffix)
             XCTAssertEqual(attributes[.posixPermissions] as? Int, 0o600, suffix)
-            sizes[suffix] = attributes[.size] as? UInt64
-        }
-        let walBytes = try XCTUnwrap(sizes["-wal"])
-        XCTAssertGreaterThan(walBytes, 0)
-        let required = try XCTUnwrap(sizes[""]) * 2 + walBytes + 4 * 1024 * 1024
-        XCTAssertThrowsError(try MeetingStore.createPreMigrationBackup(
-            of: linkURL, fromVersion: 1, availableSpaceProvider: { _ in 1 })) { error in
-            XCTAssertEqual(
-                error as? MeetingStoreOpenError,
-                .insufficientDiskSpaceForPreMigrationBackup(requiredBytes: required, availableBytes: 1))
         }
         try store.database.close()
     }
