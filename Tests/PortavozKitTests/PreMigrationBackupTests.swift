@@ -148,17 +148,25 @@ final class PreMigrationBackupTests: XCTestCase {
         XCTAssertEqual(remaining, [locked])
 
         try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: folder.path)
-        let removedUnreadable = await store.deletePreMigrationBackups()
-        XCTAssertFalse(removedUnreadable)
-        do {
-            _ = try await store.preMigrationBackups()
-            XCTFail("an unreadable folder must not look empty")
-        } catch {}
+        await assertBackupsCannotBeChecked(in: store, "unreadable folder")
 
         try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: folder.path)
         let removed = await store.deletePreMigrationBackups()
         XCTAssertTrue(removed)
         XCTAssertEqual(try names(), [])
+    }
+
+    func testABackupThatCannotBeInspectedIsNotSkipped() async throws {
+        let store = try MeetingStore(databaseURL: databaseURL)
+        let backup = folder.appendingPathComponent(try file(name(id: "AAAAAAAA"), age: 0))
+        // The folder still lists this file; only reading its attributes fails.
+        let chmod = try Process.run(
+            URL(fileURLWithPath: "/bin/chmod"), arguments: ["+a", "everyone deny readattr", backup.path])
+        chmod.waitUntilExit()
+        XCTAssertEqual(chmod.terminationStatus, 0)
+
+        await assertBackupsCannotBeChecked(in: store, "backup without readable attributes")
+        XCTAssertEqual(try names(), [backup.lastPathComponent])
     }
 
     func testAFolderMovedElsewhereBehindALinkIsStillUsedAndCleared() async throws {
@@ -173,6 +181,21 @@ final class PreMigrationBackupTests: XCTestCase {
 
         XCTAssertTrue(removed)
         XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: moved.path), [])
+
+        // An unplugged disk leaves the link behind, and the copies on that disk.
+        try FileManager.default.removeItem(at: moved)
+        await assertBackupsCannotBeChecked(in: store, "link without its folder")
+    }
+
+    private func assertBackupsCannotBeChecked(
+        in store: MeetingStore, _ reason: String, line: UInt = #line
+    ) async {
+        let removed = await store.deletePreMigrationBackups()
+        XCTAssertFalse(removed, reason, line: line)
+        do {
+            let backups = try await store.preMigrationBackups()
+            XCTFail("\(reason): listed \(backups.count) backups instead of failing", line: line)
+        } catch {}
     }
 
     private func name(id: String) -> String {

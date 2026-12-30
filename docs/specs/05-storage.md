@@ -219,7 +219,7 @@ they are listed and deleted like any other, and expire after 24 hours because
 another process may still be writing them. Links, folders and any other file name
 are ignored.
 
-`preMigrationBackups()` lists the copies and throws when the folder cannot be
+`preMigrationBackups()` lists the copies and throws when the folder or a copy cannot be
 read. `deletePreMigrationBackups()` returns whether listing the folder again finds
 none. Text erased by other means than a meeting purge, such as cleared search
 history, stays in the copies until they expire.

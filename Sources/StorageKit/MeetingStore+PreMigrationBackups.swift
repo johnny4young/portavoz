@@ -81,7 +81,9 @@ private extension MeetingStore {
         let names: [String]
         do {
             names = try FileManager.default.contentsOfDirectory(atPath: directory.path)
-        } catch CocoaError.fileReadNoSuchFile {
+        } catch {
+            // A link whose folder is missing, such as on an unplugged disk, may still have copies.
+            guard try entryAttributes(at: directory) == nil else { throw error }
             return []
         }
         let pattern =
@@ -91,8 +93,8 @@ private extension MeetingStore {
             guard let match = name.wholeMatch(of: pattern),
                   match.1.isEmpty == (match.2 == nil) else { continue }
             let url = directory.appendingPathComponent(name)
-            // Attributes of the entry itself: a link or a folder is never ours.
-            guard let attributes = try? FileManager.default.attributesOfItem(atPath: url.path),
+            // A link or a folder is never ours.
+            guard let attributes = try entryAttributes(at: url),
                   attributes[.type] as? FileAttributeType == .typeRegular else { continue }
             filesByBackup[String(name.dropLast(match.3?.count ?? 0)), default: []].append((
                 url,
@@ -108,6 +110,15 @@ private extension MeetingStore {
                 byteCount: files.reduce(0) { $0 + $1.byteCount },
                 files: files.map(\.url))
         }.sorted { ($0.date, $0.name) > ($1.date, $1.name) }
+    }
+
+    /// Attributes of the entry itself, never of a link's target; `nil` only when there is no entry.
+    static func entryAttributes(at url: URL) throws -> [FileAttributeKey: Any]? {
+        do {
+            return try FileManager.default.attributesOfItem(atPath: url.path)
+        } catch CocoaError.fileReadNoSuchFile {
+            return nil
+        }
     }
 
     /// `unlink` rather than `removeItem`, which would empty a folder put in the file's place.
