@@ -255,23 +255,20 @@ struct MeetingGeneratedDocumentSection: View {
             ProgressView().controlSize(.small)
         } else {
             Menu {
-                Button("Regenerate in Spanish") {
-                    actions.regenerate(.spanish, nil, nil)
-                }
-                Button("Regenerate in English") {
-                    actions.regenerate(.english, nil, nil)
-                }
+                Button("Regenerate in Spanish") { actions.regenerate(.spanish, nil, nil) }
+                    .accessibilityIdentifier("detail-regenerate-spanish")
+                Button("Regenerate in English") { actions.regenerate(.english, nil, nil) }
+                    .accessibilityIdentifier("detail-regenerate-english")
                 detailMenu
                 if let alternate = values.alternateEngine {
                     Divider()
                     Menu(alternate.label) {
-                        Button("Español") {
-                            actions.regenerate(.spanish, alternate.engine, nil)
-                        }
-                        Button("English") {
-                            actions.regenerate(.english, alternate.engine, nil)
-                        }
+                        Button("Español") { actions.regenerate(.spanish, alternate.engine, nil) }
+                            .accessibilityIdentifier("detail-regenerate-alternate-spanish")
+                        Button("English") { actions.regenerate(.english, alternate.engine, nil) }
+                            .accessibilityIdentifier("detail-regenerate-alternate-english")
                     }
+                    .accessibilityIdentifier("detail-regenerate-alternate-menu")
                 }
             } label: {
                 Image(systemName: PVSymbol.retry)
@@ -580,6 +577,7 @@ private extension MeetingGeneratedDocumentSection {
             }
             Divider()
             Button("New structure…", action: actions.createStructure)
+                .accessibilityIdentifier("detail-structure-new")
         } label: {
             Text("Structure")
                 .font(.caption2.weight(.medium))

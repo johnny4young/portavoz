@@ -150,6 +150,8 @@ public protocol StartRecordingSession: Sendable {
     func setMicrophoneMuted(_ value: Bool)
     /// Names the input the capture has open now and after each device change.
     func setMicrophoneNameHandler(_ handler: @escaping @Sendable (String?) -> Void)
+    /// Names the apps a per-app capture hears now and whenever one joins.
+    func setTappedMeetingAppsHandler(_ handler: @escaping @Sendable ([String]) -> Void)
     /// Switches a per-process system tap to global capture without stopping.
     func switchSystemCaptureToGlobal() async
 }
@@ -157,6 +159,7 @@ public protocol StartRecordingSession: Sendable {
 extension StartRecordingSession {
     /// Sessions without a live device keep the name they started with.
     public func setMicrophoneNameHandler(_ handler: @escaping @Sendable (String?) -> Void) {}
+    public func setTappedMeetingAppsHandler(_ handler: @escaping @Sendable ([String]) -> Void) {}
     public func switchSystemCaptureToGlobal() async {}
 }
 

@@ -89,6 +89,7 @@ public final class ProcessTapSource: RecoverableAudioCaptureSource,
     private var processListListener: AudioObjectPropertyListenerBlock?
     private var processPollTimer: DispatchSourceTimer?
     private var routeTransitions = AudioRouteTransitionGate()
+    /// Set from the request until a rebuild succeeds, so it covers retries.
     private var pendingRebuildReason: CaptureDiscontinuityReason?
     /// Rate of the first graph; the stream promises this rate for its whole
     /// life, so a rebuild on a device with a different rate gets resampled.
@@ -140,8 +141,7 @@ public final class ProcessTapSource: RecoverableAudioCaptureSource,
         observeDeliveryFailure()
         let stream = delivery.stream()
         let continuation = delivery
-        self.continuation = continuation
-        routeTransitions.activate()
+        beginAdmittingRebuilds()
         do {
             try buildGraph()
         } catch {
@@ -163,15 +163,18 @@ public final class ProcessTapSource: RecoverableAudioCaptureSource,
         return stream
     }
 
+    func beginAdmittingRebuilds() {
+        continuation = delivery
+        routeTransitions.activate()
+    }
+
     // Construye tap + aggregate device + IOProc de Core Audio; secuencia
     // long imperative sequence against the C API. Splitting remains technical debt.
     /// Creates the tap + aggregate + IOProc against the CURRENT default
     /// output and starts it, yielding into `self.continuation`. On the first
     /// build it pins `streamSampleRate`; later builds resample to it.
     private func buildGraph() throws {
-        let reason = pendingRebuildReason
-        pendingRebuildReason = nil
-        let generation = beginCaptureGeneration(reason: reason)
+        let generation = beginCaptureGeneration(reason: pendingRebuildReason)
         guard let continuation else { return }
 
         // Preserve explicit per-app isolation: if specific meeting PIDs were
@@ -235,6 +238,7 @@ public final class ProcessTapSource: RecoverableAudioCaptureSource,
         try check(status, "AudioDeviceCreateIOProcIDWithBlock")
         ioProcID = procID
         try check(AudioDeviceStart(aggregate, procID), "AudioDeviceStart")
+        pendingRebuildReason = nil
     }
 
     /// Rebuilds the tap graph on the new default output. Runs serialized so a
@@ -242,17 +246,30 @@ public final class ProcessTapSource: RecoverableAudioCaptureSource,
     /// device isn't ready yet.
     private func requestRebuild(reason: CaptureDiscontinuityReason) {
         rebuildQueue.async { [weak self] in
-            guard let self, let ticket = self.routeTransitions.request() else {
-                return
-            }
-            if self.pendingRebuildReason != .recovery {
-                self.pendingRebuildReason = reason
-            }
-            self.scheduleRebuild(
-                ticket: ticket,
-                delay: AudioRouteTransitionTiming.settleDelay
-            )
+            guard let self, let admitted = self.admitRebuild(reason: reason) else { return }
+            self.scheduleRebuild(ticket: admitted.ticket, delay: admitted.delay)
         }
+    }
+
+    func admitRebuild(
+        reason: CaptureDiscontinuityReason
+    ) -> (ticket: AudioRouteTransitionGate.Ticket, delay: TimeInterval)? {
+        guard let delay = Self.rebuildDelay(for: reason, pending: pendingRebuildReason),
+              let ticket = routeTransitions.request()
+        else { return nil }
+        if pendingRebuildReason != .recovery { pendingRebuildReason = reason }
+        return (ticket, delay)
+    }
+
+    /// How long to wait before rebuilding, or nil when the pending rebuild
+    /// already picks up the joined process and must not be pushed back.
+    static func rebuildDelay(
+        for reason: CaptureDiscontinuityReason,
+        pending: CaptureDiscontinuityReason?
+    ) -> TimeInterval? {
+        guard reason == .processJoined else { return AudioRouteTransitionTiming.settleDelay }
+        return pending == nil || pending == .processJoined
+            ? AudioRouteTransitionTiming.processJoinSettleDelay : nil
     }
 
     private func scheduleRebuild(
@@ -267,19 +284,20 @@ public final class ProcessTapSource: RecoverableAudioCaptureSource,
             else {
                 return
             }
-            self.destroyGraph()
-            do {
-                try self.buildGraph()
-            } catch {
-                self.destroyGraph()
-                if self.routeTransitions.recordRetry(for: ticket) {
-                    self.scheduleRebuild(
-                        ticket: ticket,
-                        delay: AudioRouteTransitionTiming.retryDelay
-                    )
-                } else {
-                    self.continuation?.finish(failure: .sourceFailed)
-                }
+            self.rebuild(ticket: ticket)
+        }
+    }
+
+    func rebuild(ticket: AudioRouteTransitionGate.Ticket) {
+        destroyGraph()
+        do {
+            try buildGraph()
+        } catch {
+            destroyGraph()
+            if routeTransitions.recordRetry(for: ticket) {
+                scheduleRebuild(ticket: ticket, delay: AudioRouteTransitionTiming.retryDelay)
+            } else {
+                continuation?.finish(failure: .sourceFailed)
             }
         }
     }

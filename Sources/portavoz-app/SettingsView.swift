@@ -513,6 +513,7 @@ extension SettingsView {
                     .disabled(detectingOllama)
                     .accessibilityLabel(
                         detectingOllama ? L10n.text("Detecting local models…") : L10n.text("Detect models"))
+                    .accessibilityIdentifier("settings-ollama-detect")
                     if let ollamaStatus {
                         Text(ollamaStatus).font(.caption).foregroundStyle(.ink3)
                     }
@@ -528,6 +529,7 @@ extension SettingsView {
                             ).tag(model.name)
                         }
                     }
+                    .accessibilityIdentifier("settings-ollama-model")
                 }
             }
             if summaryEngine == "mlx" {
