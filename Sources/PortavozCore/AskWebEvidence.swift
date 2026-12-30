@@ -170,22 +170,20 @@ public enum AskWebURLValidator {
         return host
     }
 
+    /// Suffixes reserved for, or commonly used by, private networks (RFC 6762 and RFC 8375).
     private static func isPrivateName(_ host: String) -> Bool {
-        [".local", ".internal", ".lan", ".home", ".localhost"]
+        [".local", ".internal", ".lan", ".home", ".localhost", ".home.arpa",
+         ".corp", ".intranet", ".private", ".localdomain"]
             .contains(where: host.hasSuffix)
-            || host == "localhost"
+            || !host.contains(".")
     }
 
+    /// A numeric last label is an IPv4 literal in any spelling the resolver
+    /// accepts, such as `127.1`, `2130706433` or `0x7f.1`; no public domain has one.
     private static func isLiteralIPAddress(_ host: String) -> Bool {
         if host.contains(":") { return true }
-        let components = host.split(
-            separator: ".",
-            omittingEmptySubsequences: false)
-        return components.count == 4
-            && components.allSatisfy { component in
-                guard let value = Int(component) else { return false }
-                return value >= 0 && value <= 255
-            }
+        guard let last = host.split(separator: ".").last else { return false }
+        return last.hasPrefix("0x") || last.allSatisfy(\.isNumber)
     }
 }
 
