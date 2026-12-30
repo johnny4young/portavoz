@@ -22,6 +22,49 @@ final class DynamicProcessTapTests: XCTestCase {
             "the raw helper ID alone never proves Safari")
     }
 
+    func testDiaHelpersNamedAfterArcCountAsDia() {
+        let helper = "company.thebrowser.browser.helper"
+        let owners: [(responsible: String?, app: String)] = [
+            ("company.thebrowser.dia", "company.thebrowser.dia"),
+            ("company.thebrowser.Browser", "company.thebrowser.Browser"),
+            (nil, "company.thebrowser.Browser"),
+            ("com.apple.Terminal", "company.thebrowser.Browser")
+        ]
+        for (responsible, app) in owners {
+            let owner = AudioProcessCatalog.owningBundleID(of: helper, responsible: { responsible })
+            XCTAssertEqual(
+                owner.flatMap {
+                    AudioProcessCatalog.canonicalBundleID(
+                        for: $0, in: ["company.thebrowser.Browser", "company.thebrowser.dia"])
+                },
+                app, "responsible: \(responsible ?? "unknown")")
+        }
+    }
+
+    func testAJoinedProcessWaitsForItsBurstButNeverDelaysAPendingRebuild() {
+        let settle = AudioRouteTransitionTiming.settleDelay
+        let join = AudioRouteTransitionTiming.processJoinSettleDelay
+        XCTAssertGreaterThan(join, settle)
+        XCTAssertEqual(ProcessTapSource.rebuildDelay(for: .processJoined, pending: nil), join)
+        XCTAssertEqual(ProcessTapSource.rebuildDelay(for: .processJoined, pending: .processJoined), join)
+        for reason: CaptureDiscontinuityReason in [.routeChange, .globalSwitch, .recovery] {
+            XCTAssertNil(ProcessTapSource.rebuildDelay(for: .processJoined, pending: reason), "\(reason)")
+            XCTAssertEqual(ProcessTapSource.rebuildDelay(for: reason, pending: .processJoined), settle)
+        }
+    }
+
+    func testAJoinedProcessNeverPostponesTheRetryOfAFailedRebuild() throws {
+        // No such process: the rebuild fails before it reaches the hardware.
+        let tap = ProcessTapSource(processIDs: [.max])
+        tap.beginAdmittingRebuilds()
+        let routeChange = try XCTUnwrap(tap.admitRebuild(reason: .routeChange))
+        tap.rebuild(ticket: routeChange.ticket)
+
+        XCTAssertNil(
+            tap.admitRebuild(reason: .processJoined),
+            "a new ticket would cancel the scheduled retry and reset its budget")
+    }
+
     func testAProcessJoinsOnceItIsRegisteredWithCoreAudio() {
         let tap = ProcessTapSource(processIDs: [101, 102])
         var registered: [pid_t: AudioObjectID] = [101: 1]
