@@ -27,7 +27,7 @@ struct AudioImportQueueView: View {
                         .accessibilityIdentifier("import-queue-error-dismiss")
                 }
             }
-            Divider()
+            PVDivider()
             ScrollView {
                 // The SQLite projection is capped at twenty rows; build all AX rows.
                 VStack(alignment: .leading, spacing: 0) {
@@ -37,7 +37,7 @@ struct AudioImportQueueView: View {
                     }
                     ForEach(model.page.entries) { entry in
                         row(entry)
-                        Divider()
+                        PVDivider()
                     }
                 }
             }

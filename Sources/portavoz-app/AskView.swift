@@ -497,7 +497,7 @@ extension AskView {
         case .notes:
             Label(
                 "Only your explicit local notes will be searched. AI-enhanced notes are excluded.",
-                systemImage: "person.crop.circle.badge.checkmark")
+                systemImage: PVSymbol.person)
                 .accessibilityIdentifier("ask-source-status-notes")
         case .web:
             webSourceStatus
