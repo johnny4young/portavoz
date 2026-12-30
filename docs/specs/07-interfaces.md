@@ -278,21 +278,16 @@ direct because those requests contain no meeting material.
 A loopback host does not prove that a model runs on this Mac, because Ollama
 answers for its cloud models on the same address (D737). The gateway refuses a
 loopback chat request for a `cloud` or `-cloud` tag, then reads that server's
-`/api/tags` (bounded to `BYOKModelDiscovery.maximumResponseBytes`,
-redirect-blocked, and without `Authorization`) before each request and refuses a
-model listed with `remote_host` or `remote_model`, which also covers a renamed
-copy. Both checks run before the receipt and the transport, and the lookup
-carries no meeting material. On port 11434 — and on any custom loopback
-`(scheme, effectivePort)` that has already answered valid Ollama `/api/tags`
-JSON in the current process (`LoopbackOllamaRegistry`) — the list has to answer
-(and blocked `3xx` redirects, oversized `/api/tags` responses, and non-HTTP
-responses fail closed even on unremembered custom ports); other local servers
-may not have one, and user-initiated `BYOKModelDiscovery.listModels` filters
-renamed cloud aliases via `/api/tags`, returns `[]` on `:11434` or remembered
-custom ports when `/api/tags` cannot be verified, and forgets a remembered
-custom port only on HTTP `404`/`405` or valid, parseable non-Ollama JSON. The
-rule covers summaries, enhanced notes, Ask, Apuntador, speaker naming, a BYOK
-endpoint that points at localhost, and CLI `summarize --byok`.
+`/api/tags` before each request and refuses a model listed with `remote_host` or
+`remote_model`, which also covers a renamed copy. Both checks run before the
+receipt and the transport, and the lookup carries no meeting material. On port
+11434 the list has to answer. On another port a 4xx or 501 status, or a JSON
+object without `models`, means a server without the list (LM Studio, llama.cpp,
+MLX) and is allowed; a timeout, a transport error, a redirect, another status or
+an unreadable list refuses. The rule covers summaries, enhanced notes, Ask,
+Apuntador, speaker naming, a BYOK endpoint that points at localhost, and CLI
+`summarize --byok`. `BYOKModelDiscovery` uses the same lookup for a loopback
+endpoint: it leaves out the cloud models and offers none when the lookup fails.
 
 Manual Ask is the third gateway-backed model consumer. The app-owned Ollama
 adapter is pinned to `http://localhost:11434/v1`, declares

@@ -149,7 +149,7 @@ catchy entry for every user-visible change — feature name + what it gives you.
 
 - **🧱 Sturdier shared files, web links, and sync** — a damaged `.portavoz` file with impossible times is refused instead of crashing the app, Ask only opens public web addresses, provider addresses can’t carry a password, and turning on sync right at launch no longer quits Portavoz.
 - **🧹 Search history clears cleanly on disk** — clearing your recent searches now wipes their text from your library file too, and turning history off asks whether to keep or clear the ones you saved.
-- **🛡️ Renamed Ollama cloud aliases stay hidden** — BYOK model discovery on localhost now hides renamed Ollama cloud aliases too, remembers custom local Ollama ports so checks fail closed if `/api/tags` stops answering, and notes custom-port verification in Settings.
+- **🛡️ Renamed Ollama cloud models stay out** — listing the models of a local server no longer offers a cloud model saved under another name, and Ollama on a port of your own gets the same check before any meeting text is sent.
 
 ## December 25, 2026
 

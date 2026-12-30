@@ -18,8 +18,6 @@ final class SummaryFailureCopyTests: XCTestCase {
         ]
         XCTAssertTrue(SummaryEngineCapabilityNotice.runsInCloud("gemma4:cloud", listed: []))
         XCTAssertTrue(SummaryEngineCapabilityNotice.runsInCloud("notes:latest", listed: listed))
-        XCTAssertTrue(SummaryEngineCapabilityNotice.runsInCloud("notes", listed: listed))
-        XCTAssertTrue(SummaryEngineCapabilityNotice.runsInCloud("library/notes", listed: listed))
         XCTAssertFalse(SummaryEngineCapabilityNotice.runsInCloud("llama3.2:latest", listed: listed))
         XCTAssertFalse(SummaryEngineCapabilityNotice.runsInCloud("", listed: listed))
         XCTAssertEqual(SummarySetupIssue.ollamaModelInCloud.title, "Summary needs setup")

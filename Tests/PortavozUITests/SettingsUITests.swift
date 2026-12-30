@@ -644,9 +644,6 @@ final class SettingsUITests: PortavozUITestCase {
         XCTAssertTrue(
             warning.waitForExistenceFast(timeout: 5),
             "a saved remote http:// endpoint must say why BYOK is off")
-        XCTAssertFalse(
-            app.control(withIdentifier: "settings-byok-endpoint-custom-local-port").exists,
-            "an insecure remote endpoint must not show the custom local port notice")
         for identifier in [
             "settings-byok-model",
             "settings-byok-list-models",
@@ -672,44 +669,6 @@ final class SettingsUITests: PortavozUITestCase {
                 maximumStep: max(settingsForm.frame.height, 240)),
             "the BYOK HTTPS warning must be scrolled into view before capturing UI evidence")
         attachScreenshot(of: app, named: "pr-byok-endpoint-insecure")
-    }
-
-    @MainActor
-    func testIntegrationsExplainsCustomLocalPortBYOKVerification() throws {
-        let app = try XCUIApplication.portavoz(openSettings: true)
-        app.launchEnvironment["PORTAVOZ_UI_TEST_DEFAULTS"] =
-            #"{"byokEndpoint":"http://127.0.0.1:11435/v1"}"#
-        app.launchPortavoz()
-        defer { finishUITestApplication(app) }
-
-        XCTAssertTrue(app.openSettingsCategory(
-            "settings-category-skills", revealing: "settings-byok-endpoint"))
-        let notice = app.control(withIdentifier: "settings-byok-endpoint-custom-local-port")
-        XCTAssertTrue(
-            notice.waitForExistenceFast(timeout: 5),
-            "a custom local port endpoint must explain how Ollama cloud models are verified")
-        XCTAssertFalse(
-            app.control(withIdentifier: "settings-byok-endpoint-insecure").exists,
-            "a loopback custom port is allowed and must not show the remote HTTPS warning")
-        XCTAssertTrue(
-            app.control(withIdentifier: "settings-byok-list-models").isEnabled,
-            "model discovery must remain enabled for a valid loopback custom port")
-        let settingsWindow = app.windows.containing(
-            .any, identifier: "settings-category-list"
-        ).firstMatch
-        let settingsForm = settingsWindow.scrollViews.element(boundBy: 1)
-        let enabledToggle = app.control(withIdentifier: "settings-byok-enabled")
-        XCTAssertTrue(
-            enabledToggle.revealVertically(
-                in: settingsForm,
-                maximumStep: max(settingsForm.frame.height, 240)),
-            "the BYOK section must be scrolled into view before capturing UI evidence")
-        XCTAssertTrue(
-            notice.revealVertically(
-                in: settingsForm,
-                maximumStep: max(settingsForm.frame.height, 240)),
-            "the BYOK custom local port notice must be scrolled into view before capturing UI evidence")
-        attachScreenshot(of: app, named: "pr-byok-custom-local-port")
     }
 
     @MainActor

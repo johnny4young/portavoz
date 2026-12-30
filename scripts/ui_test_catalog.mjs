@@ -201,7 +201,6 @@ export const FEATURE_TESTS = Object.freeze({
     testId('CommandLineToolUITests', 'testIntegrationsInstallsAndRemovesTheCommandLineToolLink'),
     testId('CommandLineToolUITests', 'testLiveRecordingMCPWindowOptInDefaultsOffAndPersists'),
     testId('SettingsUITests', 'testIntegrationsFlagsAPlainHTTPRemoteBYOKEndpoint'),
-    testId('SettingsUITests', 'testIntegrationsExplainsCustomLocalPortBYOKVerification'),
   ]),
   'settings-skills': Object.freeze([
     testId('SkillsSettingsUITests', 'testProposedSkillReviewReturnsToItsMeetingWithoutRunning'),

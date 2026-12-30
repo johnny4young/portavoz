@@ -620,13 +620,6 @@ public enum BYOKSettings {
         return nil
     }
 
-    /// True when `url` targets loopback on any port other than Ollama's default
-    /// (`11434`), where `/api/tags` may not be present until Ollama is detected.
-    public static func isCustomLocalPort(_ url: URL) -> Bool {
-        DataEgressDestination(url: url).scope == .localDevice
-            && url.port != OllamaService.baseURL.port
-    }
-
     /// The companion's BYOK client — non-nil ONLY when the user configured
     /// endpoint+model+key AND flipped the companion opt-in (D26). Missing
     /// pieces degrade to on-device, never to an error.

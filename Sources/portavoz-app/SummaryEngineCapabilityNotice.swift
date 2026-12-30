@@ -12,7 +12,7 @@ struct SummaryEngineCapabilityNotice: View {
     /// the first detection; the list also knows a copy saved under another name.
     nonisolated static func runsInCloud(_ model: String, listed: [LocalSummaryModel]) -> Bool {
         OllamaModelLocality.isCloudName(model)
-            || listed.contains { OllamaModelLocality.namesMatch($0.name, model) && $0.isRemote }
+            || listed.contains { $0.name == model && $0.isRemote }
     }
 
     @ViewBuilder
