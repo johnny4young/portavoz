@@ -24,6 +24,19 @@ struct DatabaseBackupsSection: View {
             case .loaded(let backups):
                 list(backups)
             }
+            if model.libraryIsDamaged {
+                PVStatusLabel(
+                    "Your library is damaged. Backups are kept because one may be the only good version.",
+                    status: .warning)
+                    .font(.caption)
+                    .accessibilityIdentifier("settings-db-backups-kept-damaged")
+            } else if model.keepsOtherMeetings {
+                PVStatusLabel(
+                    "Some backups may have meetings that aren’t in this library. They stay until you delete them.",
+                    status: .warning)
+                    .font(.caption)
+                    .accessibilityIdentifier("settings-db-backups-kept-other-meetings")
+            }
             if model.removalFailed {
                 PVStatusLabel("Some database backups could not be removed.", status: .warning)
                     .font(.caption)
@@ -49,12 +62,21 @@ struct DatabaseBackupsSection: View {
             Button("Cancel", role: .cancel) {}
                 .accessibilityIdentifier("settings-db-backups-delete-cancel")
         } message: {
-            Text(
-                // swiftlint:disable:next line_length
-                "This removes automatic pre-update copies of your database from this Mac. Your current meetings stay intact."
-            )
+            Text(deletionMessage)
+                .accessibilityIdentifier("settings-db-backups-delete-message")
         }
         .task { await model.refresh() }
+    }
+
+    private var deletionMessage: LocalizedStringKey {
+        if model.libraryIsDamaged {
+            "Your library is damaged, and one of these backups may be the only good version. You can’t undo this."
+        } else if model.keepsOtherMeetings {
+            "Some backups may have meetings that aren’t in this library. You can’t undo this."
+        } else {
+            // swiftlint:disable:next line_length
+            "This removes automatic pre-update copies of your database from this Mac. Your current meetings stay intact."
+        }
     }
 
     @ViewBuilder

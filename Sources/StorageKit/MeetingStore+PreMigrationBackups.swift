@@ -11,45 +11,74 @@ extension MeetingStore {
     /// Copies on disk, newest first. An interrupted copy counts too: it holds the same text.
     public func preMigrationBackups() async throws -> [PreMigrationBackup] {
         guard let databaseURL = onDiskURL else { return [] }
-        return try await Task.detached(priority: .utility) {
-            try Self.managedPreMigrationBackups(for: databaseURL).map {
-                PreMigrationBackup(id: $0.name, createdAt: $0.date, byteCount: $0.byteCount)
+        return try await Task.detached(priority: .utility) { [database] in
+            let backups = try Self.managedPreMigrationBackups(for: databaseURL)
+            guard !backups.isEmpty else { return [] }
+            let known = (try? database.read(Self.knownMeetingIDs)) ?? []
+            return backups.map {
+                PreMigrationBackup(
+                    id: $0.name, createdAt: $0.date, byteCount: $0.byteCount,
+                    mayHoldOtherMeetings: $0.mayHoldMeetings(besides: known))
             }
         }.value
     }
 
     /// Deletes every copy, as the user confirmed. Returns whether none is left.
     public func deletePreMigrationBackups() async -> Bool {
-        await deletePreMigrationBackups(requiringSoundDatabase: false)
+        guard let databaseURL = onDiskURL else { return true }
+        return await Task.detached(priority: .utility) {
+            do {
+                guard Self.unlinkFiles(of: try Self.managedPreMigrationBackups(for: databaseURL)) else { return false }
+                return try Self.managedPreMigrationBackups(for: databaseURL).isEmpty
+            } catch {
+                return false
+            }
+        }.value
     }
 
-    /// Keeps every copy when this database is damaged: one of them may be the only good version.
-    public func deletePreMigrationBackupsIfDatabaseIsSound() async -> Bool {
-        await deletePreMigrationBackups(requiringSoundDatabase: true)
+    /// Deletes the copies after a purge, except those that may be the only good version.
+    public func deletePreMigrationBackups(afterPurging id: MeetingID) async -> PreMigrationBackupRemoval {
+        guard let databaseURL = onDiskURL else { return .finished }
+        return await Task.detached(priority: .utility) { [database] in
+            do {
+                let removal = Self.remove(
+                    try Self.managedPreMigrationBackups(for: databaseURL), replacedBy: database)
+                guard removal == .finished else { return removal }
+                let left = try Self.managedPreMigrationBackups(for: databaseURL)
+                guard !left.isEmpty else { return .finished }
+                let known = try database.read(Self.knownMeetingIDs)
+                guard left.allSatisfy({ $0.mayHoldMeetings(besides: known) }) else { return .failed }
+                let purged = id.rawValue.uuidString
+                return left.allSatisfy { $0.meetingIDs?.contains(purged) == false } ? .finished : .keptOtherMeetings
+            } catch {
+                return .failed
+            }
+        }.value
     }
 
     /// Applies the age limit after opening, because the database check can take seconds.
-    /// Returns whether no expired copy is left.
-    public func deleteExpiredPreMigrationBackups() async -> Bool {
-        guard let databaseURL = onDiskURL else { return true }
+    public func deleteExpiredPreMigrationBackups() async -> PreMigrationBackupRemoval {
+        guard let databaseURL = onDiskURL else { return .finished }
         return await Task.detached(priority: .utility) { [database, createdPreMigrationBackup] in
             Self.prunePreMigrationBackups(
-                for: databaseURL, checking: database, created: createdPreMigrationBackup)
+                for: databaseURL, replacedBy: database, created: createdPreMigrationBackup)
         }.value
     }
 
     /// Runs only after the library opened with its migrations applied. `created` is
-    /// this launch's own copy, which no clock or limit may remove. Pass no `database`
-    /// only when it was just found sound.
+    /// this launch's own copy, which no clock or limit may remove. Pass `isKnownSound`
+    /// only when the database was just checked.
     @discardableResult
     static func prunePreMigrationBackups(
         for databaseURL: URL,
-        checking database: (any DatabaseReader)?,
+        replacedBy database: any DatabaseReader,
+        isKnownSound: Bool = false,
         keeping limit: Int = .max,
         created: URL? = nil,
         now: Date = Date()
-    ) -> Bool {
-        guard var backups = try? managedPreMigrationBackups(for: databaseURL, now: now) else { return false }
+    ) -> PreMigrationBackupRemoval {
+        // Listing the copies reports a folder that cannot be read; no deletion failed here.
+        guard var backups = try? managedPreMigrationBackups(for: databaseURL, now: now) else { return .finished }
         backups.removeAll { $0.name == created?.lastPathComponent }
         var kept = created == nil ? 0 : 1
         var stale: [ManagedBackup] = []
@@ -67,7 +96,7 @@ extension MeetingStore {
                 kept += 1
             }
         }
-        return remove(stale, ifSound: database)
+        return remove(stale, replacedBy: database, isKnownSound: isKnownSound)
     }
 
     /// Reads the whole file, about 2.5 seconds per gigabyte on an Apple silicon Mac.
@@ -85,23 +114,29 @@ private extension MeetingStore {
         let date: Date
         let byteCount: Int64
         let files: [URL]
+
+        /// `nil` when the copy cannot be read. `immutable` keeps SQLite from writing sidecars beside it.
+        var meetingIDs: Set<String>? {
+            guard isComplete, let file = files.first(where: { $0.lastPathComponent == name }) else { return nil }
+            var configuration = Configuration()
+            configuration.readonly = true
+            return try? DatabaseQueue(path: file.absoluteString + "?immutable=1", configuration: configuration)
+                .read { try String.fetchSet($0, sql: "SELECT id FROM meeting") }
+        }
+
+        /// An interrupted copy was never a usable version, so nothing keeps it.
+        func mayHoldMeetings(besides known: Set<String>) -> Bool {
+            isComplete && meetingIDs?.isSubset(of: known) != true
+        }
     }
 
     var onDiskURL: URL? {
         (database as? DatabasePool).map { URL(fileURLWithPath: $0.path) }
     }
 
-    func deletePreMigrationBackups(requiringSoundDatabase: Bool) async -> Bool {
-        guard let databaseURL = onDiskURL else { return true }
-        return await Task.detached(priority: .utility) { [database] in
-            do {
-                let backups = try Self.managedPreMigrationBackups(for: databaseURL)
-                guard Self.remove(backups, ifSound: requiringSoundDatabase ? database : nil) else { return false }
-                return try Self.managedPreMigrationBackups(for: databaseURL).isEmpty
-            } catch {
-                return false
-            }
-        }.value
+    /// Every meeting this library has or had: the sync state outlives a purge.
+    static func knownMeetingIDs(_ db: Database) throws -> Set<String> {
+        try String.fetchSet(db, sql: "SELECT id FROM meeting UNION SELECT meetingID FROM meetingSyncState")
     }
 
     /// Matches only the exact names `createPreMigrationBackup` writes, so nothing
@@ -160,11 +195,21 @@ private extension MeetingStore {
         }
     }
 
-    /// Removes what it can and returns whether all of it went. With a `database`, checks
-    /// first that it is sound, and only when there is something to remove.
-    static func remove(_ backups: [ManagedBackup], ifSound database: (any DatabaseReader)?) -> Bool {
-        guard !backups.isEmpty else { return true }
-        if let database, (try? database.read(isSound)) != true { return false }
+    /// Removes the copies that `database` makes redundant: it is sound and knows all their meetings.
+    /// A sound file alone may be the new library that replaced a missing one.
+    static func remove(
+        _ backups: [ManagedBackup], replacedBy database: any DatabaseReader, isKnownSound: Bool = false
+    ) -> PreMigrationBackupRemoval {
+        guard !backups.isEmpty else { return .finished }
+        guard let known = try? database.read(knownMeetingIDs) else { return .keptDamagedLibrary }
+        let redundant = backups.filter { !$0.mayHoldMeetings(besides: known) }
+        guard !redundant.isEmpty else { return .finished }
+        guard isKnownSound || (try? database.read(isSound)) == true else { return .keptDamagedLibrary }
+        return unlinkFiles(of: redundant) ? .finished : .failed
+    }
+
+    /// Removes what it can and returns whether all of it went.
+    static func unlinkFiles(of backups: [ManagedBackup]) -> Bool {
         // `unlink` rather than `removeItem`, which would empty a folder put in the file's place.
         let failures = backups.flatMap(\.files).filter { unlink($0.path) != 0 && errno != ENOENT }
         return failures.isEmpty

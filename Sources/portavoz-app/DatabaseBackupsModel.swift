@@ -15,6 +15,12 @@ final class DatabaseBackupsModel {
     private(set) var contents = Contents.loading
     private(set) var isDeleting = false
     private(set) var removalFailed = false
+    private(set) var libraryIsDamaged = false
+
+    var keepsOtherMeetings: Bool {
+        guard case .loaded(let backups) = contents else { return false }
+        return backups.contains(where: \.mayHoldOtherMeetings)
+    }
 
     @ObservationIgnored private let store: any PreMigrationBackupStore
     @ObservationIgnored private var latestRefresh = 0
@@ -27,19 +33,32 @@ final class DatabaseBackupsModel {
     func refresh() async {
         latestRefresh += 1
         let refresh = latestRefresh
-        // After a failure, wait for the next launch or the user instead of checking the whole library again.
-        let expired = removalFailed ? true : await store.deleteExpiredPreMigrationBackups()
+        // After a problem, wait for the next launch or the user instead of checking the whole library again.
+        let expiry = removalFailed || libraryIsDamaged
+            ? .finished : await store.deleteExpiredPreMigrationBackups()
         let backups = try? await store.preMigrationBackups()
         // Neither result may replace that of a deletion which finished meanwhile.
         guard refresh == latestRefresh else { return }
-        if !expired { removalFailed = true }
+        record(expiry)
         contents = backups.map(Contents.loaded) ?? .unreadable
-        if contents == .loaded([]) { removalFailed = false }
+        if contents == .loaded([]) {
+            removalFailed = false
+            libraryIsDamaged = false
+        }
     }
 
-    func refreshAfterPurge(backupRemovalSucceeded: Bool) async {
-        if !backupRemovalSucceeded { removalFailed = true }
+    func refreshAfterPurge(_ removal: PreMigrationBackupRemoval) async {
+        record(removal)
         await refresh()
+    }
+
+    private func record(_ removal: PreMigrationBackupRemoval) {
+        switch removal {
+        case .failed: removalFailed = true
+        case .keptDamagedLibrary: libraryIsDamaged = true
+        // The listing already shows which copies stay for their own meetings.
+        case .finished, .keptOtherMeetings: break
+        }
     }
 
     func deleteAll() async {

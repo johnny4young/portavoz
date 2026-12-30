@@ -28,8 +28,7 @@ public protocol MeetingPurgeStore: Sendable {
     func purge(_ id: MeetingID) async throws
     func meetingPurgeCandidates() async throws -> [MeetingPurgeCandidate]
     func meetingPurgeCandidate(_ id: MeetingID) async throws -> MeetingPurgeCandidate?
-    /// Returns whether no copy is left; a damaged database keeps them all.
-    func deletePreMigrationBackupsIfDatabaseIsSound() async -> Bool
+    func deletePreMigrationBackups(afterPurging id: MeetingID) async -> PreMigrationBackupRemoval
 }
 
 extension MeetingStore: MeetingPurgeStore {
@@ -71,13 +70,13 @@ public struct PurgeMeetingResult: Equatable, Sendable {
     /// True when there was no referenced directory or removal completed. False
     /// means the tombstone was kept so the meeting stays in Recently deleted.
     public let audioRemovalSucceeded: Bool
-    /// False means the meeting was purged but a database copy still holds it.
-    public let backupRemovalSucceeded: Bool
+    /// Anything but `finished` means the meeting was purged but a database copy may still hold it.
+    public let backupRemoval: PreMigrationBackupRemoval
 }
 
 public struct PurgeExpiredTrashResult: Equatable, Sendable {
     public let attempted: Int
-    public let backupRemovalSucceeded: Bool
+    public let backupRemoval: PreMigrationBackupRemoval
 }
 
 /// Permanently removes audio, then the tombstoned aggregate, then the database
@@ -111,13 +110,13 @@ public struct PurgeMeeting: ApplicationUseCase {
         }
         guard outcome == .purged else {
             return PurgeMeetingResult(
-                audioRemovalSucceeded: outcome != .audioRemains, backupRemovalSucceeded: true)
+                audioRemovalSucceeded: outcome != .audioRemains, backupRemoval: .finished)
         }
         // Outside the lock: checking a large library takes seconds, and imports, restores and other purges need it.
         return PurgeMeetingResult(
             audioRemovalSucceeded: true,
-            backupRemovalSucceeded: deletingBackups
-                ? await store.deletePreMigrationBackupsIfDatabaseIsSound() : false)
+            backupRemoval: deletingBackups
+                ? await store.deletePreMigrationBackups(afterPurging: request.meetingID) : .finished)
     }
 
     private enum Outcome {
@@ -158,17 +157,17 @@ public struct PurgeExpiredTrash: ApplicationUseCase {
     public func execute(_ cutoff: Date) async throws -> PurgeExpiredTrashResult {
         let expired = try await store.meetingPurgeCandidates()
             .filter { $0.deletedAt < cutoff }
-        var backupRemovalSucceeded = true
+        var backupRemoval = PreMigrationBackupRemoval.finished
         for candidate in expired {
             let request = PurgeMeetingRequest(meetingID: candidate.meetingID, deletedBefore: cutoff)
             // After one refusal, the rest would only repeat the same whole-file check.
-            if let result = try? await purgeMeeting.execute(request, deletingBackups: backupRemovalSucceeded),
-               !result.backupRemovalSucceeded {
-                backupRemovalSucceeded = false
+            if let result = try? await purgeMeeting.execute(request, deletingBackups: backupRemoval == .finished),
+               backupRemoval == .finished {
+                backupRemoval = result.backupRemoval
             }
         }
         return PurgeExpiredTrashResult(
-            attempted: expired.count, backupRemovalSucceeded: backupRemovalSucceeded)
+            attempted: expired.count, backupRemoval: backupRemoval)
     }
 }
 

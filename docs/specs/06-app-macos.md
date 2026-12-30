@@ -2670,6 +2670,17 @@ layout instead of opening files being deleted and retries on its next load
 (D731). Bundle export holds the same kind of lease while it reads and writes
 channel files; audio already being removed exports as omitted.
 
+Settings › Data & privacy › Database backups (`DatabaseBackupsSection`, D738)
+lists the pre-migration copies with their date and size and deletes them after a
+confirmation. `DatabaseBackupsModel` lives as long as the app: it applies the age
+limit and lists again after launch, when the app becomes active, when the pane
+opens and after a purge. The pane says separately that the folder cannot be read,
+that a copy could not be removed, that copies stay because the library is damaged
+(`settings-db-backups-kept-damaged`), and that a copy may have meetings this
+library never had (`settings-db-backups-kept-other-meetings`). In the last two
+cases the confirmation says what can be lost. After a failure or a damaged
+library, expiry waits for the next launch or a deletion by the user.
+
 Settings › Data & privacy › Recordings (`SettingsRecordingsSection`) observes a
 process-scoped `AudioStorageSettingsModel` owned by `AppServices`, so closing
 Settings never cancels an active batch compression or folder relocation.

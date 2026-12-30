@@ -251,7 +251,8 @@ final class AudioImportQueueModel {
 }
 
 enum AudioImportQueueError: Error, LocalizedError {
-    case busy, storage, partialRemoval, preMigrationBackupsRemain, selectionLimit, mixedBundles, unsupportedFormat
+    case busy, storage, partialRemoval, selectionLimit, mixedBundles, unsupportedFormat
+    case preMigrationBackupsRemain, preMigrationBackupsKeptDamagedLibrary, preMigrationBackupsKeptOtherMeetings
 
     var errorDescription: String? {
         switch self {
@@ -263,6 +264,14 @@ enum AudioImportQueueError: Error, LocalizedError {
             L10n.text(
                 // swiftlint:disable:next line_length
                 "The meeting was deleted, but older database backups could not be removed. You can remove them in Settings → Data & privacy.")
+        case .preMigrationBackupsKeptDamagedLibrary:
+            L10n.text(
+                // swiftlint:disable:next line_length
+                "The meeting was deleted, but your library is damaged. Database backups were kept because one may be the only good version.")
+        case .preMigrationBackupsKeptOtherMeetings:
+            L10n.text(
+                // swiftlint:disable:next line_length
+                "The meeting was deleted, but it may still be in a database backup. That backup was kept because it may have meetings that aren’t in this library.")
         case .mixedBundles: L10n.text("Import a meeting bundle on its own, or choose multiple audio files.")
         case .selectionLimit: L10n.text("Choose between 1 and 1,000 audio files to import.")
         case .unsupportedFormat: L10n.text("Choose M4A, CAF, WAV, MP3, AAC, AIFF or M4B audio files to import.")

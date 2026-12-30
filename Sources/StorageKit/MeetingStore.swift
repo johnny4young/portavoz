@@ -364,7 +364,8 @@ public final class MeetingStore: Sendable {
             if let createdBackup {
                 // Making that copy checked every page, so this open does not check the database again.
                 Self.prunePreMigrationBackups(
-                    for: databaseURL, checking: nil, keeping: maxPreMigrationBackups, created: createdBackup)
+                    for: databaseURL, replacedBy: pool, isKnownSound: true,
+                    keeping: maxPreMigrationBackups, created: createdBackup)
             }
         }
     }

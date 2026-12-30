@@ -31,7 +31,7 @@ final class DatabaseBackupsModelTests: XCTestCase {
         let gate = AsyncStream<Void>.makeStream()
         let expiring = expectation(description: "first expiry started")
         let store = StubBackupStore(
-            listings: [[], []], expirySucceeds: false, firstExpiry: (expiring, gate.stream))
+            listings: [[], []], expiry: .failed, firstExpiry: (expiring, gate.stream))
         let model = DatabaseBackupsModel(store: store)
 
         let stale = Task { await model.refresh() }
@@ -62,7 +62,7 @@ final class DatabaseBackupsModelTests: XCTestCase {
     }
 
     func testAnExpiredBackupThatStaysIsShownAndNotRetriedOnEveryRefresh() async {
-        let store = StubBackupStore(listings: [[backup], [backup]], expirySucceeds: false)
+        let store = StubBackupStore(listings: [[backup], [backup]], expiry: .failed)
         let model = DatabaseBackupsModel(store: store)
 
         await model.refresh()
@@ -71,6 +71,62 @@ final class DatabaseBackupsModelTests: XCTestCase {
         XCTAssertTrue(model.removalFailed)
         let attempts = await store.expiryAttempts
         XCTAssertEqual(attempts, 1)
+    }
+
+    func testBackupsKeptForADamagedLibraryAreNotReportedAsAFailedRemoval() async {
+        let store = StubBackupStore(listings: [[backup], [backup], []], expiry: .keptDamagedLibrary)
+        let model = DatabaseBackupsModel(store: store)
+
+        await model.refresh()
+        await model.refresh()
+        XCTAssertTrue(model.libraryIsDamaged)
+        XCTAssertFalse(model.removalFailed)
+        let attempts = await store.expiryAttempts
+        XCTAssertEqual(attempts, 1)
+
+        await model.deleteAll()
+        XCTAssertFalse(model.libraryIsDamaged)
+        XCTAssertFalse(model.removalFailed)
+    }
+
+    func testABackupWithOtherMeetingsIsShownWithoutAFailure() async {
+        let other = PreMigrationBackup(id: "b", createdAt: Date(), byteCount: 1, mayHoldOtherMeetings: true)
+        let model = DatabaseBackupsModel(store: StubBackupStore(listings: [[backup], [backup, other]]))
+
+        await model.refresh()
+        XCTAssertFalse(model.keepsOtherMeetings)
+
+        await model.refreshAfterPurge(.keptOtherMeetings)
+        XCTAssertTrue(model.keepsOtherMeetings)
+        XCTAssertFalse(model.removalFailed)
+        XCTAssertFalse(model.libraryIsDamaged)
+    }
+
+    func testAFolderThatCanBeReadAgainLeavesNoWarning() async throws {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("portavoz-db-backups-\(UUID().uuidString)", isDirectory: true)
+        let databaseURL = root.appendingPathComponent("portavoz.sqlite")
+        let folder = MeetingStore.preMigrationBackupDirectory(for: databaseURL)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer {
+            try? FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: folder.path)
+            try? FileManager.default.removeItem(at: root)
+        }
+        let stamp = MeetingStore.preMigrationBackupStampFormatter().string(from: Date())
+        try Data("backup".utf8).write(
+            to: folder.appendingPathComponent("portavoz-v0074-\(stamp)-AAAAAAAA.sqlite"))
+        let model = DatabaseBackupsModel(store: try MeetingStore(databaseURL: databaseURL))
+
+        try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: folder.path)
+        await model.refresh()
+        XCTAssertEqual(model.contents, .unreadable)
+        XCTAssertFalse(model.removalFailed)
+
+        try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: folder.path)
+        await model.refresh()
+        guard case .loaded(let backups) = model.contents else { return XCTFail("the folder can be read") }
+        XCTAssertEqual(backups.count, 1)
+        XCTAssertFalse(model.removalFailed)
     }
 
     func testPurgesSayWhenABackupCouldNotBeRemoved() async throws {
@@ -87,8 +143,10 @@ final class DatabaseBackupsModelTests: XCTestCase {
             arguments: ["-use-temp-store"],
             environment: ["PORTAVOZ_UI_TEST_DATABASE_PATH": databaseURL.path])
         let stamp = MeetingStore.preMigrationBackupStampFormatter().string(from: Date())
-        try Data("backup".utf8).write(
-            to: folder.appendingPathComponent("portavoz-v0074-\(stamp)-AAAAAAAA.sqlite"))
+        let backup = try DatabaseQueue(
+            path: folder.appendingPathComponent("portavoz-v0074-\(stamp)-AAAAAAAA.sqlite").path)
+        try await backup.write { try $0.execute(sql: "CREATE TABLE meeting (id TEXT PRIMARY KEY)") }
+        try backup.close()
         try FileManager.default.setAttributes([.posixPermissions: 0o500], ofItemAtPath: folder.path)
         let manual = Meeting(title: "Manual", startedAt: Date())
         let expired = Meeting(title: "Expired", startedAt: Date())
@@ -103,17 +161,15 @@ final class DatabaseBackupsModelTests: XCTestCase {
                 arguments: [longAgo, expired.id.rawValue.uuidString])
         }
 
+        await services.purgeExpiredTrash()
+        XCTAssertTrue(services.databaseBackups.removalFailed)
+
         do {
             try await services.purgeMeeting(meetingID: manual.id)
             XCTFail("a backup that remains must not look like a complete deletion")
         } catch let error as AudioImportQueueError {
             XCTAssertEqual(error, .preMigrationBackupsRemain)
         }
-        XCTAssertFalse(services.databaseBackups.removalFailed)
-
-        await services.purgeExpiredTrash()
-
-        XCTAssertTrue(services.databaseBackups.removalFailed)
         let left = try await services.store.meetings(includeDeleted: true)
         XCTAssertTrue(left.isEmpty)
     }
@@ -122,7 +178,7 @@ final class DatabaseBackupsModelTests: XCTestCase {
 private actor StubBackupStore: PreMigrationBackupStore {
     private var listings: [[PreMigrationBackup]?]
     private let deletionSucceeds: Bool
-    private let expirySucceeds: Bool
+    private let expiry: PreMigrationBackupRemoval
     private(set) var expiryAttempts = 0
     private var firstListing: (started: XCTestExpectation, gate: AsyncStream<Void>)?
     private var firstExpiry: (started: XCTestExpectation, gate: AsyncStream<Void>)?
@@ -131,13 +187,13 @@ private actor StubBackupStore: PreMigrationBackupStore {
     init(
         listings: [[PreMigrationBackup]?],
         deletionSucceeds: Bool = true,
-        expirySucceeds: Bool = true,
+        expiry: PreMigrationBackupRemoval = .finished,
         firstListing: (started: XCTestExpectation, gate: AsyncStream<Void>)? = nil,
         firstExpiry: (started: XCTestExpectation, gate: AsyncStream<Void>)? = nil
     ) {
         self.listings = listings
         self.deletionSucceeds = deletionSucceeds
-        self.expirySucceeds = expirySucceeds
+        self.expiry = expiry
         self.firstListing = firstListing
         self.firstExpiry = firstExpiry
     }
@@ -155,12 +211,12 @@ private actor StubBackupStore: PreMigrationBackupStore {
 
     func deletePreMigrationBackups() async -> Bool { deletionSucceeds }
 
-    func deleteExpiredPreMigrationBackups() async -> Bool {
+    func deleteExpiredPreMigrationBackups() async -> PreMigrationBackupRemoval {
         expiryAttempts += 1
-        guard let held = firstExpiry else { return expirySucceeds }
+        guard let held = firstExpiry else { return expiry }
         firstExpiry = nil
         held.started.fulfill()
         for await _ in held.gate {}
-        return expirySucceeds
+        return expiry
     }
 }

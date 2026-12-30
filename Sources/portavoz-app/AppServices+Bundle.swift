@@ -288,9 +288,14 @@ extension AppServices {
         defer { requestSearchReconciliation() }
         do {
             let result = try await meetingPurge.purge(request)
-            await databaseBackups.refresh()
+            await databaseBackups.refreshAfterPurge(result.backupRemoval)
             if !result.audioRemovalSucceeded { throw AudioImportQueueError.partialRemoval }
-            if !result.backupRemovalSucceeded { throw AudioImportQueueError.preMigrationBackupsRemain }
+            switch result.backupRemoval {
+            case .finished: break
+            case .failed: throw AudioImportQueueError.preMigrationBackupsRemain
+            case .keptDamagedLibrary: throw AudioImportQueueError.preMigrationBackupsKeptDamagedLibrary
+            case .keptOtherMeetings: throw AudioImportQueueError.preMigrationBackupsKeptOtherMeetings
+            }
         } catch AudioImportFileError.acquisitionBusy {
             throw AudioImportQueueError.busy
         }
@@ -303,7 +308,7 @@ extension AppServices {
         let cutoff = Date().addingTimeInterval(-30 * 86_400)
         guard let result = try? await meetingPurge.expired(cutoff), result.attempted > 0 else { return }
         requestSearchReconciliation()
-        await databaseBackups.refreshAfterPurge(backupRemovalSucceeded: result.backupRemovalSucceeded)
+        await databaseBackups.refreshAfterPurge(result.backupRemoval)
     }
 
     /// Deletes meeting copies that a crash left in the temporary folder. The

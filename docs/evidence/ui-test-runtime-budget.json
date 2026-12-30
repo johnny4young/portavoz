@@ -1,10 +1,10 @@
 {
   "catalog": {
-    "expectedCaseCount": 191
+    "expectedCaseCount": 192
   },
   "fullSuite": {
     "maximumP95Seconds": 30.0,
-    "maximumTestDurationSecondsPerLocale": 2020.0
+    "maximumTestDurationSecondsPerLocale": 2030.0
   },
   "historicalBaseline": {
     "caseCount": 109,
@@ -137,7 +137,8 @@
     "LegacyDictationUITests/testTheDataPaneDeletesLegacyDictationHistory()": 25.0,
     "SettingsUITests/testCategoryNavigationRevealsEachPane()": 24.352,
     "SettingsUITests/testDataPaneExportsARedactedSupportFileAndAReadableBackup()": 40.0,
-    "SettingsUITests/testDataPaneShowsAndDeletesPreMigrationDatabaseBackups()": 20.0,
+    "SettingsUITests/testDataPaneKeepsDatabaseBackupsWhileTheLibraryIsDamaged()": 20.0,
+    "SettingsUITests/testDataPaneShowsAndDeletesPreMigrationDatabaseBackups()": 25.0,
     "SettingsUITests/testDataPaneSearchHistoryToggleAndClear()": 20.0,
     "SettingsUITests/testGeneralPaneSwitchesAndFootnotesReadInBothAppearances()": 20.0,
     "ModelsOnThisMacUITests/testTheDataPaneListsAModelAnotherAppAlsoUses()": 30.0,

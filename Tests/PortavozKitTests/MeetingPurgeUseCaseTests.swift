@@ -32,21 +32,21 @@ final class MeetingPurgeUseCaseTests: XCTestCase {
         let broken = MeetingPurgeCandidate(meetingID: MeetingID(), audioDirectory: nil, deletedAt: now)
         let files = MeetingAudioFilesSpy(failingPaths: ["Audio/locked"])
 
-        func expire(_ candidates: [MeetingPurgeCandidate]) async throws -> (succeeded: Bool, removals: Int) {
+        func expire(_ candidates: [MeetingPurgeCandidate]) async throws -> (removal: PreMigrationBackupRemoval, removals: Int) {
             let trace = PurgeOperationTrace()
             let store = MeetingPurgeStoreSpy(
                 candidates: candidates, failingIDs: [broken.meetingID], trace: trace, backupsRemain: true)
             let result = try await PurgeExpiredTrash(store: store, audioFiles: files)(now.addingTimeInterval(1))
             let removals = await trace.recordedOperations().count { $0 == .backups }
-            return (result.backupRemovalSucceeded, removals)
+            return (result.backupRemoval, removals)
         }
 
         let untouched = try await expire([locked, broken])
-        XCTAssertTrue(untouched.succeeded)
+        XCTAssertEqual(untouched.removal, .finished)
         XCTAssertEqual(untouched.removals, 0)
         let another = MeetingPurgeCandidate(meetingID: MeetingID(), audioDirectory: nil, deletedAt: now)
         let remaining = try await expire([purged, locked, broken, another])
-        XCTAssertFalse(remaining.succeeded)
+        XCTAssertEqual(remaining.removal, .keptDamagedLibrary)
         XCTAssertEqual(remaining.removals, 1)
     }
 
@@ -170,9 +170,9 @@ private actor MeetingPurgeStoreSpy: MeetingPurgeStore {
         candidates
     }
 
-    func deletePreMigrationBackupsIfDatabaseIsSound() async -> Bool {
+    func deletePreMigrationBackups(afterPurging id: MeetingID) async -> PreMigrationBackupRemoval {
         await trace?.record(.backups)
-        return !backupsRemain
+        return backupsRemain ? .keptDamagedLibrary : .finished
     }
 
     func recordedPurges() -> [MeetingID] {

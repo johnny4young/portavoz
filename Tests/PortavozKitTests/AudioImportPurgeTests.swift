@@ -138,7 +138,7 @@ final class AudioImportPurgeTests: XCTestCase {
             store: store, audioFiles: ImportPurgeFiles(root: fixture.root), acquisition: fixture.files)(
                 PurgeMeetingRequest(meetingID: input.meetingID))
 
-        XCTAssertTrue(result.backupRemovalSucceeded, "the backup check must not make other audio work wait")
+        XCTAssertEqual(result.backupRemoval, .finished, "the backup check must not make other audio work wait")
     }
 
     func testTrashExpiryRechecksTheCutoffAfterRestoreAndDeleteAgain() async throws {
@@ -162,7 +162,6 @@ final class AudioImportPurgeTests: XCTestCase {
     }
 }
 
-/// A real restore/re-delete interleaving after expiry's snapshot was read.
 /// Reports the backups as removed only when the acquisition lock is free at that point.
 private struct LockProbingStore: MeetingPurgeStore {
     let store: MeetingStore
@@ -174,16 +173,17 @@ private struct LockProbingStore: MeetingPurgeStore {
     func meetingPurgeCandidates() async throws -> [MeetingPurgeCandidate] {
         try await store.meetingPurgeCandidates()
     }
-    func deletePreMigrationBackupsIfDatabaseIsSound() async -> Bool {
-        (try? await acquisition.withAcquisitionAccess { true }) ?? false
+    func deletePreMigrationBackups(afterPurging id: MeetingID) async -> PreMigrationBackupRemoval {
+        (try? await acquisition.withAcquisitionAccess { .finished }) ?? .failed
     }
 }
 
+/// A real restore/re-delete interleaving after expiry's snapshot was read.
 private struct RenewedTrashStore: MeetingPurgeStore {
     let store: MeetingStore
     let meetingID: MeetingID
     func purge(_ id: MeetingID) async throws { try await store.purge(id) }
-    func deletePreMigrationBackupsIfDatabaseIsSound() async -> Bool { true }
+    func deletePreMigrationBackups(afterPurging id: MeetingID) async -> PreMigrationBackupRemoval { .finished }
     func meetingPurgeCandidate(_ id: MeetingID) async throws -> MeetingPurgeCandidate? {
         try await store.meetingPurgeCandidate(id)
     }
