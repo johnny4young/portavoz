@@ -64,7 +64,9 @@ struct MeetingSyncSettingsSection: View {
             Button("Include existing library") {
                 run(.includeExistingLibrary)
             }
+            .accessibilityIdentifier("settings-sync-include-existing-confirm")
             Button("Cancel", role: .cancel) {}
+                .accessibilityIdentifier("settings-sync-include-existing-cancel")
         } message: {
             Text(
                 // One-line UI help text.
@@ -80,7 +82,9 @@ struct MeetingSyncSettingsSection: View {
             Button("Remove this Mac", role: .destructive) {
                 run(.removeThisDevice)
             }
+            .accessibilityIdentifier("settings-sync-remove-device-confirm")
             Button("Cancel", role: .cancel) {}
+                .accessibilityIdentifier("settings-sync-remove-device-cancel")
         } message: {
             Text("Your local meetings and recordings will stay on this Mac.")
         }

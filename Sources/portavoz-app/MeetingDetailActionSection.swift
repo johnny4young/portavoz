@@ -107,7 +107,9 @@ struct MeetingDetailActionSection: View {
         } else {
             Menu {
                 Button("Re-transcribe in Spanish", action: actions.startSpanishRefine)
+                    .accessibilityIdentifier("detail-refine-spanish")
                 Button("Re-transcribe in English", action: actions.startEnglishRefine)
+                    .accessibilityIdentifier("detail-refine-english")
             } label: {
                 toolbarGlyph(PVSymbol.retry)
             } primaryAction: {
@@ -133,7 +135,9 @@ struct MeetingDetailActionSection: View {
                 .disabled(!values.hasSummary)
             Divider()
             Button("Export Markdown…") { actions.export(.markdown) }
+                .accessibilityIdentifier("detail-export-markdown")
             Button("Export PDF…") { actions.export(.pdf) }
+                .accessibilityIdentifier("detail-export-pdf")
             Button("Export subtitles (SRT)…") { actions.export(.srt) }
                 .accessibilityIdentifier("detail-export-srt")
             Button("Export subtitles (VTT)…") { actions.export(.vtt) }
@@ -158,11 +162,14 @@ struct MeetingDetailActionSection: View {
             Button("Export meeting file (.portavoz)…") {
                 actions.export(.meetingBundle(includeAudio: false))
             }
+            .accessibilityIdentifier("detail-export-meeting-bundle")
             Button("Export meeting file with audio…") {
                 actions.export(.meetingBundle(includeAudio: true))
             }
+            .accessibilityIdentifier("detail-export-meeting-bundle-audio")
             Divider()
             Button("Publish as Gist…") { actions.export(.gist) }
+                .accessibilityIdentifier("detail-export-gist")
         } label: {
             toolbarGlyph("square.and.arrow.up")
         }

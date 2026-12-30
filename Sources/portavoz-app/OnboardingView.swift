@@ -220,6 +220,7 @@ struct OnboardingView: View {
                 Text(message).font(.callout).foregroundStyle(.ink3)
                 Button("Try again") { listen.start() }
                     .buttonStyle(.pvSecondary)
+                    .accessibilityIdentifier("onboarding-first-listen-retry")
             }
         }
     }
@@ -237,6 +238,7 @@ struct OnboardingView: View {
                 }
                 Button("Listen again") { listen.start() }
                     .buttonStyle(.pvLink)
+                    .accessibilityIdentifier("onboarding-first-listen-again")
             }
             .font(.caption)
         }

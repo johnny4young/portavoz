@@ -95,7 +95,10 @@ final class MeetingMarginNotesUITests: PortavozUITestCase {
 
     @MainActor
     func testMarginTabsHoldMarginaliaApuntadorAndPeople() throws {
-        let app = try launchOnSeededMeeting("-seed-wide-window", "-AppleInterfaceStyle", "Light")
+        // A named Ollama model beside Apple's engine offers the alternate submenu.
+        let app = try launchOnSeededMeeting(
+            "-seed-wide-window", "-AppleInterfaceStyle", "Light",
+            "-summaryEngine", "appleOnDevice", "-ollamaModel", "llama3")
         defer { finishUITestApplication(app) }
 
         app.setSidebar(visible: false)
@@ -110,7 +113,19 @@ final class MeetingMarginNotesUITests: PortavozUITestCase {
         XCTAssertTrue(rail.descendants(matching: .any)["chapter-200"].exists, "chapters still jump from the margin")
         let notes = rail.descendants(matching: .any)["detail-notes-section"]
         XCTAssertTrue(notes.exists, "My notes and Tidy up live in the margin")
-        XCTAssertTrue(notes.descendants(matching: .any)["detail-enhance-notes"].exists)
+        let tidy = notes.descendants(matching: .any)["detail-enhance-notes"]
+        XCTAssertTrue(tidy.exists)
+        tidy.click()
+        XCTAssertTrue(app.menuItems["detail-enhance-notes-spanish"].waitForExistenceFast(timeout: 5))
+        XCTAssertTrue(app.menuItems["detail-enhance-notes-english"].exists)
+        app.menuItems["detail-enhance-notes-alternate-menu"].click()
+        for language in ["spanish", "english"] {
+            XCTAssertTrue(
+                app.menuItems["detail-enhance-notes-alternate-\(language)"].waitForExistenceFast(timeout: 5),
+                language)
+        }
+        typeKey(.escape, modifierFlags: [], in: app)
+        typeKey(.escape, modifierFlags: [], in: app)
         XCTAssertFalse(notes.staticTexts["revisar budget Q3"].exists, "an anchored note shows in one place")
 
         // The transcript is one lazy stack (D697): a card beside a line exists
@@ -132,6 +147,20 @@ final class MeetingMarginNotesUITests: PortavozUITestCase {
         for format in ["plain-text", "markdown", "slack", "notion", "email"] {
             XCTAssertTrue(app.menuItems["summary-copy-\(format)"].waitForExistenceFast(timeout: 5), format)
         }
+        typeKey(.escape, modifierFlags: [], in: app)
+        app.control(withIdentifier: "detail-regenerate-menu").click()
+        XCTAssertTrue(app.menuItems["detail-regenerate-spanish"].waitForExistenceFast(timeout: 5))
+        XCTAssertTrue(app.menuItems["detail-regenerate-english"].exists)
+        app.menuItems["detail-regenerate-alternate-menu"].click()
+        for language in ["spanish", "english"] {
+            XCTAssertTrue(
+                app.menuItems["detail-regenerate-alternate-\(language)"].waitForExistenceFast(timeout: 5),
+                language)
+        }
+        typeKey(.escape, modifierFlags: [], in: app)
+        typeKey(.escape, modifierFlags: [], in: app)
+        app.control(withIdentifier: "detail-structure-menu").click()
+        XCTAssertTrue(app.menuItems["detail-structure-new"].waitForExistenceFast(timeout: 5))
         typeKey(.escape, modifierFlags: [], in: app)
         XCTAssertTrue(rail.buttons["detail-rail-tab-apuntador"].waitForHittable(timeout: 5))
         rail.buttons["detail-rail-tab-apuntador"].click()
