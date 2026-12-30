@@ -50,12 +50,14 @@ extension MeetingDetailModel {
             return true
         }) else { return nil }
         defer { mutateSpeakerNames { $0.isSuggesting = false } }
+        let linkEdits = state.calendarLink.edits
         do {
             let loaded = try await client.meetingDetailNameSuggestions(meetingID)
             mutateSpeakerNames { names in
                 names.suggestions = loaded
                 names.reconcileSources()
             }
+            if state.calendarLink.edits != linkEdits { await replaceCalendarNameSuggestions() }
             guard !state.nameSuggestions.isEmpty || !state.voiceSuggestions.isEmpty else {
                 return .operationFailed(L10n.text(
                     "No verified name suggestions were found — you can rename the pills manually."))
@@ -68,9 +70,9 @@ extension MeetingDetailModel {
     }
 
     func loadVoiceSuggestions() async {
-        async let calendarLinkTask: Void = loadCalendarLink()
+        async let calendarLink: Void = loadCalendarLink()
         await loadSpeakerNameProposals()
-        await calendarLinkTask
+        await calendarLink
         if let speakers = state.readModel?.speakers,
            mutateSpeakerNames({ $0.voice.begin(speakers: speakers) }) {
             // Speakers just marked evaluated must finish even when a newer revision cancels the caller.
@@ -79,18 +81,14 @@ extension MeetingDetailModel {
         await loadVoiceMergeSuggestions()
     }
 
-    /// Re-evaluates the no-model 1:1 calendar rule after linking, changing, or
-    /// unlinking a calendar event so suggestion chips reflect the new event immediately.
-    func refreshDeterministicNameSuggestionsAfterCalendarChange() async {
-        guard let detail = state.readModel, detail.meeting.lifecycleState == .ready else { return }
-        do {
-            let found = try await client.meetingDetailDeterministicNameSuggestions(meetingID)
-            guard !Task.isCancelled else { return }
-            let currentSpeakers = state.readModel?.speakers ?? detail.speakers
-            mutateSpeakerNames { $0.replaceCalendarSuggestions(found, speakers: currentSpeakers) }
-        } catch {
-            // Keep existing chips if refresh fails or is cancelled.
-        }
+    /// Drops the chips the previous calendar link gave before asking the new one.
+    func replaceCalendarNameSuggestions() async {
+        mutateSpeakerNames { $0.dropCalendarSuggestions() }
+        guard state.readModel?.meeting.lifecycleState == .ready,
+              let found = try? await client.meetingDetailDeterministicNameSuggestions(meetingID),
+              let speakers = state.readModel?.speakers
+        else { return }
+        mutateSpeakerNames { $0.merge(found, speakers: speakers) }
     }
 
     func dismissNameSuggestion(label: String) async {
@@ -177,7 +175,10 @@ private extension MeetingDetailModel {
         else { return }
         // Runs to completion once claimed, matching evaluateVoiceSuggestions().
         await Task {
+            let linkEdits = state.calendarLink.edits
             let found = (try? await client.meetingDetailDeterministicNameSuggestions(meetingID)) ?? []
+            // Linking an event meanwhile already asked again.
+            guard state.calendarLink.edits == linkEdits else { return }
             let currentSpeakers = state.readModel?.speakers ?? detail.speakers
             mutateSpeakerNames { $0.merge(found, speakers: currentSpeakers) }
         }.value

@@ -614,11 +614,9 @@ the aggregate exists. Once Whisper was prepared, the same idle release policy
 as the released import path is scheduled on every later exit.
 
 The durable-import worker reuses this same pipeline through owned-file/store
-adapters; it does not run an additional live engine. Installation returns the
-accepted transcript revision, which the import summary attempt includes in its
-content-free configuration. A newer transcript or correction can reject that
-summary instead of letting a legacy-zero assumption silently discard every
-summary after durable revision-one completion. Native copy tests do not evaluate
+adapters; it does not run an additional live engine. The summary job
+enqueued with the transcript is fingerprinted for the accepted revision one, so
+a newer transcript or correction supersedes it like any post-capture summary. Native copy tests do not evaluate
 Whisper recognition or pyannote quality.
 
 ### Meeting refinement (D47)

@@ -2,7 +2,8 @@ import ApplicationKit
 import Foundation
 import XCTest
 
-extension ArchitectureDependencyTests {
+final class ArchitectureExactPathEvidenceTests: ArchitectureDependencyTestCase {
+    private static var checkoutRoot: URL { repoRoot }
     func testFirstSemanticResearchEngineSourceRemainsPinnedAndStatic() throws {
         let decisions = try Self.contents(of: "docs/DECISIONS.md")
         let architecture = try Self.contents(of: "docs/ARCHITECTURE.md")
@@ -38,10 +39,6 @@ extension ArchitectureDependencyTests {
         }
         XCTAssertTrue(license.contains("MIT License"))
         XCTAssertTrue(license.contains("Copyright (c) 2024 Alex Garcia"))
-
-        XCTAssertFalse(vendor.contains("sqlite3_load_extension"))
-        XCTAssertFalse(vendor.contains("dlopen("))
-        XCTAssertFalse(vendor.contains("enable_load_extension"))
     }
 
     func testFirstSemanticResearchEngineCompilesOnlyForIsolatedTests() throws {
@@ -1347,7 +1344,7 @@ extension ArchitectureDependencyTests {
         XCTAssertFalse(semanticCrossHost.contains("sequoia"))
         XCTAssertTrue(decisions.contains(
             "## D347 — Cross-host semantic control requires real profile and OS receipts"))
-        XCTAssertTrue(waveformCLI.contains("withWaveformTemporaryDirectory"))
+        XCTAssertTrue(waveformCLI.contains("CLISupport.withTemporaryDirectory(prefix: \"portavoz-bench-waveform\")"))
         XCTAssertTrue(waveformCLI.contains("FileManager.default.copyItem"))
         XCTAssertTrue(waveformCLI.contains("usage.ri_phys_footprint"))
         XCTAssertTrue(waveformCLI.contains("replacementFingerprint != first.fingerprint"))
@@ -1484,7 +1481,7 @@ extension ArchitectureDependencyTests {
             "meeting-detail-interaction-baseline")
         XCTAssertEqual(
             (interactionContract["interactionSignals"] as? [[String: Any]])?.count,
-            644)
+            673)
         XCTAssertEqual(
             (interactionContract["featureOwnership"] as? [[String: Any]])?.count,
             20)

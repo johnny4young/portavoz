@@ -110,6 +110,50 @@ extension MeetingStore {
         }
     }
 
+    /// What the review lists and counts together. Takes one argument:
+    /// the oldest `lastObservedAt` admitted.
+    private static let reviewableSkillOfferSQL = """
+        NOT EXISTS (
+            SELECT 1 FROM skillOfferDismissal
+            WHERE skillOfferDismissal.offerKey = skillOfferProposal.offerKey
+        )
+        AND NOT EXISTS (
+            SELECT 1 FROM skillDisablement
+            WHERE skillDisablement.skillID = skillOfferProposal.skillID
+        )
+        AND lastObservedAt >= ?
+        """
+
+    /// Durably dismisses exactly the reviewed offers in one transaction; one that
+    /// expired or was settled since is skipped.
+    public func dismissProposedSkillOffers(
+        reviewIDs: [UUID],
+        at timestamp: Date = Date()
+    ) async throws -> Int {
+        guard timestamp.timeIntervalSinceReferenceDate.isFinite else {
+            throw StorageError.invalidSkillOffer("invalid dismissal timestamp")
+        }
+        guard !reviewIDs.isEmpty else { return 0 }
+        let ids = reviewIDs.map(\.uuidString)
+        let reviewed = "reviewID IN (\(databaseQuestionMarks(count: ids.count)))"
+        return try await database.write { database in
+            try database.execute(
+                sql: "DELETE FROM skillOfferProposal WHERE expiresAt <= ?",
+                arguments: [timestamp])
+            try database.execute(
+                sql: """
+                    INSERT INTO skillOfferDismissal (offerKey, skillID, dismissedAt)
+                    SELECT offerKey, skillID, ? FROM skillOfferProposal WHERE \(reviewed)
+                    ON CONFLICT(offerKey) DO NOTHING
+                    """,
+                arguments: [timestamp] + StatementArguments(ids))
+            try database.execute(
+                sql: "DELETE FROM skillOfferProposal WHERE \(reviewed)",
+                arguments: StatementArguments(ids))
+            return database.changesCount
+        }
+    }
+
     /// Resolves one opaque review identity only after an explicit user action.
     /// The subject crosses this boundary transiently for navigation; the
     /// bounded review list remains subject-free and no effect is admitted.
@@ -162,11 +206,33 @@ extension MeetingStore {
         }
     }
 
+    /// Every offer `proposedSkillOffers` could list in the same window, without
+    /// its page limit, so a count and a bulk dismissal cover the same offers.
+    public func proposedSkillOfferIDs(
+        since: Date? = nil,
+        at now: Date = Date()
+    ) async throws -> [UUID] {
+        guard now.timeIntervalSinceReferenceDate.isFinite else { return [] }
+        return try await database.read { database in
+            try String.fetchAll(
+                database,
+                sql: """
+                    SELECT reviewID
+                    FROM skillOfferProposal
+                    WHERE (expiresAt IS NULL OR expiresAt > ?)
+                      AND \(Self.reviewableSkillOfferSQL)
+                    """,
+                arguments: [now, since ?? .distantPast]
+            ).map { try PersistedIdentity.required($0, table: "skillOfferProposal", column: "reviewID") }
+        }
+    }
+
     /// Newest active offers, bounded before materialization. Expired external
     /// subjects are pruned in the same transaction so they cannot accumulate
     /// ahead of the LIMIT and turn the ordered index walk into a time cliff.
     public func proposedSkillOffers(
         limit: Int,
+        since: Date? = nil,
         at now: Date = Date()
     ) async throws -> [SkillOfferReviewRecord] {
         guard (1...Self.maximumSkillOfferReviewCount).contains(limit),
@@ -183,18 +249,11 @@ extension MeetingStore {
                     SELECT offerKey, reviewID, skillID, skillVersion, reason,
                            proposedAt, lastObservedAt
                     FROM skillOfferProposal INDEXED BY skillOfferProposal_on_review
-                    WHERE NOT EXISTS (
-                        SELECT 1 FROM skillOfferDismissal
-                        WHERE skillOfferDismissal.offerKey = skillOfferProposal.offerKey
-                    )
-                      AND NOT EXISTS (
-                        SELECT 1 FROM skillDisablement
-                        WHERE skillDisablement.skillID = skillOfferProposal.skillID
-                    )
+                    WHERE \(Self.reviewableSkillOfferSQL)
                     ORDER BY lastObservedAt DESC, offerKey ASC
                     LIMIT ?
                     """,
-                arguments: [limit])
+                arguments: [since ?? .distantPast, limit])
             let keys = rows.map { $0["offerKey"] as String }
             let classes = try Self.skillOfferInputDataClasses(
                 offerKeys: keys,

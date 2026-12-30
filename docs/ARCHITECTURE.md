@@ -523,7 +523,7 @@ The implemented application workflows include:
   recording-root inspection and update with ordered progress, and remembered-
   voice listing/deletion through a projection that excludes embeddings;
 - speaker-name suggestion from one coherent meeting projection, optional
-  calendar candidates, an injected untrusted proposer, and application-owned
+  calendar candidates (the linked event's alone when the meeting has one), an injected untrusted proposer, and application-owned
   whole-token verification against currently unnamed remote speakers with
   typed transcript or calendar-candidate evidence;
 - optional Meeting Detail title, structure, and chapter-label suggestion with
@@ -1692,12 +1692,16 @@ Persisted identifiers are never replaced with random fallback values. Deleted
 meetings are excluded from live aggregate reads, and child records cannot make
 a tombstoned root visible again.
 
-The current schema version is 75. Version 75 adds the
-`meetingBriefLine_after_meeting_calendarEventID` trigger so linking, changing,
-or unlinking a meeting's device-local `calendarEventID` clears cached
-`meetingBriefLine` and `meetingBriefSource` rows for both the old event's
-lineage and the newly linked event (skipping no-op writes via
-`WHEN OLD.calendarEventID IS NOT NEW.calendarEventID`). Version 74 adds a device-local `segmentWords`
+The current schema version is 75. Version 75
+supports meeting merges: device-local `meetingMergeDismissal`,
+`audioDirectoryHold` and `meetingMergeRelink` tables, `meeting.lastSessionEndedAt`,
+device-local `meeting.contentStoredSince` for the privacy receipt,
+and device-local `meetingSyncState.stagedAt`, written before a meeting is handed
+to sync. It also redefines the immutability triggers of
+confirmed history so that a merge, and nothing else, can move those rows to the
+merged meeting. Meetings that are or may be synced cannot be merged: StorageKit
+checks its own journal inside the merge transaction, together with the exposure
+that the sync transport reports through the app. Version 74 adds a device-local `segmentWords`
 table (`segmentID` primary key with `ON DELETE CASCADE` to `segment(id)`, and
 a compact text-free binary `data` blob storing millisecond bounds, per-word
 UTF-8 lengths, relative deltas, and leading-space flags) for eligible
@@ -2334,8 +2338,8 @@ single-flight `IntelligenceScheduler` lane governs Apple Foundation Models on
 the ANE, while a second independent lane governs embedded MLX work on the GPU.
 Both lanes use the same interactive/live/background priority policy and emit
 the same content-free queue/execution telemetry, but they never serialize each
-other. Manual and imported MLX summaries default to interactive work; durable
-post-capture MLX generation is explicitly background. IntelligenceKit owns
+other. Manual MLX summaries default to interactive work; durable post-capture
+MLX generation, which includes the summary of an import, is explicitly background. IntelligenceKit owns
 the concrete `MLXSummaryRuntime` actor and container mechanics; AppServices
 owns its single process instance, active-use lifecycle, and idle-release
 boundary. The runtime remains separate from scheduling policy.
@@ -3838,15 +3842,20 @@ protected capture, that unknown tier fails closed only for the
 quality-speech/language-intelligence pair: loading a second member evicts the
 idle peer or defers until capture stops if the peer is loading or has an active
 lease. Loading ledger records are projected as non-idle governor occupancy, so
-two concurrent cross-family acquisitions cannot both pass before either
-runtime becomes resident. If both already had active leases before Start,
-capture remains audio-first and releases a member only after its final borrower
+two concurrent cross-family acquisitions cannot both pass before either runtime
+becomes resident. If both already had active leases before Start, capture
+remains audio-first and releases a member only after its final borrower
 finishes. The existing constrained-tier rule remains stricter, while standard
 and large tiers retain the pure policy's existing behavior. This categorical
 protection invents no RAM threshold and does not activate broader scheduler,
-power, or storage admission. Semantic maintenance independently consumes the
-same protected-capture mirror through its ApplicationKit checkpoint gate; it
-does not change the Whisper/MLX pair rule.
+power, or storage admission. Two rules apply to language models on every tier:
+weights above 4.5 GB neither start loading nor accept a new inference during
+capture (a resident model under that size is not a second load), and critical host pressure refuses the first load of a durable
+post-capture job; callers nothing would run again are admitted. A post-capture job held
+back by capture returns to pending with its attempt refunded; one held back by
+pressure spends the attempt, so its retries are bounded. Semantic maintenance independently consumes the same
+protected-capture mirror through its ApplicationKit checkpoint gate; it does not
+change the Whisper/MLX pair rule.
 
 Whisper checks admission before verified preparation, so a blocked Refine or
 Import does not start a model download or checksum sweep. After preparation,
@@ -5331,6 +5340,10 @@ It never includes meeting text, generated output, prompts, secrets, checksums,
 full URLs, paths, stable database IDs, raw failure payloads, or reusable
 fingerprints.
 
+Loopback alone does not make a request local, because Ollama answers for its
+cloud models on the same address. The gateway refuses those models by tag and by
+the server's own model list before it records or sends anything.
+
 License checks are the other content-free path outside the gateway.
 `PolarValidator` calls only `https://api.polar.sh`, to activate, validate and
 deactivate a key, over an ephemeral, cookie-less, redirect-blocking session.
@@ -6595,7 +6608,9 @@ consumed by the reliability ledger; it never emits a receipt for a
 partially verified artifact.
 The one-command release owner also fails before the signed build when Sparkle's
 appcast signer is unavailable, predates Sparkle 2.11.0 (lacking `sparkle:bundleIdentifier`
-support), or `assets/sparkle-public-key` is missing or not a base64 32-byte key. After signing, a
+support), or `assets/sparkle-public-key` is missing or not a base64 32-byte key. After the build
+and before notarization, the signer has to be the same binary that the pinned Sparkle ships, so a
+stale patch release cannot sign a feed. After signing, a
 separate bounded verifier cryptographically checks the trailing
 `<!-- sparkle-signatures -->` Ed25519 feed signature and exact signed byte length
 against `assets/sparkle-public-key` before decoding/parsing XML, then requires
@@ -6887,8 +6902,8 @@ behind aspirational diagrams:
 - Settings and Onboarding local summary-provider discovery enters
   ApplicationKit as one coherent typed profile and deterministic
   recommendation. A running Ollama service is eligible only when it exposes a
-  nonempty model whose normalized name is not classified as OCR, embedding,
-  reranking, or Whisper work. A separate use case persists a clean-install
+  nonempty model that runs on this Mac and whose normalized name is not
+  classified as OCR, embedding, reranking, or Whisper work. A separate use case persists a clean-install
   recommendation only while no selection exists; the main-actor adapter
   rechecks UserDefaults at the guarded write and reports whether that write won.
   Existing choices remain authoritative. The app adapter retains Foundation
@@ -6937,9 +6952,12 @@ reliability evidence retained from 9 Aug, is:
 - the Meeting Detail interaction contract contains 431 signals, 15 feature
   owners, and 30 explicitly owned UI journeys;
 - the complete English XCUITest catalogue is the release UI gate;
-- pull requests run only `build-and-test` on macOS (skipped for no-Swift changes); UI
-  evidence, interruption controls and iOS portability run locally or by manual dispatch,
-  and no path selects the complete English catalogue by itself; it runs only by dispatch
+- same-repository pull requests run only Linux lanes (`repository-hygiene`,
+  `lint`, `scope`, `gate`) so daily merges stay under a minute; external fork
+  pull requests still run `build-and-test` on macOS (skipped for no-Swift
+  changes), while Swift tests, UI evidence, interruption controls and iOS
+  portability run locally or by manual dispatch, and no path selects the
+  complete English catalogue by itself; it runs only by dispatch
   (`ui-nightly.yml`, or `ci.yml` with `full_ui`);
 - hosted UI runs compile once, execute the English selection as a
   first attempt, preserve its result bundle, and then apply one fail-closed
@@ -7131,8 +7149,10 @@ by itself exclude a still-running native writer.
 ApplicationKit serializes durable import attempts, drains heartbeat and execution
 together, and reuses `ImportMeeting` for the model pipeline. Cancellation cleanup
 is independently uncancelled and joined so a cancelled database caller cannot
-leave its lease active. Installation returns the accepted transcript revision
-to summary provenance. Existing purge can therefore remove unpublished staging
+leave its lease active. Installation also enqueues the summary the import is
+owed, as an ordinary post-capture job built by `ProcessPostCaptureJobs`
+(`ImportSummaryPlanning`), so pressure, a recording, a failure or a relaunch
+never loses it. Existing purge can therefore remove unpublished staging
 without another queue or database. It re-reads one current tombstone, shares
 native exclusion with restore, and revalidates the cutoff for automatic expiry.
 The native deletion adapter and lock share one sampled audio root. `AppServices` owns one `AudioImportQueueModel` independently of Library windows.

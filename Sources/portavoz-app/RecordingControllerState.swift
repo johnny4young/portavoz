@@ -81,24 +81,26 @@ extension RecordingController {
     }
 
     func requestCatchUp() {
-        guard phase == .recording, admitsPro(.liveApuntador) else { return }
-        nextQuestion.dismiss()
+        guard phase == .recording else { return }
         catchUp.request(
             captions: captions,
             meetingID: meetingID,
-            vocabulary: vocabulary
-        ) { [weak self] in self?.phase == .recording }
+            vocabulary: vocabulary,
+            admit: { [weak self] in self?.admitsPro(.liveApuntador) ?? false },
+            onWillPresent: { [weak self] in self?.nextQuestion.dismiss() },
+            isRecording: { [weak self] in self?.phase == .recording })
     }
 
     func requestNextQuestion() {
-        guard phase == .recording, admitsPro(.liveApuntador) else { return }
-        catchUp.dismiss()
+        guard phase == .recording else { return }
         nextQuestion.request(
             captions: captions,
             meetingID: meetingID,
             pendingObjectives: objectives.pending.map(\.text),
-            vocabulary: vocabulary
-        ) { [weak self] in self?.phase == .recording }
+            vocabulary: vocabulary,
+            admit: { [weak self] in self?.admitsPro(.liveApuntador) ?? false },
+            onWillPresent: { [weak self] in self?.catchUp.dismiss() },
+            isRecording: { [weak self] in self?.phase == .recording })
     }
 
     func setInterviewAssistEnabled(_ enabled: Bool) {

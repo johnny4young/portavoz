@@ -67,6 +67,80 @@ processing admission in between them. Cross-boundary ownership and abrupt
 termination during the multi-file swap remain unqualified; retained recovery
 backups require manual reconciliation rather than automatic deletion.
 
+### Meeting merges stop where audio custody is unknown
+
+Audio does not sync, and nothing in the synced meeting says that a recording
+exists elsewhere. A merge therefore refuses any meeting with no audio folder and
+no audio asset row on this Mac (D736). It also refuses meetings that could merge
+safely: text-only bundles, meetings whose audio retention removed on the Mac that
+recorded them, when merged from another Mac, and older meetings whose audio was
+removed before asset rows existed. Possible follow-up: an optional synced field
+that states which device holds the audio, or that nobody does. It needs a sync
+contract change and a rule for peers that omit it.
+
+A merge also waits for the transcript and voices of both parts. A transcription
+that found no speech before failures recorded that reason has to be retried once,
+and a recovered recording whose audio is not silent needs **Improve** first.
+
+The later meeting's own recording follows Recently Deleted: automatic emptying
+removes it after 30 days without checking that the merged copy is readable, as it
+does for any deleted meeting. The earlier meeting's folder is checked. A check
+here needs a stored link from the later meeting to the merged one.
+
+### Synced meetings cannot be merged
+
+A merge refuses any meeting that is or may be synced, and every meeting while
+iCloud sync is on (D736). An upload that an older version sent and never saw
+confirmed leaves no trace once **Remove this device** clears the transport state,
+so such a meeting can still merge. Three reviews of an implementation that
+rebased the other Mac's copy during replay found what a new design has to solve:
+
+- A peer that predates the older-evidence rule refuses a meeting whose summary
+  cites an earlier transcript revision, which every merge of a summarized part has.
+- Rebasing dropped summaries and claim feedback written on the other Mac.
+- Edits and notes made on the later meeting on another Mac never reach the merge,
+  because only the merging Mac knows which copies replaced its lines. Radar items
+  confirmed there stay with the deleted meeting for the same reason.
+- A correction conflict applied half of the merge, could block uploads from the
+  merging Mac, and was not cleared by undoing the correction. No screen resolves
+  a conflict between two transcript revisions.
+- Corrections were retired without a conflict when the merge had already settled.
+- Titles have no date, so taking the other copy's title could revert a rename.
+- Notes deleted on one Mac came back from the other copy.
+- A merged meeting deleted on one Mac could be restored by a late copy.
+- An exclusion chosen before the merge could turn off the one the merge set.
+
+The Spotlight and Siri exclusion still travels only with a meeting's first sync.
+Syncing later changes needs the date of each choice, a rule for a slow clock and
+for versions that omit the date, and a system search rebuild when the change
+arrives from another Mac.
+
+### Refused incoming meetings are not retried
+
+When applying a fetched meeting fails, the sync delegate records a failure and
+moves on, and the engine state saved afterwards no longer offers that record.
+Retry re-admits outgoing transfers only. A meeting refused by an older build,
+such as one trimmed before the receiving Mac accepted older evidence, therefore
+does not arrive just because that Mac updates.
+
+To recover, update the receiving Mac, then change the meeting on the source Mac,
+for example its title, so it is sent again. Alternatively, remove the receiving
+Mac from sync and turn sync on again, which fetches the records in iCloud from
+the start. Wait for the meeting to arrive before choosing **Include existing
+library** there: that marks this Mac's older copy as pending, and a pending
+local copy is kept over the incoming one. Neither route has been exercised
+against real iCloud.
+
+### Synced evidence whose segment was removed
+
+A tail trim that removes a segment cited by a summary leaves that citation in
+the exported aggregate without its segment. The receiving Mac refuses the whole
+meeting as partial or foreign evidence. Refine and re-transcription tombstone
+segments the same way while keeping earlier summaries, but that path has not
+been reproduced. On the Mac that trimmed, a speaker rename also cannot rewrite
+that summary, and undoing an automatic name fails. A fix has to decide how the aggregate represents unavailable
+evidence.
+
 ### Device-local action review across meeting sync
 
 Aggregate replay previously cascaded local dismiss/defer decisions away while
@@ -476,7 +550,7 @@ opening the default library (D556). Explicit disposable validation uses
 database identity of an ordinary manual Dev launch. It does not retroactively
 prove an earlier library unchanged or qualify concurrent production owners.
 
-### Source-size and lexical reuse boundaries
+### Source-size boundaries
 
 The 2,400-line test-file check is a file readability limit, not a limit on an
 extension-split test class and not evidence of independent behavior coverage.
@@ -486,17 +560,6 @@ behavioral spelling ratchets should migrate to reachable integration/UI tests
 when their behavior is changed, rather than an arbitrary aggregate class cap.
 The objective count-delta ratchet has been replaced by a real coalesced-arrival
 journey; this does not claim the rest of the suite has been migrated.
-
-`CompanionCardAdmission.tokens(in:)` in PortavozCore and
-`SummaryEvidenceAdmission.normalizedTokens(in:)` in IntelligenceKit still repeat
-the same case/diacritic folding and alphanumeric split. Both are private to
-separate admission concerns. There is no public equivalent to call without
-changing that boundary: `PersonAliasNormalizer.normalize` also validates a
-bounded person label and performs width folding, so it is not interchangeable
-with transcript tokenization. A shared lexical primitive must preserve both
-callers' behavior; their different stop-word lists and minimum-token rules
-must remain separate policies. This review did not consolidate those policies
-or claim a tokenization benchmark improvement.
 
 ### Shared-desktop UI qualification remains conditional
 
@@ -1059,6 +1122,7 @@ explicitly `not-measured`; its resource receipt describes only the actual host
 that ran it. Those visible omissions and the other hardware profiles remain
 work/evidence rather than being converted into a local PASS claim.
 
+- **Recording with a 9B or larger MLX model active** (D167): peak memory during a real meeting has not been measured. The 4.5 GB live cap and the 45% and 55% memory limits come from model sizes, not from field data. Record at least 30 minutes with Balanced or larger active and Compact installed, and note peak memory, swap, dropped audio, and whether Apuntador and the live summary answered.
 - **First recording on a clean install** (D535): the shipped 1.0.0 artifact quits with a resource-bundle trap when a fresh Homebrew install starts a recording, reproduced from the published app. The fix, its packaging normalization and the new payload gate are implemented and verified locally against two real packaged apps; confirming the repaired artifact on a second physical Mac remains field evidence.
 - **Portavoz 1.1.0 Homebrew install on clean Sequoia** (D74/D535): `brew install --cask johnny4young/tap/portavoz` must install, launch and start one recording with the 1.1.0 public artifact on a Mac with no prior Portavoz receipt. The local v0.6.0 cask reproduction proved the outer DMG passed while the extracted app lacked a stapled ticket; the fixed release gate now rejects that state. Preserve `brew install --verbose --debug` output if any separate failure remains.
 - **Production private sync** (D97/D116): configure `iCloud.app.portavoz.mac`, deploy the production CloudKit schema (including the encrypted `payloadAssetKey` field of `MeetingReplica`, before any release that writes it), and issue an unexpired Developer ID profile with the exact production CloudKit and macOS push capabilities. On two clean Macs using one iCloud account, prove explicit future-change opt-in, separately confirmed existing-library seed, bidirectional edits, encrypted tombstone propagation, restart/retry, silent-push wake, sign-out/in, a real account switch requiring fresh consent, pause, and remove-this-Mac without deleting local meetings or remote records. Record the actual destination's complete-protection and backup-exclusion capabilities and verify that unsupported metadata omits only the unavailable key while `0600`, durable verification, and atomic publication remain intact. Reproduce Homebrew extraction and renew the profile before expiry. Do not market sync as field-proven until this matrix passes.

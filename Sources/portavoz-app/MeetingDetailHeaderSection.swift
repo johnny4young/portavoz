@@ -4,20 +4,15 @@ import PortavozCore
 import SwiftUI
 
 struct MeetingDetailCalendarLinkValues {
-    let linkedEventID: String?
-    let linkedEventTitle: String?
-    let canLink: Bool
-    let nearbyEvents: [UpcomingEvent]
-    let isLoading: Bool
-    let isUpdating: Bool
+    let state: MeetingDetailCalendarLinkState
     let isPresented: Bool
 }
 
 struct MeetingDetailCalendarLinkActions {
-    let setPresented: @MainActor (Bool) -> Void
-    let requestPicker: @MainActor () -> Void
-    let select: @MainActor (UpcomingEvent) -> Void
-    let unlink: @MainActor () -> Void
+    let open: @MainActor () -> Void
+    let close: @MainActor () -> Void
+    /// Unlinks with nil.
+    let link: @MainActor (UpcomingEvent?) -> Void
 }
 
 struct MeetingDetailHeaderValues {
@@ -97,146 +92,96 @@ struct MeetingDetailHeaderSection<Receipt: View>: View {
 
     @ViewBuilder
     private var calendarLinkControl: some View {
-        if values.calendarLink.linkedEventID != nil || values.calendarLink.canLink {
-            calendarLinkButton
-                .disabled(values.calendarLink.isUpdating)
-                .popover(
-                    isPresented: Binding(
-                        get: { values.calendarLink.isPresented },
-                        set: { actions.calendarLink.setPresented($0) }),
-                    arrowEdge: .bottom
-                ) {
-                    calendarPickerPopover
-                }
-        }
-    }
-
-    @ViewBuilder
-    private var calendarLinkButton: some View {
-        if values.calendarLink.linkedEventID != nil {
-            Button {
-                actions.calendarLink.setPresented(true)
-                actions.calendarLink.requestPicker()
-            } label: {
-                HStack(spacing: 4) {
-                    Image(systemName: PVSymbol.today)
-                    Text(values.calendarLink.linkedEventTitle ?? L10n.text("Linked event"))
-                        .lineLimit(1)
-                        .truncationMode(.tail)
-                }
-                .font(.caption)
-                .foregroundStyle(PVDesign.ink2)
-                .padding(.horizontal, 8)
-                .padding(.vertical, 2)
-                .overlay { Capsule().strokeBorder(PVDesign.line2, lineWidth: 1) }
-                .contentShape(Capsule())
-            }
-            .buttonStyle(.plain)
-            .layoutPriority(-1)
-            .accessibilityIdentifier("detail-calendar-menu")
-        } else {
-            Button {
-                actions.calendarLink.setPresented(true)
-                actions.calendarLink.requestPicker()
-            } label: {
-                Label(L10n.text("Link event"), systemImage: PVSymbol.today)
+        let link = values.calendarLink.state.link
+        if link.canLink || link.eventID != nil {
+            Button(action: actions.calendarLink.open) {
+                Label(
+                    link.eventID == nil ? L10n.text("Link event") : link.title ?? L10n.text("Linked event"),
+                    systemImage: PVSymbol.today)
                     .font(.caption)
                     .foregroundStyle(PVDesign.ink2)
                     .lineLimit(1)
+                    .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+            .layoutPriority(-1)
+            .disabled(values.calendarLink.state.isUpdating)
             .accessibilityIdentifier("detail-calendar-link")
+            .popover(
+                isPresented: Binding(
+                    get: { values.calendarLink.isPresented },
+                    set: { if !$0 { actions.calendarLink.close() } }),
+                arrowEdge: .bottom
+            ) {
+                calendarPicker
+            }
         }
     }
 
-    private var nearbyEventsSpanMultipleDays: Bool {
-        let days = Set(values.calendarLink.nearbyEvents.map { Calendar.current.startOfDay(for: $0.startDate) })
-        return days.count > 1
-    }
-
-    private var calendarPickerPopover: some View {
-        let includeWeekday = nearbyEventsSpanMultipleDays
+    private var calendarPicker: some View {
+        let state = values.calendarLink.state
         return VStack(alignment: .leading, spacing: 8) {
-            if values.calendarLink.isLoading {
-                ProgressView()
-                    .controlSize(.small)
-                    .frame(maxWidth: .infinity, alignment: .center)
-                    .padding(.vertical, 8)
-            } else if values.calendarLink.nearbyEvents.isEmpty {
-                Text(L10n.text("No nearby calendar events"))
-                    .font(.caption)
-                    .foregroundStyle(PVDesign.ink3)
-                    .padding(.vertical, 4)
-            } else {
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 4) {
-                        ForEach(
-                            Array(values.calendarLink.nearbyEvents.enumerated()),
-                            id: \.element.id
-                        ) { index, event in
-                            Button {
-                                actions.calendarLink.setPresented(false)
-                                actions.calendarLink.select(event)
-                            } label: {
-                                HStack(spacing: 8) {
-                                    VStack(alignment: .leading, spacing: 2) {
-                                        Text(event.title)
-                                            .font(.callout)
-                                            .foregroundStyle(PVDesign.ink)
-                                            .lineLimit(1)
-                                        if includeWeekday {
-                                            Text(
-                                                event.startDate,
-                                                format: .dateTime.weekday(.abbreviated).hour().minute()
-                                            )
-                                                .font(.caption2)
-                                                .foregroundStyle(PVDesign.ink3)
-                                        } else {
-                                            Text(event.startDate, format: .dateTime.hour().minute())
-                                                .font(.caption2)
-                                                .foregroundStyle(PVDesign.ink3)
-                                        }
-                                    }
-                                    Spacer(minLength: 8)
-                                    if values.calendarLink.linkedEventID == event.id {
-                                        Image(systemName: PVSymbol.success)
-                                            .font(.caption)
-                                            .foregroundStyle(PVDesign.accent)
-                                    }
-                                }
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                                .padding(.horizontal, 8)
-                                .padding(.vertical, 5)
-                                .contentShape(Rectangle())
+            if let events = state.nearbyEvents {
+                if !events.isEmpty {
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 4) {
+                            ForEach(Array(events.enumerated()), id: \.element.id) { index, event in
+                                calendarEventRow(event, isLinked: event.id == state.link.eventID)
+                                    .accessibilityIdentifier("detail-calendar-event-\(index)")
                             }
-                            .buttonStyle(.plain)
-                            .accessibilityIdentifier("detail-calendar-event-\(index)")
                         }
                     }
+                    .frame(maxHeight: 260)
+                } else if state.link.canLink {
+                    Text(L10n.text("No nearby calendar events"))
+                        .font(.caption)
+                        .foregroundStyle(PVDesign.ink3)
+                        .padding(8)
                 }
-                .frame(maxHeight: 260)
+            } else {
+                ProgressView()
+                    .controlSize(.small)
+                    .frame(maxWidth: .infinity)
+                    .padding(8)
             }
-            if values.calendarLink.linkedEventID != nil {
+            if state.link.eventID != nil {
                 Divider()
-                Button(role: .destructive) {
-                    actions.calendarLink.setPresented(false)
-                    actions.calendarLink.unlink()
-                } label: {
-                    Text(L10n.text("Unlink event"))
-                        .font(.callout)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 4)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityIdentifier("detail-calendar-unlink")
+                Button(L10n.text("Unlink event"), role: .destructive) { actions.calendarLink.link(nil) }
+                    .buttonStyle(.plain)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 4)
+                    .accessibilityIdentifier("detail-calendar-unlink")
             }
         }
         .padding(10)
-        .frame(minWidth: 240, maxWidth: 300)
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("detail-calendar-picker")
+        .frame(width: 280)
+    }
+
+    private func calendarEventRow(_ event: UpcomingEvent, isLinked: Bool) -> some View {
+        Button { actions.calendarLink.link(event) } label: {
+            HStack(spacing: 8) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(event.title)
+                        .font(.callout)
+                        .foregroundStyle(PVDesign.ink)
+                        .lineLimit(1)
+                    Text(event.startDate, format: .dateTime.weekday(.abbreviated).hour().minute())
+                        .font(.caption2)
+                        .foregroundStyle(PVDesign.ink3)
+                }
+                Spacer(minLength: 8)
+                if isLinked {
+                    Image(systemName: PVSymbol.success)
+                        .font(.caption)
+                        .foregroundStyle(PVDesign.accent)
+                }
+            }
+            .padding(.horizontal, 8)
+            .padding(.vertical, 5)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(isLinked ? .isSelected : [])
     }
 
     private var titleRow: some View {

@@ -476,6 +476,10 @@ extension MeetingDetailCoordinator {
             flow.alert = .summarySetup(.mlxModelNotDownloaded)
         case .generationFailed(.localModelNotice):
             flow.alert = .summarySetup(.localEngineFailed)
+        case .generationFailed(.cloudModelRefused):
+            flow.alert = .summarySetup(.ollamaModelInCloud)
+        case .generationFailed(.resourcesUnavailable(let message)):
+            flow.alert = .summaryNotice(message)
         case .generationFailed(.silent):
             break
         }
@@ -504,6 +508,10 @@ extension MeetingDetailCoordinator {
             flow.alert = .summarySetup(.mlxModelNotDownloaded)
         case .generationFailed(.localModelNotice):
             flow.alert = .summarySetup(.localEngineFailed)
+        case .generationFailed(.cloudModelRefused):
+            flow.alert = .summarySetup(.ollamaModelInCloud)
+        case .generationFailed(.resourcesUnavailable(let message)):
+            flow.notesNotice = message
         case .generationFailed(.silent):
             flow.notesNotice = L10n.text(
                 "Enhancing didn't work this time. Try again in a moment.")

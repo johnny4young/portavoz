@@ -57,6 +57,88 @@ final class ResourceGovernorCaptureExclusionTests: XCTestCase {
                 disposition: .admitWithReducedConcurrency))
     }
 
+    func testLargeHostDefersHeavyMLXAboveLiveCapDuringCaptureAndAdmitsCompact() {
+        let heavyBytes: UInt64 = 20_418_621_150
+        let balancedBytes: UInt64 = 5_977_427_298
+        let compactBytes: UInt64 = 3_030_000_000
+
+        for bytes in [balancedBytes, heavyBytes] {
+            XCTAssertEqual(
+                policy.evaluate(
+                    request: captureRequest(
+                        workloadClass: .liveInteractive,
+                        kind: .languageInference,
+                        operation: .execute,
+                        requestedFootprintBytes: bytes),
+                    snapshot: captureSnapshot(
+                        captureState: .active,
+                        memoryTier: .large,
+                        residentModels: [
+                            captureResident(.liveSpeech, isIdle: false),
+                            captureResident(.speakerDiarization, isIdle: false)
+                        ])
+                ).disposition,
+                .defer(until: .captureStops))
+        }
+
+        XCTAssertEqual(
+            policy.evaluate(
+                request: captureRequest(
+                    workloadClass: .liveInteractive,
+                    kind: .languageInference,
+                    operation: .execute,
+                    requestedFootprintBytes: compactBytes),
+                snapshot: captureSnapshot(
+                    captureState: .active,
+                    memoryTier: .large,
+                    residentModels: [
+                        captureResident(.liveSpeech, isIdle: false),
+                        captureResident(.speakerDiarization, isIdle: false)
+                    ])
+            ).disposition,
+            .admitNow)
+    }
+
+    func testStartingCaptureEvictsIdleHeavyMLXWithoutQualitySpeechOnLargeHost() {
+        let evictions = policy.evaluate(
+            request: captureRequest(
+                workloadClass: .maintenance,
+                kind: .uiProjection,
+                operation: .release),
+            snapshot: captureSnapshot(
+                captureState: .starting,
+                memoryTier: .large,
+                residentModels: [
+                    captureResident(
+                        .languageIntelligence,
+                        measuredFootprintBytes: 20_418_621_150,
+                        isIdle: true)
+                ])
+        ).evictIdleModels
+
+        XCTAssertEqual(evictions, [.languageIntelligence])
+    }
+
+    func testStartingCaptureKeepsCompactIdleMLXWhenNominal() {
+        let evictions = policy.evaluate(
+            request: captureRequest(
+                workloadClass: .maintenance,
+                kind: .uiProjection,
+                operation: .release),
+            snapshot: captureSnapshot(
+                captureState: .starting,
+                memoryTier: .large,
+                residentModels: [
+                    captureResident(
+                        .languageIntelligence,
+                        measuredFootprintBytes: 3_030_000_000,
+                        isIdle: true)
+                ])
+        ).evictIdleModels
+
+        XCTAssertTrue(evictions.isEmpty)
+    }
+
     func testProtectedCaptureReleaseEvictsIdleHeavyPairOnUnknownHost() {
         XCTAssertEqual(
             policy.evaluate(
@@ -79,14 +161,16 @@ final class ResourceGovernorCaptureExclusionTests: XCTestCase {
 private func captureRequest(
     workloadClass: ResourceWorkloadClass,
     kind: ResourceWorkloadKind,
-    operation: ResourceWorkloadOperation
+    operation: ResourceWorkloadOperation,
+    requestedFootprintBytes: UInt64? = nil
 ) -> ResourceGovernorRequest {
     ResourceGovernorRequest(
         descriptor: ResourceWorkloadDescriptor(
             workloadClass: workloadClass,
             kind: kind,
             operation: operation),
-        phase: .admission)
+        phase: .admission,
+        requestedFootprintBytes: requestedFootprintBytes)
 }
 
 private func captureSnapshot(
@@ -111,10 +195,11 @@ private func captureSnapshot(
 
 private func captureResident(
     _ family: ResourceModelFamily,
+    measuredFootprintBytes: UInt64? = nil,
     isIdle: Bool = true
 ) -> ResourceResidentModel {
     ResourceResidentModel(
         family: family,
-        measuredFootprintBytes: nil,
+        measuredFootprintBytes: measuredFootprintBytes,
         isIdle: isIdle)
 }

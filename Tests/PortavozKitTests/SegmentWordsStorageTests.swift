@@ -327,6 +327,32 @@ final class SegmentWordsStorageTests: XCTestCase {
         XCTAssertEqual(stats.totalBytes, 1_500 * (21 + 12 * 11))
     }
 
+    func testDirectSaveReadsStoredSegmentsInBatches() async throws {
+        let store = try MeetingStore.inMemory()
+        let meeting = Meeting(title: "Long", startedAt: Date())
+        try await store.save(meeting)
+        let segments = (0..<501).map { index in
+            TranscriptSegment(
+                meetingID: meeting.id, channel: .system, text: "Segment \(index)",
+                startTime: Double(index), endTime: Double(index) + 1)
+        }
+        try await store.save(segments)
+        let created = Date(timeIntervalSince1970: 1_700_000_000)
+        try await store.database.write { db in
+            _ = try SegmentRecord.updateAll(db, Column("createdAt").set(to: created))
+        }
+
+        let reads = try await SQLReadStatementCounter.measure(store.database) {
+            try await store.save(segments)
+        }.readStatements
+
+        XCTAssertEqual(reads, 2, "501 segments are two batches")
+        let kept = try await store.database.read { db in
+            try SegmentRecord.filter(Column("createdAt") == created).fetchCount(db)
+        }
+        XCTAssertEqual(kept, 501)
+    }
+
     func testTrimAndTombstonedDirectSaveLeaveNoWordsForCutOrRetiredSpeech() async throws {
         let store = try MeetingStore.inMemory()
         let start = Date(timeIntervalSince1970: 1_000)

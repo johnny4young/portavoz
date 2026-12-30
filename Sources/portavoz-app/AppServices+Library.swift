@@ -20,7 +20,7 @@ extension AppServices: LibraryModelClient {
         let store = store
         return makeApplicationLibraryStream(
             meetings: store.observeLibraryMeetings(),
-            openItems: store.observeLibraryOpenItems(),
+            openItems: store.observeLibraryOpenItems(limit: TodayPickUp.openItemReadLimit),
             trash: store.observeLibraryTrash(),
             storeVoiceColumns: { ids in
                 // The store bounds each write; chunks let a closed library stop early.
@@ -42,43 +42,15 @@ extension AppServices: LibraryModelClient {
         } else {
             allowSemantic = true
         }
-        return AsyncThrowingStream(bufferingPolicy: .bufferingNewest(1)) { continuation in
-            let task = Task {
-                let semanticTask = Task {
-                    guard allowSemantic else { return [LibrarySearchHit]() }
-                    guard let hits = try? await semanticSearch.search(query) else {
-                        return []
-                    }
-                    return hits.map(makeApplicationSearchHit)
-                }
-                defer { semanticTask.cancel() }
-                do {
-                    var semanticHits: [LibrarySearchHit]?
-                    for try await lexical in lexicalStream {
-                        let lexicalHits = lexical.map(makeApplicationSearchHit)
-                        continuation.yield(lexicalHits)
-                        if semanticHits == nil {
-                            semanticHits = await semanticTask.value
-                        }
-                        continuation.yield(fuseLibrarySearch(
-                            lexical: lexicalHits,
-                            semantic: semanticHits ?? [],
-                            limit: 20))
-                    }
-                    continuation.finish()
-                } catch is CancellationError {
-                    continuation.finish()
-                } catch {
-                    continuation.finish(throwing: error)
-                }
-            }
-            continuation.onTermination = { _ in task.cancel() }
+        return makeApplicationLibrarySearchStream(lexical: lexicalStream) {
+            guard allowSemantic else { return [] }
+            return (try? await semanticSearch.search(query)) ?? []
         }
     }
 
     func renameLibraryMeeting(_ meeting: Meeting) async throws {
         defer { requestSearchReconciliation() }
-        try await store.save(meeting)
+        try await store.renameMeeting(meeting.id, title: meeting.title)
     }
 
     func setLibraryActionItem(_ id: UUID, done: Bool) async throws {
@@ -101,6 +73,7 @@ extension AppServices: LibraryModelClient {
             throw AudioImportQueueError.busy
         }
         audioImports.start()
+        kickPostCaptureProcessing()
     }
 
     func purgeLibraryMeeting(_ entry: LibraryTrashItem) async throws {
@@ -180,7 +153,7 @@ extension AppServices: LibraryModelClient {
     }
 
     func pendingLibraryAutomations() async -> Int {
-        (try? await loadSkillOfferReview())?.offers.count ?? 0
+        (try? await loadSkillOfferReview())?.totalCount ?? 0
     }
 
     func librarySpeakerRenameContext(
@@ -202,12 +175,9 @@ extension AppServices: LibraryModelClient {
         if let fixture = TodaySpeakerRenameFixture.sources() {
             (calendarNames, rememberedNames) = (fixture.calendar, fixture.remembered)
         } else {
-            let meetingDate = detail?.meeting.startedAt
-            if let meetingDate, !usesTemporaryMeetingStore, CalendarAttendeeSource.hasAccess {
-                calendarNames = await CalendarAttendeeSource().attendees(around: meetingDate)
-            } else {
-                calendarNames = []
-            }
+            calendarNames = if let startedAt = detail?.meeting.startedAt {
+                await automaticNameCandidates.candidates(for: meetingID, around: startedAt).names
+            } else { [] }
             rememberedNames = usesTemporaryMeetingStore
                 ? []
                 : ((try? voiceGallery.voices().map(\.name)) ?? [])
@@ -359,6 +329,35 @@ private func makeApplicationTrashItem(
     _ item: MeetingStore.DeletedMeeting
 ) -> LibraryTrashItem {
     LibraryTrashItem(meeting: item.meeting, deletedAt: item.deletedAt)
+}
+
+/// Yields exact hits first, then the same hits fused with one semantic pass.
+/// The pass is a child task: ending the stream cancels it with its query.
+func makeApplicationLibrarySearchStream(
+    lexical: AsyncThrowingStream<[SearchHit], Error>,
+    semantic: @escaping @Sendable () async -> [SearchHit]
+) -> AsyncThrowingStream<[LibrarySearchHit], Error> {
+    AsyncThrowingStream(bufferingPolicy: .bufferingNewest(1)) { continuation in
+        let task = Task {
+            async let semanticHits = semantic().map(makeApplicationSearchHit)
+            do {
+                for try await hits in lexical {
+                    let lexicalHits = hits.map(makeApplicationSearchHit)
+                    continuation.yield(lexicalHits)
+                    continuation.yield(fuseLibrarySearch(
+                        lexical: lexicalHits,
+                        semantic: await semanticHits,
+                        limit: 20))
+                }
+                continuation.finish()
+            } catch is CancellationError {
+                continuation.finish()
+            } catch {
+                continuation.finish(throwing: error)
+            }
+        }
+        continuation.onTermination = { _ in task.cancel() }
+    }
 }
 
 private func makeApplicationSearchHit(_ hit: SearchHit) -> LibrarySearchHit {

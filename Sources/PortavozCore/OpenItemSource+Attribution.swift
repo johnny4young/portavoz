@@ -67,10 +67,13 @@ public extension OpenItemSource {
         case nil:
             owner = proposedVoice?.personID == nil ? nil : proposedVoice
         }
+        let proposedOwner: Voice? = confirmation == nil ? proposedVoice : nil
         return OpenItemSource(
             saidBy: saidBy,
             time: saidBy == nil ? nil : line.map { max(0, $0.start) },
             owner: owner,
-            dueAt: confirmation?.dueAt)
+            proposedOwner: proposedOwner,
+            dueAt: confirmation?.dueAt,
+            isConfirmed: confirmation != nil)
     }
 }

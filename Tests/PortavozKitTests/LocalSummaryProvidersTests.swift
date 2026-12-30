@@ -43,6 +43,20 @@ final class LocalSummaryProvidersTests: XCTestCase {
         XCTAssertTrue(recommendation.reasons.contains(.builtInEligible))
     }
 
+    func testACloudModelIsNeverRecommendedOrOffered() {
+        let cloud = LocalSummaryModel(name: "gemma4:cloud", parameterSize: "", bytes: 0, isRemote: true)
+        let withLocal = LocalOllamaAvailability.running(models: [cloud, model("llama3.2:latest")])
+        XCTAssertEqual(withLocal.localModels.map(\.name), ["llama3.2:latest"])
+        XCTAssertEqual(
+            LocalSummaryProviderPolicy.recommendation(for: profile(ollama: withLocal)).selection,
+            LocalSummaryProviderSelection(engine: .ollama, ollamaModel: "llama3.2:latest"))
+
+        let onlyCloud = LocalSummaryProviderPolicy.recommendation(
+            for: profile(ollama: .running(models: [cloud])))
+        XCTAssertEqual(onlyCloud.selection, LocalSummaryProviderSelection(engine: .mlx))
+        XCTAssertTrue(onlyCloud.reasons.contains(.ollamaHasNoEligibleModel))
+    }
+
     func testBlankOllamaModelCannotBecomeAConfiguredProvider() {
         let recommendation = LocalSummaryProviderPolicy.recommendation(for: profile(
             ollama: .running(models: [model("  ")])))
@@ -148,15 +162,60 @@ final class LocalSummaryProvidersTests: XCTestCase {
         XCTAssertEqual(snapshot.saveCount, 0)
     }
 
+    func testBuiltInDiskCheckUsesRequiredModelFootprintAndDistinguishesUnknownFromZero() {
+        let insufficient = LocalSummaryProviderPolicy.recommendation(for: LocalSummaryProviderProfile(
+            memoryGB: 16,
+            freeDiskGB: 4,
+            requiredBuiltInDiskGB: 7,
+            appleOnDeviceAvailable: false,
+            ollama: .unavailable))
+        XCTAssertNil(insufficient.selection)
+        XCTAssertEqual(insufficient.headline, .unavailable)
+
+        let sufficient = LocalSummaryProviderPolicy.recommendation(for: LocalSummaryProviderProfile(
+            memoryGB: 16,
+            freeDiskGB: 8,
+            requiredBuiltInDiskGB: 7,
+            appleOnDeviceAvailable: false,
+            ollama: .unavailable))
+        XCTAssertEqual(sufficient.selection?.engine, .mlx)
+
+        let zeroFreeDisk = LocalSummaryProviderPolicy.recommendation(for: LocalSummaryProviderProfile(
+            memoryGB: 16,
+            freeDiskGB: 0,
+            requiredBuiltInDiskGB: 7,
+            appleOnDeviceAvailable: false,
+            ollama: .unavailable))
+        XCTAssertNil(zeroFreeDisk.selection)
+
+        let unknownFreeDisk = LocalSummaryProviderPolicy.recommendation(for: LocalSummaryProviderProfile(
+            memoryGB: 16,
+            freeDiskGB: nil,
+            requiredBuiltInDiskGB: 7,
+            appleOnDeviceAvailable: false,
+            ollama: .unavailable))
+        XCTAssertEqual(unknownFreeDisk.selection?.engine, .mlx)
+
+        let alreadyInstalled = LocalSummaryProviderPolicy.recommendation(for: LocalSummaryProviderProfile(
+            memoryGB: 16,
+            freeDiskGB: 1,
+            requiredBuiltInDiskGB: 0,
+            appleOnDeviceAvailable: false,
+            ollama: .unavailable))
+        XCTAssertEqual(alreadyInstalled.selection?.engine, .mlx)
+    }
+
     private func profile(
         memoryGB: Int = 16,
-        freeDiskGB: Int = 100,
+        freeDiskGB: Int? = 100,
+        requiredBuiltInDiskGB: Int = 4,
         apple: Bool = false,
         ollama: LocalOllamaAvailability = .unavailable
     ) -> LocalSummaryProviderProfile {
         LocalSummaryProviderProfile(
             memoryGB: memoryGB,
             freeDiskGB: freeDiskGB,
+            requiredBuiltInDiskGB: requiredBuiltInDiskGB,
             appleOnDeviceAvailable: apple,
             ollama: ollama)
     }

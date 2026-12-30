@@ -181,9 +181,13 @@ final class CloudMeetingSyncLifecycleTests: XCTestCase {
         _ = try await fixture.transportStore.stage(
             envelope,
             at: Date(timeIntervalSince1970: 1_784_340_000))
+        let enabledExposure = await fixture.lifecycle.exposure()
 
         let paused = await fixture.lifecycle.pause()
         let pausedSnapshot = await fixture.transportStore.currentSnapshot()
+        let pausedExposure = await fixture.lifecycle.exposure()
+        XCTAssertEqual(enabledExposure, .everyMeeting)
+        XCTAssertEqual(pausedExposure, .meetings([envelope.meetingID]))
         XCTAssertEqual(paused.phase, .localOnly)
         XCTAssertEqual(pausedSnapshot.attempts.map(\.meetingID), [envelope.meetingID])
 

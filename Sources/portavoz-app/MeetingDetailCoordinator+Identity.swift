@@ -94,41 +94,29 @@ extension MeetingDetailCoordinator {
     }
 
     var calendarLinkValues: MeetingDetailCalendarLinkValues {
-        MeetingDetailCalendarLinkValues(
-            linkedEventID: model.state.calendarLink.linkedEventID,
-            linkedEventTitle: model.state.calendarLink.linkedEventTitle,
-            canLink: model.state.calendarLink.canLink,
-            nearbyEvents: model.state.calendarLink.nearbyEvents,
-            isLoading: model.state.calendarLink.isLoadingNearby,
-            isUpdating: model.state.calendarLink.isUpdating,
-            isPresented: flow.isCalendarPickerPresented)
+        MeetingDetailCalendarLinkValues(state: model.state.calendarLink, isPresented: flow.isCalendarPickerPresented)
     }
 
     var calendarLinkActions: MeetingDetailCalendarLinkActions {
         MeetingDetailCalendarLinkActions(
-            setPresented: { self.flow.isCalendarPickerPresented = $0 },
-            requestPicker: requestCalendarLinkPicker,
-            select: selectCalendarEvent,
-            unlink: unlinkCalendarEvent)
+            open: openCalendarPicker,
+            close: { self.flow.isCalendarPickerPresented = false },
+            link: linkCalendarEvent)
     }
 
-    func requestCalendarLinkPicker() {
-        Task { @MainActor in
+    func openCalendarPicker() {
+        flow.isCalendarPickerPresented = true
+        Task {
             await model.loadNearbyCalendarEvents()
+            let link = model.state.calendarLink.link
+            if !link.canLink, link.eventID == nil { flow.isCalendarPickerPresented = false }
         }
     }
 
-    func selectCalendarEvent(_ event: UpcomingEvent) {
-        Task { @MainActor in
-            if case .operationFailed(let message) = await model.updateCalendarLink(to: event) {
-                flow.alert = .failure(message)
-            }
-        }
-    }
-
-    func unlinkCalendarEvent() {
-        Task { @MainActor in
-            if case .operationFailed(let message) = await model.updateCalendarLink(to: nil) {
+    func linkCalendarEvent(_ event: UpcomingEvent?) {
+        flow.isCalendarPickerPresented = false
+        Task {
+            if case .operationFailed(let message) = await model.linkCalendarEvent(event) {
                 flow.alert = .failure(message)
             }
         }

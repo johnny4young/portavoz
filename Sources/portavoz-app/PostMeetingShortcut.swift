@@ -8,11 +8,15 @@ import Foundation
 enum PostMeetingShortcut {
     static let defaultsKey = "postMeetingShortcutName"
 
-    /// Fire-and-forget: never blocks the post-meeting pipeline.
-    static func runIfConfigured(markdown: String) {
+    static var configuredName: String? {
         let name = (UserDefaults.standard.string(forKey: defaultsKey) ?? "")
             .trimmingCharacters(in: .whitespaces)
-        guard !name.isEmpty else { return }
+        return name.isEmpty ? nil : name
+    }
+
+    /// Fire-and-forget: never blocks the post-meeting pipeline.
+    static func runIfConfigured(markdown: String) {
+        guard let name = configuredName else { return }
         run(
             shortcutName: name,
             markdown: markdown,

@@ -171,6 +171,19 @@ final class EnhanceMeetingNotesUseCaseTests: XCTestCase {
         XCTAssertEqual(standalone.map(\.metricsJSON), [#"{"failureCategory":"unknown"}"#])
     }
 
+    func testARefusedModelShowsItsOwnReason() async {
+        let fixture = Fixture()
+        let refusal = SpeakerNamingDeferral(postCaptureRetryDelay: nil)
+        let useCase = EnhanceMeetingNotes(
+            store: EnhancedNotesStoreSpy(contextItems: [fixture.note]),
+            preferences: EnhancementPreferencesStub(),
+            providers: EnhancementResolverSpy(
+                resolution: .available(EnhancementProviderSpy(markdown: "# never", refusal: refusal))))
+        let result = await useCase.execute(fixture.request)
+        XCTAssertEqual(
+            result, .generationFailed(.resourcesUnavailable(message: refusal.localizedDescription)))
+    }
+
     func testCancellationRecordsCancelledRunNotFailure() async {
         let fixture = Fixture()
         let store = EnhancedNotesStoreSpy(contextItems: [fixture.note])
@@ -312,10 +325,15 @@ private actor EnhancementProviderSpy: SummaryRegenerationProvider {
     private let markdown: String
     private let summarizeFails: Bool
     private let summarizeCancels: Bool
+    private let refusal: SpeakerNamingDeferral?
     private var requests: [SummaryRequest] = []
 
-    init(markdown: String, summarizeFails: Bool = false, summarizeCancels: Bool = false) {
+    init(
+        markdown: String, summarizeFails: Bool = false, summarizeCancels: Bool = false,
+        refusal: SpeakerNamingDeferral? = nil
+    ) {
         self.markdown = markdown
+        self.refusal = refusal
         self.summarizeFails = summarizeFails
         self.summarizeCancels = summarizeCancels
     }
@@ -323,6 +341,7 @@ private actor EnhancementProviderSpy: SummaryRegenerationProvider {
     func summarize(_ request: SummaryRequest) throws -> SummaryDraft {
         requests.append(request)
         if summarizeCancels { throw CancellationError() }
+        if let refusal { throw refusal }
         if summarizeFails { throw Failure() }
         return SummaryDraft(
             meetingID: request.meetingID,

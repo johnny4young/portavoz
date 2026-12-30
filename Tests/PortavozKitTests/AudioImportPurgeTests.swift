@@ -65,7 +65,7 @@ final class AudioImportPurgeTests: XCTestCase {
         let hold = AsyncStream<Void>.makeStream()
         let files = HeldImportAcquisition(native: fixture.files, hold: hold.stream, didCopy: { copied.fulfill() })
         let worker = ProcessAudioImports(store: fixture.store, files: files,
-                                         makeProcessor: { ImportQueueProcessor() }, summaries: ImportQueueSummary())
+                                         makeProcessor: { ImportQueueProcessor() }, summaries: NoImportSummary())
         let task = Task { try await worker.execute(.init()) }
         defer { hold.continuation.finish(); task.cancel() }
         await fulfillment(of: [copied], timeout: 5)

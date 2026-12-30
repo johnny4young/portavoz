@@ -8,6 +8,8 @@ extension AppServices {
     struct MLXRuntimeLoad {
         let generation: UUID
         let directoryKey: String
+        var workloadClass: ResourceWorkloadClass
+        let sizeBytes: UInt64?
         let ticket: ResourceModelLoadTicket
         let task: Task<ModelStore.ModelLease?, Error>
     }
@@ -15,6 +17,14 @@ extension AppServices {
     struct MLXRuntimeLease {
         let directoryKey: String
         fileprivate let residency: ResourceModelUseLease
+    }
+
+    /// Lets critical pressure refuse a job that will run again, but only until
+    /// its first pass has the model: refusing a later one loses finished work.
+    @MainActor
+    final class MLXFirstLoadPressureGate {
+        private(set) var isArmed = true
+        func disarm() { isArmed = false }
     }
 
     enum MLXRuntimeError: Error {
@@ -30,13 +40,14 @@ extension AppServices {
         modelDirectory: URL,
         modelID: String? = nil,
         priority: IntelligenceScheduler.Priority = .interactive,
-        workloadClass: ResourceWorkloadClass = .userInitiated
+        workloadClass: ResourceWorkloadClass = .userInitiated,
+        retriesLater: Bool = false
     ) -> MLXSummaryProvider {
         MLXSummaryProvider(
             modelDirectory: modelDirectory,
             modelID: modelID ?? selectedMLXDescriptor.id,
             priority: priority,
-            runtime: mlxRuntimeClient(workloadClass: workloadClass))
+            runtime: mlxRuntimeClient(workloadClass: workloadClass, retriesLater: retriesLater))
     }
 
     /// Reuses the exact process-owned MLX runtime and residency policy for
@@ -56,12 +67,13 @@ extension AppServices {
     /// Reuses the single process-owned MLX runtime for Apuntador live answers.
     func makeMLXCompanionAnswerer(
         modelDirectory: URL,
+        modelID: String,
         priority: IntelligenceScheduler.Priority = .interactive,
         workloadClass: ResourceWorkloadClass = .liveInteractive
     ) -> MLXCompanionAnswerer {
         MLXCompanionAnswerer(
             modelDirectory: modelDirectory,
-            modelID: selectedMLXDescriptor.id,
+            modelID: modelID,
             priority: priority,
             runtime: mlxRuntimeClient(workloadClass: workloadClass))
     }
@@ -70,25 +82,32 @@ extension AppServices {
     func makeMLXSpeakerNamer(
         modelDirectory: URL,
         priority: IntelligenceScheduler.Priority = .interactive,
-        workloadClass: ResourceWorkloadClass = .userInitiated
+        workloadClass: ResourceWorkloadClass = .userInitiated,
+        retriesLater: Bool = false
     ) -> MLXSpeakerNamer {
         MLXSpeakerNamer(
             modelDirectory: modelDirectory,
             priority: priority,
-            runtime: mlxRuntimeClient(workloadClass: workloadClass))
+            runtime: mlxRuntimeClient(workloadClass: workloadClass, retriesLater: retriesLater))
     }
 
     /// The one client every MLX feature receives; generation tuning travels
     /// with each call so summary sampling never leaks into other features.
-    private func mlxRuntimeClient(workloadClass: ResourceWorkloadClass) -> AppMLXSummaryRuntimeClient {
-        AppMLXSummaryRuntimeClient { [weak self] system, user, directory, tuning in
+    /// `retriesLater` is true only for durable work that critical pressure may refuse.
+    private func mlxRuntimeClient(
+        workloadClass: ResourceWorkloadClass,
+        retriesLater: Bool = false
+    ) -> AppMLXSummaryRuntimeClient {
+        let pressureGate = retriesLater ? MLXFirstLoadPressureGate() : nil
+        return AppMLXSummaryRuntimeClient { [weak self] system, user, directory, tuning in
             guard let self else { throw MLXRuntimeError.servicesUnavailable }
             return try await self.respondWithMLXRuntime(
                 system: system,
                 user: user,
                 directory: directory,
                 tuning: tuning,
-                workloadClass: workloadClass)
+                workloadClass: workloadClass,
+                pressureGate: pressureGate)
         }
     }
 
@@ -99,11 +118,13 @@ extension AppServices {
         user: String,
         directory: URL,
         tuning: MLXGenerationTuning,
-        workloadClass: ResourceWorkloadClass
+        workloadClass: ResourceWorkloadClass,
+        pressureGate: MLXFirstLoadPressureGate?
     ) async throws -> String {
         let lease = try await acquireMLXRuntime(
             directory: directory,
-            workloadClass: workloadClass)
+            workloadClass: workloadClass,
+            pressureGate: pressureGate)
         do {
             try Task.checkCancellation()
             let response = try await mlxSummaryRuntime.respondPrepared(
@@ -123,24 +144,65 @@ extension AppServices {
 
     func acquireMLXRuntime(
         directory: URL,
-        workloadClass: ResourceWorkloadClass
+        workloadClass: ResourceWorkloadClass,
+        pressureGate: MLXFirstLoadPressureGate? = nil
     ) async throws -> MLXRuntimeLease {
         modelIdleReleaseScheduler.cancel(.language)
-        // An accepted release cannot be revoked; wait for it and load cold.
-        if let release = mlxRuntimeRelease {
-            _ = await release.value
-            try Task.checkCancellation()
+        do {
+            let lease = try await admittedMLXRuntime(
+                directory: directory,
+                workloadClass: workloadClass,
+                heedsHostPressure: pressureGate?.isArmed ?? false)
+            pressureGate?.disarm()
+            return lease
+        } catch {
+            // A refused request must not leave another model without its deadline.
+            if mlxRuntimeDirectoryKey != nil { scheduleMLXRelease() }
+            throw error
         }
+    }
+
+    private func admittedMLXRuntime(
+        directory: URL,
+        workloadClass: ResourceWorkloadClass,
+        heedsHostPressure: Bool
+    ) async throws -> MLXRuntimeLease {
         let directoryKey = Self.mlxDirectoryKey(directory)
+        // Weights in memory keep the size read at load: an inference never hashes a model.
+        let isResident = mlxRuntimeDirectoryKey == directoryKey
+        let descriptor = isResident
+            ? nil : await mlxDescriptorLookup(directoryKey, modelStore)
+        let sizeBytes = isResident
+            ? modelResidencyLedger.record(for: .languageIntelligence).measuredFootprintBytes
+            : descriptor.map { UInt64($0.totalSizeBytes) }
+        // Capture also gates resident weights: running a heavy model starves
+        // the recording as much as loading it.
+        if !isResident || resourceCaptureState.current != .inactive {
+            try await admitModelRuntimeLoad(
+                .languageIntelligence, operation: isResident ? .execute : .load,
+                workloadClass: workloadClass, requestedFootprintBytes: sizeBytes,
+                heedsHostPressure: heedsHostPressure)
+        }
+        try await waitForOtherMLXModel(than: directoryKey)
+        // An accepted release cannot be revoked; wait for it and load cold.
+        // Nothing may suspend between this wait and the claim below.
+        while let release = mlxRuntimeRelease { _ = await release.value }
+        try Task.checkCancellation()
         if let runtime = try residentMLXRuntime(directoryKey: directoryKey) {
             return runtime
         }
-        try await admitModelRuntimeLoad(.languageIntelligence)
+        if isResident {
+            // Released meanwhile: judge it again, now as a load.
+            return try await admittedMLXRuntime(
+                directory: directory, workloadClass: workloadClass, heedsHostPressure: heedsHostPressure)
+        }
 
         if let active = mlxRuntimeLoad {
             guard active.directoryKey == directoryKey else {
                 throw MLXRuntimeError.modelInUse
             }
+            // A capture must not discard a load someone is waiting for live.
+            if workloadClass != .postCapture { mlxRuntimeLoad?.workloadClass = workloadClass }
             return try await finishMLXRuntimeLoad(active)
         }
         if mlxRuntimeDirectoryKey != nil,
@@ -149,34 +211,53 @@ extension AppServices {
         }
 
         guard let ticket = try await beginAdmittedModelRuntimeLoad(
-            .languageIntelligence
+            .languageIntelligence, workloadClass: workloadClass, requestedFootprintBytes: sizeBytes,
+            heedsHostPressure: heedsHostPressure
         ) else {
             throw MLXRuntimeError.inconsistentResidency
         }
+        let load = MLXRuntimeLoad(
+            generation: UUID(),
+            directoryKey: directoryKey,
+            workloadClass: workloadClass,
+            sizeBytes: sizeBytes,
+            ticket: ticket,
+            task: prepareMLXRuntime(descriptor, at: directory, workloadClass: workloadClass))
+        mlxRuntimeLoad = load
+        return try await finishMLXRuntimeLoad(load)
+    }
+
+    private func prepareMLXRuntime(
+        _ descriptor: ModelDescriptor?,
+        at directory: URL,
+        workloadClass: ResourceWorkloadClass
+    ) -> Task<ModelStore.ModelLease?, Error> {
         let telemetry = workloadTelemetry
         let runtime = mlxSummaryRuntime
         let store = modelStore
-        let task = Task<ModelStore.ModelLease?, Error> {
-            let installationLease = try await Self.acquireMLXModelLease(
-                for: directory,
-                directoryKey: directoryKey,
-                in: store)
+        return Task<ModelStore.ModelLease?, Error> {
+            var installationLease: ModelStore.ModelLease?
+            if let descriptor { installationLease = try await store.lease(descriptor) }
+            let source = installationLease?.directory ?? directory
             try await telemetry.measure(ResourceWorkloadDescriptor(
                 workloadClass: workloadClass,
                 kind: .languageInference,
                 operation: .load)
             ) {
-                try await runtime.prepare(installationLease?.directory ?? directory)
+                try await runtime.prepare(source)
             }
             return installationLease
         }
-        let load = MLXRuntimeLoad(
-            generation: UUID(),
-            directoryKey: directoryKey,
-            ticket: ticket,
-            task: task)
-        mlxRuntimeLoad = load
-        return try await finishMLXRuntimeLoad(load)
+    }
+
+    /// The capture model differs from the summary one, so a request can arrive
+    /// while the other still finishes an inference; it queues instead of failing.
+    private func waitForOtherMLXModel(than directoryKey: String) async throws {
+        let deadline = ContinuousClock.now + mlxHandoverTimeout
+        while let holder = mlxRuntimeLoad?.directoryKey ?? mlxRuntimeDirectoryKey,
+              holder != directoryKey, !(await releaseMLXRuntime()), ContinuousClock.now < deadline {
+            try await Task.sleep(for: .milliseconds(200))
+        }
     }
 
     @discardableResult
@@ -234,7 +315,9 @@ extension AppServices {
                 else { throw CancellationError() }
                 return runtime
             }
-            try await admitModelRuntimeLoad(.languageIntelligence)
+            try await admitModelRuntimeLoad(
+                .languageIntelligence, workloadClass: mlxRuntimeLoad?.workloadClass ?? load.workloadClass,
+                requestedFootprintBytes: load.sizeBytes)
             guard mlxRuntimeLoad?.generation == load.generation else {
                 guard let runtime = try residentMLXRuntime(
                     directoryKey: load.directoryKey)
@@ -243,7 +326,7 @@ extension AppServices {
             }
             guard modelResidencyLedger.finishLoad(
                 load.ticket,
-                measuredFootprintBytes: nil)
+                measuredFootprintBytes: load.sizeBytes)
             else {
                 mlxRuntimeLoad = nil
                 mlxModelLease = nil
@@ -272,16 +355,16 @@ extension AppServices {
         }
     }
 
-    nonisolated private static func acquireMLXModelLease(
-        for directory: URL,
+    nonisolated static func installedMLXDescriptor(
         directoryKey: String,
         in store: ModelStore
-    ) async throws -> ModelStore.ModelLease? {
+    ) async -> ModelDescriptor? {
         for descriptor in ModelCatalog.all where descriptor.tasks.contains(.summarization) {
-            guard let installed = await store.verifiedInstallation(descriptor),
-                  mlxDirectoryKey(installed.directory) == directoryKey
+            // Compared first: verifying another model could hash gigabytes.
+            guard let expected = try? await store.directory(for: descriptor),
+                  mlxDirectoryKey(expected) == directoryKey
             else { continue }
-            return try await store.lease(descriptor)
+            return await store.verifiedInstallation(descriptor) == nil ? nil : descriptor
         }
         return nil
     }

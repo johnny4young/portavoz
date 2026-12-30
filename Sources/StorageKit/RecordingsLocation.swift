@@ -10,13 +10,18 @@ import Foundation
 /// hardened runtime but WITHOUT the sandbox, so a plain path keeps working
 /// across launches (protected folders like Desktop prompt once via TCC,
 /// with the usage strings in Info.plist).
-public struct RecordingsLocation: Sendable {
+public struct RecordingsLocation: Equatable, Sendable {
     public let defaultRoot: URL
     public let markerURL: URL
 
     public init(defaultRoot: URL, markerURL: URL) {
         self.defaultRoot = defaultRoot
         self.markerURL = markerURL
+    }
+
+    /// A root that also holds its own marker.
+    public init(root: URL) {
+        self.init(defaultRoot: root, markerURL: root.appendingPathComponent("recordings-root.txt"))
     }
 
     /// The location shared by app and CLI: the default root is the folder
@@ -26,27 +31,16 @@ public struct RecordingsLocation: Sendable {
     public static var shared: RecordingsLocation {
         if let override = ProcessInfo.processInfo.environment["PORTAVOZ_AUDIO_ROOT"],
             !override.isEmpty {
-            let root = URL(fileURLWithPath: override)
-            return RecordingsLocation(
-                defaultRoot: root,
-                markerURL: root.appendingPathComponent("recordings-root.txt"))
+            return RecordingsLocation(root: URL(fileURLWithPath: override))
         }
-        let support = MeetingStore.defaultDatabaseURL.deletingLastPathComponent()
-        return RecordingsLocation(
-            defaultRoot: support,
-            markerURL: support.appendingPathComponent("recordings-root.txt"))
+        return RecordingsLocation(root: MeetingStore.defaultDatabaseURL.deletingLastPathComponent())
     }
 
     /// The active root: the user's chosen folder, or the default. A stale
     /// marker (folder unplugged or deleted) falls back to the default
     /// instead of breaking every new recording.
     public func currentRoot() -> URL {
-        guard let url = configuredCustomRoot() else { return defaultRoot }
-        var isDirectory: ObjCBool = false
-        guard
-            FileManager.default.fileExists(atPath: url.path, isDirectory: &isDirectory),
-            isDirectory.boolValue
-        else { return defaultRoot }
+        guard let url = configuredCustomRoot(), Self.isReachable(url) else { return defaultRoot }
         return url
     }
 
@@ -66,13 +60,14 @@ public struct RecordingsLocation: Sendable {
     /// Non-nil when the user configured a custom folder in `markerURL` that is
     /// currently unavailable (for example an unplugged external volume).
     public func unavailableConfiguredRoot() -> URL? {
-        guard let configured = configuredCustomRoot() else { return nil }
+        guard let configured = configuredCustomRoot(), !Self.isReachable(configured) else { return nil }
+        return configured
+    }
+
+    private static func isReachable(_ root: URL) -> Bool {
         var isDirectory: ObjCBool = false
-        guard
-            FileManager.default.fileExists(atPath: configured.path, isDirectory: &isDirectory),
-            isDirectory.boolValue
-        else { return configured }
-        return nil
+        return FileManager.default.fileExists(atPath: root.path, isDirectory: &isDirectory)
+            && isDirectory.boolValue
     }
 
     /// Deduplicated active roots (`currentRoot` and `defaultRoot`) in lookup order.
@@ -129,11 +124,30 @@ public struct RecordingsLocation: Sendable {
         guard reservedDirectoryNames.isEmpty else {
             throw RecordingsMigrationError.recordingsInUse
         }
+        // Read once: `currentRoot()` would answer the default if the drive left meanwhile.
+        let origin = configuredCustomRoot() ?? defaultRoot
+        try requireReachableCustomRoot(origin)
         return try performMigration(
-            from: currentRoot(),
+            from: origin,
             to: destination ?? defaultRoot,
             commitRoot: { try setRoot(destination) },
             progress: progress)
+    }
+
+    /// The default root may not exist yet; a custom one that is missing was disconnected.
+    private func requireReachableCustomRoot(_ root: URL) throws {
+        guard root.standardizedFileURL.path != defaultRoot.standardizedFileURL.path,
+              !Self.isReachable(root) else { return }
+        throw RecordingsMigrationError.customRootUnavailable(root)
+    }
+
+    /// Returns to the default root without moving anything. Keeps the configured
+    /// root, and returns false, when that folder is reachable after all.
+    @discardableResult
+    public func forgetUnavailableRoot() throws -> Bool {
+        guard unavailableConfiguredRoot() != nil else { return false }
+        try setRoot(nil)
+        return true
     }
 
     /// Moves audio without changing the marker. Existing destinations are only
@@ -165,6 +179,8 @@ public struct RecordingsLocation: Sendable {
         let sourceAudio = origin.appendingPathComponent("Audio", isDirectory: true)
         let targetAudio = destination.appendingPathComponent("Audio", isDirectory: true)
         guard try prepareMigration(from: sourceAudio, to: targetAudio, using: manager) else {
+            // No audio also describes a drive that has just left.
+            try requireReachableCustomRoot(origin)
             try commitRoot()
             return 0
         }
@@ -342,6 +358,11 @@ public struct RecordingsLocation: Sendable {
 public enum RecordingsMigrationError: LocalizedError {
     case recordingsInUse
 
+    /// The previously configured custom folder is unavailable, so migrating to
+    /// any destination would silently drop recordings still on that volume.
+    /// `forgetUnavailableRoot` is the confirmed way out.
+    case customRootUnavailable(URL)
+
     /// A same-name destination is not proof of a completed copy.
     case conflictingDestination(at: URL)
 
@@ -357,6 +378,9 @@ public enum RecordingsMigrationError: LocalizedError {
         switch self {
         case .recordingsInUse:
             return "Recordings are still in use. Wait for recording to finish before changing the folder."
+        case .customRootUnavailable(let at):
+            return "Custom recordings folder is unavailable (\(at.path)). "
+                + "Reconnect it before moving recordings to a new folder."
         case .conflictingDestination(let at):
             return "A recording already exists with different or unverifiable contents in \(at.path). "
                 + "Both copies were preserved. Choose another folder or reconcile the copies before retrying."

@@ -109,6 +109,9 @@ struct MeetingDetailFlowActions {
         Int,
         TranscriptStructuralCorrectionOperation
     ) async -> String?
+    let loadMergePeers: @MainActor () async -> [MeetingMergeCandidateInput]
+    let loadMergePreflight: @MainActor (MeetingID) async -> Result<MeetingMergePreflightSummary, Error>
+    let confirmMerge: @MainActor (MeetingID) async -> String?
 }
 
 /// Presentation host for all Meeting Detail sheets, dialogs, alerts, and
@@ -206,6 +209,8 @@ struct MeetingDetailFlowHost<Content: View>: View {
             speakerRenameSheet
         case .rememberVoiceConsent:
             rememberVoiceConsentSheet
+        case .mergeMeeting:
+            mergeMeetingSheet
         }
     }
 
@@ -539,5 +544,17 @@ struct MeetingDetailFlowHost<Content: View>: View {
         Binding(
             get: { values.mirror != nil },
             set: { if !$0 { actions.dismissMirror() } })
+    }
+}
+
+private extension MeetingDetailFlowHost {
+    var mergeMeetingSheet: some View {
+        MeetingMergeSheet(
+            currentMeetingID: values.detail.meeting.id,
+            preselectedPeerID: flow.mergePreselectedPeerID,
+            loadPeers: actions.loadMergePeers,
+            loadPreflight: actions.loadMergePreflight,
+            confirmMerge: actions.confirmMerge,
+            dismiss: { flow.sheet = nil })
     }
 }

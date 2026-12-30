@@ -537,6 +537,7 @@ export function appFeatures(filename) {
   }
   if (lowered.startsWith('productionsyncqualification')) return new Set(['production-sync']);
   if (lowered === 'meetingdetailbreadcrumbbar.swift') return new Set(['meeting-chrome']);
+  if (['meetingmergeviews.swift', 'meetingdetailmodel+merge.swift'].includes(lowered)) return new Set(['meeting-chrome']);
   if (lowered === 'detailnavigationhistory.swift') return new Set(['meeting-chrome', 'window-navigation']);
   if (lowered === 'librarycommands.swift') return new Set(['library', 'window-navigation']);
   if (lowered === 'pvsegmentedcontrol.swift') {
@@ -551,6 +552,12 @@ export function appFeatures(filename) {
     return new Set(['background-work', 'main-shell', 'dictation', 'meeting-chrome', 'window-navigation']);
   }
   if (lowered === 'settingsview.swift') return new Set(['settings-navigation', 'dictation']);
+  if (new Set([
+    'meetingexecutivebriefview.swift',
+    'appservices+longsummaryuitestfixture.swift',
+  ]).has(lowered)) {
+    return new Set(['meeting-chrome', 'meeting-summary']);
+  }
   if (lowered === 'appservices+speakernameproposaluitestfixture.swift') {
     return new Set(['home', 'meeting-commitments', 'meeting-naming']);
   }

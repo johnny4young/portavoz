@@ -17,11 +17,11 @@ extension AppServices {
     /// ApplicationKit commands composed from the real local adapters.
     var meetingLifecycle: MeetingLifecycleUseCases { .init(store: store, acquisition: audioImportFiles) }
     var audioImportFiles: LocalAudioImportFiles {
-        .init(root: Self.audioRoot, fallbackRoot: RecordingsLocation.shared.defaultRoot)
+        .init(root: audioRoot, fallbackRoot: recordingsLocation.defaultRoot)
     }
     var meetingPurge: MeetingPurgeUseCases {
-        let root = Self.audioRoot
-        return .init(store: store, audioFiles: AppMeetingAudioFiles(),
+        let root = audioRoot
+        return .init(store: store, audioFiles: AppMeetingAudioFiles(location: recordingsLocation),
                      acquisition: LocalAudioImportFiles(root: root))
     }
     /// One resolver literal shared by every generation use case, so a new
@@ -31,6 +31,7 @@ extension AppServices {
             defaultEngine: summaryEngine,
             ollamaModel: ollamaModel,
             mlxModel: { [weak self] in await self?.installedMLXSummaryModel() },
+            captureMLXModel: { [weak self] in await self?.captureMLXModel() },
             mlxProvider: { [weak self] model, priority in
                 guard let self else {
                     return AppUnavailableSummaryProvider()
@@ -60,7 +61,7 @@ extension AppServices {
         let detail = event.detail.rawValue
         let category = event.category.rawValue
         let durationMs = event.durationMilliseconds
-        let level: OSLogType = event.category == .cancelled ? .info : .error
+        let level: OSLogType = event.category.outcome == .cancelled ? .info : .error
         summaryFailureLogger.log(
             level: level,
             """
@@ -145,15 +146,17 @@ extension AppServices {
         case .appleOnDevice:
             return nil
         case .ollama:
-            guard let ollamaModel, await OllamaService.isRunning() else { return nil }
+            guard let ollamaModel, await OllamaService.canRunLocally(ollamaModel) else { return nil }
             return OllamaService.companionAnswerer(
                 model: ollamaModel,
                 gateway: dataEgressGateway)
         case .mlx:
-            guard let directory = await installedMLXSummaryModel()?.directory
-            else { return nil }
+            // Same model and admission as `companionAnswersAvailable()` promises:
+            // the runtime alone judges a load, and moderate pressure passes.
+            guard let model = await installedLiveMLXSummaryModel() else { return nil }
             return makeMLXCompanionAnswerer(
-                modelDirectory: directory,
+                modelDirectory: model.directory,
+                modelID: model.descriptor.id,
                 priority: .interactive,
                 workloadClass: .liveInteractive)
         }
@@ -207,7 +210,8 @@ extension AppServices {
             !arguments.contains("-allow-live-summary-provider") {
             return nil
         }
-        guard await admitLiveLanguageInference() else { return nil }
+        let mlxModel = summaryEngine == .mlx ? await installedLiveMLXSummaryModel() : nil
+        guard await admitLiveLanguageInference(for: mlxModel?.descriptor) else { return nil }
 
         let request = SummaryRequest(
             meetingID: meetingID,
@@ -251,7 +255,7 @@ extension AppServices {
                 }
             }
         case .mlx:
-            guard let model = await installedMLXSummaryModel() else { return nil }
+            guard let model = mlxModel else { return nil }
             let provider = makeMLXSummaryProvider(
                 modelDirectory: model.directory,
                 modelID: model.descriptor.id,
@@ -302,7 +306,7 @@ func withLiveSummaryRefinementTimeout<Value: Sendable>(
 /// covers the current and default roots, and refuses while a configured
 /// custom root is unavailable so the tombstone stays in Recently deleted.
 private struct AppMeetingAudioFiles: MeetingAudioFiles {
-    var location: RecordingsLocation = .shared
+    let location: RecordingsLocation
 
     func removeAudioDirectory(_ relativePath: String) throws {
         try location.removeAudioDirectory(relativePath)
@@ -322,13 +326,26 @@ private struct AppSummaryRegenerationPreferences: SummaryRegenerationPreferences
 struct AppSummaryRegenerationProviderResolver: SummaryRegenerationProviderResolver {
     let defaultEngine: SummaryEngine
     let ollamaModel: String?
-    let mlxModel: @Sendable () async -> AppMLXSummaryModel?
+    var mlxModel: @Sendable () async -> AppMLXSummaryModel?
+    /// The model answers use while a recording limits its size, else nil.
+    var captureMLXModel: @Sendable () async -> AppMLXSummaryModel? = { nil }
     let mlxProvider: @MainActor @Sendable (
         _ model: AppMLXSummaryModel,
         _ priority: IntelligenceScheduler.Priority
     ) -> any SummaryProvider
     let foundationModelsCapability: FoundationModelsCapability
     let gateway: any DataEgressGateway
+
+    /// For work that cannot wait for a recording to end: while one is active, it
+    /// uses the model the recording allows.
+    var yieldingToCapture: Self {
+        var copy = self
+        copy.mlxModel = { [captureMLXModel, mlxModel] in
+            if let live = await captureMLXModel() { return live }
+            return await mlxModel()
+        }
+        return copy
+    }
 
     func resolve(
         override: SummaryEngine?
@@ -397,7 +414,7 @@ struct AppSummaryRegenerationProviderResolver: SummaryRegenerationProviderResolv
                 model: ollamaModel,
                 gateway: gateway))
         case .mlx:
-            guard let model = await mlxModel() else {
+            guard let model = await yieldingToCapture.mlxModel() else {
                 return .unavailable(.mlxModelNotDownloaded)
             }
             return .available(await mlxProvider(model.directory, .interactive))

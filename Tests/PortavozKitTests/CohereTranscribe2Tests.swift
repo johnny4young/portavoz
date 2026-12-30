@@ -183,4 +183,48 @@ final class CohereTranscribe2Tests: XCTestCase {
         XCTAssertEqual(fallback[0].endTime, 3.5, accuracy: 0.001)
         XCTAssertEqual(fallback[0].language, "en")
     }
+
+    func testCoveredTimingsBandedDPAnchorsCommonWordToTimedWindowAndHandlesLargeAndCJKInputs() {
+        let timings = [
+            TokenTiming(token: "▁the", tokenId: -1, startTime: 35.0, endTime: 35.2, confidence: 0.9),
+            TokenTiming(token: "▁launch", tokenId: -1, startTime: 35.2, endTime: 35.7, confidence: 0.9),
+            TokenTiming(token: "▁is", tokenId: -1, startTime: 35.7, endTime: 36.0, confidence: 0.9),
+            TokenTiming(token: "▁Friday.", tokenId: -1, startTime: 36.0, endTime: 37.0, confidence: 0.9)
+        ]
+        let text = "We discussed the roadmap. the launch is Friday."
+        let covered = CohereTranscribe2Engine.coveredTimings(text, timings: timings, audioDuration: 40.0)
+
+        XCTAssertEqual(covered.timings.count, 8)
+        XCTAssertEqual(covered.interpolatedIndices, Set([0, 1, 2, 3]))
+        XCTAssertEqual(covered.timings[4].startTime, 35.0, accuracy: 0.001)
+        XCTAssertLessThanOrEqual(covered.timings[3].endTime, 35.001)
+
+        // CJK per-character timings pass through unchanged.
+        let cjkTimings = [
+            TokenTiming(token: "▁日", tokenId: -1, startTime: 0.1, endTime: 0.2, confidence: 0.9),
+            TokenTiming(token: "▁本", tokenId: -1, startTime: 0.2, endTime: 0.3, confidence: 0.9),
+            TokenTiming(token: "▁語", tokenId: -1, startTime: 0.3, endTime: 0.4, confidence: 0.9)
+        ]
+        let cjk = CohereTranscribe2Engine.coveredTimings("日本語", timings: cjkTimings, audioDuration: 1.0)
+        XCTAssertEqual(cjk.timings.count, 3)
+        XCTAssertTrue(cjk.interpolatedIndices.isEmpty)
+
+        // Large transcript with small untimed prefix stays fast within banded DP cap.
+        let untimedPrefix = (0..<10).map { "pre\($0)" }
+        let timedWords = (0..<4_000).map { "w\($0)" }
+        let largeTimings = timedWords.enumerated().map { idx, word in
+            TokenTiming(
+                token: "▁" + word,
+                tokenId: -1,
+                startTime: 10.0 + Double(idx) * 0.1,
+                endTime: 10.0 + Double(idx + 1) * 0.1,
+                confidence: 0.9)
+        }
+        let large = CohereTranscribe2Engine.coveredTimings(
+            (untimedPrefix + timedWords).joined(separator: " "),
+            timings: largeTimings,
+            audioDuration: 500.0)
+        XCTAssertEqual(large.timings.count, 4_010)
+        XCTAssertEqual(large.interpolatedIndices, Set(0..<10))
+    }
 }

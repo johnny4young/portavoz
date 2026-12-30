@@ -2,7 +2,8 @@ import ApplicationKit
 import Foundation
 import XCTest
 
-extension ArchitectureDependencyTests {
+final class ArchitectureEvidenceAndSyncTests: ArchitectureDependencyTestCase {
+    private static var checkoutRoot: URL { repoRoot }
     func testTranscriptCorrectionCompositionStaysPureAndPolicyExplicit() throws {
         let content = try Self.contents(
             of: "Sources/ApplicationKit/MeetingTranscriptContent.swift")

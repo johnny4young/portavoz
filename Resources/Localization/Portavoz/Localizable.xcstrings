@@ -172,6 +172,16 @@
         }
       }
     },
+    "%@ needs your Portavoz Pro license verified online to resume.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ necesita verificar en línea tu licencia de Portavoz Pro para continuar."
+          }
+        }
+      }
+    },
     "%@ owns it": {
       "localizations": {
         "es": {
@@ -359,6 +369,26 @@
         }
       }
     },
+    "%d completed to-dos on the second meeting will not carry over.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%d pendientes completados de la segunda reunión no se trasladarán."
+          }
+        }
+      }
+    },
+    "%d confirmed Radar items from the second meeting will move to the merged meeting.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%d elementos confirmados en Radar de la segunda reunión pasarán a la reunión unida."
+          }
+        }
+      }
+    },
     "%d conflicts": {
       "localizations": {
         "es": {
@@ -379,6 +409,16 @@
         }
       }
     },
+    "%d exported issue links on the second meeting will remain archived.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%d enlaces de issues exportados de la segunda reunión quedarán archivados."
+          }
+        }
+      }
+    },
     "%d exported · %d could not be exported.": {
       "localizations": {
         "es": {
@@ -389,22 +429,22 @@
         }
       }
     },
-    "%d folder(s) couldn't be moved to the macOS Trash and stay where they were.": {
+    "%d folders couldn't be moved to the macOS Trash and stay where they were.": {
       "localizations": {
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "No se pudieron mover %d carpeta(s) a la papelera de macOS y siguen en su lugar."
+            "value": "No se pudieron mover %d carpetas a la papelera de macOS y siguen en su lugar."
           }
         }
       }
     },
-    "%d folder(s) skipped.": {
+    "%d folders skipped.": {
       "localizations": {
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Se omitieron %d carpeta(s)."
+            "value": "Se omitieron %d carpetas."
           }
         }
       }
@@ -449,26 +489,6 @@
         }
       }
     },
-    "%d meeting(s) couldn't be compressed.": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "No se pudieron comprimir %d reunión(es)."
-          }
-        }
-      }
-    },
-    "%d meeting(s) skipped.": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Se omitieron %d reunión(es)."
-          }
-        }
-      }
-    },
     "%d meetings": {
       "localizations": {
         "es": {
@@ -489,6 +509,16 @@
         }
       }
     },
+    "%d meetings couldn't be compressed.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se pudieron comprimir %d reuniones."
+          }
+        }
+      }
+    },
     "%d meetings exported.": {
       "localizations": {
         "es": {
@@ -505,6 +535,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "%d reuniones grabadas"
+          }
+        }
+      }
+    },
+    "%d meetings skipped.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se omitieron %d reuniones."
           }
         }
       }
@@ -676,6 +716,16 @@
         }
       }
     },
+    "%d open to-dos on the second meeting will not carry over.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%d pendientes abiertos de la segunda reunión no se trasladarán."
+          }
+        }
+      }
+    },
     "%d open — review": {
       "localizations": {
         "es": {
@@ -742,6 +792,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "hace %d s"
+          }
+        }
+      }
+    },
+    "%d saved searches — kept until cleared.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%d búsquedas guardadas — se conservan hasta borrarlas."
           }
         }
       }
@@ -893,6 +953,16 @@
         }
       }
     },
+    "+%d more sections": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "+%d secciones más"
+          }
+        }
+      }
+    },
     "1 automation": {
       "localizations": {
         "es": {
@@ -913,6 +983,26 @@
         }
       }
     },
+    "1 completed to-do on the second meeting will not carry over.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 pendiente completado de la segunda reunión no se trasladará."
+          }
+        }
+      }
+    },
+    "1 confirmed Radar item from the second meeting will move to the merged meeting.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 elemento confirmado en Radar de la segunda reunión pasará a la reunión unida."
+          }
+        }
+      }
+    },
     "1 conflict": {
       "localizations": {
         "es": {
@@ -923,12 +1013,62 @@
         }
       }
     },
+    "1 exported issue link on the second meeting will remain archived.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 enlace de issue exportado de la segunda reunión quedará archivado."
+          }
+        }
+      }
+    },
+    "1 folder couldn't be moved to the macOS Trash and stays where it was.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se pudo mover 1 carpeta a la papelera de macOS y sigue en su lugar."
+          }
+        }
+      }
+    },
+    "1 folder skipped.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se omitió 1 carpeta."
+          }
+        }
+      }
+    },
+    "1 interruption": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 interrupción"
+          }
+        }
+      }
+    },
     "1 meeting": {
       "localizations": {
         "es": {
           "stringUnit": {
             "state": "translated",
             "value": "1 reunión"
+          }
+        }
+      }
+    },
+    "1 meeting couldn't be compressed.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se pudo comprimir 1 reunión."
           }
         }
       }
@@ -949,6 +1089,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "1 reunión grabada"
+          }
+        }
+      }
+    },
+    "1 meeting skipped.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se omitió 1 reunión."
           }
         }
       }
@@ -1000,12 +1150,42 @@
         }
       }
     },
+    "1 open to-do on the second meeting will not carry over.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 pendiente abierto de la segunda reunión no se trasladará."
+          }
+        }
+      }
+    },
+    "1 question": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 pregunta"
+          }
+        }
+      }
+    },
     "1 remote transfer attempt was recorded. Content may have left this Mac.": {
       "localizations": {
         "es": {
           "stringUnit": {
             "state": "translated",
             "value": "Se registró 1 intento de transferencia remota. Es posible que el contenido haya salido de este Mac."
+          }
+        }
+      }
+    },
+    "1 saved search — kept until cleared.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 búsqueda guardada — se conserva hasta borrarla."
           }
         }
       }
@@ -1690,6 +1870,16 @@
         }
       }
     },
+    "All caught up — nothing assigned to you.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Todo al día — nada asignado a ti."
+          }
+        }
+      }
+    },
     "All caught up — nothing open.": {
       "localizations": {
         "es": {
@@ -2116,6 +2306,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "La función Traducción de Apple no admite este par de idiomas en este Mac."
+          }
+        }
+      }
+    },
+    "Apple Translation does not support translating this meeting's language pair.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apple Translation no es compatible con la traducción del par de idiomas de esta reunión."
           }
         }
       }
@@ -2580,6 +2780,16 @@
         }
       }
     },
+    "Audio and transcript from “%@” will be appended to “%@”, and a new summary will be generated.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El audio y la transcripción de «%@» se anexarán a «%@» y se generará un nuevo resumen."
+          }
+        }
+      }
+    },
     "Audio capture could not start and Portavoz could not verify its local recovery state. Open support diagnostics before quitting.": {
       "localizations": {
         "es": {
@@ -2666,6 +2876,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Importaciones de audio · %lld sin terminar"
+          }
+        }
+      }
+    },
+    "Audio is currently in use. Stop playback or export and try again.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El audio está en uso. Detén la reproducción o exportación e inténtalo de nuevo."
           }
         }
       }
@@ -2763,6 +2983,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Las acciones automáticas no están disponibles"
+          }
+        }
+      }
+    },
+    "Automatic audio deletion is on: Portavoz will stop tracking recordings there that pass its limit, even after you reconnect it.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La eliminación automática de audio está activada: Portavoz dejará de registrar las grabaciones de esa carpeta que superen el límite, aunque la vuelvas a conectar."
           }
         }
       }
@@ -3295,12 +3525,12 @@
         }
       }
     },
-    "Cancelled — compressed %d of %d meetings (%@ freed).": {
+    "Cancelled — meetings compressed: %d of %d (%@ freed).": {
       "localizations": {
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Cancelado — se comprimieron %d de %d reuniones (%@ liberados)."
+            "value": "Cancelado — reuniones comprimidas: %d de %d (%@ liberados)."
           }
         }
       }
@@ -3652,6 +3882,16 @@
         }
       }
     },
+    "Checking %@ already on this Mac…": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verificando %@, que ya está en este Mac…"
+          }
+        }
+      }
+    },
     "Checking Apple Speech availability…": {
       "localizations": {
         "es": {
@@ -3688,16 +3928,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Comprobando el acceso a Recordatorios sin solicitar permiso…"
-          }
-        }
-      }
-    },
-    "Checking Whisper already on this Mac…": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Comprobando Whisper, que ya está en esta Mac…"
           }
         }
       }
@@ -3798,6 +4028,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Elige archivos de audio M4A, CAF, WAV, MP3, AAC, AIFF o M4B para importar."
+          }
+        }
+      }
+    },
+    "Choose a different meeting to merge.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Elige una reunión diferente para unir."
           }
         }
       }
@@ -4032,6 +4272,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Limpiar filtros de actividad"
+          }
+        }
+      }
+    },
+    "Clear history": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Borrar historial"
           }
         }
       }
@@ -5474,7 +5724,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "No se pudo cargar la configuración del historial de búsquedas."
+            "value": "No se pudieron cargar los ajustes del historial de búsquedas."
           }
         }
       }
@@ -5728,7 +5978,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "No se pudo actualizar la configuración del historial de búsquedas."
+            "value": "No se pudo actualizar el ajuste del historial de búsquedas."
           }
         }
       }
@@ -6794,6 +7044,36 @@
         }
       }
     },
+    "Dismiss 1 suggestion?": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "¿Descartar 1 sugerencia?"
+          }
+        }
+      }
+    },
+    "Dismiss %d suggestions?": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "¿Descartar %d sugerencias?"
+          }
+        }
+      }
+    },
+    "Dismiss all": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Descartar todas"
+          }
+        }
+      }
+    },
     "Dismiss brief suggestion": {
       "localizations": {
         "es": {
@@ -6917,6 +7197,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Descartado"
+          }
+        }
+      }
+    },
+    "Dismissed suggestions don't come back.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Las sugerencias descartadas no vuelven a aparecer."
           }
         }
       }
@@ -7117,22 +7407,32 @@
         }
       }
     },
-    "Downloading Whisper %@… %lld%%": {
+    "Downloaded · high memory use · %@": {
       "localizations": {
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Descargando Whisper %@… %lld%%"
+            "value": "Descargado · uso alto de memoria · %@"
           }
         }
       }
     },
-    "Downloading Whisper (%@)… %d%%": {
+    "Downloading %@ %@… %lld%%": {
       "localizations": {
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Descargando Whisper (%@)… %d%%"
+            "value": "Descargando %@ %@… %lld%%"
+          }
+        }
+      }
+    },
+    "Downloading %@ (%@)… %d%%": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Descargando %@ (%@)… %d%%"
           }
         }
       }
@@ -7339,7 +7639,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Editar «%@»"
+            "value": "Editar \"%@\""
           }
         }
       }
@@ -7557,6 +7857,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Traducción al inglés"
+          }
+        }
+      }
+    },
+    "Enhanced notes on the second meeting are not merged automatically.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Las notas mejoradas de la segunda reunión no se combinan automáticamente."
           }
         }
       }
@@ -8154,6 +8464,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Finaliza la grabación antes de aplicar los ajustes. La revisión sigue abierta."
+          }
+        }
+      }
+    },
+    "Finish recording, recovery, and background processing before merging.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Espera a que terminen la grabación, la recuperación y el procesamiento en segundo plano antes de unir."
           }
         }
       }
@@ -8854,6 +9174,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "¿Ocultar esta línea como ruido?"
+          }
+        }
+      }
+    },
+    "High memory use · %@": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Uso alto de memoria · %@"
           }
         }
       }
@@ -9602,13 +9932,13 @@
         }
       }
     },
-    "Large (24 GB+)": {
+    "Large (48 GB+)": {
       "extractionState": "manual",
       "localizations": {
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Grande (24 GB+)"
+            "value": "Grande (48 GB+)"
           }
         }
       }
@@ -9750,6 +10080,16 @@
         }
       }
     },
+    "Leaves too little free memory · %@": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deja muy poca memoria libre · %@"
+          }
+        }
+      }
+    },
     "Lets Portavoz tag you as “Me” on any microphone. Only an encrypted voiceprint is kept; delete it any time.": {
       "localizations": {
         "es": {
@@ -9786,6 +10126,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "La activación de licencias no está configurada en esta compilación."
+          }
+        }
+      }
+    },
+    "License activation, checks and deactivation send Polar only your key, an anonymous Mac label and Polar IDs.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La activación, la verificación y la desactivación de la licencia solo envían a Polar tu clave, una etiqueta anónima del Mac e identificadores de Polar."
           }
         }
       }
@@ -10285,6 +10635,16 @@
         }
       }
     },
+    "Live answers need Compact": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Las respuestas en vivo necesitan Compacto"
+          }
+        }
+      }
+    },
     "Live captions are unavailable right now. Recording still works.": {
       "localizations": {
         "es": {
@@ -10388,6 +10748,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "La traducción en vivo comenzará cuando haya subtítulos disponibles."
+          }
+        }
+      }
+    },
+    "Loading %@…": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cargando %@…"
           }
         }
       }
@@ -10779,13 +11149,13 @@
         }
       }
     },
-    "Maximum (32 GB+)": {
+    "Maximum (64 GB+)": {
       "extractionState": "manual",
       "localizations": {
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Máximo (32 GB+)"
+            "value": "Máximo (64 GB+)"
           }
         }
       }
@@ -10806,16 +11176,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Yo"
-          }
-        }
-      }
-    },
-    "Measured, not judged — computed on your Mac from this meeting and your library.": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Medido, no juzgado — calculado en tu Mac a partir de esta reunión y tu biblioteca."
           }
         }
       }
@@ -10940,6 +11300,26 @@
         }
       }
     },
+    "Meetings that overlap in time cannot be merged.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se pueden unir reuniones que se solapan en el tiempo."
+          }
+        }
+      }
+    },
+    "Meetings that sync or have synced with iCloud cannot be merged: changes on another Mac could be lost.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Las reuniones que se sincronizan o se han sincronizado con iCloud no se pueden unir: se podrían perder cambios hechos en otro Mac."
+          }
+        }
+      }
+    },
     "Memory graph": {
       "localizations": {
         "es": {
@@ -11000,12 +11380,32 @@
         }
       }
     },
+    "Merge meetings": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unir reuniones"
+          }
+        }
+      }
+    },
     "Merge these two lines?": {
       "localizations": {
         "es": {
           "stringUnit": {
             "state": "translated",
             "value": "¿Combinar estas dos líneas?"
+          }
+        }
+      }
+    },
+    "Merge with another meeting…": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unir con otra reunión…"
           }
         }
       }
@@ -11026,6 +11426,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Combinar con la línea anterior…"
+          }
+        }
+      }
+    },
+    "Merging…": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Uniendo…"
           }
         }
       }
@@ -11377,6 +11787,26 @@
         }
       }
     },
+    "Move %d audio folders (%@) that no meeting in this Mac's library uses to the macOS Trash? They can include recordings from another Mac that shares your recordings folder, or ones missing from a restored library.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "¿Mover a la papelera de macOS %d carpetas de audio (%@) que ninguna reunión de la biblioteca de este Mac usa? Pueden incluir grabaciones de otro Mac que comparte tu carpeta de grabaciones, o que faltan en una biblioteca restaurada."
+          }
+        }
+      }
+    },
+    "Move 1 audio folder (%@) that no meeting in this Mac's library uses to the macOS Trash? It can include recordings from another Mac that shares your recordings folder, or ones missing from a restored library.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "¿Mover a la papelera de macOS 1 carpeta de audio (%@) que ninguna reunión de la biblioteca de este Mac usa? Puede incluir grabaciones de otro Mac que comparte tu carpeta de grabaciones, o que faltan en una biblioteca restaurada."
+          }
+        }
+      }
+    },
     "Move language and vocabulary preferences. Review every change before applying it.": {
       "localizations": {
         "es": {
@@ -11403,6 +11833,36 @@
           "stringUnit": {
             "state": "translated",
             "value": "Mover a Eliminadas recientemente"
+          }
+        }
+      }
+    },
+    "Move to macOS Trash": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mover a la papelera de macOS"
+          }
+        }
+      }
+    },
+    "Moved %d leftover audio folders (%@) to the macOS Trash. Empty it to free the space.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se movieron %d carpetas de audio sobrantes (%@) a la papelera de macOS. Vacíala para liberar el espacio."
+          }
+        }
+      }
+    },
+    "Moved 1 leftover audio folder (%@) to the macOS Trash. Empty it to free the space.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se movió 1 carpeta de audio sobrante (%@) a la papelera de macOS. Vacíala para liberar el espacio."
           }
         }
       }
@@ -11631,16 +12091,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Requiere atención — se alcanzó el límite de reintentos"
-          }
-        }
-      }
-    },
-    "Needs more memory than this Mac has · %@": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Necesita más memoria de la que tiene esta Mac · %@"
           }
         }
       }
@@ -12158,6 +12608,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "No hay eventos cercanos en el calendario"
+          }
+        }
+      }
+    },
+    "No other meetings are available to merge.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No hay otras reuniones disponibles para unir."
           }
         }
       }
@@ -12926,6 +13386,36 @@
         }
       }
     },
+    "One of the selected meetings no longer exists.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Una de las reuniones seleccionadas ya no existe."
+          }
+        }
+      }
+    },
+    "One of these meetings still lacks its transcript or voices. Let it finish or retry it before merging.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A una de estas reuniones todavía le falta la transcripción o las voces. Deja que termine o reinténtala antes de unirlas."
+          }
+        }
+      }
+    },
+    "One of these recordings is not fully saved yet. Recover it before merging.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Una de estas grabaciones aún no se guardó por completo. Recupérala antes de unirlas."
+          }
+        }
+      }
+    },
     "One web source could not be read.": {
       "localizations": {
         "es": {
@@ -13413,6 +13903,16 @@
         }
       }
     },
+    "Other": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Otro"
+          }
+        }
+      }
+    },
     "Other MCP clients (JSON)": {
       "localizations": {
         "es": {
@@ -13670,12 +14170,12 @@
         }
       }
     },
-    "Paused for recording — compressed %d of %d meetings (%@ freed).": {
+    "Paused for recording — meetings compressed: %d of %d (%@ freed).": {
       "localizations": {
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "En pausa por grabación — se comprimieron %d de %d reuniones (%@ liberados)."
+            "value": "En pausa por grabación — reuniones comprimidas: %d de %d (%@ liberados)."
           }
         }
       }
@@ -14617,6 +15117,16 @@
         }
       }
     },
+    "Previous transcript edits will be retired when the merged timeline is created.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Las ediciones previas de la transcripción quedarán retiradas al crear la línea de tiempo combinada."
+          }
+        }
+      }
+    },
     "Privacy · iCloud sync · storage · diagnostics": {
       "localizations": {
         "es": {
@@ -15211,22 +15721,22 @@
         }
       }
     },
-    "Re-transcribing participants (Whisper)…": {
+    "Re-transcribing participants (%@)…": {
       "localizations": {
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Re-transcribiendo participantes (Whisper)…"
+            "value": "Re-transcribiendo a los participantes (%@)…"
           }
         }
       }
     },
-    "Re-transcribing your channel (Whisper)…": {
+    "Re-transcribing your channel (%@)…": {
       "localizations": {
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Re-transcribiendo tu canal (Whisper)…"
+            "value": "Re-transcribiendo tu canal (%@)…"
           }
         }
       }
@@ -15402,6 +15912,16 @@
         }
       }
     },
+    "Reconnect your custom recordings folder (%@) before moving recordings to a new folder.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vuelve a conectar tu carpeta personalizada de grabaciones (%@) antes de mover las grabaciones a una nueva carpeta."
+          }
+        }
+      }
+    },
     "Record": {
       "localizations": {
         "es": {
@@ -15548,6 +16068,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Grabaciones"
+          }
+        }
+      }
+    },
+    "Recordings stored on %@ won't be found until you reconnect that folder and choose it again. New recordings will be saved in the default folder.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Las grabaciones guardadas en %@ no se encontrarán hasta que vuelvas a conectar esa carpeta y la elijas de nuevo. Las nuevas grabaciones se guardarán en la carpeta predeterminada."
           }
         }
       }
@@ -17037,6 +17567,16 @@
         }
       }
     },
+    "Same event as “%@” (%@ apart)": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mismo evento que «%@» (con %@ de diferencia)"
+          }
+        }
+      }
+    },
     "Same voice as %@ · %d%% — merge": {
       "localizations": {
         "es": {
@@ -17603,22 +18143,22 @@
         }
       }
     },
-    "Sends only your license key and an anonymous Mac label to Polar on activation and every 7 days.": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Solo envía tu clave de licencia y una etiqueta anónima del Mac a Polar al activar y cada 7 días."
-          }
-        }
-      }
-    },
     "Separate %@": {
       "localizations": {
         "es": {
           "stringUnit": {
             "state": "translated",
             "value": "Separar %@"
+          }
+        }
+      }
+    },
+    "Session resumed after a gap of %@": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La sesión se reanudó tras una pausa de %@"
           }
         }
       }
@@ -17839,6 +18379,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Mostrar los compromisos de una persona"
+          }
+        }
+      }
+    },
+    "Showing %d of %d": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mostrando %d de %d"
           }
         }
       }
@@ -18691,6 +19241,16 @@
         }
       }
     },
+    "Stop saving recent searches?": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "¿Dejar de guardar las búsquedas recientes?"
+          }
+        }
+      }
+    },
     "Stops the current Portavoz meeting recording.": {
       "localizations": {
         "es": {
@@ -19078,6 +19638,16 @@
         }
       }
     },
+    "Switch to Recommended": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cambiar al recomendado"
+          }
+        }
+      }
+    },
     "Sync": {
       "localizations": {
         "es": {
@@ -19171,6 +19741,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Espejo de participación"
+          }
+        }
+      }
+    },
+    "Team · %d": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Equipo · %d"
           }
         }
       }
@@ -19315,6 +19895,36 @@
         }
       }
     },
+    "The capture report of the second meeting is not kept.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El informe de captura de la segunda reunión no se conserva."
+          }
+        }
+      }
+    },
+    "The audio of one of these meetings may be on another Mac. Merge them there.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El audio de una de estas reuniones puede estar en otro Mac. Únelas allí."
+          }
+        }
+      }
+    },
+    "The audio of one of these meetings was removed. Improving the merged meeting would erase that text.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El audio de una de estas reuniones se eliminó. Al mejorar la reunión unida se borraría su transcripción."
+          }
+        }
+      }
+    },
     "The Gist preview could not be verified. Review a fresh proposal.": {
       "localizations": {
         "es": {
@@ -19395,6 +20005,16 @@
         }
       }
     },
+    "The audio could not be combined. Both meetings are unchanged.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se pudo unir el audio. Las dos reuniones quedaron igual."
+          }
+        }
+      }
+    },
     "The audio could not be finalized, but its recovery file was preserved.": {
       "localizations": {
         "es": {
@@ -19411,6 +20031,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "El audio es demasiado grande para un solo archivo de reunión. Comprímelo y vuelve a exportar."
+          }
+        }
+      }
+    },
+    "The audio of one of these meetings cannot be found. Reconnect the recordings folder and try again.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se encuentra el audio de una de estas reuniones. Vuelve a conectar la carpeta de grabaciones e inténtalo de nuevo."
           }
         }
       }
@@ -19725,12 +20355,22 @@
         }
       }
     },
-    "The last translation failed. Try again.": {
+    "The last translation failed due to a temporary error. Try again.": {
       "localizations": {
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "La última traducción falló. Inténtalo de nuevo."
+            "value": "La última traducción falló por un error temporal. Inténtalo de nuevo."
+          }
+        }
+      }
+    },
+    "The latest to-dos are all for other people.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Los pendientes más recientes son todos de otras personas."
           }
         }
       }
@@ -20196,6 +20836,16 @@
         }
       }
     },
+    "There is not enough free space to write the merged audio.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No hay espacio libre suficiente para guardar el audio unido."
+          }
+        }
+      }
+    },
     "These blockers need an up-to-date transcript before Portavoz can show them.": {
       "localizations": {
         "es": {
@@ -20252,6 +20902,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Estas líneas se combinaron."
+          }
+        }
+      }
+    },
+    "These meetings share the same audio folder and cannot be merged.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Estas reuniones comparten la misma carpeta de audio y no pueden unirse."
           }
         }
       }
@@ -20342,6 +21002,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Este Mac tiene menos memoria de la recomendada; el rendimiento puede ser más lento."
+          }
+        }
+      }
+    },
+    "This Mac is low on memory or too hot for this model. Try again in a few minutes.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Este Mac tiene poca memoria libre o está muy caliente para este modelo. Inténtalo de nuevo en unos minutos."
           }
         }
       }
@@ -21263,6 +21933,16 @@
         }
       }
     },
+    "Transcript · %d": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Transcripción · %d"
+          }
+        }
+      }
+    },
     "Transcript: “%@”": {
       "localizations": {
         "es": {
@@ -21360,6 +22040,16 @@
         }
       }
     },
+    "Translation unsupported for this language pair": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Traducción no compatible para este par de idiomas"
+          }
+        }
+      }
+    },
     "Try again": {
       "localizations": {
         "es": {
@@ -21406,6 +22096,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Desactivar"
+          }
+        }
+      }
+    },
+    "Turn off and clear": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Desactivar y borrar"
+          }
+        }
+      }
+    },
+    "Turn off and keep": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Desactivar y conservar"
           }
         }
       }
@@ -21752,6 +22462,16 @@
         }
       }
     },
+    "Use default recordings folder?": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "¿Usar la carpeta predeterminada de grabaciones?"
+          }
+        }
+      }
+    },
     "Use https://. Plain http:// works only on this Mac (localhost).": {
       "localizations": {
         "es": {
@@ -21828,6 +22548,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Verificar ahora"
+          }
+        }
+      }
+    },
+    "Verify your Portavoz Pro license online to resume Pro features.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verifica en línea tu licencia de Portavoz Pro para seguir usando las funciones Pro."
           }
         }
       }
@@ -22543,12 +23273,32 @@
         }
       }
     },
+    "Your 30-day offline grace period ended. Connect to the internet and verify this Mac to keep using Pro.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tu periodo de gracia de 30 días sin conexión terminó. Conéctate a internet y verifica este Mac para seguir usando Pro."
+          }
+        }
+      }
+    },
     "Your Mac can run the built-in model after one verified %@ download, entirely on-device.": {
       "localizations": {
         "es": {
           "stringUnit": {
             "state": "translated",
             "value": "Tu Mac puede usar el modelo integrado tras una única descarga verificada de %@, todo en el dispositivo."
+          }
+        }
+      }
+    },
+    "Your active model uses too much memory for this Mac. %@ fits better.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tu modelo activo usa demasiada memoria para este Mac. %@ se ajusta mejor."
           }
         }
       }
@@ -23379,56 +24129,6 @@
         }
       }
     },
-    "Move %d audio folders (%@) that no meeting in this Mac's library uses to the macOS Trash? They can include recordings from another Mac that shares your recordings folder, or ones missing from a restored library.": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "¿Mover a la papelera de macOS %d carpetas de audio (%@) que ninguna reunión de la biblioteca de este Mac usa? Pueden incluir grabaciones de otro Mac que comparte tu carpeta de grabaciones, o que faltan en una biblioteca restaurada."
-          }
-        }
-      }
-    },
-    "Move 1 audio folder (%@) that no meeting in this Mac's library uses to the macOS Trash? It can include recordings from another Mac that shares your recordings folder, or ones missing from a restored library.": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "¿Mover a la papelera de macOS 1 carpeta de audio (%@) que ninguna reunión de la biblioteca de este Mac usa? Puede incluir grabaciones de otro Mac que comparte tu carpeta de grabaciones, o que faltan en una biblioteca restaurada."
-          }
-        }
-      }
-    },
-    "Move to macOS Trash": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Mover a la papelera de macOS"
-          }
-        }
-      }
-    },
-    "Moved %d leftover audio folders (%@) to the macOS Trash. Empty it to free the space.": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Se movieron %d carpetas de audio sobrantes (%@) a la papelera de macOS. Vacíala para liberar el espacio."
-          }
-        }
-      }
-    },
-    "Moved 1 leftover audio folder (%@) to the macOS Trash. Empty it to free the space.": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Se movió 1 carpeta de audio sobrante (%@) a la papelera de macOS. Vacíala para liberar el espacio."
-          }
-        }
-      }
-    },
     "network transfers": {
       "localizations": {
         "es": {
@@ -23485,6 +24185,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "pendientes abiertos"
+          }
+        }
+      }
+    },
+    "Open to-dos": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pendientes abiertos"
           }
         }
       }
@@ -23998,6 +24708,76 @@
           "stringUnit": {
             "state": "translated",
             "value": "→ Español"
+          }
+        }
+      }
+    },
+    "“%@” runs on Ollama’s servers, so Portavoz won’t send it anything. Choose a local model.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%@” se ejecuta en los servidores de Ollama, así que Portavoz no le enviará nada. Elige un modelo local."
+          }
+        }
+      }
+    },
+    "The selected Ollama model runs on Ollama’s servers, not on your Mac, so Portavoz sent nothing. Open Intelligence Settings and choose a local model.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El modelo de Ollama elegido se ejecuta en los servidores de Ollama, no en tu Mac, así que Portavoz no envió nada. Abre Ajustes de Inteligencia y elige un modelo local."
+          }
+        }
+      }
+    },
+    "Ollama only has cloud models, which Portavoz does not use. Download a local one with “ollama pull llama3.2”.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ollama solo tiene modelos en la nube, que Portavoz no usa. Descarga uno local con “ollama pull llama3.2”."
+          }
+        }
+      }
+    },
+    "A recovery copy is created by reading the failed library without modifying it, verified before publication, and never overwrites an existing copy.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se crea una copia de recuperación leyendo la biblioteca dañada sin modificarla, verificándola antes de guardarla y sin sobrescribir copias existentes."
+          }
+        }
+      }
+    },
+    "You create these rules yourself. They run only reversible work on this Mac and can be paused or deleted at any time.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tú creas estas reglas. Solo ejecutan trabajo reversible en este Mac y puedes pausarlas o eliminarlas en cualquier momento."
+          }
+        }
+      }
+    },
+    "Within two hours of each upcoming calendar event, Portavoz prepares one cited brief from your local library. Nothing is sent, shared, or written to a file.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hasta dos horas antes de cada próximo evento del calendario, Portavoz prepara un brief con citas desde tu biblioteca local. Nada se envía, se comparte ni se escribe en un archivo."
+          }
+        }
+      }
+    },
+    "Portavoz stopped before starting background work. Your original library has not been changed or deleted.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Portavoz se detuvo antes de iniciar trabajo en segundo plano. Tu biblioteca original no se modificó ni se eliminó."
           }
         }
       }

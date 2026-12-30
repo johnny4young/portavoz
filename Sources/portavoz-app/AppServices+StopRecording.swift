@@ -10,7 +10,7 @@ extension AppServices {
     /// recording controller.
     var stopRecording: StopRecording {
         StopRecording(
-            audioFiles: AppRecordingAudioFiles(root: Self.audioRoot),
+            audioFiles: AppRecordingAudioFiles(location: recordingsLocation),
             store: store,
             lifecycle: AppStopRecordingLifecycle(services: self),
             telemetry: workloadTelemetry,
@@ -44,7 +44,13 @@ extension StopRecordingCapture {
 
 /// Start and Stop ask the same question of the same audio root.
 struct AppRecordingAudioFiles: StartRecordingAudioFiles, StopRecordingAudioFiles {
-    let root: URL
+    let location: RecordingsLocation
+    private let root: URL
+
+    init(location: RecordingsLocation) {
+        self.location = location
+        self.root = location.currentRoot()
+    }
 
     func captureFileExists(relativePath: String) async -> Bool {
         let fileURL = root.appendingPathComponent(relativePath)
@@ -54,7 +60,7 @@ struct AppRecordingAudioFiles: StartRecordingAudioFiles, StopRecordingAudioFiles
     }
 
     func removeEmptyAudioDirectory(_ relativePath: String) async {
-        let roots = [root, RecordingsLocation.shared.defaultRoot]
+        let roots = [root, location.defaultRoot]
         await Task.detached(priority: .utility) {
             RecordingsLocation.removeEmptyAudioDirectory(relativePath, in: roots)
         }.value

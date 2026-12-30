@@ -312,6 +312,10 @@ extension MeetingStore {
             let meeting = try Self.liveMeeting(artifact.draft.meetingID, in: db)
             try Self.requireRevision(
                 artifact.sourceTranscriptRevision, for: record, meeting: meeting)
+            try db.execute(
+                sql: "DELETE FROM speakerNamingPending WHERE meetingID = ?",
+                arguments: [artifact.draft.meetingID.rawValue.uuidString])
+            if let replaced = try Self.endSummaryReplacedByHand(&record, at: timestamp, in: db) { return replaced }
             try Self.requireSummarySpeakerNames(artifact, job: record, in: db)
             try Self.requireSummaryOwners(artifact.draft, in: db)
             let version = try Self.insertGeneratedSummary(
@@ -319,9 +323,6 @@ extension MeetingStore {
                 generationRun: artifact.generationRun,
                 at: timestamp,
                 in: db)
-            try db.execute(
-                sql: "DELETE FROM speakerNamingPending WHERE meetingID = ?",
-                arguments: [artifact.draft.meetingID.rawValue.uuidString])
             let enqueued = try Self.enqueueFollowUps(
                 followUpRequests, after: record, at: timestamp, in: db)
             let completed = try Self.succeed(&record, at: timestamp, in: db)
@@ -395,15 +396,7 @@ extension MeetingStore {
                 after: record,
                 at: timestamp,
                 in: db)
-            record.state = ProcessingJobState.cancelled.rawValue
-            record.notBefore = nil
-            record.leaseOwner = nil
-            record.leaseExpiresAt = nil
-            record.errorCode = reason.code
-            record.errorMessage = reason.message
-            record.finishedAt = timestamp
-            record.updatedAt = timestamp
-            try record.update(db)
+            try Self.cancel(&record, reason: reason, at: timestamp, in: db)
             let job = try record.job
             try Self.reconcileProcessingLifecycle(
                 for: job.meetingID, at: timestamp, in: db)
@@ -479,6 +472,48 @@ extension MeetingStore {
         return record
     }
 
+    /// A summary whose run began after a job did replaces what that job still
+    /// owes, whoever asked for it, unless the meeting owes a naming pass or its
+    /// speakers changed since that run began. Running work keeps its lease and
+    /// settles when it ends. Returns the error codes of the jobs it cancelled.
+    @discardableResult
+    static func settleReplacedSummaryJobs(
+        for meetingID: MeetingID,
+        at timestamp: Date,
+        in db: Database
+    ) throws -> [String?] {
+        let key = meetingID.rawValue.uuidString
+        guard let generatedFrom = try Date.fetchOne(
+            db,
+            sql: """
+                SELECT MAX(run.startedAt)
+                FROM summary
+                JOIN generationRun AS run ON run.id = summary.generationRunID
+                WHERE summary.meetingID = :meeting AND summary.deletedAt IS NULL
+                    AND NOT EXISTS (SELECT 1 FROM speakerNamingPending WHERE meetingID = :meeting)
+                    AND NOT EXISTS (
+                        SELECT 1 FROM speaker WHERE meetingID = :meeting AND updatedAt > run.startedAt)
+                """,
+            arguments: ["meeting": key])
+        else { return [] }
+        let replaced = ProcessingJobRecord
+            .filter(Column("meetingID") == key)
+            .filter(Column("kind") == ProcessingJobKind.summary.rawValue)
+            .filter([ProcessingJobState.pending.rawValue, ProcessingJobState.failed.rawValue]
+                .contains(Column("state")))
+            .filter(sql: owedBeforeRunSQL, arguments: [generatedFrom, generatedFrom])
+        let codes = try replaced.fetchAll(db).map(\.errorCode)
+        guard !codes.isEmpty else { return [] }
+        try replaced.updateAll(
+            db,
+            Column("state").set(to: ProcessingJobState.cancelled.rawValue),
+            Column("errorCode").set(to: summaryReplacedCode),
+            Column("notBefore").set(to: nil),
+            Column("finishedAt").set(to: timestamp),
+            Column("updatedAt").set(to: timestamp))
+        return codes
+    }
+
     static func reconcileProcessingLifecycle(
         for meetingID: MeetingID,
         at timestamp: Date,
@@ -488,6 +523,7 @@ extension MeetingStore {
         guard var meeting = try MeetingRecord.fetchOne(db, key: key), meeting.deletedAt == nil else {
             return
         }
+        try settleReplacedSummaryJobs(for: meetingID, at: timestamp, in: db)
         // A translation is an optional overlay: it never makes a meeting processing or failed.
         let jobs = try ProcessingJobRecord
             .filter(Column("meetingID") == key)
@@ -547,7 +583,7 @@ extension MeetingStore {
         }
     }
 
-    private static func validateFollowUps(_ requests: [ProcessingJobRequest]) throws {
+    static func validateFollowUps(_ requests: [ProcessingJobRequest]) throws {
         guard !requests.isEmpty else { return }
         try validateProcessingRequests(requests)
     }
@@ -703,12 +739,14 @@ extension MeetingStore {
                 .filter(Column("meetingID") == current.meetingID)
                 .filter(Column("kind") == request.kind.rawValue)
                 .filter(Column("state") == ProcessingJobState.cancelled.rawValue)
-                .filter(sql: "errorCode IS NULL OR errorCode <> ?", arguments: [summarySpeakersChangedCode])
+                .filter(
+                    sql: "errorCode IS NULL OR errorCode NOT IN (?, ?)",
+                    arguments: [summarySpeakersChangedCode, summaryReplacedCode])
                 .fetchCount(db) == 0
         }
     }
 
-    private static func enqueueFollowUps(
+    static func enqueueFollowUps(
         _ requests: [ProcessingJobRequest],
         after current: ProcessingJobRecord,
         at timestamp: Date,

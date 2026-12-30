@@ -2,7 +2,8 @@ import ApplicationKit
 import Foundation
 import XCTest
 
-extension ArchitectureDependencyTests {
+final class ArchitectureMeetingMemoryGraphTests: ArchitectureDependencyTestCase {
+    private static var checkoutRoot: URL { repoRoot }
     func testCommitmentContinuityStoresOnlyExplicitConfirmedTruth() throws {
         let core = try Self.contents(
             of: "Sources/PortavozCore/CommitmentContinuity.swift")
@@ -1203,7 +1204,7 @@ extension ArchitectureDependencyTests {
         XCTAssertTrue(application.contains("struct ManageMeetingQuestion"))
         XCTAssertFalse(application.contains("import IntelligenceKit"))
         XCTAssertTrue(storage.contains("validateMeetingQuestionEvidence"))
-        XCTAssertTrue(storage.contains("acceptedSegmentHasNoActiveCorrectionSQL"))
+        XCTAssertTrue(storage.contains("hasValidAcceptedSegmentEvidence"))
         XCTAssertFalse(storage.contains("CompanionCard"))
         XCTAssertTrue(migration.contains("registerMigration(\"v29\")"))
         XCTAssertTrue(migration.contains("meetingQuestionEvent_project_ai"))
@@ -1240,7 +1241,7 @@ extension ArchitectureDependencyTests {
         XCTAssertFalse(application.contains("import IntelligenceKit"))
         XCTAssertTrue(storage.contains("validateBlockerEvidence"))
         XCTAssertTrue(storage.contains("validateBlockerEndpoints"))
-        XCTAssertTrue(storage.contains("acceptedSegmentHasNoActiveCorrectionSQL"))
+        XCTAssertTrue(storage.contains("hasValidAcceptedSegmentEvidence"))
         XCTAssertFalse(storage.contains("CompanionCard"))
         XCTAssertTrue(migration.contains("registerMigration(\"v30\")"))
         XCTAssertTrue(migration.contains("decisionCommitmentBlockerEvent_project_ai"))

@@ -88,7 +88,7 @@ enum RecordingRecoveryCoordinator {
             at: meeting.startedAt)
         try await services.store.beginRecording(meeting, assets: [reservation])
 
-        let directory = RecordingsLocation.shared.currentRoot()
+        let directory = services.recordingsLocation.currentRoot()
             .appendingPathComponent("Audio/recovery-fixture", isDirectory: true)
         try FileManager.default.createDirectory(
             at: directory,

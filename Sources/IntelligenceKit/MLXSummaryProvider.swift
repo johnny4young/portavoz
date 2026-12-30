@@ -98,43 +98,13 @@ public struct MLXSummaryProvider: SummaryProvider {
         budget: Int,
         tuning: MLXGenerationTuning
     ) async throws -> String {
-        let transcript = TranscriptFormatter.formatWithEvidence(
-            segments: request.segments, speakers: request.speakers).text
-        guard transcript.count > budget else { return transcript }
-
-        let mapSystem = PromptFactory.notesInstructions(
-            targetLanguage: request.targetLanguage,
-            glossary: request.glossary,
-            glossaryEntries: request.glossaryEntries,
-            detail: request.detail)
-        var current = transcript
-        for _ in 0..<Self.maximumCondensePasses where current.count > budget {
-            let chunks = TranscriptFormatter.chunk(current, budget: budget)
-            var notes: [String] = []
-            notes.reserveCapacity(chunks.count)
-            for (index, chunk) in chunks.enumerated() {
-                try Task.checkCancellation()
-                let raw = try await respond(
-                    system: mapSystem,
-                    user: PromptFactory.notesPrompt(
-                        chunk: chunk, index: index, total: chunks.count),
-                    tuning: tuning)
-                guard let visible = ReasoningEnvelope.visibleText(raw)?
-                    .trimmingCharacters(in: .whitespacesAndNewlines),
-                    !visible.isEmpty
-                else {
-                    throw SummaryGenerationError.reasoningUnfinished
-                }
-                notes.append(visible)
-            }
-            let combined = notes.joined(separator: "\n\n")
-            guard !combined.isEmpty, combined.count < current.count else { break }
-            current = combined
+        try await SummaryMaterialCondenser.prepare(
+            for: request,
+            budget: budget,
+            maximumPasses: Self.maximumCondensePasses
+        ) { system, user in
+            try await respond(system: system, user: user, tuning: tuning)
         }
-        guard current.count <= budget else {
-            throw SummaryGenerationError.contextOverflow
-        }
-        return current
     }
 
     private func parseOrRepairStructured(
@@ -436,6 +406,7 @@ public actor MLXSummaryRuntime: MLXSummaryRuntimeClient {
     private var directory: URL?
     private var standaloneIdleGeneration = 0
     private var standaloneIdleTask: Task<Void, Never>?
+    private var didInitializeMLX = false
 
     deinit {
         standaloneIdleTask?.cancel()
@@ -469,6 +440,7 @@ public actor MLXSummaryRuntime: MLXSummaryRuntimeClient {
         // a long-prompt prefill balloons to tens of GB (observed: 31 GB on a
         // 40-min meeting until macOS suspended the process). 20 MB is the
         // value the mlx-swift-examples LLMEval app ships with.
+        didInitializeMLX = true
         MLX.Memory.cacheLimit = 20 * 1024 * 1024
         let loaded = try await LLMModelFactory.shared.loadContainer(
             from: newDirectory, using: #huggingFaceTokenizerLoader())
@@ -567,6 +539,8 @@ public actor MLXSummaryRuntime: MLXSummaryRuntimeClient {
         standaloneIdleGeneration += 1
         container = nil
         directory = nil
+        // Without a loaded model this would start Metal just to clear an empty cache.
+        if didInitializeMLX { MLX.Memory.clearCache() }
     }
 
     private func scheduleStandaloneIdleRelease(after requestGeneration: Int) {

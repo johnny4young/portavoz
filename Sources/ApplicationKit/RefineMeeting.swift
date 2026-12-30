@@ -78,14 +78,16 @@ public enum RefineMeetingProgress: Equatable, Sendable {
         size: String,
         percent: Int,
         path: String? = nil,
-        isDownloading: Bool = true)
-    case transcribingParticipants
-    case transcribingMicrophone
+        isDownloading: Bool = true,
+        modelName: String = "Whisper")
+    case transcribingParticipants(modelName: String = "Whisper")
+    case transcribingMicrophone(modelName: String = "Whisper")
     case transcribed(
         channel: AudioChannel,
         audioDuration: TimeInterval,
         processingTime: TimeInterval,
-        speedFactor: Double)
+        speedFactor: Double,
+        modelName: String = "Whisper")
     case identifyingSpeakers
 }
 
@@ -97,11 +99,18 @@ public struct RefineMeetingTranscriptionProvider: Equatable, Sendable {
     public let providerID: String
     public let modelID: String
     public let modelRevision: String?
+    public let displayName: String
 
-    public init(providerID: String, modelID: String, modelRevision: String?) {
+    public init(
+        providerID: String,
+        modelID: String,
+        modelRevision: String?,
+        displayName: String? = nil
+    ) {
         self.providerID = providerID
         self.modelID = modelID
         self.modelRevision = modelRevision
+        self.displayName = displayName ?? "Whisper"
     }
 }
 
@@ -275,6 +284,7 @@ public struct RefineMeeting: ApplicationUseCase {
                 audio: audio,
                 hints: hints,
                 captureReport: detail.meeting.captureReport,
+                modelName: attempt?.provider.displayName ?? "Whisper",
                 progress: request.progress)
             let turns = TranscriptDiscontinuitySplitter.split(
                 try await speakerTurns(audio: audio, progress: request.progress),
@@ -401,6 +411,7 @@ public struct RefineMeeting: ApplicationUseCase {
         audio: RefineMeetingAudio,
         hints: TranscriptionHints,
         captureReport: CaptureReport?,
+        modelName: String,
         progress: RefineMeetingProgressHandler
     ) async throws -> TranscriptionOutput {
         var segments: [TranscriptSegment] = []
@@ -409,7 +420,7 @@ public struct RefineMeeting: ApplicationUseCase {
         if let system = audio.system, !system.isSilent {
             let (systemSegments, result) = try await transcribeSystem(
                 system, hints: hints, captureReport: captureReport,
-                splitMetrics: &splitMetrics, progress: progress)
+                modelName: modelName, splitMetrics: &splitMetrics, progress: progress)
             results.append(result)
             segments.append(contentsOf: systemSegments)
             try Task.checkCancellation()
@@ -418,7 +429,7 @@ public struct RefineMeeting: ApplicationUseCase {
             let (micSegments, result) = try await transcribeMicrophone(
                 microphone, systemAudio: audio.system, systemSegments: segments,
                 hints: hints, captureReport: captureReport,
-                splitMetrics: &splitMetrics, progress: progress)
+                modelName: modelName, splitMetrics: &splitMetrics, progress: progress)
             results.append(result)
             segments.append(contentsOf: micSegments)
             try Task.checkCancellation()
@@ -433,10 +444,11 @@ public struct RefineMeeting: ApplicationUseCase {
         _ system: RefineMeetingAudioChannel,
         hints: TranscriptionHints,
         captureReport: CaptureReport?,
+        modelName: String,
         splitMetrics: inout DiscontinuitySplitMetrics,
         progress: RefineMeetingProgressHandler
     ) async throws -> ([TranscriptSegment], FileTranscription) {
-        await progress(.transcribingParticipants)
+        await progress(.transcribingParticipants(modelName: modelName))
         let result = try await processor.transcribe(
             fileURL: system.fileURL,
             hints: hints,
@@ -446,7 +458,8 @@ public struct RefineMeeting: ApplicationUseCase {
             channel: .system,
             audioDuration: result.audioDuration,
             processingTime: result.processingTime,
-            speedFactor: result.speedFactor))
+            speedFactor: result.speedFactor,
+            modelName: modelName))
         let splitSystem = TranscriptDiscontinuitySplitter.splitWithMetrics(
             TranscriptContentPolicy.retainLexicalSegments(result.segments),
             captureReport: captureReport,
@@ -463,10 +476,11 @@ public struct RefineMeeting: ApplicationUseCase {
         systemSegments: [TranscriptSegment],
         hints: TranscriptionHints,
         captureReport: CaptureReport?,
+        modelName: String,
         splitMetrics: inout DiscontinuitySplitMetrics,
         progress: RefineMeetingProgressHandler
     ) async throws -> ([TranscriptSegment], FileTranscription) {
-        await progress(.transcribingMicrophone)
+        await progress(.transcribingMicrophone(modelName: modelName))
         let result = try await processor.transcribe(
             fileURL: microphone.fileURL,
             hints: hints,
@@ -476,7 +490,8 @@ public struct RefineMeeting: ApplicationUseCase {
             channel: .microphone,
             audioDuration: result.audioDuration,
             processingTime: result.processingTime,
-            speedFactor: result.speedFactor))
+            speedFactor: result.speedFactor,
+            modelName: modelName))
         let splitMic = TranscriptDiscontinuitySplitter.splitWithMetrics(
             TranscriptContentPolicy.retainLexicalSegments(result.segments).filter {
                 !TranscriptNoiseFilter.isLikelyNoise(text: $0.text, confidence: $0.confidence)

@@ -82,7 +82,8 @@ final class SummaryFingerprintGlossaryTests: XCTestCase {
             ],
             speakers: [speaker], recipe: .general)
         let current = SummaryFingerprint.compute(request: request, providerID: "fm")
-        XCTAssertFalse(SummaryFingerprint.retiredPromptVersions.isEmpty)
+        XCTAssertEqual(
+            SummaryFingerprint.retiredPromptVersions, ["p1", "p2"], "each prompt rule change retires the last value")
         XCTAssertFalse(
             SummaryFingerprint.retiredPromptVersions.contains(SummaryFingerprint.promptVersion))
         for retired in SummaryFingerprint.retiredPromptVersions {

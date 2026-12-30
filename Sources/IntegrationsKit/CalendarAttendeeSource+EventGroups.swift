@@ -74,7 +74,7 @@ public enum CalendarAttendeeGroups {
 
         fileprivate var people: Set<String> { Set(names.map { $0.lowercased() }) }
 
-        fileprivate func isSameMeeting(as other: Event) -> Bool {
+        func isSameMeeting(as other: Event) -> Bool {
             if let externalID, !externalID.isEmpty, externalID == other.externalID { return true }
             return start == other.start && end == other.end && people == other.people
         }

@@ -287,6 +287,7 @@ final class SettingsUITests: PortavozUITestCase {
         typeText("PORTAVOZ-TEST", in: app)
         app.buttons["settings-pro-activate"].click()
         XCTAssertTrue(app.control(withIdentifier: "settings-pro-error").waitForExistenceFast(timeout: 5))
+        XCTAssertTrue(app.control(withIdentifier: "pro-license-privacy-note").exists)
         XCTAssertFalse(app.control(withIdentifier: "settings-pro-device-label").exists)
     }
 
@@ -862,10 +863,10 @@ final class SettingsUITests: PortavozUITestCase {
 
     @MainActor
     func testMLXDownloadPausesResumesAndCancelsWhileTheInstalledModelStaysActive() throws {
-        let app = try XCUIApplication.portavoz(openSettings: true)
+        let app = try XCUIApplication.portavoz(simulateNoAppleIntelligence: true, openSettings: true)
         app.launchArguments.append("-enable-mlx-download-fixture")
         app.launchEnvironment["PORTAVOZ_UI_TEST_DEFAULTS"] =
-            #"{"summaryEngine":"mlx"}"#
+            #"{"summaryEngine":"mlx","selectedMLXModelID":"qwen3.5-35b-a3b-4bit"}"#
         app.launchPortavoz()
         defer { finishUITestApplication(app) }
 
@@ -873,13 +874,18 @@ final class SettingsUITests: PortavozUITestCase {
             "settings-category-intelligence",
             revealing: "settings-mlx-select-compact",
             in: app)
-        let compact = app.buttons["settings-mlx-select-compact"]
+        let maximum = app.buttons["settings-mlx-select-pro-max"]
         let balanced = app.buttons["settings-mlx-select-balanced"]
-        XCTAssertTrue(compact.waitForSelection(timeout: 5), "the installed model stays active")
+        XCTAssertTrue(maximum.waitForSelection(timeout: 5), "the installed model stays active")
         XCTAssertTrue(app.buttons["settings-mlx-delete-compact"].waitForExistenceFast(timeout: 5))
 
-        balanced.click()
+        // Automation pins a 16 GB Mac, so the installed Maximum asks to move.
+        XCTAssertTrue(app.control(withIdentifier: "settings-mlx-migration-banner").waitForExistenceFast(timeout: 5))
+        attachScreenshot(of: app, named: "pr-settings-mlx-migration")
+        let switchModel = app.buttons["settings-mlx-switch-recommended"]
+        switchModel.click()
         XCTAssertTrue(balanced.waitForSelection(timeout: 5))
+        XCTAssertTrue(waitForUITestCondition(timeout: 5) { !switchModel.exists })
         XCTAssertTrue(app.control(withIdentifier: "settings-mlx-pending-balanced").waitForExistenceFast(timeout: 5))
 
         app.buttons["settings-mlx-download-balanced"].click()
@@ -904,8 +910,15 @@ final class SettingsUITests: PortavozUITestCase {
         app.buttons["settings-mlx-cancel-balanced"].click()
         let download = app.buttons["settings-mlx-download-balanced"]
         XCTAssertTrue(download.waitForExistenceFast(timeout: 5))
-        XCTAssertTrue(compact.waitForSelection(timeout: 5), "cancel returns to the active model")
+        XCTAssertTrue(maximum.waitForSelection(timeout: 5), "cancel returns to the active model")
         XCTAssertTrue(waitForUITestCondition(timeout: 5) { download.isEnabled })
+
+        // Maximum is over the live cap; without Apple Intelligence only Compact answers live.
+        let liveNote = app.control(withIdentifier: "settings-mlx-live-needs-compact")
+        XCTAssertFalse(liveNote.exists)
+        app.buttons["settings-mlx-delete-compact"].click()
+        XCTAssertTrue(liveNote.waitForExistenceFast(timeout: 5))
+        attachScreenshot(of: app, named: "pr-settings-mlx-live-note")
     }
 
     @MainActor
@@ -923,11 +936,6 @@ final class SettingsUITests: PortavozUITestCase {
         XCTAssertTrue(search.waitForValue("presupuesto", timeout: 5))
         typeKey(.return, modifierFlags: [], in: app)
 
-        let clearSearch = app.buttons["library-search-clear"]
-        XCTAssertTrue(clearSearch.waitForHittable(timeout: 5))
-        clearSearch.click()
-        XCTAssertTrue(search.waitForValue("", timeout: 5))
-
         typeKey(",", modifierFlags: .command, in: app)
         openCategory(
             "settings-category-data",
@@ -935,7 +943,7 @@ final class SettingsUITests: PortavozUITestCase {
             in: app)
 
         let toggle = app.control(withIdentifier: "settings-search-history-toggle")
-        XCTAssertTrue(toggle.waitForHittable(timeout: 5))
+        XCTAssertTrue(toggle.waitForEnabled(timeout: 5))
         XCTAssertTrue(Self.isOn(toggle))
 
         let count = app.staticTexts["settings-search-history-count"]
@@ -946,15 +954,65 @@ final class SettingsUITests: PortavozUITestCase {
         XCTAssertTrue(clear.waitForEnabled(timeout: 5))
 
         toggle.click()
+        let disableAndClear = app.buttons["settings-search-history-disable-and-clear"]
+        let disableAndKeep = app.buttons["settings-search-history-disable-and-keep"]
+        XCTAssertTrue(disableAndClear.waitForExistenceFast(timeout: 5))
+        XCTAssertTrue(disableAndKeep.waitForExistenceFast(timeout: 5))
+        XCTAssertTrue(app.buttons["settings-search-history-disable-cancel"].exists)
+        // The PR artifact keeps the first six names in order, which the pr-data- one reaches.
+        attachScreenshot(
+            of: app, names: ["pr-settings-search-history-turn-off", "pr-data-search-history-turn-off"])
+
+        disableAndKeep.click()
         XCTAssertTrue(
             waitForUITestCondition(timeout: 5) { !Self.isOn(toggle) },
-            "toggling persistence off must persist cleanly")
+            "Turn off and keep must disable persistence")
+        XCTAssertTrue(
+            waitForUITestCondition(timeout: 5) { (count.value as? String)?.contains("kept until cleared") == true },
+            "kept saved searches must say they remain until cleared")
+        XCTAssertTrue(clear.isEnabled)
+        attachScreenshot(of: app, named: "pr-settings-search-history")
 
         clear.click()
         XCTAssertTrue(
             waitForUITestCondition(timeout: 5) { !clear.isEnabled },
-            "clearing search history disables the clear button")
-        attachScreenshot(of: app, named: "pr-settings-search-history")
+            "Clear must disable once kept saved searches are erased")
+        XCTAssertTrue(
+            waitForUITestCondition(timeout: 5) { (count.value as? String) == "No saved searches." },
+            "Clear must report No saved searches.")
+        XCTAssertFalse(Self.isOn(toggle), "Clear must keep persistence turned off")
+
+        // A search saved after leaving Settings asks again on the way back.
+        toggle.click()
+        XCTAssertTrue(waitForUITestCondition(timeout: 5) { Self.isOn(toggle) })
+        typeKey("w", modifierFlags: .command, in: app)
+
+        XCTAssertTrue(search.waitForHittable(timeout: 5))
+        search.click()
+        typeKey(.return, modifierFlags: [], in: app)
+
+        typeKey(",", modifierFlags: .command, in: app)
+        if !toggle.waitForExistenceFast(timeout: 2) {
+            openCategory(
+                "settings-category-data",
+                revealing: "settings-search-history-toggle",
+                in: app)
+        }
+        XCTAssertTrue(toggle.waitForEnabled(timeout: 5))
+        XCTAssertTrue(waitForUITestCondition(timeout: 5) { (count.value as? String)?.contains("1") == true })
+
+        toggle.click()
+        XCTAssertTrue(disableAndClear.waitForExistenceFast(timeout: 5))
+        disableAndClear.click()
+        XCTAssertTrue(
+            waitForUITestCondition(timeout: 5) { !Self.isOn(toggle) },
+            "Turn off and clear must disable persistence")
+        XCTAssertTrue(
+            waitForUITestCondition(timeout: 5) { !clear.isEnabled },
+            "Turn off and clear must empty saved history and disable Clear")
+        XCTAssertTrue(
+            waitForUITestCondition(timeout: 5) { (count.value as? String) == "No saved searches." },
+            "Turn off and clear must report No saved searches.")
     }
 
     @MainActor
@@ -1067,12 +1125,31 @@ final class SettingsUITests: PortavozUITestCase {
             .any, identifier: "settings-category-list"
         ).firstMatch
         let settingsForm = settingsWindow.scrollViews.element(boundBy: 1)
+        let changeButton = app.buttons["settings-recordings-change"]
         XCTAssertTrue(
-            app.buttons["settings-recordings-change"].revealVertically(
+            changeButton.revealVertically(
                 in: settingsForm,
                 maximumStep: max(settingsForm.frame.height, 240)),
             "Recordings root warning must be scrolled into view before capturing UI evidence")
+        XCTAssertFalse(
+            changeButton.isEnabled,
+            "Change folder must stay disabled while the configured custom root is unavailable")
+        let useDefault = app.buttons["settings-recordings-use-default"]
+        XCTAssertTrue(
+            useDefault.waitForExistenceFast(timeout: 5),
+            "Use default folder must remain reachable as a recovery path while the custom root is unavailable")
         attachScreenshot(of: app, named: "pr-settings-recordings-root-unavailable")
+
+        useDefault.click()
+        let resetConfirm = app.buttons["settings-recordings-reset-confirm"]
+        XCTAssertTrue(
+            resetConfirm.waitForExistenceFast(timeout: 5),
+            "resetting to default while the custom root is unavailable must ask for confirmation")
+        let resetCancel = app.buttons["settings-recordings-reset-cancel"]
+        XCTAssertTrue(resetCancel.exists)
+        resetCancel.click()
+        XCTAssertTrue(resetConfirm.waitForDisappearance(timeout: 5))
+        XCTAssertTrue(warning.exists, "cancelling reset must leave the unavailable-root warning intact")
     }
 
     @MainActor

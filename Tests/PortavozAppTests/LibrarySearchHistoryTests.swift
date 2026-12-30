@@ -141,12 +141,13 @@ final class LibrarySearchHistoryTests: XCTestCase {
 
         let model = SearchHistorySettingsModel(client: SearchHistorySettingsModel.Client(
             observeSettings: { settingsStream.stream },
-            setPersistenceEnabled: { enabled in
+            setPersistenceEnabled: { enabled, clearExisting in
                 if failToggle.value { throw StubError.failed }
+                let nextCount = (!enabled && clearExisting) ? 0 : currentState.value.totalCount
                 let next = SearchQueryHistorySettingsState(
                     isPersistenceEnabled: enabled,
                     generation: currentState.value.generation + 1,
-                    totalCount: currentState.value.totalCount)
+                    totalCount: nextCount)
                 currentState.value = next
                 return next
             },
@@ -168,15 +169,18 @@ final class LibrarySearchHistoryTests: XCTestCase {
         settingsStream.continuation.yield(currentState.value)
         try await waitUntil { model.totalCount == 3 && model.isPersistenceEnabled }
 
-        // Stale lower-generation emission cannot overwrite newer state.
+        // Failed toggle keeps state unchanged and surfaces an error.
         failToggle.value = true
-        await model.setPersistenceEnabled(false)
+        await model.setPersistenceEnabled(false, clearExisting: false)
         XCTAssertTrue(model.isPersistenceEnabled)
+        XCTAssertEqual(model.totalCount, 3)
         XCTAssertNotNil(model.errorMessage)
 
+        // Turn off and keep preserves saved rows.
         failToggle.value = false
-        await model.setPersistenceEnabled(false)
+        await model.setPersistenceEnabled(false, clearExisting: false)
         XCTAssertFalse(model.isPersistenceEnabled)
+        XCTAssertEqual(model.totalCount, 3)
         XCTAssertNil(model.errorMessage)
 
         // Older snapshot from generation 1 must be ignored after generation 2 confirmed write.
@@ -188,9 +192,74 @@ final class LibrarySearchHistoryTests: XCTestCase {
         XCTAssertFalse(model.isPersistenceEnabled)
         XCTAssertEqual(model.totalCount, 3)
 
+        // Turn back on, then turn off and clear erases count atomically.
+        await model.setPersistenceEnabled(true)
+        XCTAssertTrue(model.isPersistenceEnabled)
+        XCTAssertEqual(model.totalCount, 3)
+
+        await model.setPersistenceEnabled(false, clearExisting: true)
+        XCTAssertFalse(model.isPersistenceEnabled)
+        XCTAssertEqual(model.totalCount, 0)
+        XCTAssertNil(model.errorMessage)
+
         await model.clearAll()
         XCTAssertEqual(model.totalCount, 0)
         XCTAssertNil(model.errorMessage)
+    }
+
+    func testSettingsToggleWaitsForAFreshCountOnEveryVisit() async throws {
+        let visits = [
+            AsyncThrowingStream<SearchQueryHistorySettingsState, Error>.makeStream(),
+            AsyncThrowingStream<SearchQueryHistorySettingsState, Error>.makeStream()
+        ]
+        let visit = FlagBox(false)
+        let model = SearchHistorySettingsModel(client: SearchHistorySettingsModel.Client(
+            observeSettings: {
+                defer { visit.value = true }
+                return visits[visit.value ? 1 : 0].stream
+            },
+            setPersistenceEnabled: { _, _ in throw StubError.failed },
+            clearAll: { throw StubError.failed }))
+        defer { visits.forEach { $0.continuation.finish() } }
+
+        XCTAssertEqual(model.persistenceToggleDecision(for: false), .ignore)
+
+        let firstVisit = Task { await model.observe() }
+        visits[0].continuation.yield(
+            SearchQueryHistorySettingsState(isPersistenceEnabled: true, generation: 1, totalCount: 0))
+        try await waitUntil { model.canEditPersistence }
+        XCTAssertEqual(model.persistenceToggleDecision(for: false), .apply(false))
+        firstVisit.cancel()
+        await firstVisit.value
+
+        // A search saved between visits must not be kept without asking.
+        let secondVisit = Task { await model.observe() }
+        defer { secondVisit.cancel() }
+        try await waitUntil { !model.canEditPersistence }
+        XCTAssertEqual(model.persistenceToggleDecision(for: false), .ignore)
+        visits[1].continuation.yield(
+            SearchQueryHistorySettingsState(isPersistenceEnabled: true, generation: 1, totalCount: 1))
+        try await waitUntil { model.canEditPersistence }
+        XCTAssertEqual(model.persistenceToggleDecision(for: false), .confirmDisable)
+    }
+
+    func testSearchHistoryCanStillBeTurnedOffWhenItsStateFailsToLoad() async {
+        let model = SearchHistorySettingsModel(client: SearchHistorySettingsModel.Client(
+            observeSettings: { AsyncThrowingStream { $0.finish(throwing: StubError.failed) } },
+            setPersistenceEnabled: { enabled, _ in
+                SearchQueryHistorySettingsState(isPersistenceEnabled: enabled, generation: 1, totalCount: 2)
+            },
+            clearAll: { throw StubError.failed }))
+
+        await model.observe()
+
+        XCTAssertNotNil(model.errorMessage)
+        XCTAssertEqual(
+            model.persistenceToggleDecision(for: false),
+            .confirmDisable,
+            "with an unknown count, turning off must ask about saved searches")
+        await model.setPersistenceEnabled(false)
+        XCTAssertFalse(model.isPersistenceEnabled)
     }
 
     func testRecentSearchesSectionChangesTheSidebarListIdentity() async {
@@ -284,6 +353,20 @@ final class LibrarySearchHistoryTests: XCTestCase {
         model.reset()
         XCTAssertTrue(model.state.query.isEmpty)
         XCTAssertTrue(model.state.searchHistory.entries.isEmpty)
+    }
+
+    func testCommandPaletteQuerySubmittedBeforeHistoryLoadsSurvivesReset() async throws {
+        let historyClient = StubPaletteHistoryClient()
+        let model = CommandPaletteModel(client: StubPaletteAskClient(), historyClient: historyClient)
+        model.startObservingHistory()
+        model.updateQuery("fast submit")
+        model.recordCurrentQuery()
+        model.reset()
+
+        try await waitUntil { historyClient.recorded.count == 1 }
+        XCTAssertEqual(historyClient.recorded.first?.query, "fast submit")
+        // No snapshot was seen, so the store checks its own policy instead of a stale generation.
+        XCTAssertNil(historyClient.recorded.first?.generation)
     }
 }
 

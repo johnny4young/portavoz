@@ -14,7 +14,7 @@ extension AppServices {
         defer { markUITestSeedReady() }
         guard ((try? await store.meetings()) ?? []).isEmpty else { return }
 
-        let audioDirectory = Self.prepareSeedAudio()
+        let audioDirectory = prepareSeedAudio()
         let meeting = Meeting(
             title: seedDemoMeetingTitle,
             startedAt: Date(timeIntervalSince1970: 1_700_000_000),
@@ -225,6 +225,7 @@ extension AppServices {
                 actionItemEvidence.append(putOff.evidence)
             }
         }
+        actionItems += MeetingLongSummaryFixture.actionItems(ownerID: ownerID)
         let reviewQueueMarkdown = seedsReviewQueue
             ? "\n- [ ] Send the launch checklist — S1"
             : ""
@@ -240,7 +241,7 @@ extension AppServices {
 
                     ## Pendientes
                     - [ ] Prepare the rollout — S1
-                    \(reviewQueueMarkdown)
+                    \(reviewQueueMarkdown)\(MeetingLongSummaryFixture.markdownSections)
                     """,
                 actionItems: actionItems,
                 claims: [SummaryClaim(
@@ -668,7 +669,7 @@ extension AppServices {
 
     /// Adopts isolated real audio when supplied; otherwise creates a short
     /// deterministic two-channel waveform for UI coverage.
-    static func prepareSeedAudio() -> String? {
+    func prepareSeedAudio() -> String? {
         let manager = FileManager.default
         let audioBase = audioRoot.appendingPathComponent("Audio", isDirectory: true)
         if let existing = try? manager.contentsOfDirectory(
@@ -685,8 +686,8 @@ extension AppServices {
         guard (try? manager.createDirectory(at: dir, withIntermediateDirectories: true)) != nil
         else { return nil }
         let ok =
-            writeTone(dir.appendingPathComponent("microphone.wav"), frequency: 220, activeHalf: .first)
-            && writeTone(dir.appendingPathComponent("system.wav"), frequency: 440, activeHalf: .second)
+            Self.writeTone(dir.appendingPathComponent("microphone.wav"), frequency: 220, activeHalf: .first)
+            && Self.writeTone(dir.appendingPathComponent("system.wav"), frequency: 440, activeHalf: .second)
         return ok ? "Audio/\(uuid)" : nil
     }
 

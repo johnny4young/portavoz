@@ -262,7 +262,7 @@ source without modification and publishes only a verified non-overwriting
 copy. A temp-store-only simulation drives the complete English/Spanish
 XCUITest journey and cannot redirect or fail a production authority.
 
-- Signature: by SHA-1 of cert (`PORTAVOZ_SIGN_IDENTITY`) — there are TWO Developer IDs with the same name on the machine and the name is ambiguous.
+- Signature: by SHA-1 of cert (`PORTAVOZ_SIGN_IDENTITY`), because two certificates share one name during a renewal. When a provisioning profile is supplied, `make-app.sh` runs `scripts/verify_signing_identity.mjs` before compiling: the identity must be the SHA-1 of a valid certificate, issued by Developer ID G2 and listed in the profile (D740).
 - `make install`: rejects a production provisioning profile, renames only a local-entitlement bundle to `Portavoz Dev`, re-signs it with Hardened Runtime and a secure timestamp, deep/strict-verifies `dist/Portavoz.app`, copies it to `/Applications/Portavoz Dev.app`, deep/strict-verifies the installed copy, and registers it without launching it. It never writes `/Applications/Portavoz.app`. Disposable validation launches explicitly with `open -na '/Applications/Portavoz Dev.app' --args -use-temp-store`; an ordinary manual Dev launch still selects the shared default library, not an isolated Dev database (D556).
 - `make production-sync-qualification-app`: requires one clean exact version/build/commit checkout, a real signing identity, and the matching production profile. It materializes the profile-owned macOS App ID and developer-team entitlements, preserves `app.portavoz.mac`, changes only the display name, re-signs and re-verifies the bundle, then leaves `dist/Portavoz Sync Qualification.app` uninstalled and unregistered for direct execution by the isolated two-Mac evidence workflow (D403).
 - The **real-app production-sync qualification** mode (D404) admits only the wrapper's two inert AppKit key/value pairs, one `-use-temp-store`, and one exact hidden manifest/workspace/role/stage/timeout tuple; every additional or reordered argument fails closed. Its synchronous watchdog also requires the wrapper-sanitized environment to contain no inherited `PORTAVOZ_*` override and exactly one UUID-named role-local shell database path. The manifest and each stage bind the main executable, outer code-resource seal, embedded production provisioning profile, and contract digests, so either Mac rejects a copied or post-initialization variant before app launch. It starts from an inert SwiftUI shell without installing notification/App Intent launch plumbing or constructing ordinary `AppServices`, then uses the real CloudKit lifecycle/platform over role-local scratch stores and the fixed public EN/ES corpus before exiting after one owner-written receipt. Role B's push stage registers for APNs, writes a content-free live-stage marker, and waits without polling; role A must consume that marker before publishing, and only the delegate's remote-notification path initiates the qualifying synchronization. Normal app launches never parse a manifest, construct this scratch lifecycle, or write qualification evidence.
@@ -649,8 +649,10 @@ content through `prioritize`. `MeetingDetailPlayerSlotLayout` likewise answers
 AppKit's zero-size `minSize()` probe without measuring `MeetingPlayerBar`'s
 nested `ViewThatFits`, `PlayerClock` isolates its 5 fps digits in an overlay over
 a duration-sized hidden placeholder, and `MeetingPlaybackSession.synchronize()`
-writes observed transport fields only on change so toolbar and player views are
-not invalidated at 5 fps while idle or playing. On a one-column page the same
+runs when a paused player reports a change, never on a timer, samples a playing
+one every 200 ms of wall time whatever its speed, and writes observed
+transport fields only on change, so toolbar and player views are not invalidated
+at 5 fps while idle or playing. On a one-column page the same
 cards fold under the line's text, on its edge. Because `MeetingDetailPageLayout`
 no longer passes a concrete height to the transcript, a long transcript renders
 all reading items in one `LazyVStack` instead of stacked lazy runs (which caused
@@ -1111,15 +1113,27 @@ not.
 The app submits only `.load` requests for the quality-speech and
 language-intelligence families. Its memory tier remains `.unknown` until
 accepted hardware evidence supports classification. On an unknown host during
-protected capture, the pure policy requests release of an idle peer and defers
-a second pair-member load if that peer is loading or still has an active lease.
+protected capture, the pure policy requests release of an idle peer and defers a
+second pair-member load if that peer is loading or still has an active lease.
 The adapter projects a loading ledger record as non-idle governor occupancy,
 without making it releasable, so concurrent cross-family acquisitions cannot
 both pass. Two tasks already active before Start are never interrupted; their
-final-use callbacks make each newly idle member eligible for reconciliation.
-The existing constrained policy remains stricter; standard and large tiers are
-unchanged. The adapter executes only the pair's release/defer contract and does
-not activate broader policy dispositions.
+final-use callbacks make each newly idle member eligible for reconciliation. The
+existing constrained policy remains stricter; standard and large tiers are
+unchanged. The adapter executes the pair's release/defer contract and two rules
+for language models: above 4.5 GB they neither start loading nor accept a new
+inference during capture (a resident model under that size asks to `.execute`, so
+the pair rule does not apply), and critical host pressure refuses the first load of a
+durable post-capture job (`hostPressureDeferred`, `MLXFirstLoadPressureGate`).
+The summary of an import is one of those jobs. Its later passes, the transcription
+of an import, naming without a queued summary and manual actions are admitted. A post-capture job held back by capture is suspended
+with its attempt refunded until capture stops, while jobs of other kinds keep draining. One held back by pressure spends
+its attempt: it retries after 60 seconds and then after 10 minutes, and the third
+refusal fails it as `processing.host.pressure`, which moves the meeting to
+`needsAttention` with **Retry processing** and still runs the post-meeting
+action, once per meeting and never for an import. Other summary jobs wait for `heldUntil` (60 seconds)
+without spending an attempt, and jobs of other kinds keep draining. A refused request restores the idle deadline of the model that stays
+resident.
 
 Whisper checks before verified preparation, atomically rechecks and reserves
 its load ticket immediately before engine loading, and checks before publishing
@@ -1946,6 +1960,10 @@ Apple Foundation Models availability, the running Ollama models, physical
 memory, and available disk. The pure policy admits Ollama only when at least
 one nonempty model name is not classified as OCR, embedding, reranking, or
 Whisper work; models in those categories are not presented as summary-ready.
+A model that Ollama runs on its own servers is never offered or recommended
+(D737). When an earlier version saved one, Settings names it
+(`settings-summary-ollama-cloud-model`) and a refused summary opens the setup
+alert instead of a generic failure.
 `ConfigureInitialSummaryProvider` writes only when the preference is absent.
 Its main-actor UserDefaults adapter re-checks at the guarded write and reports
 whether the write won, preserving an explicit user choice made during startup.
@@ -2034,8 +2052,8 @@ tapped"), and a chat helper spawned after Start is not in the global exclusion.
 
 `PortavozCore.CalendarEventMatchPolicy` is the one calendar matcher for the
 nudge's title (`ActiveCallCalendarMatcher`) and for speaker-name candidates
-(`CalendarAttendeeSource.attendees(around:)`, which feeds Suggest names, its 1:1
-shortcut and Today's rename popover). Each caller passes a named window:
+(`CalendarAttendeeSource.attendeesByEvent(around:)`, which feeds Suggest names, its 1:1
+shortcut and Today's rename popover for a meeting without a linked event). Each caller passes a named window:
 
 | Preset | Lead | Trail | Handoff |
 |---|---|---|---|
@@ -2702,11 +2720,11 @@ maintenance sweep skips cleanly as busy, and the
 others refuse with `RecordingStorageOperationError.busy` (*Another recording
 storage operation is already running.*). Meeting Detail compression and trim try
 the mutex only after taking the meeting's folder lock, so their wait behind
-Refine never holds it. The batch holds the mutex for its whole run, including
-while waiting on a meeting's folder lock, so a move or a Meeting Detail
-compression during that wait is refused as busy. The maintenance sweep instead
-takes it per meeting, after that meeting's folder lock, and releases it between
-meetings. A move, batch, Meeting Detail compression, or trim that finds the
+Refine never holds it. The batch holds the mutex for its whole run and uses a
+non-blocking folder lock (`waitForFolderLock: false`), so a meeting currently
+locked by Refine is skipped immediately instead of stalling the batch or
+holding the mutex behind Refine. The maintenance sweep likewise takes the mutex
+per meeting with a non-blocking folder lock and releases it between meetings. A move, batch, Meeting Detail compression, or trim that finds the
 sweep holding it asks the sweep to yield (the same cancellation as capture
 start) and retries for up to 2 seconds before reporting busy; the sweep resumes
 30 seconds later. Capture start cancels a running
@@ -2754,18 +2772,17 @@ filesystem/model/provider adapters, provides typed progress and requests
 search reconciliation after each settled import and again when the queue
 drains, so long batches do not hide finished meetings from search. The Library opens a result only
 through the user's explicit queue action. The use case owns required transcription, degradable
-diarization and summary, independent transcript/summary languages, idle
-release, staged-audio rollback, and atomic meeting/cast/transcript installation.
+diarization, idle release, staged-audio rollback, and atomic meeting/cast/transcript installation.
 File copy and compensating deletion run at utility priority instead of on the
 MainActor. Optional diarizer preparation now occurs once after required
 recognition and shares the attribution failure boundary. A missing speaker model
-cannot prevent transcript publication; cancellation remains terminal (D532). Its import-specific provider resolver exposes the configured
-provider/model/revision without leaking engine construction into ApplicationKit.
-After the required aggregate commits, each real summary call records one
-content-free attempt. Success links run + immutable summary/actions atomically;
-provider failure, cancellation, or publish failure remains best effort and can
-never discard the meeting or copied audio. An unavailable provider creates no
-synthetic run. D46/D64 model behavior and independent lease release are retained; audio
+cannot prevent transcript publication; cancellation remains terminal (D532).
+The summary is a durable post-capture job committed with the transcript (D64), so
+the queue row reads **Ready** while the meeting shows **Processing on this Mac**
+until it is written. Each settled import, the end of a drain and restoring a
+deleted meeting wake the post-capture worker. A file whose model is refused
+because of a recording returns to waiting with its attempts and stops the drain;
+`resumeHeldImports` wakes it when the recording or the MLX use ends. Audio
 selection now uses the durable queue described below. A single `.portavoz`
 bundle still uses its existing progress and automatic result navigation.
 
@@ -2774,10 +2791,8 @@ without presentation ownership. It claims a fresh owner per attempt, copies or
 verifies the retained source before creating model capabilities, and runs
 `ImportMeeting` with owned adapters, dating the meeting from the imported
 file's `sourceModifiedAt` (`ImportMeetingRequest.recordedAt`) as the recording's
-end, so it starts that date minus the audio duration; skipping
-summary generation for empty or zero-duration recordings, and detaching
-`.cancelled` summary-run provenance writes so GRDB persists cancellation under
-a cancelled parent task. Lease heartbeat and execution are structured
+end, so it starts that date minus the audio duration. Empty or zero-duration
+recordings are owed no summary. Lease heartbeat and execution are structured
 children; a transient store error during a heartbeat is retried at the next
 beat instead of ending a healthy attempt. Explicit cancellation rejects late output, while process interruption
 awaits uncancelled storage cleanup and returns work to pending. A failed source
@@ -2795,7 +2810,7 @@ location just like recording reservation, making even unpublished staging
 visible to the existing purge flow. Purge and restore share native exclusion;
 purge reads the current tombstone and automatic expiry rechecks the cutoff.
 The lock uses the root sampled when the purge is composed; removal re-reads
-`RecordingsLocation.shared` on each call. Failed lock acquisition
+the composed `recordingsLocation` on each call. Failed lock acquisition
 leaves the row intact. An admitted filesystem-removal failure, such as a
 symlinked `Audio/` folder, an `Audio/` path that cannot be inspected, or
 audio not found while the custom recordings folder is unplugged, also keeps the tombstone: the meeting stays in
@@ -2859,8 +2874,8 @@ classification, consent, and provider/model disclosure before URLSession. No
 SwiftUI control or visible fallback changed.
 
 D68 applies the same composition rule to every app-owned OpenAI-compatible
-summary path. Meeting Detail regeneration, external-audio import, and the
-durable post-capture worker construct Ollama providers only with an injected
+summary path. Meeting Detail regeneration and the durable post-capture worker,
+which also writes import summaries, construct Ollama providers only with an injected
 `URLSessionDataEgressGateway` and persisted summary-engine Settings consent.
 Each provider receives the real source `MeetingID`; the adapter validates full
 summary-material classification, exact provider/model/destination, conservative
@@ -3276,8 +3291,15 @@ through the same check:
   Settings passes its own paywall host so a refusal opens over Settings.
 - `MarkdownVaultAutoSyncModel`, `MCPLiveWindowModel` and `MeetingSyncModel`
   spend the day's slot when vault sync, the MCP live window or iCloud sync is
-  turned on, and vault sync again on Sync now. Their `enforcePro()` and the
-  automatic vault pass after a recording ask `allowsFeatureLeftOn(_:)`, which
+  turned on, and vault sync again on Sync now. `MeetingSyncModel` checks
+  `checkChoice(of: .crossMacSync)` first and consumes `checkAccess(to: .crossMacSync, meetingID: nil)`
+  only once `client.enable()` reports `status.isEnabled == true` (rolling back
+  with `client.pause()` if a concurrent consumer exhausted the last slot while
+  enabling), so a Mac where iCloud sync could not be turned on never spends a taste slot. Sync that
+  turns on and then fails its first cycle does spend it, because it stays on and retries.
+  Similarly, `RecordingCatchUpModel` and `RecordingNextQuestionModel` verify
+  engine availability and non-empty captions before spending a Pro taste slot.
+  Their `enforcePro()` and the automatic vault pass after a recording ask `allowsFeatureLeftOn(_:)`, which
   only reads (D712): it runs after launch sync starts and through
   `onPlanChanged`, which fires once the license is first read and whenever Pro
   ends (revalidation, deactivation, or the early-user floor ending); a refusal
@@ -3572,6 +3594,8 @@ silences short (D686). `MeetingVoicesTable` (app) replaces the header's speaker 
 
 **Meeting title bar (D668)**: the toolbar's navigation item draws `MeetingDetailBreadcrumbBar`: back and forward (`detail-back`, `detail-forward`, dimmed when the history has nowhere to go; ⌘[ and ⌘] live in the View menu, D684), then the crumb (`detail-breadcrumb`) with the section the meeting was opened from (`detail-breadcrumb-origin`, a button that opens it) and the meeting's title (`detail-breadcrumb-title`), sized by `MeetingDetailBreadcrumbLayout` so it truncates before reaching the actions. `DetailNavigationHistory`, held by the observable `DetailNavigation` that `ContentView` owns, records every detail-route change except its own steps, keeps 50 and skips deleted meetings; `meetingTitleBar` owns the measured frame so a resize re-renders only the title bar. The window title is the meeting's display title, hidden from the toolbar with `toolbar(removing: .title)`; the row is the page's paper under the default soft scroll edge. The page title, the crumb and the window title use `MeetingRowTitle.page`, which drops a leading ISO date and the default template's time after it; sidebar rows and Today keep `MeetingRowTitle.display` (date only), so same-day default titles stay distinct. The first crumb reopens the exact route it came from, a focused Radar included, and back or forward never land on a recording route unless a session is live, since an idle one would start capture.
 
+**Calendar link (D741)**: beside the kicker, `detail-calendar-link` reads "Link event", the linked event's title, or "Linked event" when the title cannot be read. It is hidden while calendar access is denied, unless the meeting is linked. It opens a popover with the timed, not declined events within 12 hours of the start, nearest first (`detail-calendar-event-<n>`, a check on the linked one), and `detail-calendar-unlink`. Only that click may ask for calendar access. A change drops the calendar name chips and asks the 1:1 rule again; it renames nobody. `-seed-calendar-link` with a disposable store serves two synthetic events.
+
 **Meeting document header (D656)**: the page opens like a document. A kicker line (`detail-kicker`, `PVCardCaption` in ink 3) reads day · time · duration · the spoken language in its own name (shown uppercased, "ESPAÑOL"; the accessible value keeps "Español"), from `MeetingDetailPresentation.meetingKicker`, with the privacy receipt at its end; the segment count is gone. The Fraunces title carries the ✦ title suggestion and no pencil. Every meeting action sits in the window toolbar (`MeetingDetailActionSection`, one `ToolbarItem` without a shared glass background); the toolbar builds its values inside `MeetingDetailScopedContent`, so the trim offer's read of the playback duration invalidates only the toolbar, and the trim confirmation is a `MeetingDetailFlowState` dialog route like the Gist one. The summary is a standfirst: a 118 pt right-aligned gutter holds "✦ Summary" (`summary-tab-0`, green while selected) and one count per section ("Decisiones · 2", "To-dos · 0/1"; `summary-tab-<n>`, `summary-tab-todos`, `isSelected` on the chosen one), then the version badge and the Structure (`detail-structure-menu`), copy, claim review and regenerate (`detail-regenerate-menu`) menus; switching to the To-dos tab (`summary-tab-todos`) unifies pending commitment confirmation inline with action items (Review and confirm… `action-item-<id>-confirm`, Review later `action-item-<id>-defer`, Dismiss `action-item-<id>-dismiss`) and hides the separate inbox block below; the column beside it shows the overview in Fraunces 19.5 pt (`PVDisplayStyle.standfirst`, `detail-standfirst`) or the chosen section, and a hairline closes the block so the transcript starts right below. The recipe and thin-summary suggestions sit in the flow under the lede (D660) in a `FlowLayout` that wraps them, so a chip truncates only when it alone is wider than the column; the page scrolls (D658), so a chip that loads late only grows the block.
 
 ## Palette ⌘K «Pregúntale a tu semana» (Jul 2026 — design system 6a-1)
@@ -3666,16 +3690,21 @@ Missing languages or an unsupported pair cancel the job with
 `translation.languages-missing` or `translation.unsupported`; a timed-out or failed
 line fails it for one retry. Meeting Detail observes translations as their own
 section; `MeetingTranscriptTranslationState` derives the activity from the latest
-translation job and swaps translated rows into the shown reading. The header
+translation job (mapping `ProcessingJob.errorCode` to a typed `FailureReason`: `.missingLanguages`, `.unsupported`, or `.temporary`) and swaps translated rows into the shown reading. The header
 shows `detail-transcript-language` (Original or a stored language),
 `detail-transcript-translation-stale` for an older reading,
 `detail-transcript-translation-cancel` while it runs,
-`detail-transcript-translation-settings` (Settings › Audio & transcription) for missing languages
-and `detail-transcript-translation-failure` otherwise. A requested translation is
+`detail-transcript-translation-settings` (Settings › Audio & transcription) for missing languages,
+`detail-transcript-translation-unsupported` (the pair is unsupported: Translate stays, without the language that just failed for this reading),
+and `detail-transcript-translation-failure` for retryable failures.
+
+**Meeting Detail clarity controls.** `MeetingDetailView` pins a compact jump bar as the page scroll's top safe-area inset, so it stays in place while the page scrolls and the page keeps the player's column when scroll bars always show (`detail-section-jump-bar`, `detail-jump-summary`, `detail-jump-transcript`, `detail-jump-notes`) jumping to `detail-anchor-summary`, `detail-anchor-transcript`, and `detail-anchor-notes` (focusing the side Notes panel in wide layout). `MeetingExecutiveBriefView` wires real interactive `.pvCheckbox` toggles (`summary-brief-todo-toggle-<uuid>`) with `.accessibilityElement(children: .contain)` and renders explicit `"+N more"` / `"+N more sections"` buttons (`summary-brief-section-N-more`, `summary-brief-todos-more`, `summary-brief-more-sections`) whenever content is truncated. `MeetingVoicesTable` renders labeled counts (`"N questions"` / `"N interruptions"`) instead of bare icons, and `MeetingGeneratedDocumentSection` labels nil-speaker source chips as localized `"Other · 0:00"` (surfaces that look up no speaker show the time alone). A requested translation is
 shown once it is current; a translated reading cannot be corrected. Translation
 jobs are left out of the trust section and labelled in the background work
 center. Disposable launches use `MeetingTranslationFixture`, which tags each line
-with its target; `-seed-meeting-translation-missing` reports missing languages.
+with its target; `-seed-meeting-translation-missing` reports missing languages and
+`-seed-meeting-translation-unsupported` refuses English only. `-seed-long-summary` overflows the
+Executive Brief so each "+N more" button is on screen.
 
 **Translated export (D608).** `MeetingStore.meetingLibrarySnapshot` reads
 translations with the transcript, and `MeetingLibraryDetail.translations` carries
@@ -3869,12 +3898,12 @@ named people share a hue only once all five are taken; with nothing recorded
 today the invitees seed the page. Sidebar strips keep each meeting's own cast. The **Later today** card stays beside
 the hero because it carries tomorrow and each event's Record and Brief buttons.
 Between the agenda and that section, a divider leads to **Yours to do**
-(`HomeYoursToDo`: the first five open action items with their checkbox, each
-saying who said it, "You said it" / "Marta said it" when the owner spoke the
+(`HomeYoursToDo`: defaults to `Mine` — confirmed/proposed `You` or unowned; an unconfirmed `ownerHint` that is not your name counts as Team; until every listed to-do's owner has loaded, or if that read fails, one unsplit "Open to-dos" list — with a compact `Mine` / `Team · N` pill (`home-todo-filter-mine`, `home-todo-filter-team`; `LibraryModel.State.todoOwnerFilter`, so the choice survives a resize or a visit to another page, and returns to `Mine` with the last Team to-do) when teammates have open items, showing up to five items per tab with their checkbox, each
+saying who said it, "You said it" / "Marta said it" when the effective owner spoke the
 evidence line and "You asked" / "Marta asked" when someone else did, beside
-that voice's dot, then the source meeting and the line's time; a chip names
-the owner (a confirmed commitment's assignee when Radar has one), amber when it
-is you, with the weekday of its due date (its date once past); the row opens the meeting at that line. A row whose
+that voice's dot, then the source meeting (including its short date on recurring titles or meetings from another day) and the line's time; a chip names
+`OpenItemSource.owner` only, never an unconfirmed proposal or hint (D687), amber when it
+is you, with the weekday of its due date (its date once past); the row opens the meeting at that line. `CalendarAttendeeSource.upcomingEvents()` leaves out birthday calendars and declined events, then keeps one copy of an occurrence synced to several calendars (same title and time, plus the same invite ID or people, where a copy without named guests matches; meeting link, then attendee count, then ID), so Today, reminders and the menu bar agree, empty brief placeholders stay hidden even in wide layout, and the Automations toolbar button uses muted secondary styling with the real uncapped 14-day total count and a **Dismiss all** control (`settings-skills-dismiss-all`) that confirms with the exact count (`settings-skills-dismiss-all-confirm`, `settings-skills-dismiss-all-cancel`) and dismisses only the counted offers. When the newest-20 read is full and all of it is Team, the empty `Mine` says the latest to-dos are for other people instead of claiming nothing is assigned to you. A row whose
 voice is an unnamed remote speaker adds a "Name S1" pill (`home-speaker-rename-<uuid>`) that opens a popover with
 the speaker's first substantial line (`home-speaker-rename-quote`), the name stored for it after capture first when
 one is still valid (`home-speaker-rename-suggestion`, D694; it is then left out of the candidates), up to six candidates (calendar attendees of the
@@ -3892,10 +3921,8 @@ Saving any name removes that speaker's stored proposal.
 fixed calendar and remembered names through the same prioritization; `-seed-speaker-name-suggestion` stores "Nadia"
 for it. The header links to Radar
 with "N suggestions to review in Radar" when the review queue has any, else
-"N more in Radar" when to-dos did not fit) beside **Pick up where you left off**
-(`HomePickUp`: up to three finished meetings from `TodayPickUp.rows`, those
-stopped part way first with the most recently listened leading, then the never
-played ones newest first; a meeting heard to the end drops out. Each row shows
+"N more in Radar" when neither owner list fits every to-do) beside **Pick up where you left off**
+(`HomePickUp`: up to three finished meetings from `TodayPickUp.rows`, ordering fresh unheard recordings from the last 48 hours alongside partially listened meetings by effective activity date `max(endedAt, playback.updatedAt)`, with older unheard meetings trailing newest first; a meeting heard to the end drops out. Each row shows
 a play glyph, the title, "Tue · 51 min" within the last week or "Tue 15 Sep ·
 51 min" before, the lifecycle badge, "stopped at 31:20" or "unheard", an
 "N open" chip, the full-width `VoiceStrip` at `.resume` size (8 pt, the
@@ -3954,7 +3981,7 @@ frames at launch so a collapsed sidebar never carries into the next test.
 
 ## Views and flows
 
-**LibraryView + LibraryModel**: `New recording` (⌘N), led by the three-strand mark in the button's on-ink colour (`PortavozMarkGlyph`, a Canvas over `PortavozMark.drawGlyph`), with a ▾ menu that holds `Import audio…` (`library-record-menu`, `library-import-audio-button`; the navigation list is destinations only), meeting rows titled without a leading ISO date (`MeetingRowTitle.display`, the date stays on the row's second line), FTS search with snippets, past meetings only, grouped This week (today included) and Earlier, each with its semibold title, "Wed 9 Sep · 31 min" and voice strip, with `Rename`/`Delete` (the agenda and open to-dos live on Today); the sidebar column is 200–360 pt wide (232 ideal), the list keeps 16 pt under the search field as a top safe-area inset with a zero content margin, because macOS 26 draws a negative sidebar margin and macOS 27 ignores `contentMargins` (D682), and takes its identity from the visible section keys so a newly inserted section never leaves the first header scrolled away, and "No meetings yet" appears only after the first read (D667), a Radar badge counting the suggestions waiting in its review queue (`library-commitment-radar-button-badge`), Recently Deleted restore/permanent purge, import progress/errors, and calendar briefs. The per-window model owns data, debounce, mutations, and effects through its narrow client; the SwiftUI views own rendering, native presentation, file picking/drop acceptance, and route binding. Library and Meeting Detail deletion plus Recently Deleted restore/permanent purge still enter through ApplicationKit use cases; launch cleanup uses the same purge boundary for tombstones strictly older than 30 days. Existing controls, navigation, and degradable filesystem behavior remain while scoped observations update only their owning sections. `library-search-field` provides a stable automation boundary for the real FTS/model wiring (`SearchQueryTextField` adds a clear control `library-search-clear`, Up/Down recall, filtered `.library`-scoped recent searches under `Recent searches`, and Settings › Data & privacy › `Search history` to toggle persistence or clear all saved queries; while persistence is off, saved queries are hidden from suggestions and recall). The query adapter expands a deterministic local English/Spanish meeting lexicon and StorageKit ORs complete language variants while keeping terms inside each variant conjunctive; `unicode61` folds Latin accents. Exact rows publish first. When Apple Latin embedding assets are already installed and capture is inactive, a shared ApplicationKit search actor appends bounded semantic paraphrase/cross-language hits from already-published vectors without downloading assets, writing the corpus, or replacing exact rank (D145/D197). Ask and Library share one typed readiness resolver; launch, searchable mutations, and capture completion wake the sole no-poll product writer, which uses the process coordinator and installed assets (D176/D178/D197). Search rows publish their exact timestamp through the shared one-shot seek channel before routing. While capture is preparing, recording, or processing, the main action becomes the red, identified `Return to recording`; while capture runs it also shows the elapsed time and the Import ▾ menu steps aside until Stop; browsing history cannot hide the live timer and Stop control or create a second session. UITests use `firstMatch` for to-dos because a meeting title also appears as the row caption.
+**LibraryView + LibraryModel**: `New recording` (⌘N), led by the three-strand mark in the button's on-ink colour (`PortavozMarkGlyph`, a Canvas over `PortavozMark.drawGlyph`), with a ▾ menu that holds `Import audio…` (`library-record-menu`, `library-import-audio-button`; the navigation list is destinations only), meeting rows titled without a leading ISO date (`MeetingRowTitle.display`, the date stays on the row's second line), FTS search with snippets, past meetings only, grouped This week (today included) and Earlier, each with its semibold title, "Wed 9 Sep · 31 min" and voice strip, with `Rename`/`Delete` (the agenda and open to-dos live on Today); the sidebar column is 200–360 pt wide (232 ideal), the list keeps 16 pt under the search field as a top safe-area inset with a zero content margin, because macOS 26 draws a negative sidebar margin and macOS 27 ignores `contentMargins` (D682), and takes its identity from the visible section keys so a newly inserted section never leaves the first header scrolled away, and "No meetings yet" appears only after the first read (D667), a Radar badge counting the suggestions waiting in its review queue (`library-commitment-radar-button-badge`), Recently Deleted restore/permanent purge, import progress/errors, and calendar briefs. The per-window model owns data, debounce, mutations, and effects through its narrow client; the SwiftUI views own rendering, native presentation, file picking/drop acceptance, and route binding. Library and Meeting Detail deletion plus Recently Deleted restore/permanent purge still enter through ApplicationKit use cases; launch cleanup uses the same purge boundary for tombstones strictly older than 30 days. Existing controls, navigation, and degradable filesystem behavior remain while scoped observations update only their owning sections. `library-search-field` provides a stable automation boundary for the real FTS/model wiring (`SearchQueryTextField` adds a clear control `library-search-clear`, Up/Down recall, filtered `.library`-scoped recent searches under `Recent searches`, and Settings › Data & privacy › `Search history` to toggle persistence or clear all saved queries; turning persistence off while saved searches exist prompts for **Turn off and clear**, **Turn off and keep**, or **Cancel**, and kept rows stay hidden from suggestions and recall while showing a kept-until-cleared caption until cleared or re-enabled). The query adapter expands a deterministic local English/Spanish meeting lexicon and StorageKit ORs complete language variants while keeping terms inside each variant conjunctive; `unicode61` folds Latin accents. Exact rows publish first. When Apple Latin embedding assets are already installed and capture is inactive, a shared ApplicationKit search actor appends bounded semantic paraphrase/cross-language hits from already-published vectors without downloading assets, writing the corpus, or replacing exact rank (D145/D197). Ask and Library share one typed readiness resolver; launch, searchable mutations, and capture completion wake the sole no-poll product writer, which uses the process coordinator and installed assets (D176/D178/D197). Search rows publish their exact timestamp through the shared one-shot seek channel before routing. While capture is preparing, recording, or processing, the main action becomes the red, identified `Return to recording`; while capture runs it also shows the elapsed time and the Import ▾ menu steps aside until Stop; browsing history cannot hide the live timer and Stop control or create a second session. UITests use `firstMatch` for to-dos because a meeting title also appears as the row caption.
 
 **RecordingView + RecordingController** (full live pipeline):
 1. `start`: `RecordingController` resets live visual state and sends callbacks
@@ -4277,7 +4304,7 @@ exercises this same production path in the durable-resume XCUITest (D63).
   through ApplicationKit; SwiftUI does not render the canonical document, read
   the publishing credential, or construct the publisher/network gateway.
 
-**SettingsView (⌘,)**: Language (use system language or force English/Spanish, saved in `@AppStorage("app-language")`, applies `\.locale` live to `ContentView` and `SettingsView`) · Audio & Intelligence language policies (`transcriptionLanguage` in Audio & transcription: "Auto-detect" / "English" / "Español" for recognition only; `summaryLanguage` in Intelligence: "Meeting language" / "English" / "Español" for generated output only) · capability-aware Summary engine selection whose localized recommendation action is prominent and whose unavailable Apple state names Ollama/MLX recovery · embedded MLX profile rows (`settings-mlx-select-*` with the selected trait, `-download-`, `-pause-`, `-resume-`, `-cancel-`, `-delete-`) rendered from the app-scoped `MLXModelLibrary`: titles name their memory tier ("Compact (8 GB+)" … "Maximum (32 GB+)"), a not-downloaded choice stays pending while summaries keep the active model, and disposable automation keeps both selection keys in the volatile argument domain; `-enable-mlx-download-fixture` (temporary store only) installs Compact and parks any other download at a quarter so XCUITest exercises pause/resume/cancel without network · proactive Whisper Turbo/Compact rows with select/download/retry/delete, background preparation progress that says download occurs only when needed, stable `settings-whisper-*` accessibility identifiers, and full catalog-integrity verification before any model is shown as downloaded (D71/D113). Whisper artifacts live under user Application Support rather than either app bundle, so Dev reinstall and normal application updates preserve them · Audio (always-on call-safe raw capture status, preferred mic with visible fallback, capture mode auto/app/system and disclosure of scope; no VPIO/AEC recording toggle, D125) · Recordings (configurable folder with migration and progress) · Titles (template with help popover of tokens, insertable chips, `Reset` button, and live preview) · Vocabulary (list editor: Enter adds, − removes; below it, "Learned from corrections" lists each learned `wrong → right` rule as verbatim text with a − button, `settings-learned-correction-<wrong>` / `settings-learned-correction-remove-<wrong>`, observed through `LearnedVocabularyLibrary` so remember and remove show at once; spec 02) · My voice (enroll 12 s / delete — destroys file+key) · Apuntador activation/status (the bundled detector is enabled with or without Apple Intelligence; without it, cards show the question only unless a provider answers) · External model BYOK (endpoint/model in defaults, key through the async application secret boundary into this-device-only Keychain, answer-provider opt-in disabled until everything and the Apuntador classifier are available; a remote `http://` endpoint shows an inline HTTPS notice, `settings-byok-endpoint-insecure`; deleting key turns it off — spec 04) · GitHub (same injected secret boundary) · explicit local redacted support export in Data & privacy (`settings-export-diagnostics`, D76) · whole-library Markdown backup with the native `NSOpenPanel`, visible progress, localized complete/partial/fatal status, bounded bookmark access plus a private publication/failure journal, and no Store or IntegrationsKit coordination in SwiftUI (`settings-export-all-button`, `settings-backup-progress`, `settings-backup-status`, D99/D180–D189). A one-shot app route lets any feature open an existing or new Settings window at an exact category (D72). `AppServices` is the sole app constructor of PlatformKit security and permission adapters; onboarding renders permission state and invokes app adapters rather than importing AVFoundation or EventKit.
+**SettingsView (⌘,)**: Language (use system language or force English/Spanish, saved in `@AppStorage("app-language")`, applies `\.locale` live to `ContentView` and `SettingsView`) · Audio & Intelligence language policies (`transcriptionLanguage` in Audio & transcription: "Auto-detect" / "English" / "Español" for recognition only; `summaryLanguage` in Intelligence: "Meeting language" / "English" / "Español" for generated output only) · capability-aware Summary engine selection whose localized recommendation action is prominent and whose unavailable Apple state names Ollama/MLX recovery · embedded MLX profile rows (`settings-mlx-select-*` with the selected trait, `-download-`, `-pause-`, `-resume-`, `-cancel-`, `-delete-`) rendered from the app-scoped `MLXModelLibrary`: titles name their memory tier ("Compact (8 GB+)" … "Maximum (64 GB+)"), weights above 45% show a high-memory post-capture warning (`settings-mlx-migration-banner` / `settings-mlx-switch-recommended` when active) and above 55% block new downloads, an active model above the live cap says "Live answers need Compact" while Compact is not installed and `companionAnswersAvailable()` finds no other live answerer (`settings-mlx-live-needs-compact`), a not-downloaded choice stays pending while summaries keep the active model, and disposable automation keeps both selection keys in the volatile argument domain; `-enable-mlx-download-fixture` (temporary store only) installs Compact and parks any other download at a quarter so XCUITest exercises pause/resume/cancel without network · proactive Whisper Turbo/Compact rows with select/download/retry/delete, background preparation progress that says download occurs only when needed, stable `settings-whisper-*` accessibility identifiers, and full catalog-integrity verification before any model is shown as downloaded (D71/D113). Whisper artifacts live under user Application Support rather than either app bundle, so Dev reinstall and normal application updates preserve them · Audio (always-on call-safe raw capture status, preferred mic with visible fallback, capture mode auto/app/system and disclosure of scope; no VPIO/AEC recording toggle, D125) · Recordings (configurable folder with migration and progress) · Titles (template with help popover of tokens, insertable chips, `Reset` button, and live preview) · Vocabulary (list editor: Enter adds, − removes; below it, "Learned from corrections" lists each learned `wrong → right` rule as verbatim text with a − button, `settings-learned-correction-<wrong>` / `settings-learned-correction-remove-<wrong>`, observed through `LearnedVocabularyLibrary` so remember and remove show at once; spec 02) · My voice (enroll 12 s / delete — destroys file+key) · Apuntador activation/status (the bundled detector is enabled with or without Apple Intelligence; without it, cards show the question only unless a provider answers) · External model BYOK (endpoint/model in defaults, key through the async application secret boundary into this-device-only Keychain, answer-provider opt-in disabled until everything and the Apuntador classifier are available; a remote `http://` endpoint shows an inline HTTPS notice, `settings-byok-endpoint-insecure`; deleting key turns it off — spec 04) · GitHub (same injected secret boundary) · explicit local redacted support export in Data & privacy (`settings-export-diagnostics`, D76) · whole-library Markdown backup with the native `NSOpenPanel`, visible progress, localized complete/partial/fatal status, bounded bookmark access plus a private publication/failure journal, and no Store or IntegrationsKit coordination in SwiftUI (`settings-export-all-button`, `settings-backup-progress`, `settings-backup-status`, D99/D180–D189). A one-shot app route lets any feature open an existing or new Settings window at an exact category (D72). `AppServices` is the sole app constructor of PlatformKit security and permission adapters; onboarding renders permission state and invokes app adapters rather than importing AVFoundation or EventKit.
 
 ## Portable settings contract
 
@@ -5452,3 +5479,40 @@ only after the pasteboard write succeeds.
 ### Markdown table rendering
 
 `PortavozCore.MarkdownDocument` parses block-level Markdown including GitHub-flavored pipe tables (left/center/right alignment markers, escaped `\|` cells, uneven rows, optional outer pipes, and `<br>` normalization outside code spans). `MarkdownText`, `MarkdownTableView` (`markdown-table`), and `MarkdownInlineRenderer` render tables with header fills, 1 pt dividers, zebra body rows, wrapped cell typography, `[n]` citation substitution inside formatted runs without breaking surrounding emphasis, and bounded horizontal scrolling on narrow panes in Light and Dark appearances. They power meeting summaries (including evidence-backed sections via `MeetingGeneratedEvidenceBody`), Ask responses (completed and streaming), and the Command Palette.
+
+### Merge meetings (`MeetingMergeBanner` & `MeetingMergeSheet`)
+
+When `MeetingMergeCandidatePolicy` finds an undismissed same-event peer within
+30 minutes (matching local `meeting.calendarEventID` or `MeetingBriefLines.titleKey`,
+which keeps the time of default titles so unrelated recordings never match),
+`MeetingDetailView` renders `MeetingMergeBanner` (`detail-merge-banner`,
+`detail-merge-banner-confirm`, `detail-merge-banner-dismiss`) with a bordered
+surface and no leading accent bar. The `…` More menu in `MeetingDetailActionSection`
+also offers **Merge with another meeting…** (`detail-action-merge`), opening
+`MeetingMergeSheet` (`merge-meeting-sheet`, `merge-meeting-peer-<uuid>`,
+`merge-meeting-confirm`, `merge-meeting-cancel`) with a live
+`MeetingMergePreflightSummary` showing chronological order and warnings for
+affected source notes, a capture report that is not kept, open and completed
+to-dos of the current summary, retired transcript edits, archived issue links and
+confirmed Radar items that move to the merged meeting. When either part is still
+owed a transcript or voices, the banner is absent and the sheet asks to finish or
+retry it first. When only one part still has its audio and the other has a
+transcript, the banner is absent and the sheet says that improving the merged
+meeting would erase that transcript. When either meeting is or may be synced, or while
+iCloud sync is on, the banner is absent and the sheet says that synced meetings
+cannot be merged and why. When this Mac never
+had the audio of either meeting, the banner is absent and the sheet says that it
+may be on another Mac. `MeetingDetailModel.mergeWithMeeting`
+releases the active playback lease synchronously before invoking `MergeMeetings`
+(which reserves both directories, acquires `MeetingAudioDirectoryLock` in
+lexicographic order, acquires `.audioMerge` exclusive storage access, pads both
+channels to exact `delta` via `AudioChannelConcatenator`, and commits atomically),
+then `AppServices.requeueSummary(of:)` queues the new summary and wakes its
+worker. It navigates to `target` when started from `source`, or restores playback
+on failure. `MergeMeetings` refuses, leaving both meetings unchanged, when the
+configured recordings folder is missing, when a meeting's audio folder holds no
+readable channel, when an interrupted capture is not recovered, when writing the merged channels
+would leave less space than a recording needs to start, or when a
+written channel is shorter than its inputs, each part checked on its own. `delta` is never earlier than the end
+of the first transcript. Merged channels are 16-bit unless an imported PCM input
+is deeper, and use the higher sample rate and channel count of the two inputs.

@@ -1,6 +1,5 @@
 import AudioPlaybackKit
 import Foundation
-import Observation
 import PortavozCore
 import StorageKit
 
@@ -31,197 +30,6 @@ public protocol MeetingAudioChannelResolving: Sendable {
 public extension MeetingAudioChannelResolving {
     func resolveDirectory(relativeAudioDirectory: String) throws -> URL? {
         nil
-    }
-}
-
-/// Application-owned playback facade. Presentation observes transport state
-/// and sends user intents without receiving AudioPlaybackKit objects.
-@MainActor
-@Observable
-public final class MeetingPlaybackSession {
-    private let player: MeetingPlayer
-    private var synchronizationTask: Task<Void, Never>?
-    private var checkpoints = PlaybackCheckpointTracker()
-    private var seenEndCount = 0
-    private var lastCheckpoint: PlaybackCheckpoint?
-
-    public private(set) var currentTime: TimeInterval
-    public private(set) var duration: TimeInterval
-    public private(set) var isPlaying: Bool
-    public private(set) var hasPlaybackFailed: Bool
-    public private(set) var clipRange: ClosedRange<TimeInterval>?
-
-    public var skipSilence: Bool {
-        didSet { player.skipSilence = skipSilence }
-    }
-
-    public var rate: Float {
-        didSet { player.rate = rate }
-    }
-
-    /// Scrubber geometry with dead time drawn short.
-    public let timeline: PlaybackTimeline
-    /// The voice playback is limited to; nil plays everyone.
-    public private(set) var voiceFocus: SpeakerID?
-
-    public let canClearPlayback: Bool
-    public var clearPlayback: Bool {
-        didSet { player.clearPlayback = clearPlayback }
-    }
-
-    /// Receives each listening position worth keeping: on pause, a settled
-    /// seek, every few seconds of playback, the end, and on close.
-    public var onCheckpoint: (@MainActor (PlaybackCheckpoint) -> Void)?
-
-    init(player: MeetingPlayer, timeline: PlaybackTimeline) {
-        self.player = player
-        self.timeline = timeline
-        currentTime = player.currentTime
-        duration = player.duration
-        isPlaying = player.isPlaying
-        hasPlaybackFailed = player.hasPlaybackFailed
-        clipRange = player.clipRange
-        skipSilence = player.skipSilence
-        rate = player.rate
-        canClearPlayback = player.canClearPlayback
-        clearPlayback = player.clearPlayback
-        seenEndCount = player.playedToEndCount
-        synchronizationTask = Task { [weak self] in
-            while !Task.isCancelled {
-                do {
-                    try await Task.sleep(for: .milliseconds(200))
-                } catch {
-                    return
-                }
-                guard let self else { return }
-                self.synchronize()
-            }
-        }
-    }
-
-    public func play() {
-        player.play()
-        checkpoints.didPlay(at: uptime(), from: player.currentTime)
-        synchronize()
-    }
-
-    public func pause() {
-        player.pause()
-        synchronize()
-    }
-
-    public func togglePlayPause() {
-        let starts = !player.isPlaying
-        player.togglePlayPause()
-        if starts { checkpoints.didPlay(at: uptime(), from: player.currentTime) }
-        synchronize()
-    }
-
-    public func seek(to seconds: TimeInterval) {
-        let position = player.currentTime
-        player.seek(to: seconds)
-        checkpoints.didSeek(at: uptime(), from: position, to: player.currentTime)
-        synchronize()
-    }
-
-    public func skip(by seconds: TimeInterval) {
-        seek(to: player.currentTime + seconds)
-    }
-
-    /// Opens at a position saved by listening, which an end reached from
-    /// there still counts as heard.
-    public func resume(at seconds: TimeInterval) {
-        checkpoints.didResume()
-        player.seek(to: seconds)
-        synchronize()
-    }
-
-    /// Opens where `previous`, the session over audio this one replaced,
-    /// stood, keeping its listening run.
-    public func resume(after previous: MeetingPlaybackSession) {
-        checkpoints.continueRun(from: previous.checkpoints)
-        player.seek(to: previous.currentTime)
-        synchronize()
-    }
-
-    /// Plays only one speaker's turns, or everyone when `speaker` is nil.
-    /// Callers pass turns from the current transcript: speaker identities are
-    /// replaced while post-capture processing runs.
-    public func focus(on speaker: SpeakerID?, turns: [ClosedRange<TimeInterval>] = []) {
-        defer { checkpoints.didChangeFocus(voiceFocus != nil, at: player.currentTime) }
-        let merged = PlaybackRanges.merge(turns.filter { !$0.isEmpty }, margin: 0.12)
-        guard let speaker, !merged.isEmpty else {
-            voiceFocus = nil
-            player.playsFocusOnly = false
-            return
-        }
-        voiceFocus = speaker
-        player.setOutsideFocusRanges(
-            PlaybackRanges.outsideFocus(turns: merged, deadTime: timeline.gaps, within: duration))
-        player.playsFocusOnly = true
-    }
-
-    /// Plays only this speaker's turns, starting playback when paused; the
-    /// same speaker again plays everyone.
-    public func toggleFocus(on speaker: SpeakerID, turns: [ClosedRange<TimeInterval>]) {
-        guard voiceFocus != speaker else { return focus(on: nil) }
-        focus(on: speaker, turns: turns)
-        if voiceFocus != nil, !isPlaying { play() }
-    }
-
-    public func markClipStart() {
-        player.markClipStart()
-        synchronize()
-    }
-
-    public func markClipEnd() {
-        player.markClipEnd()
-        synchronize()
-    }
-
-    public func clearClip() {
-        player.clearClip()
-        synchronize()
-    }
-
-    public func invalidate() {
-        synchronize()  // an end reached since the last tick still counts as heard
-        if checkpoints.hasPlayed {
-            emit(PlaybackCheckpoint(seconds: player.currentTime, isHeard: false))
-        }
-        onCheckpoint = nil
-        synchronizationTask?.cancel()
-        synchronizationTask = nil
-        player.invalidate()
-        synchronize()
-    }
-
-    private func synchronize() {
-        let nextTime = player.currentTime
-        if currentTime != nextTime { currentTime = nextTime }
-        let nextDuration = player.duration
-        if duration != nextDuration { duration = nextDuration }
-        let nextPlaying = player.isPlaying
-        if isPlaying != nextPlaying { isPlaying = nextPlaying }
-        let nextFailed = player.hasPlaybackFailed
-        if hasPlaybackFailed != nextFailed { hasPlaybackFailed = nextFailed }
-        let nextClipRange = player.clipRange
-        if clipRange != nextClipRange { clipRange = nextClipRange }
-        let reachedEnd = player.playedToEndCount != seenEndCount
-        seenEndCount = player.playedToEndCount
-        var isHeard = false
-        if reachedEnd { isHeard = checkpoints.finishRun(duration: duration) }
-        if checkpoints.shouldCheckpoint(isPlaying: isPlaying, reachedEnd: reachedEnd, at: uptime()) {
-            emit(PlaybackCheckpoint(seconds: reachedEnd ? 0 : currentTime, isHeard: isHeard))
-        }
-    }
-
-    private func uptime() -> TimeInterval { ProcessInfo.processInfo.systemUptime }
-
-    private func emit(_ checkpoint: PlaybackCheckpoint) {
-        guard checkpoint != lastCheckpoint else { return }
-        lastCheckpoint = checkpoint
-        onCheckpoint?(checkpoint)
     }
 }
 
@@ -397,9 +205,11 @@ public struct CompressMeetingAudioRequest: Sendable {
 
 public struct MeetingAudioCompressionResult: Equatable, Sendable {
     public let bytesFreed: Int64
+    public let didMutateStorage: Bool
 
-    public init(bytesFreed: Int64) {
+    public init(bytesFreed: Int64, didMutateStorage: Bool? = nil) {
         self.bytesFreed = bytesFreed
+        self.didMutateStorage = didMutateStorage ?? (bytesFreed > 0)
     }
 }
 
@@ -471,6 +281,7 @@ public struct CompressMeetingAudio: ApplicationUseCase {
     private let compressionAdmission: any MeetingAudioCompressionChecking
     private let assetStore: (any MeetingCompressedAudioAssetStoring)?
     private let lock: MeetingAudioDirectoryLock
+    private let waitForFolderLock: Bool
     private let playbackLeases: MeetingAudioPlaybackLeaseRegistry?
     private let storageMutex: RecordingStorageOperationMutex?
     private let storageOperation: RecordingStorageOperationKind
@@ -482,6 +293,7 @@ public struct CompressMeetingAudio: ApplicationUseCase {
         compressionAdmission: any MeetingAudioCompressionChecking,
         assetStore: (any MeetingCompressedAudioAssetStoring)? = nil,
         lock: MeetingAudioDirectoryLock = .shared,
+        waitForFolderLock: Bool = true,
         playbackLeases: MeetingAudioPlaybackLeaseRegistry? = nil,
         storageMutex: RecordingStorageOperationMutex? = nil,
         storageOperation: RecordingStorageOperationKind = .meetingCompression,
@@ -492,6 +304,7 @@ public struct CompressMeetingAudio: ApplicationUseCase {
         self.compressionAdmission = compressionAdmission
         self.assetStore = assetStore
         self.lock = lock
+        self.waitForFolderLock = waitForFolderLock
         self.playbackLeases = playbackLeases
         self.storageMutex = storageMutex
         self.storageOperation = storageOperation
@@ -507,7 +320,7 @@ public struct CompressMeetingAudio: ApplicationUseCase {
             ignoring: request.ignoringLeaseToken) == true {
             throw MeetingAudioCompressionError.inUse
         }
-        return try await lock.withLock(request.relativeAudioDirectory) {
+        let body: @Sendable () async throws -> MeetingAudioCompressionResult = {
             if playbackLeases?.isLeased(
                 request.relativeAudioDirectory,
                 ignoring: request.ignoringLeaseToken) == true {
@@ -519,6 +332,15 @@ public struct CompressMeetingAudio: ApplicationUseCase {
                 try await compressLocked(request)
             }
         }
+        if waitForFolderLock {
+            return try await lock.withLock(request.relativeAudioDirectory, body)
+        }
+        guard let result = try await lock.withLockIfAvailable(
+            request.relativeAudioDirectory, body
+        ) else {
+            throw MeetingAudioCompressionError.inUse
+        }
+        return result
     }
 
     private func compressLocked(
@@ -558,7 +380,8 @@ public struct CompressMeetingAudio: ApplicationUseCase {
         let raw = channels.rawFiles
         guard !raw.isEmpty else {
             let after = compressor.totalBytes(of: Self.uniqueFiles(channels.files))
-            return MeetingAudioCompressionResult(bytesFreed: max(0, before - after))
+            let freed = max(0, before - after)
+            return MeetingAudioCompressionResult(bytesFreed: freed, didMutateStorage: freed > 0)
         }
 
         let replacements = try await compressRawChannels(
@@ -572,7 +395,7 @@ public struct CompressMeetingAudio: ApplicationUseCase {
                 + replacements
                 + raw)
         let after = compressor.totalBytes(of: afterURLs)
-        return MeetingAudioCompressionResult(bytesFreed: max(0, before - after))
+        return MeetingAudioCompressionResult(bytesFreed: max(0, before - after), didMutateStorage: true)
     }
 
     private func compressRawChannels(

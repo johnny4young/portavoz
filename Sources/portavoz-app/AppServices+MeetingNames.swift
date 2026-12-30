@@ -27,10 +27,8 @@ extension AppServices {
         // people addressing the owner, never another speaker's identity.
         let suggestions = try await SuggestMeetingSpeakerNames(
             library: .local(store: store),
-            candidates: makeCalendarNameCandidates(promptsForAccess: true),
-            proposer: proposer,
-            knownNames: store,
-            rememberedVoiceNames: makeRememberedVoiceNameReader())
+            candidates: calendarNameCandidates(promptsForAccess: true),
+            proposer: proposer)
             .execute(.init(
                 meetingID: meetingID,
                 ownerName: RecordingController.companionOwnerName(),
@@ -47,7 +45,7 @@ extension AppServices {
         guard !usesTemporaryMeetingStore || CalendarLinkUITestFixture.isEnabled else { return [] }
         let suggestions = try await SuggestMeetingSpeakerNames(
             library: .local(store: store),
-            candidates: makeCalendarNameCandidates(promptsForAccess: false),
+            candidates: automaticNameCandidates,
             proposer: NoModelSpeakerNameProposer())
             .execute(.init(
                 meetingID: meetingID,
@@ -70,8 +68,6 @@ extension AppServices {
             proposer: temporary ? nil : AppDeferredSpeakerNameProposer(services: self),
             proposals: store,
             ownerName: { @MainActor in RecordingController.companionOwnerName() },
-            knownNames: store,
-            rememberedVoiceNames: makeRememberedVoiceNameReader(),
             isDeferred: { stage in
                 SpeakerNamingWorkload.postCapture.isDeferred(stage, captureState: captureState.current)
             },
@@ -82,57 +78,67 @@ extension AppServices {
 
     /// Names the rename sheet offers. Never prompts for calendar access.
     func speakerNameCandidates(_ meetingID: MeetingID) async -> [SpeakerNameCandidate] {
+        let temporary = usesTemporaryMeetingStore
+        let gallery = voiceGallery
         let candidates = ListSpeakerNameCandidates(
             names: store,
             calendar: automaticNameCandidates,
-            rememberedVoices: makeRememberedVoiceNameReader(),
+            rememberedVoices: {
+                guard !temporary else { return [] }
+                return await Task.detached(priority: .utility) {
+                    (try? gallery.voices().map(\.name)) ?? []
+                }.value
+            },
             ownerName: { @MainActor in RecordingController.companionOwnerName() })
         return (try? await candidates(meetingID)) ?? []
     }
 
-    /// Invitees an automatic step may read: never prompts, never in disposable launches
-    /// unless the explicit `-seed-calendar-link` UI test fixture is active.
+    /// Invitees an automatic step may read: never prompts, never in disposable launches.
     var automaticNameCandidates: any MeetingNameCandidateProviding {
-        makeCalendarNameCandidates(
-            promptsForAccess: false,
-            disabled: usesTemporaryMeetingStore && !CalendarLinkUITestFixture.isEnabled)
+        calendarNameCandidates(promptsForAccess: false)
     }
 
-    private func makeCalendarNameCandidates(
-        promptsForAccess: Bool,
-        disabled: Bool = false
-    ) -> AppCalendarMeetingNameCandidates {
+    private func calendarNameCandidates(promptsForAccess: Bool) -> AppCalendarMeetingNameCandidates {
         let store = store
-        return AppCalendarMeetingNameCandidates(
-            promptsForAccess: promptsForAccess,
-            disabled: disabled,
-            useFixture: CalendarLinkUITestFixture.isEnabled,
-            calendarEventID: { meetingID in
-                try await store.calendarEventID(for: meetingID)
-            })
-    }
-
-    private func makeRememberedVoiceNameReader() -> @Sendable () async -> [String] {
-        let temporary = usesTemporaryMeetingStore
-        let gallery = voiceGallery
-        return {
-            guard !temporary else { return [] }
-            return await Task.detached(priority: .utility) {
-                (try? gallery.voices().map(\.name)) ?? []
-            }.value
+        let linkedEventID: @Sendable (MeetingID) async throws -> String? = {
+            try await store.calendarEventID(for: $0)
         }
+        if CalendarLinkUITestFixture.isEnabled {
+            return AppCalendarMeetingNameCandidates(
+                hasAccess: { true },
+                linkedEventID: linkedEventID,
+                linkedEvent: { id, date in
+                    CalendarLinkUITestFixture.events(near: date).first { $0.id == id }
+                },
+                attendeesByEvent: { CalendarLinkUITestFixture.events(near: $0).map(\.attendees) })
+        }
+        let disposable = usesTemporaryMeetingStore
+        return AppCalendarMeetingNameCandidates(
+            hasAccess: {
+                guard !disposable else { return false }
+                return promptsForAccess
+                    ? await CalendarAttendeeSource.requestAccess() : CalendarAttendeeSource.hasAccess
+            },
+            linkedEventID: linkedEventID)
     }
 
     /// Queues a meeting's summary again and wakes the worker that writes it.
-    func requeueSummaryAfterRename(_ meetingID: MeetingID) async throws -> Bool {
+    func requeueSummary(of meetingID: MeetingID) async throws -> Bool {
         let queued = try await processPostCaptureJobs.requeueSummary(for: meetingID)
         if queued { kickPostCaptureProcessing() }
         return queued
     }
 
+    /// Only a queued summary runs a refused naming pass again.
+    func hasQueuedSummary(for meetingID: MeetingID) async -> Bool {
+        let jobs = (try? await store.processingJobs(for: meetingID)) ?? []
+        return jobs.contains { $0.kind == .summary && [.pending, .running].contains($0.state) }
+    }
+
     func makeMeetingSpeakerNameProposer(
         meetingID: MeetingID,
-        workload: SpeakerNamingWorkload = .interactive
+        workload: SpeakerNamingWorkload = .interactive,
+        retriesLater: Bool = false
     ) -> any MeetingSpeakerNameProposing {
         AppMeetingSpeakerNameProposer(
             workload: workload,
@@ -148,7 +154,8 @@ extension AppServices {
                 return self.makeMLXSpeakerNamer(
                     modelDirectory: directory,
                     priority: workload.priority,
-                    workloadClass: workload.workloadClass)
+                    workloadClass: workload.workloadClass,
+                    retriesLater: retriesLater)
             },
             gateway: dataEgressGateway,
             meetingID: meetingID)
@@ -157,71 +164,29 @@ extension AppServices {
 
 /// Calendar candidates for naming. Automatic passes read only an access the
 /// user already granted; the explicit Suggest names action may ask for it.
-/// When a meeting has an explicitly linked calendar event, that event takes
-/// exclusive priority over time-window matching (breaking overlapping ties).
+/// The event a meeting is linked to answers alone; the events around its start
+/// answer when there is no link or the event is gone.
 struct AppCalendarMeetingNameCandidates: MeetingNameCandidateProviding {
-    var promptsForAccess: Bool
-    var disabled = false
-    var useFixture = false
-    var calendarEventID: @Sendable (MeetingID) async throws -> String? = { _ in nil }
-    var requestAccess: @Sendable () async -> Bool = { await CalendarAttendeeSource.requestAccess() }
-    var hasAccess: @Sendable () -> Bool = { CalendarAttendeeSource.hasAccess }
-    var resolveLinkedEvent: @Sendable (String, Date) -> UpcomingEvent? = { id, date in
-        CalendarAttendeeSource().event(matching: id, around: date)
+    let hasAccess: @Sendable () async -> Bool
+    let linkedEventID: @Sendable (MeetingID) async throws -> String?
+    var linkedEvent: @Sendable (String, Date) -> UpcomingEvent? = {
+        CalendarAttendeeSource().event(matching: $0, near: $1)
     }
-    var lookupByTime: @Sendable (Date) async -> [[String]] = { date in
-        await CalendarAttendeeSource().attendeesByEvent(around: date)
-    }
-
-    func candidates(around date: Date) async -> MeetingNameCandidates {
-        guard !disabled else { return MeetingNameCandidates(events: []) }
-        if useFixture {
-            return MeetingNameCandidates(
-                events: CalendarLinkUITestFixture.nearbyEvents(around: date)
-                    .map(\.attendees)
-                    .filter { !$0.isEmpty })
-        }
-        guard await ensureCalendarAccess() else { return MeetingNameCandidates(events: []) }
-        return MeetingNameCandidates(events: await lookupByTime(date))
+    var attendeesByEvent: @Sendable (Date) async -> [[String]] = {
+        await CalendarAttendeeSource().attendeesByEvent(around: $0)
     }
 
     func candidates(for meetingID: MeetingID, around date: Date) async -> MeetingNameCandidates {
-        guard !disabled, !Task.isCancelled else { return MeetingNameCandidates(events: []) }
-        if useFixture {
-            let linkedID: String?
-            do {
-                linkedID = try await calendarEventID(meetingID)
-            } catch {
-                return MeetingNameCandidates(events: [])
-            }
-            guard !Task.isCancelled else { return MeetingNameCandidates(events: []) }
-            if let linkedID,
-               let event = CalendarLinkUITestFixture.event(matching: linkedID, around: date) {
+        guard await hasAccess() else { return MeetingNameCandidates(events: []) }
+        do {
+            if let id = try await linkedEventID(meetingID), let event = linkedEvent(id, date) {
                 return MeetingNameCandidates(events: event.attendees.isEmpty ? [] : [event.attendees])
             }
-            return await candidates(around: date)
-        }
-        // Prompt for calendar access (when allowed) BEFORE resolving the linked
-        // event so a first-run "Suggest names" click honors the linked event.
-        guard await ensureCalendarAccess(), !Task.isCancelled else {
-            return MeetingNameCandidates(events: [])
-        }
-        let linkedID: String?
-        do {
-            linkedID = try await calendarEventID(meetingID)
+            return MeetingNameCandidates(events: await attendeesByEvent(date))
         } catch {
+            // An unreadable link must not name people from another event.
             return MeetingNameCandidates(events: [])
         }
-        guard !Task.isCancelled else { return MeetingNameCandidates(events: []) }
-        if let linkedID,
-           let event = resolveLinkedEvent(linkedID, date) {
-            return MeetingNameCandidates(events: event.attendees.isEmpty ? [] : [event.attendees])
-        }
-        return MeetingNameCandidates(events: await lookupByTime(date))
-    }
-
-    private func ensureCalendarAccess() async -> Bool {
-        promptsForAccess ? await requestAccess() : hasAccess()
     }
 }
 
@@ -238,7 +203,7 @@ struct AppSummaryRegeneration: SummaryRegenerationQueueing {
 
     func requeueSummary(for meetingID: MeetingID) async throws -> Bool {
         guard let services else { return false }
-        return try await services.requeueSummaryAfterRename(meetingID)
+        return try await services.requeueSummary(of: meetingID)
     }
 }
 
@@ -252,29 +217,15 @@ private struct AppDeferredSpeakerNameProposer: MeetingSpeakerNameProposing {
         speakers: [Speaker],
         attendeeCandidates: [String]
     ) async throws -> [MeetingNameProposal] {
-        try await proposeNames(
-            segments: segments,
-            speakers: speakers,
-            attendeeCandidates: attendeeCandidates,
-            knownNameHints: [])
-    }
-
-    func proposeNames(
-        segments: [TranscriptSegment],
-        speakers: [Speaker],
-        attendeeCandidates: [String],
-        knownNameHints: [String]
-    ) async throws -> [MeetingNameProposal] {
         guard let meetingID = speakers.first?.meetingID ?? segments.first?.meetingID,
               let services
         else { return [] }
         try await services.waitForSpeakerNamingAdmission(.postCapture, kind: .languageInference)
-        let proposer = await services.makeMeetingSpeakerNameProposer(meetingID: meetingID, workload: .postCapture)
+        let proposer = await services.makeMeetingSpeakerNameProposer(
+            meetingID: meetingID, workload: .postCapture,
+            retriesLater: await services.hasQueuedSummary(for: meetingID))
         return try await proposer.proposeNames(
-            segments: segments,
-            speakers: speakers,
-            attendeeCandidates: attendeeCandidates,
-            knownNameHints: knownNameHints)
+            segments: segments, speakers: speakers, attendeeCandidates: attendeeCandidates)
     }
 }
 
@@ -303,19 +254,6 @@ private struct AppMeetingSpeakerNameProposer: MeetingSpeakerNameProposing {
         speakers: [Speaker],
         attendeeCandidates: [String]
     ) async throws -> [MeetingNameProposal] {
-        try await proposeNames(
-            segments: segments,
-            speakers: speakers,
-            attendeeCandidates: attendeeCandidates,
-            knownNameHints: [])
-    }
-
-    func proposeNames(
-        segments: [TranscriptSegment],
-        speakers: [Speaker],
-        attendeeCandidates: [String],
-        knownNameHints: [String]
-    ) async throws -> [MeetingNameProposal] {
         let suggestions: [NameSuggestion]
         switch try await SpeakerNamingRouter.route(engine: engine, ollamaModel: ollamaModel, probe: probe) {
         case .appleOnDevice:
@@ -326,8 +264,7 @@ private struct AppMeetingSpeakerNameProposer: MeetingSpeakerNameProposing {
             suggestions = try await SpeakerNamer(priority: workload.priority).suggestNames(
                 segments: segments,
                 speakers: speakers,
-                attendeeCandidates: attendeeCandidates,
-                knownNameHints: knownNameHints)
+                attendeeCandidates: attendeeCandidates)
             #else
             throw SpeakerNamingSetupError.setupRequired(.appleRequiresMacOS26)
             #endif
@@ -336,18 +273,20 @@ private struct AppMeetingSpeakerNameProposer: MeetingSpeakerNameProposing {
             suggestions = try await namer.suggestNames(
                 segments: segments,
                 speakers: speakers,
-                attendeeCandidates: attendeeCandidates,
-                knownNameHints: knownNameHints)
+                attendeeCandidates: attendeeCandidates)
         case .ollama(let model):
-            suggestions = try await OllamaService.speakerNamer(
-                model: model,
-                gateway: gateway
-            ).suggestNames(
-                segments: segments,
-                speakers: speakers,
-                attendeeCandidates: attendeeCandidates,
-                knownNameHints: knownNameHints,
-                meetingID: meetingID)
+            do {
+                suggestions = try await OllamaService.speakerNamer(
+                    model: model,
+                    gateway: gateway
+                ).suggestNames(
+                    segments: segments,
+                    speakers: speakers,
+                    attendeeCandidates: attendeeCandidates,
+                    meetingID: meetingID)
+            } catch DataEgressGatewayError.cloudModel {
+                throw SpeakerNamingSetupError.setupRequired(.ollamaModelInCloud)
+            }
         }
         return suggestions.map {
             MeetingNameProposal(label: $0.label, name: $0.name)

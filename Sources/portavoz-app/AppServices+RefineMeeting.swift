@@ -14,7 +14,9 @@ extension AppServices {
     /// private platform adapters.
     var refineMeeting: RefineMeetingUseCases {
         RefineMeetingUseCases(
-            audioFiles: AppRefineMeetingAudioFiles(store: store),
+            audioFiles: AppRefineMeetingAudioFiles(
+                store: store,
+                location: recordingsLocation),
             preferences: AppRefineMeetingPreferences(
                 snapshot: RefineMeetingPreferencesSnapshot(
                     transcriptLanguage: MeetingLanguagePreferences.transcript(),
@@ -30,7 +32,7 @@ extension AppServices {
 
 struct AppRefineMeetingAudioFiles: RefineMeetingAudioFiles {
     let store: MeetingStore
-    var location: RecordingsLocation = .shared
+    let location: RecordingsLocation
 
     func resolveRefineAudio(
         _ relativeDirectory: String,
@@ -130,7 +132,8 @@ private final class AppRefineMeetingProcessor: RefineMeetingProcessor {
         RefineMeetingTranscriptionProvider(
             providerID: AppServices.qualityProviderID(for: descriptor),
             modelID: descriptor.id,
-            modelRevision: descriptor.revision)
+            modelRevision: descriptor.revision,
+            displayName: AppServices.qualityDisplayName(for: descriptor))
     }
 
     func prepare(progress: @escaping RefineMeetingProgressHandler) async throws {
@@ -139,6 +142,7 @@ private final class AppRefineMeetingProcessor: RefineMeetingProcessor {
         if descriptor.id != ModelCatalog.cohereTranscribe2.id {
             speechDetector = await services.batchSpeechDetector()
         }
+        let modelName = AppServices.qualityDisplayName(for: descriptor)
         whisperRuntime = try await services.acquireWhisperRuntime(
             descriptor: descriptor,
             progress: { _ in },
@@ -147,7 +151,8 @@ private final class AppRefineMeetingProcessor: RefineMeetingProcessor {
                     await progress(.preparingWhisper(
                         size: size,
                         percent: percent,
-                        isDownloading: isDownloading))
+                        isDownloading: isDownloading,
+                        modelName: modelName))
                 }
             })
     }

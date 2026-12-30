@@ -196,4 +196,11 @@ final class SubtitleExportTests: XCTestCase {
         XCTAssertTrue(rendered.contains("Applied corrections: 2"))
         XCTAssertTrue(rendered.contains("[Corrected] texto corregido"))
     }
+
+    func testCueNeverEndsBeforeItStarts() {
+        let rendered = SubtitleExport.render(
+            .vtt, segments: [segment("hola", start: 5, end: 3)], speakers: [])
+
+        XCTAssertTrue(rendered.contains("00:00:05.000 --> 00:00:05.000"))
+    }
 }

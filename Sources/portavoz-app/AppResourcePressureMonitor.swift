@@ -11,6 +11,8 @@ struct AppResourcePressureSnapshot: Equatable, Sendable {
         memory: .nominal,
         thermal: .nominal)
 
+    var isCritical: Bool { memory == .critical || thermal == .critical }
+
     var requestsIdleModelRelease: Bool {
         memory != .nominal || thermal == .serious || thermal == .critical
     }

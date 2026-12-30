@@ -1192,6 +1192,8 @@ final class BYOKSettingsTests: XCTestCase {
         XCTAssertNil(BYOKSettings.endpointURL(from: "http://studio.local:1234/v1"))
         XCTAssertNil(BYOKSettings.endpointURL(from: "http://api.openai.com/v1"))
         XCTAssertNil(BYOKSettings.endpointURL(from: "ftp://files.example.com"))
+        XCTAssertNil(BYOKSettings.endpointURL(from: "https://user:secret@api.example.com/v1"))
+        XCTAssertNil(BYOKSettings.endpointURL(from: "http://token@localhost:11434/v1"))
         XCTAssertNil(BYOKSettings.endpointURL(from: "api.openai.com/v1"))
         XCTAssertNil(BYOKSettings.endpointURL(from: ""))
     }
@@ -1280,7 +1282,7 @@ final class OllamaServiceTests: XCTestCase {
         let model: String
         if let env = ProcessInfo.processInfo.environment["PORTAVOZ_OLLAMA_MODEL"] {
             model = env
-        } else if let first = (await OllamaService.models()).map(\.name)
+        } else if let first = (await OllamaService.models()).filter({ !$0.isRemote }).map(\.name)
             .first(where: { !$0.contains("ocr") })
         {
             model = first

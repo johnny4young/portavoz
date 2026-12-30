@@ -14,6 +14,7 @@ struct OnboardingView: View {
     @State private var micGranted = false
     @State private var calendarConnected = false
     @State private var providerRecommendation: LocalSummaryProviderRecommendation?
+    @State private var freeDiskGB: Int?
     @State private var modelPreparation = OnboardingModelPreparation()
     @State private var enrolled = false
     @State private var enrollMessage: String?
@@ -37,8 +38,9 @@ struct OnboardingView: View {
         .frame(maxHeight: 620)
         .fixedSize(horizontal: false, vertical: true)
         .task {
-            providerRecommendation = await services
-                .discoverLocalSummaryProviders().recommendation
+            let discovery = await services.discoverLocalSummaryProviders()
+            providerRecommendation = discovery.recommendation
+            freeDiskGB = discovery.profile.freeDiskGB
         }
         .onChange(of: step) { previous, current in
             if previous == 0, current != 0 {
@@ -248,7 +250,7 @@ struct OnboardingView: View {
             .font(.title3)
             .lineLimit(2)
             .truncationMode(.head)
-            .foregroundStyle(.primary)
+            .foregroundStyle(PVDesign.ink)
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(12)
             .background(VoicePalette.me.opacity(0.14), in: RoundedRectangle(cornerRadius: 10))
@@ -275,7 +277,7 @@ struct OnboardingView: View {
                 detail: L10n.text("The other participants. macOS will ask on your first recording."),
                 done: false, action: nil, actionLabel: "")
             permissionRow(
-                icon: "calendar", title: L10n.text("Calendar (optional)"),
+                icon: PVSymbol.today, title: L10n.text("Calendar (optional)"),
                 detail: L10n.text("Pre-meeting briefs and speaker name suggestions."),
                 done: calendarConnected, action: requestCalendar,
                 actionLabel: L10n.text("Connect"))
@@ -295,14 +297,14 @@ struct OnboardingView: View {
                 .foregroundStyle(.ink3)
             modelPreparationStatus
             if let providerRecommendation {
-                Divider()
+                PVDivider()
                 Label(
                     providerRecommendation.localizedHeadline,
                     systemImage: PVSymbol.generate)
                     .font(.callout.weight(.medium))
                 ForEach(
                     providerRecommendation.localizedReasons(
-                        builtInProfile: services.recommendedMLXProfile),
+                        builtInProfile: services.mlxModels.recommendedProfile(freeDiskGB: freeDiskGB)),
                     id: \.self
                 ) { reason in
                     Text("• \(reason)").font(.caption).foregroundStyle(.ink3)

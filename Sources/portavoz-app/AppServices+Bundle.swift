@@ -25,7 +25,7 @@ extension AppServices {
     private var importMeetingBundleUseCase: ImportMeetingBundle {
         ImportMeetingBundle(
             documents: AppImportMeetingBundleDocuments(),
-            files: AppImportMeetingBundleFiles(root: Self.audioRoot),
+            files: AppImportMeetingBundleFiles(root: audioRoot),
             store: store)
     }
 
@@ -45,22 +45,10 @@ extension AppServices {
             to: destination)
     }
 
-    /// Builds one `.portavoz` payload. SwiftUI retains only the native save
-    /// panel and its localized presentation state.
-    func exportMeetingBundle(
-        meetingID: MeetingID,
-        includeAudio: Bool
-    ) async throws -> Data {
-        try await exportMeetingBundleUseCase.execute(
-            ExportMeetingBundleRequest(
-                meetingID: meetingID,
-                includeAudio: includeAudio))
-    }
-
     private var exportMeetingBundleUseCase: ExportMeetingBundle {
         ExportMeetingBundle(
             store: store,
-            files: AppExportMeetingBundleFiles(location: .shared),
+            files: AppExportMeetingBundleFiles(location: recordingsLocation),
             documents: AppExportMeetingBundleDocuments(),
             playbackLeases: audioPlaybackLeases)
     }

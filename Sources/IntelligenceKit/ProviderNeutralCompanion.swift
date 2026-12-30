@@ -170,7 +170,7 @@ public struct ProviderNeutralProvenanceCompanion: Sendable {
                         meetingID: request.meetingID,
                         consentSource: egressConsentSource))
                 trace.externalTransferSucceeded = true
-                if let answer = CompanionAnswer.usable(raw) {
+                if let answer = CompanionAnswer.usable(raw, question: detection.question) {
                     return (
                         CompanionCard(
                             question: detection.question,
@@ -218,7 +218,7 @@ public struct ProviderNeutralProvenanceCompanion: Sendable {
                     detection.question,
                     instructions: Self.knowledgeInstructions,
                     meetingID: request.meetingID)
-                guard let answer = CompanionAnswer.usable(raw) else { return nil }
+                guard let answer = CompanionAnswer.usable(raw, question: detection.question) else { return nil }
                 trace.answerProviderID = localAnswerer.providerID
                 trace.answerModelID = localAnswerer.modelID
                 return (
@@ -241,7 +241,9 @@ public struct ProviderNeutralProvenanceCompanion: Sendable {
                     raw,
                     passageCount: request.recentTranscript.count)
                 // Grounded context answers must cite at least one retrieved passage.
-                guard !evidence.isEmpty, let answer = CompanionAnswer.usable(raw) else { return nil }
+                guard !evidence.isEmpty,
+                      let answer = CompanionAnswer.usable(raw, question: detection.question)
+                else { return nil }
                 trace.answerProviderID = localAnswerer.providerID
                 trace.answerModelID = localAnswerer.modelID
                 return (

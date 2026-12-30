@@ -26,8 +26,10 @@ struct AppLocalMeetingCounter: LocalMeetingCounting {
 }
 
 struct AppLocalAudioUsageMeter: LocalAudioUsageMeasuring {
+    let location: RecordingsLocation
+
     func localAudioBytes() async throws -> Int64 {
-        let root = RecordingsLocation.shared.currentRoot()
+        let root = location.currentRoot()
         return try await Task.detached(priority: .utility) {
             try allocatedSize(of: root)
         }.value

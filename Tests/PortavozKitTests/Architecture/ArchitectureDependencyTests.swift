@@ -11,7 +11,7 @@ private final class ArchitectureSourceCache: Sendable {
         var contents: [String: String] = [:]
         var swiftFiles: [String: [String]] = [:]
         var codeOnly: [String: String] = [:]
-        var imports: [String: [ArchitectureDependencyTests.SourceImport]] = [:]
+        var imports: [String: [ArchitectureDependencyTestCase.SourceImport]] = [:]
     }
 
     static let shared = ArchitectureSourceCache()
@@ -67,19 +67,19 @@ private final class ArchitectureSourceCache: Sendable {
     func imports(
         under relativeDirectory: String,
         repoRoot: URL
-    ) throws -> [ArchitectureDependencyTests.SourceImport] {
+    ) throws -> [ArchitectureDependencyTestCase.SourceImport] {
         let key = cacheKey(repoRoot: repoRoot, relative: relativeDirectory)
         if let cached = state.withLock({ $0.imports[key] }) {
             return cached
         }
         let files = try swiftFiles(under: relativeDirectory, repoRoot: repoRoot)
-        let parsed = try files.flatMap { file -> [ArchitectureDependencyTests.SourceImport] in
+        let parsed = try files.flatMap { file -> [ArchitectureDependencyTestCase.SourceImport] in
             let relativePath = relativeDirectory + "/" + file
             let source = try contents(of: relativePath, under: repoRoot)
             let range = NSRange(source.startIndex..., in: source)
             return Self.importRegex.matches(in: source, range: range).compactMap { match in
                 guard let moduleRange = Range(match.range(at: 1), in: source) else { return nil }
-                return ArchitectureDependencyTests.SourceImport(
+                return ArchitectureDependencyTestCase.SourceImport(
                     file: file,
                     module: String(source[moduleRange]))
             }
@@ -89,9 +89,9 @@ private final class ArchitectureSourceCache: Sendable {
     }
 }
 
-/// Shared root and helpers for the architecture ratchets. Each family of
-/// checks lives in its own `ArchitectureDependencyTests+*.swift`.
-final class ArchitectureDependencyTests: XCTestCase {
+/// Shared non-test base holding repository-scan helpers so large architecture
+/// families can run as independent XCTestCase classes in parallel workers.
+class ArchitectureDependencyTestCase: XCTestCase {
     static let packageTestRoots = [
         "Tests/PortavozKitTests", "Tests/PortavozAppTests", "Tests/PortavozTestSupport",
     ]
@@ -101,6 +101,10 @@ final class ArchitectureDependencyTests: XCTestCase {
         .deletingLastPathComponent()   // PortavozKitTests
         .deletingLastPathComponent()   // Tests
         .deletingLastPathComponent()   // repository root
+}
+
+/// Root architecture ratchets and lightweight extension families.
+final class ArchitectureDependencyTests: ArchitectureDependencyTestCase {
 
     func testArchitectureDocumentsCurrentStorageSchema() throws {
         let architecture = try Self.contents(of: "docs/ARCHITECTURE.md")
@@ -131,7 +135,7 @@ final class ArchitectureDependencyTests: XCTestCase {
     }
 }
 
-extension ArchitectureDependencyTests {
+extension ArchitectureDependencyTestCase {
     struct SourceImport {
         let file: String
         let module: String

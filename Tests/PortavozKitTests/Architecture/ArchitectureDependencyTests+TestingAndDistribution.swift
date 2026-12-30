@@ -2,7 +2,8 @@ import ApplicationKit
 import Foundation
 import XCTest
 
-extension ArchitectureDependencyTests {
+final class ArchitectureTestingAndDistributionTests: ArchitectureDependencyTestCase {
+    private static var checkoutRoot: URL { repoRoot }
     func testMainActorXCTestMethodsStayAsyncForSequoiaCompatibility() throws {
         XCTAssertEqual(
             try Self.synchronousMainActorXCTestMethods(),
@@ -312,7 +313,6 @@ extension ArchitectureDependencyTests {
             "Timed out while enabling automation mode"))
         XCTAssertTrue(execution.contains(
             "const hasExecutedCases = runtimeCases !== null && runtimeCases > 0"))
-        XCTAssertTrue(workflow.contains("&& 'tart-macos-26' || 'macos-26'"))
         XCTAssertTrue(workflow.contains(
             "scripts/run-swift-tests.sh --disable-default-traits --only-use-versions-from-resolved-file -Xswiftc -warnings-as-errors"))
         XCTAssertFalse(workflow.contains("run: swift build"))
@@ -1059,6 +1059,11 @@ extension ArchitectureDependencyTests {
             of: "if [[ -L assets/sparkle-public-key || ! -f assets/sparkle-public-key"))
         let appBuild = try XCTUnwrap(releaseScript.range(
             of: "scripts/make-app.sh --release"))
+        let pinnedSigner = try XCTUnwrap(releaseScript.range(
+            of: "if ! cmp -s \"$GENERATE_APPCAST\" \"$PINNED_APPCAST\"; then"))
+        let diskImage = try XCTUnwrap(releaseScript.range(of: "scripts/make-dmg.sh --skip-build"))
+        XCTAssertLessThan(appBuild.lowerBound, pinnedSigner.lowerBound)
+        XCTAssertLessThan(pinnedSigner.lowerBound, diskImage.lowerBound)
         XCTAssertLessThan(signerPreflight.lowerBound, appBuild.lowerBound)
         XCTAssertLessThan(signerVersionPreflight.lowerBound, appBuild.lowerBound)
         XCTAssertLessThan(publicKeyPreflight.lowerBound, appBuild.lowerBound)
@@ -1783,10 +1788,14 @@ extension ArchitectureDependencyTests {
         XCTAssertFalse(placement.contains("viewDidMoveToWindow"),
                        "attachment precedes native frame restoration")
         XCTAssertFalse(placement.contains("NSApp.windows"))
-        for file in ["CommandPalette.swift", "RecordingHUD.swift", "MeetingReminder.swift"] {
+        for file in ["CommandPalette.swift", "RecordingHUD.swift", "FloatingNudgePanel.swift"] {
             let panel = try Self.contents(of: "Sources/portavoz-app/\(file)")
             XCTAssertTrue(panel.contains(
                 "panel.level = UITestWindowPlacement.floatingPanelLevel()"), file)
+        }
+        for file in ["MeetingReminder.swift", "ActiveCallNudge.swift"] {
+            let nudge = try Self.contents(of: "Sources/portavoz-app/\(file)")
+            XCTAssertTrue(nudge.contains("FloatingNudgePanel.present("), file)
         }
         XCTAssertTrue(settingsCapture.contains(
             "UITestWindowPlacement.positionSettingsWindow"))

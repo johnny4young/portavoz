@@ -155,6 +155,7 @@ export const FEATURE_TESTS = Object.freeze({
     testId('MeetingDetailUITests', 'testNarrowMeetingPageReadsAsOneColumn'),
     testId('MeetingDetailUITests', 'testWideMeetingPagePutsTheMarginBesideTheReadingColumn'),
     testId('MeetingDetailUITests', 'testStandfirstControlsStayWholeInTheNarrowestWindow'),
+    testId('MeetingExecutiveBriefUITests', 'testEveryMoreButtonOpensWhatTheBriefLeftOut'),
   ]),
   'meeting-evidence': Object.freeze([
     testId('MeetingDetailUITests', 'testEvidenceSourcesJumpToTheirExactTranscriptAndAudio'),
@@ -282,6 +283,7 @@ export const NIGHTLY_ONLY_TESTS = Object.freeze([
   testId('MeetingDetailUITests', 'testShortWindowPageReachesSummaryAndTranscriptCorrection'),
   testId('MeetingDetailUITests', 'testSummaryFeedbackIsExplicitReversibleAndLocal'),
   testId('MeetingDetailUITests', 'testUnnamedSpeakerOffersExplicitNameSuggestions'),
+  testId('MeetingTranscriptTranslationUITests', 'testAnUnsupportedPairDisablesOnlyThatLanguage'),
   testId('MeetingTranscriptTranslationUITests', 'testAnExportCanUseTheCurrentTranslation'),
   testId('MeetingTranscriptTranslationUITests', 'testMissingLanguagesPointToTheirDownload'),
   testId('RecordingAssistUITests', 'testCompanionActionsKeepIdentityAndSeenStateAfterReentry'),

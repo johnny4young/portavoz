@@ -164,7 +164,7 @@ final class GlossaryAndNormalizerTests: XCTestCase {
             targetLanguage: "es",
             glossary: GlossaryStore.plainTerms(entries),
             glossaryEntries: entries)
-        XCTAssertEqual(PromptFactory.glossaryDirectiveVersion, "g3")
+        XCTAssertEqual(PromptFactory.glossaryDirectiveVersion, "g4")
         XCTAssertTrue(prompt.contains("Known mishearings or aliases: Sri → Srikant; Cognos → Cognosos."))
         XCTAssertTrue(prompt.contains("People (human participants): Srikant (VP Engineering)."))
         XCTAssertTrue(prompt.contains("Organizations/Products (Cognosos (IoT platform), Portavoz (macOS app))"))
@@ -285,6 +285,20 @@ final class GlossaryAndNormalizerTests: XCTestCase {
         XCTAssertEqual(chosen.map(\.isTyped), [true])
         XCTAssertEqual(normalized(chosen), "Daniela dijo que Daniela llega.")
         XCTAssertEqual(GlossaryStore.adding("Nuevo", to: legacy).map(\.isTyped), [false, true])
+    }
+
+    func testTypedEntryAtTheEndOfALongListStillCorrects() {
+        let plain = (1...120).map { "Plain\($0)" }
+        let glossary = GlossaryStore.decode(
+            entriesJSON: GlossaryStore.encode([GlossaryEntry(canonical: "FastAPI", kind: .product)]),
+            fallbackFlat: (plain + ["FastAPI"]).joined(separator: ", "))
+        XCTAssertEqual(glossary.last?.canonical, "FastAPI")
+        let segment = TranscriptSegment(
+            meetingID: MeetingID(), channel: .system, text: "fast api ships",
+            language: "en", startTime: 0, endTime: 2, isFinal: true)
+        let result = VocabularyNormalizer.apply(
+            glossary: glossary, corrections: [], to: [segment], lexicon: Self.testLexicon)
+        XCTAssertEqual(result[0].text, "FastAPI ships")
     }
 
     func testLearnedRulesBeatAliasesAndAliasesKeepZeroShotCasing() {

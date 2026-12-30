@@ -82,6 +82,9 @@ extension MeetingDetailModel {
         case refreshCompressionPermission
         case compressAudio
         case trimTrailingSilence
+        case loadMergeCandidate
+        case dismissMergeCandidate
+        case mergeWithMeeting(MeetingID)
         case exportAudioClip(ClosedRange<TimeInterval>, to: URL)
         case checkVoiceMemoryOffer(name: String)
         case rememberVoice(SpeakerID, consent: VoiceConsent)
@@ -337,6 +340,7 @@ extension MeetingDetailModel {
         case voiceMemoryInsufficientAudio
         case audioCompressed(Int64)
         case audioTrimmed(TimeInterval)
+        case meetingMerged(MeetingID)
         case audioClipExported(URL)
         case operationFailed(String)
     }

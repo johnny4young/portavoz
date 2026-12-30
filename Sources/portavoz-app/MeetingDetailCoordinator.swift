@@ -32,6 +32,15 @@ struct MeetingDetailCoordinator {
         await model.send(.loadMetadataSuggestions)
         guard !Task.isCancelled else { return }
         await model.send(.loadVoiceSuggestions)
+        guard !Task.isCancelled else { return }
+        await model.send(.review(.audio(.loadMergeCandidate)))
+    }
+
+    func loadMirrorAverageIfNeeded() async {
+        guard sceneValues.mirrorAfterMeeting, sceneValues.justRecorded == meetingID,
+              flow.mirrorAverageLoadedFor != meetingID else { return }
+        flow.mirrorAverageLoadedFor = meetingID
+        flow.mirrorAverageShare = await sceneActions.averageMyShare()
     }
 
     func loadPlayback() async {
@@ -57,6 +66,38 @@ struct MeetingDetailCoordinator {
 
     func trimTrailingSilence() async {
         await model.send(.trimTrailingSilence)
+    }
+
+    func dismissMergeCandidate() {
+        Task { await model.send(.review(.audio(.dismissMergeCandidate))) }
+    }
+
+    func loadMergePeers() async -> [MeetingMergeCandidateInput] {
+        (try? await model.client.meetingDetailMergePeers(meetingID)) ?? []
+    }
+
+    func loadMergePreflight(with peerID: MeetingID) async -> Result<MeetingMergePreflightSummary, Error> {
+        do {
+            return .success(try await model.client.meetingDetailMergePreflight(
+                firstID: meetingID, secondID: peerID))
+        } catch {
+            return .failure(error)
+        }
+    }
+
+    func mergeWithMeeting(_ peerID: MeetingID) async -> String? {
+        let effect = await model.send(.review(.audio(.mergeWithMeeting(peerID))))
+        switch effect {
+        case .meetingMerged(let targetID):
+            if targetID != meetingID {
+                sceneActions.openRoute(.meeting(targetID))
+            }
+            return nil
+        case .operationFailed(let message):
+            return message
+        default:
+            return nil
+        }
     }
 
     func correctTranscript(

@@ -22,10 +22,18 @@ public struct AudioRetentionCandidate: Equatable, Sendable {
 extension MeetingStore {
     /// Single local settled-age clock shared by audio retention, automatic
     /// age-based compression, and Settings confirmation counts:
-    /// `max(endedAt ?? startedAt, createdAt, maxSucceededJobFinishedAt)`.
+    /// `max(endedAt ?? startedAt, createdAt, maxSucceededJobFinishedAt)`, plus, for a
+    /// merged meeting, the date of its merged audio.
     static func audioSettledAnchorDate(for meeting: MeetingRecord, in db: Database) throws -> Date {
-        let meetingAnchor = meeting.endedAt ?? meeting.startedAt
-        var anchor = max(meetingAnchor, meeting.createdAt)
+        var anchor = max(meeting.endedAt ?? meeting.startedAt, meeting.createdAt)
+        // Merged audio is new audio, even when both sessions are old imports.
+        // Compressing it later adds rows of another role and must not count.
+        if meeting.lastSessionEndedAt != nil, let mergedAt = try Date.fetchOne(
+            db, sql: "SELECT MAX(createdAt) FROM audioAsset "
+                + "WHERE meetingID = ? AND role = ? AND deletedAt IS NULL",
+            arguments: [meeting.id, AudioAssetRole.capture.rawValue]) {
+            anchor = max(anchor, mergedAt)
+        }
         let latestSucceeded: Date? = try Date.fetchOne(
             db,
             sql: """

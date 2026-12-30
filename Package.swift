@@ -55,7 +55,7 @@ let package = Package(
         // exact: the package renamed itself at 1.0 and moves API fast.
         .package(url: "https://github.com/argmaxinc/WhisperKit.git", exact: "1.1.1"),
         // Auto-updates for the direct-download channel (D10).
-        .package(url: "https://github.com/sparkle-project/Sparkle.git", .upToNextMajor(from: "2.11.0")),
+        .package(url: "https://github.com/sparkle-project/Sparkle.git", .upToNextMajor(from: "2.11.1")),
         // Embedded local LLM (MLX, MIT) — D25's last mile: summaries on
         // Macs with neither Apple Intelligence nor Ollama. Pinned exact:
         // the LLM API surface moves between minors. No default traits: the

@@ -166,6 +166,15 @@ public struct CloudMeetingSyncSnapshot: Codable, Equatable, Sendable {
 
     public init() {}
 
+    /// With consent any meeting may leave at any moment. Without it, these were
+    /// queued, sent or received, whether or not the reply arrived.
+    public var exposure: MeetingSyncExposure {
+        guard consentedAccountFingerprint == nil else { return .everyMeeting }
+        return .meetings(Set(
+            attempts.map(\.meetingID) + recordMetadata.map(\.meetingID) + deferredReplays.map(\.meetingID)
+                + replayCursors.map(\.meetingID)))
+    }
+
     public var isTransportReady: Bool {
         accountStatus == .available
             && currentAccountFingerprint != nil

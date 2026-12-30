@@ -17,7 +17,7 @@ struct AppAudioStoragePolicyStore: Sendable {
 
     func autoCompression(defaults: UserDefaults = .standard) -> AudioAutoCompressionSetting {
         AudioAutoCompressionSetting.decode(
-            rawValue: defaults.string(forKey: AudioAutoCompressionSetting.defaultsKey))
+            rawValue: readString(forKey: AudioAutoCompressionSetting.defaultsKey, defaults: defaults))
     }
 
     func setAutoCompression(
@@ -30,7 +30,7 @@ struct AppAudioStoragePolicyStore: Sendable {
 
     func retention(defaults: UserDefaults = .standard) -> AudioRetentionSetting {
         AudioRetentionSetting.decode(
-            rawValue: defaults.string(forKey: AudioRetentionSetting.defaultsKey))
+            rawValue: readString(forKey: AudioRetentionSetting.defaultsKey, defaults: defaults))
     }
 
     func setRetention(
@@ -40,13 +40,20 @@ struct AppAudioStoragePolicyStore: Sendable {
         guard !usesTemporaryStore else { return }
         defaults.set(setting.rawValue, forKey: AudioRetentionSetting.defaultsKey)
     }
+
+    private func readString(forKey key: String, defaults: UserDefaults) -> String? {
+        if usesTemporaryStore {
+            return defaults.volatileDomain(forName: UserDefaults.argumentDomain)[key] as? String
+        }
+        return defaults.string(forKey: key)
+    }
 }
 
 /// Filesystem adapter for day-based audio retention across active roots.
 struct AppAudioRetentionFiles: AudioRetentionFiles {
     private let location: RecordingsLocation
 
-    init(location: RecordingsLocation = .shared) {
+    init(location: RecordingsLocation) {
         self.location = location
     }
 
@@ -65,7 +72,7 @@ struct AppOrphanAudioFiles: OrphanAudioFiles {
     private let trash: @Sendable (URL) throws -> Void
 
     init(
-        location: RecordingsLocation = .shared,
+        location: RecordingsLocation,
         trash: @escaping @Sendable (URL) throws -> Void = {
             try FileManager.default.trashItem(at: $0, resultingItemURL: nil)
         }
@@ -84,7 +91,7 @@ struct AppOrphanAudioFiles: OrphanAudioFiles {
 
     /// A disposable database references none of the real library's audio, so
     /// every recording there would look like a leftover.
-    static func canAudit(usesTemporaryStore: Bool, location: RecordingsLocation = .shared) -> Bool {
+    static func canAudit(usesTemporaryStore: Bool, location: RecordingsLocation) -> Bool {
         let libraryRoot = MeetingStore.defaultDatabaseURL.deletingLastPathComponent()
         return !usesTemporaryStore
             || location.defaultRoot.standardizedFileURL.path != libraryRoot.standardizedFileURL.path
@@ -133,10 +140,12 @@ extension AppServices {
     func inspectRecordingStorageFootprint() async throws -> RecordingStorageFootprint {
         try await InspectRecordingStorageFootprint(
             candidates: store,
-            scanner: AppRecordingStorageFootprintScanner(),
+            scanner: AppRecordingStorageFootprintScanner(location: recordingsLocation),
             referencedDirectories: store,
-            orphanFiles: AppOrphanAudioFiles.canAudit(usesTemporaryStore: usesTemporaryMeetingStore)
-                ? AppOrphanAudioFiles() : nil,
+            orphanFiles: AppOrphanAudioFiles.canAudit(
+                usesTemporaryStore: usesTemporaryMeetingStore,
+                location: recordingsLocation)
+                ? AppOrphanAudioFiles(location: recordingsLocation) : nil,
             now: { [orphanAuditDate] in orphanAuditDate }
         ).execute(())
     }
@@ -150,14 +159,18 @@ extension AppServices {
     }
 
     func cleanOrphanAudioDirectories(_ confirmed: Set<String>) async throws -> CleanOrphanAudioResult {
-        guard AppOrphanAudioFiles.canAudit(usesTemporaryStore: usesTemporaryMeetingStore) else {
+        guard AppOrphanAudioFiles.canAudit(
+            usesTemporaryStore: usesTemporaryMeetingStore,
+            location: recordingsLocation) else {
             return CleanOrphanAudioResult()
         }
         return try await CleanOrphanAudioDirectories(
             referencedDirectories: store,
             files: usesTemporaryMeetingStore
-                ? AppOrphanAudioFiles(trash: AppOrphanAudioFiles.moveToScratchTrash)
-                : AppOrphanAudioFiles(),
+                ? AppOrphanAudioFiles(
+                    location: recordingsLocation,
+                    trash: AppOrphanAudioFiles.moveToScratchTrash)
+                : AppOrphanAudioFiles(location: recordingsLocation),
             activity: AppRecordingStorageActivity(recording: recording),
             playbackLeases: audioPlaybackLeases,
             storageMutex: recordingStorageMutex
@@ -176,8 +189,8 @@ extension AppServices {
     ) async throws -> AudioBatchCompressionResult {
         try await CompressMeetingLibraryBatch(
             candidates: store,
-            scanner: AppRecordingStorageFootprintScanner(),
-            resolver: AppMeetingAudioChannelResolver(),
+            scanner: AppRecordingStorageFootprintScanner(location: recordingsLocation),
+            resolver: AppMeetingAudioChannelResolver(location: recordingsLocation),
             compressor: AudioTranscoderMeetingCompressor(),
             compressionAdmission: store,
             assetStore: store,
@@ -194,6 +207,7 @@ extension AppServices {
 
     func makeAudioStorageMaintenanceModel() -> AudioStorageMaintenanceModel {
         let store = self.store
+        let recordingsLocation = self.recordingsLocation
         let playbackLeases = self.audioPlaybackLeases
         let storageMutex = self.recordingStorageMutex
         let captureState = self.resourceCaptureState
@@ -209,10 +223,10 @@ extension AppServices {
                 let gate = AppResourceGovernorMaintenanceGate.make(captureState: captureState)
                 return try await RunAudioStorageMaintenance(
                     candidates: store,
-                    scanner: AppRecordingStorageFootprintScanner(),
+                    scanner: AppRecordingStorageFootprintScanner(location: recordingsLocation),
                     retentionStore: store,
-                    retentionFiles: AppAudioRetentionFiles(),
-                    resolver: AppMeetingAudioChannelResolver(),
+                    retentionFiles: AppAudioRetentionFiles(location: recordingsLocation),
+                    resolver: AppMeetingAudioChannelResolver(location: recordingsLocation),
                     compressor: AudioTranscoderMeetingCompressor(),
                     compressionAdmission: store,
                     assetStore: store,
@@ -248,7 +262,7 @@ extension AppServices {
 struct AppRecordingStorageFootprintScanner: RecordingStorageFootprintScanning {
     private let location: RecordingsLocation
 
-    init(location: RecordingsLocation = .shared) {
+    init(location: RecordingsLocation) {
         self.location = location
     }
 
@@ -375,7 +389,11 @@ struct AppAudioStorageSettingsClient: AudioStorageSettingsClient {
         to destination: URL?,
         progress: @escaping @MainActor (RecordingStorageProgress) -> Void
     ) async throws -> (location: RecordingStorageLocation, recordingCount: Int) {
-        try await services.updateRecordingStorage(to: destination, progress: progress)
+        try await services.updateRecordingStorage(.move(to: destination), progress: progress)
+    }
+
+    func forgetUnavailableRoot() async throws -> RecordingStorageLocation {
+        try await services.updateRecordingStorage(.forgetUnavailableRoot, progress: { _ in }).location
     }
 
     func compressBatch(

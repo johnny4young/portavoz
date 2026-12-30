@@ -40,6 +40,29 @@ class MakeReleaseTests(unittest.TestCase):
             self.assertIn("sparkle:bundleIdentifier", result.stderr)
             self.assertFalse((repository / "build-called").exists())
 
+    def test_signer_from_another_sparkle_release_fails_before_the_dmg(self):
+        for case, pinned in (("other version", "#!/bin/bash\n# sparkle:bundleIdentifier newer\n"), ("missing", None)):
+            with self.subTest(case), tempfile.TemporaryDirectory() as directory:
+                repository = self.make_repository(Path(directory))
+                signer = self.make_signer(repository)
+                pinned_step = ""
+                if pinned is not None:
+                    self.write_executable(repository / "pinned-signer", pinned)
+                    pinned_step = (
+                        "mkdir -p .build/artifacts/sparkle/Sparkle/bin\n"
+                        "cp pinned-signer .build/artifacts/sparkle/Sparkle/bin/generate_appcast\n")
+                self.write_executable(
+                    repository / "scripts" / "make-app.sh",
+                    f"#!/bin/bash\nset -euo pipefail\ntouch build-called\n{pinned_step}")
+
+                result = self.run_release(repository, signer)
+
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("is not the generate_appcast of the pinned Sparkle", result.stderr)
+                self.assertTrue((repository / "build-called").exists())
+                self.assertFalse((repository / "signer-arguments").exists())
+                self.assertFalse((repository / "dist" / "release").exists())
+
     def test_unusable_sparkle_public_key_fails_before_build(self):
         truncated = base64.b64encode(b"k" * 31).decode() + "\n"
         for case, contents in (("missing", None), ("empty", "   \n"), ("truncated", truncated)):
@@ -366,6 +389,8 @@ esac
             """#!/bin/bash
 set -euo pipefail
 touch build-called
+mkdir -p .build/artifacts/sparkle/Sparkle/bin
+cp "$GENERATE_APPCAST" .build/artifacts/sparkle/Sparkle/bin/generate_appcast
 mkdir -p dist/Portavoz.app.dSYM/Contents
 printf 'symbols' > dist/Portavoz.app.dSYM/Contents/Info.plist
 """,

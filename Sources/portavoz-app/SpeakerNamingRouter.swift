@@ -69,7 +69,7 @@ enum SpeakerNamingRouter {
 
 extension SpeakerNamingEngineProbe {
     /// Live probes: Apple availability, the selected MLX install, and whether
-    /// the local Ollama server lists the chosen model.
+    /// the local Ollama server lists the chosen model and runs it on this Mac.
     static func live(mlxDirectory: @escaping @Sendable () async -> URL?) -> Self {
         Self(
             appleUnavailableReason: {
@@ -84,7 +84,7 @@ extension SpeakerNamingEngineProbe {
             },
             mlxDirectory: mlxDirectory,
             ollamaHasModel: { model in
-                ollamaLists(model, in: await OllamaService.models().map(\.name))
+                ollamaLists(model, in: await OllamaService.models().filter { !$0.isRemote }.map(\.name))
             })
     }
 

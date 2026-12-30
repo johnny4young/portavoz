@@ -285,7 +285,7 @@ extension ArchitectureDependencyTests {
             "Whisper load admission and ticket reservation must be atomic")
         XCTAssertEqual(
             mlx.components(
-                separatedBy: "admitModelRuntimeLoad(.languageIntelligence)"
+                separatedBy: "admitModelRuntimeLoad("
             ).count - 1,
             2,
             "MLX must check before preparation and publication")
@@ -295,6 +295,11 @@ extension ArchitectureDependencyTests {
             ).count - 1,
             1,
             "MLX load admission and ticket reservation must be atomic")
+        let postCapture = try Self.contents(
+            of: "Sources/portavoz-app/PostCaptureProcessingCoordinator.swift")
+        XCTAssertEqual(
+            postCapture.components(separatedBy: "retriesLater: true").count - 1, 1,
+            "The durable summary is what critical pressure may refuse")
 
         let forbiddenModelOperation =
             #"\b(?:VerifiedModelLifecycle|ModelStore|WhisperEngine|"#
@@ -574,10 +579,10 @@ extension ArchitectureDependencyTests {
             ],
             "Production MLX providers must cross the app-owned runtime client")
         XCTAssertTrue(application.contains("mlxProvider: { [weak self]"))
-        XCTAssertTrue(importAdapter.contains("resolver: summaryProviderResolver"),
-                      "Import must reuse the shared resolver whose MLX factory crosses the app-owned ledger")
-        XCTAssertFalse(importAdapter.contains("AppSummaryRegenerationProviderResolver("),
-                       "Import must not duplicate the shared provider factory")
+        XCTAssertTrue(importAdapter.contains("?? processPostCaptureJobs"),
+                      "Import must hand its summary to the durable post-capture queue")
+        XCTAssertFalse(importAdapter.contains("SummaryProvider"),
+                       "Import must not run a summary of its own")
         XCTAssertTrue(postCapture.contains("provider: makeMLXSummaryProvider("))
         XCTAssertTrue(
             services.contains("await releaseMLXRuntime()")

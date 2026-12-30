@@ -6,15 +6,22 @@ extension AppServices {
     /// Presentation requests one application-owned discovery result; concrete
     /// Foundation Models, Ollama, process, and filesystem probes stay here.
     func discoverLocalSummaryProviders() async -> LocalSummaryProviderDiscovery {
-        await DiscoverLocalSummaryProviders(probe: localSummaryProviderProbe()).execute(())
+        let discovery = await DiscoverLocalSummaryProviders(probe: localSummaryProviderProbe()).execute(())
+        // An installed model still being checked at launch needs no disk.
+        guard discovery.recommendation.selection == nil else { return discovery }
+        await mlxModels.awaitLaunchCheck(timeout: Self.mlxLaunchCheckTimeout)
+        return await DiscoverLocalSummaryProviders(probe: localSummaryProviderProbe()).execute(())
     }
 
     /// Clean-install configuration runs after recovery and durable worker
     /// resume. Existing user selection always wins.
     func configureInitialSummaryProviderIfNeeded() async {
+        let selections = AppSummaryProviderSelectionStore()
+        if await selections.summaryProviderSelection() == nil {
+            await mlxModels.awaitLaunchCheck(timeout: Self.mlxLaunchCheckTimeout)
+        }
         _ = await ConfigureInitialSummaryProvider(
-            probe: localSummaryProviderProbe(),
-            selections: AppSummaryProviderSelectionStore()
+            probe: localSummaryProviderProbe(), selections: selections
         ).execute(())
     }
 
@@ -23,7 +30,8 @@ extension AppServices {
         AppLocalSummaryProviderProbe(
             appleOnDeviceAvailable: foundationModelsCapability.isAvailable,
             usesTemporaryStore: usesTemporaryMeetingStore,
-            capacity: modelMemoryPreferences.capacity)
+            capacity: modelMemoryPreferences.capacity,
+            hasInstalledBuiltInModel: !mlxModels.installedIDs.isEmpty)
     }
 }
 

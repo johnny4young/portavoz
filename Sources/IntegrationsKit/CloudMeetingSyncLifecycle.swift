@@ -166,6 +166,10 @@ public actor CloudMeetingSyncLifecycle {
         return await currentStatus()
     }
 
+    public func exposure() async -> MeetingSyncExposure {
+        await transportStore.currentSnapshot().exposure
+    }
+
     public func currentStatus() async -> CloudMeetingSyncStatus {
         let snapshot = await transportStore.currentSnapshot()
         let journal: MeetingSyncJournalStatus

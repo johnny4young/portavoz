@@ -11,7 +11,7 @@ extension AppServices {
         RecoverInterruptedMeetings(
             store: store,
             files: AppRecoverInterruptedMeetingsFiles(
-                location: RecordingsLocation.shared),
+                location: recordingsLocation),
             activity: AppRecoverInterruptedMeetingsActivity(
                 recording: recording))
     }

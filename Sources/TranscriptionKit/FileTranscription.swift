@@ -86,7 +86,8 @@ extension VocabularyNormalizer {
         let fallback = matcher.hasLanguageScopedRules
             ? SpokenLanguageDetector.homogeneousLanguage(in: segments)
             : nil
-        let terms = GlossaryStore.plainTerms(glossary)
+        // Typed entries go first: the normalizer stops at `maximumTerms`.
+        let terms = GlossaryStore.plainTerms(glossary.filter(\.isTyped) + glossary.filter { !$0.isTyped })
         let exactOnly = Set(glossary.filter { $0.kind == .person || !$0.isTyped }.map(\.canonical))
         // Only a learned spelling that differs from a glossary term needs shielding.
         let explicitTargets = Set(corrections.filter { !terms.contains($0.right) }.map {

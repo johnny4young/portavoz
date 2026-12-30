@@ -4,6 +4,17 @@ Public releases are summarized first; the dated ledger keeps every
 user-visible change in the order it landed. Contributors: add one short,
 catchy entry for every user-visible change — feature name + what it gives you.
 
+## 2.6.0 — December 24, 2026
+
+**Merge split calls, lighter audio, and macOS 15 Sequoia.**
+
+- **🌲 Now on macOS 15 Sequoia and later** — Portavoz runs natively on macOS 15 Sequoia with local Parakeet/Whisper/Cohere transcription, diarization, search, and Ollama/MLX summaries, while Apple Intelligence, Apple Speech, and live transcript translation stay ready on macOS 26 Tahoe+.
+- **🔗 Merge split meetings & lighter audio lifecycle** — join a dropped or crashed call back into one meeting with audio, transcript, notes, and a fresh summary; compress recordings into voice-tuned crash-safe AAC (~74% smaller), set automatic compression and day-based retention while keeping transcripts and search intact, clean up leftover audio folders to Trash, and keep disconnected custom folders safe.
+- **🎯 Cohere Transcribe 2.0, typed glossary & cleaner calls** — opt into Cohere Transcribe 2.0 FP16 for Re-transcribe and audio imports backed by FluidAudio 0.18.7, tag Vocabulary entries as Term, Person, Organization, or Product in your chosen order, and get word-accurate speaker switches, Bluetooth/dropout alignment, and steadier recording with large local MLX models.
+- **🧭 Calmer Today, Markdown tables & faster navigation** — Today focuses on **Mine** vs **Team** to-dos without calendar clutter, meetings add a sticky section jump bar and reliable import summary retries, Markdown pipe tables render cleanly across summaries, Ask, ⌘K, and PDF/Slack/Notion exports, and **Dismiss all** clears suggested automations in one confirmed click.
+- **🪟 Solid or Glass surfaces, recent search & sharper Settings** — switch between macOS Glass and crisp Solid surfaces, recall and filter recent Library/⌘K searches (with private screen-share exclusion on ⌘K and live language updates on the mini panel), and navigate Settings cleanly in Light Mode and with the keyboard.
+- **🔐 Signed Sparkle updates & polish everywhere** — updates ship with Sparkle 2.11.0 signed appcast feeds, Pro taste slots are never spent when features cannot run, offline-grace verification shows clear recovery copy, trimmed meetings keep syncing, and external alerts reopen a closed window.
+
 ## 2.5.0 — December 17, 2026
 
 **Local-first Pro, encrypted sync, and privacy controls.**
@@ -134,9 +145,40 @@ catchy entry for every user-visible change — feature name + what it gives you.
 - **⚙️ Settings, seven panes and a window you can resize** — voice and Apuntador live with Intelligence, sync and background activity with Your data; every automation shows its switch and when it last ran.
 - **🎯 Plainer words, one icon per idea, warnings unlike errors** — "sources" instead of "evidence", "activity" instead of "receipts", one privacy line instead of five, a single icon for each concept, and an orange circle for "keep an eye on it" versus a red triangle for "stopped".
 
+## December 29, 2026
+
+- **📅 Link a meeting to its calendar event** — pick, change or remove the event of any recorded meeting from its header, so a one-to-one gets the right name suggestion even when invites overlapped.
+- **🔲 Clearer dividers with Increase Contrast** — section dividers on Today, onboarding, the command palette, Ask, audio imports and the menu bar grow stronger when macOS Increase Contrast is on.
+- **🌐 Complete Spanish copy & keyboard-ready voice strips** — recovery, automatic local rules, and the Ask meeting picker now stay translated in Spanish, voice turn strips work under keyboard navigation (Return/Space), and the Mirror card drops its footer tagline.
+- **🧱 Sturdier shared files, web links, and sync** — a damaged `.portavoz` file with impossible times is refused instead of crashing the app, Ask only opens public web addresses, provider addresses can’t carry a password, and turning on sync right at launch no longer quits Portavoz.
+- **🧹 Search history clears cleanly on disk** — clearing your recent searches now wipes their text from your library file too, and turning history off asks whether to keep or clear the ones you saved.
+
+## December 25, 2026
+
+- **☁️ Ollama cloud models stay out** — Portavoz no longer lists, recommends, or uses Ollama models that run on Ollama’s servers, so your meeting text can’t leave through a “local” engine. If you had picked one, Settings and your summaries now say so.
+
+## December 23, 2026
+
+- **💽 An unplugged recordings folder stays put** — while your custom folder is disconnected, Portavoz won't move recordings elsewhere, going back to the default folder asks first, and Settings notices as soon as you plug it back in.
+- **🗜️ Compression skips busy meetings** — bulk and automatic compression pass over a meeting being re-transcribed instead of waiting for it.
+- **📄 PDF tables that fit** — wide tables stay inside the margins and a header never ends a page alone.
+- **🎟️ Pro tastes only when they work** — Catch me up and Suggest a question never use a taste slot when they can't run, nor does iCloud sync when it can't be turned on, and a license that needs an online check says so instead of showing prices.
+- **🎯 Cohere 2.0 by name, on time** — Re-transcribe and imports name the model they use, and words keep their timing after a stretch Cohere couldn't align.
+- **🪟 Alerts bring Portavoz back** — reminders, call-ended alerts, Spotlight results and shared meetings reopen a closed window, and the mini panel follows your language right away.
+- **🙈 ⌘K stays private** — the command palette asks macOS to leave it out of shared screens, like the mini panel.
+- **📚 Vocabulary in your order** — typed entries keep the place you gave them, and come before plain terms when a long list has to be cut.
+- **🙋 Yours to do, Mine or Team** — Today opens on your own to-dos and keeps everyone else's one click away, says "You asked" when you gave the task to someone, and dates to-dos from other days.
+- **📅 A calmer Today** — birthdays, declined meetings, duplicate invites and empty briefs stay out, and today's unheard recordings lead **Pick up where you left off**.
+- **🧹 Dismiss all** — clear every suggested automation from the last 14 days at once, after confirming exactly how many.
+- **🧭 Find your way in a meeting** — jump to Summary, Transcript or Notes from a bar that stays in view, tick to-dos right in the summary, open what was cut with **+N more**, and see why a translation failed.
+- **🎯 To-dos for the right person** — summaries keep who promised what to whom, and list a misheard name only once.
+- **📥 Imports that finish their summary** — an imported file gets its summary even if the Mac runs low on memory, you start recording or you quit Portavoz halfway; if it still can't, the meeting offers a retry.
+
 ## December 22, 2026
 
-- **📅 Link, change, or unlink calendar events after a call** — attach any recorded meeting to a nearby calendar event right from its header (or switch/unlink it later) so overlapping invites stop blocking 1:1 speaker naming, and let Suggest names spell people from your library accurately when their names come up in the transcript.
+- **🔗 Merge split meetings** — a call that dropped or crashed becomes one meeting again: audio, transcript and notes joined in order, with a fresh summary. Portavoz offers it when the same meeting resumes within 30 minutes.
+- **🔄 Trimmed meetings keep syncing** — once your other Mac updates, meetings you trim a silent tail from can reach it with their summary and Apuntador cards, as long as those cite only what you kept. Renaming a speaker also updates the summary after a trim.
+- **🛡️ Steadier recording with large local models** — MLX models above 4.5 GB no longer load while you record: an installed Compact answers live, in Ask and Interview Assist too, and your model writes the summary afterwards. Recommendations leave more memory free (Balanced on 16–47 GB Macs), and Re-transcribe clears "Needs attention".
 
 ## December 21, 2026
 

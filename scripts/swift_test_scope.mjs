@@ -17,9 +17,15 @@ export const ROOT = resolve(fileURLToPath(new URL('..', import.meta.url)));
 export const TESTS = Object.freeze(['Tests/PortavozKitTests', 'Tests/PortavozAppTests']);
 export const CONTRACT_ONLY_PREFIXES = Object.freeze(['docs/', 'site/', 'Tests/Tooling/', '.github/', 'scripts/']);
 export const CONTRACT_ONLY_FILES = new Set(['LICENSE', 'Makefile']);
-// Root prose/release-metadata files and the website are owned by Linux repository
-// hygiene and have zero Swift test readers (verified by swift_test_scope.test.mjs).
+// Root prose/release-metadata files, Linux-only auxiliary workflows, and the
+// website are owned by Linux repository hygiene and have zero Swift test
+// readers (verified by swift_test_scope.test.mjs).
 export const NO_SWIFT_REQUIRED_FILES = new Set([
+  '.github/workflows/centinela-execute.yml',
+  '.github/workflows/centinela.yml',
+  '.github/workflows/ci-time-slo.yml',
+  '.github/workflows/pages.yml',
+  '.github/workflows/update-cask.yml',
   'AGENTS.md',
   'CHANGELOG.md',
   'CLAUDE.md',
@@ -48,7 +54,7 @@ export const RUNS_THE_SUITE = new Set([
 // strip it before testing whether a source locates the checkout.
 export const ASSERTION_FILE_PATH_PARAM = /\bfile:\s*StaticString\s*=\s*#filePath\s*,\s*line:\s*UInt\s*=\s*#line\b/g;
 // A source that locates the checkout can read any tracked file.
-export const READS_CHECKOUT = /#filePath|\brepoRoot\b|\brepositoryRoot\b/;
+export const READS_CHECKOUT = /#filePath|\brepoRoot\b|\brepositoryRoot\b|\bArchitectureDependencyTestCase\b/;
 export const DECLARATION = /^\s*(?:@\w+\s+)*(?:final\s+)?(?:class|struct|extension)\s+(\w+)\b/gm;
 export const MODULE = 'Portavoz(Kit|App)Tests';
 

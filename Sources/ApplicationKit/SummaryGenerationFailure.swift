@@ -1,11 +1,14 @@
 import Foundation
 import IntelligenceKit
+import PortavozCore
 
 /// Content-free diagnostic category recorded on failed or cancelled summary
 /// runs so support logs and run history identify why generation failed without
 /// ever storing transcript or model output text. Raw values are persisted.
 public enum SummaryGenerationFailureCategory: String, Equatable, Sendable {
     case cancelled
+    /// Host pressure or a recording refused the model.
+    case resourcesUnavailable = "resources_unavailable"
     case notPrepared = "not_prepared"
     case modelUnavailable = "model_unavailable"
     case providerUnavailable = "provider_unavailable"
@@ -17,17 +20,31 @@ public enum SummaryGenerationFailureCategory: String, Equatable, Sendable {
     case unterminated
     case invalidJSONShape = "json_decode"
     case providerFailed = "provider_failed"
+    /// The model runs on the provider's servers, so nothing was sent.
+    case cloudModelRefused = "cloud_model_refused"
     case unknown
+
+    /// A stopped or refused run is not a failure on any path, in history or logs.
+    public var outcome: GenerationRunOutcome {
+        switch self {
+        case .cancelled, .resourcesUnavailable: .cancelled
+        default: .failed
+        }
+    }
 
     /// The one mapping every summary path uses; it reads typed errors only.
     public static func classify(_ error: any Error) -> SummaryGenerationFailureCategory {
         switch error {
         case is CancellationError:
             return .cancelled
+        case is any PostCaptureDeferrableError:
+            return .resourcesUnavailable
         case let error as SummaryGenerationError:
             return classify(error)
         case let error as URLError:
             return classify(error)
+        case DataEgressGatewayError.cloudModel:
+            return .cloudModelRefused
         case is MLXSummaryRuntimeError:
             return .notPrepared
         case let error as IntelligenceError:

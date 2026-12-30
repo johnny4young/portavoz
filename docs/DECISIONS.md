@@ -1436,6 +1436,36 @@ after a publish rollback records one truthful operation rather than inventing a
 second call, and the no-provider/no-run rule keeps diagnostics semantically
 honest without changing schema or visible behavior.
 
+**2026-12 refinement:** `ImportMeeting` no longer runs the summary. An attempt
+made inside the import had no retry: pressure, a failure or closing the app lost
+it. `completeAudioImport` now enqueues one ordinary `summary` job in the
+transaction that publishes the transcript, and the post-capture worker owns its
+attempts, provenance (`post-capture`), backoff, cap and `needsAttention` ending.
+There is no second queue, policy or schema change. No engine or no speech still
+means no job. Until that import has a summary, its jobs read the language,
+fallback and vocabulary stored with the import at admission, the General recipe
+and the standard level, so a later Settings change does not reach them. The
+post-meeting action never runs for an import, as before: `completeAudioImport`
+takes that meeting's single claim itself, in an `outboxEvent` row that also keeps
+those preferences. The import's own rows can disappear when its meeting is merged;
+this one does not. A claim that cannot be read runs nothing, for a recording too:
+a missed action is safer than one sent twice. A merge carries the claim of the
+part it absorbs (`carryPostMeetingAction`), so everything a merged meeting is made
+of runs the action at most once: two imports never do, and an earlier import
+keeps its merged meeting from running it. An import from before that row existed
+gets it when it is merged. The row stays on this Mac; sync and
+exports do not read it and purge erases it.
+
+An import's summary runs in the background, so one asked for by hand often finishes
+first. The later one is then not saved: what the person asked for wins, for a
+recorded meeting too.
+
+The summary now runs beside the import queue, so a recording can refuse the next
+file's model while a summary holds its own. That file keeps its attempts and the
+queue stops; the end of the recording or of the summary's model use wakes it.
+Holding summaries until the queue is idle was rejected: it would delay the first
+summary of a long batch and still leave the same refusal from other MLX work.
+
 ## D65 — Refine transcript provenance follows the user's acceptance boundary (Jul 2026)
 
 **Context:** one quality Refine can invoke Whisper once for retained system
@@ -4273,6 +4303,12 @@ context), so two seconds of delta silence implies the speaker stopped at
 least 0.6 s ago — the same sentence pause that would have closed the row had
 anyone kept talking.
 
+**2026-12 refinement:** a second gate that dropped short or dangling-tail
+fragments on silence was tried and removed: transcripts carry unpunctuated
+questions ("who is this feature for") that no tail-word rule separates from a
+fragment, and the bundled classifier already rejects most fragments before any
+model runs.
+
 **The model this stage was researched around stays out, with a revisit
 trigger.** pipecat smart-turn v3 (8.7 MB int8, BSD-2, ~12 ms, 23 languages
 incl. ES, sha256-pinnable from HF) is a real candidate for the cases a
@@ -5312,6 +5348,39 @@ Architecture ratchets prohibit verified model lifecycle, model stores,
 Whisper, MLX, and their release owners in `AudioCaptureKit`. Verified assets
 remain independent from loaded weights and are never deleted by capture
 admission.
+
+**2026-12 refinement:** two language-model rules join the pair rule. During
+capture, MLX weights above 4.5 GB (`liveCaptureMaxMLXWeightsBytes`) neither
+start loading nor accept a new inference, and an idle runtime above that size
+is released. An inference already running at Start finishes, but a load still in
+flight is discarded and a summary made of several passes stops at its next one.
+A resident model under that size is not a second load, so the pair rule does not
+apply to it. Post-capture language work of any size waits for capture to stop.
+Host pressure never silences Apuntador; moderate pressure skips only the optional
+live-summary refinement. Critical host
+pressure refuses only the first model acquisition of a durable post-capture job:
+its summary, or the naming pass a queued summary runs again. The summary of an import is such a job. Every other caller
+(a later pass of a running summary, naming after Re-transcribe, a manual action) keeps nominal pressure, because refusing it loses work that
+nothing repeats. A load that started is never discarded for pressure.
+A post-capture job held back by capture returns to pending with its attempt
+refunded and runs when capture stops. One held back by pressure spends the
+attempt: it waits 60 seconds, then 10 minutes, and the third refusal fails it
+with `processing.host.pressure`, so the meeting asks for attention and offers
+its retry. The count is the job's durable `attempt`, which an explicit retry
+resets. Either refusal holds back only jobs of its kind; others keep draining.
+The held ones are looked at again after 60 seconds under pressure, or when
+capture stops. The third refusal still runs
+the post-meeting action, which runs once per meeting (an `outboxEvent` row
+records it), so a later successful retry does not run it again. Speaker naming
+refused by pressure stays owed and waits with that summary. Other families keep
+nominal pressure because an import's transcription has no such retry. Ask,
+Interview Assist, Apuntador and the live summary resolve to an installed model
+under the live size, when there is one, while a capture is active. That model can
+differ from the one still finishing an inference, so a request for another model
+waits up to 60 seconds before it fails as in use. A load that post-capture work
+started is judged by the class of a live or manual request that joins it. A
+refused manual summary or note enhancement shows the refusal's own message. The
+memory tier stays `.unknown`.
 
 **Rationale:** a categorical pairwise gate protects audio-first recording now
 without claiming unsupported hardware precision. Counting in-flight loads and
@@ -25380,15 +25449,7 @@ Turbo/Compact than as a silent default replacement.
 
 **Rationale:** Closes `.pkg` installer escalation and unsigned/cross-app feed tampering end-to-end across both the client updater and the release pipeline without breaking backwards upgrades for existing users or losing Developer ID key-rotation recovery.
 
-## D734 — Post-recording calendar event linking, linked-event speaker priority, and transcript-gated known-people naming hints (Dec 2026)
-
-**Context:** Recordings started manually (rather than from a calendar notification or Today card) had no `meeting.calendarEventID`, leaving overlapping calendar slots ambiguous for 1:1 speaker naming and preventing users from correcting or clearing a linked event after a call. Meanwhile, confirmed People and remembered Voice Memory names did not reach the on-device speaker-naming prompt as spelling hints when a speaker was mentioned in the transcript outside the calendar invite.
-
-**Decision:**
-1. **Device-local calendar link lifecycle (`v75`):** keep `meeting.calendarEventID` outside `MeetingRecord` (non-synced, non-exported per D683). Expose `MeetingStore.calendarEventID(for:)` and `setCalendarEventID(_:for:)` (validating non-nil IDs via `UpcomingEvent.isValidIdentity`, skipping no-op writes, and failing closed on tombstoned/missing rows) behind `UpdateMeetingCalendarLink`. Migration `v75` installs `meetingBriefLine_after_meeting_calendarEventID` (`WHEN OLD.calendarEventID IS NOT NEW.calendarEventID`) to invalidate cached `meetingBriefLine` and `meetingBriefSource` rows for both the meeting's prior event lineage and the newly linked event.
-2. **Recurring-safe occurrence resolution & linked-event priority:** extend `CalendarAttendeeSource.event(matching:around:)` to resolve recurring series inside a `±12 h` window around `meeting.startedAt` (matching `eventIdentifier` or `calendarItemIdentifier`, preferring the nearest occurrence before falling back to `EKEventStore.event(withIdentifier:)`), and add `CalendarAttendeeSource.events(around:windowHours:)` for the picker. Extend `MeetingNameCandidateProviding` with `candidates(for:around:)` and wire all 5 naming/rename call sites (`SuggestMeetingSpeakerNames`, `NameSpeakersBeforeSummary`, `ListSpeakerNameCandidates`, `ResolveAutomaticSpeakerName`, `SummarySpeakerRename.knownNames`) so a resolved linked event exclusively breaks overlapping-booking ties (while prompting for calendar access before linked-event resolution when `promptsForAccess` is true, and falling back to time-window lookup if the event was deleted).
-3. **Budgeted known-people spelling hints (strict never-trust):** pre-filter confirmed `Person` preferred names and remembered Voice Memory names to only entries with a normalized token (`count > 2`) actually present in the transcript, excluding owner/taken/calendar/excluded-entity names and capping at `<= 12` hints. Thread `knownNameHints` into `NamingExcerpt`, `SpeakerNamePromptCodec`, `SpeakerNamer`, `MLXSpeakerNamer`, and `OpenAICompatibleSpeakerNamer` in a separate transcript-evidence-only prompt section, while keeping `NameSuggestionFilter.validSuggestions` and `SuggestMeetingSpeakerNames.verified(_:)` strictly calendar-only so known-people hints never bypass independent `.transcript` evidence.
-4. **Meeting Detail UI:** surface a compact calendar pill in `MeetingDetailHeaderSection`'s kicker row (`Link event` / linked title or `"Linked event"` fallback) with a nearby-events popover and `"Unlink event"` action, immediately refreshing deterministic 1:1 calendar name suggestions without mutating accepted transcripts (D229).
+**Update (December 25, 2026):** the floor and the pin are now `2.11.1`, which rejects negative control lengths in binary deltas (`GHSA-gp69-q8j4-86h7`, affects `<= 2.11.0`). The feed settings above stay as they are. Because the `sparkle:bundleIdentifier` marker cannot tell `2.11.0` from `2.11.1`, `scripts/make-release.sh` also requires, after the build and before notarization, that `generate_appcast` is byte-identical to the one in the pinned Sparkle artifact.
 
 ## D735 — Safe orphan audio directory auditing, leak closures, and confirmed cleanup (Dec 2026)
 
@@ -25401,3 +25462,60 @@ Turbo/Compact than as a silent default replacement.
 4. Add `CleanOrphanAudioDirectories` (`ApplicationKit`) serialized through `RecordingStorageOperationMutex` (`.orphanCleanup`, preempting background maintenance), re-auditing references inside the mutex (anti-TOCTOU) and acting only on the folders the confirmation dialog offered, reserving playback removal locks (`reserveForRemoval`) and per-meeting `MeetingAudioDirectoryLock.withLockIfAvailable`, and moving each folder to the macOS Trash through `RecordingsLocation.trashAudioDirectory`, which shares the symlink and containment checks of `removeAudioDirectory`. A database that was lost, restored from an older copy, or shares its root with another Mac cannot prove that unreferenced audio belongs to nobody, so cleanup stays reversible: when a volume has no Trash or the move fails, the folder stays in place and is reported, never deleted. A folder present in both roots is tried in each, so the result counts what moved and what stayed separately. The confirmation claims only that no meeting in this Mac's library uses the folders, and warns that recordings from another Mac sharing the root, or missing from a restored library, can be included. Space is freed only when the user empties the Trash, and the UI says so. Surface a conditional confirmed action (`settings-recordings-clean-orphans` / `settings-recordings-clean-orphans-confirm` / `settings-recordings-clean-orphans-cancel`) in Settings › Data & privacy › Recordings whenever aged leftover folders exist and the custom root is mounted. A disposable `-use-temp-store` database never audits the real library root, where every recording would look unreferenced.
 
 **Rationale:** Makes unreferenced disk space reclaimable without an irreversible step, with defense-in-depth (meeting-audio-only folders, Trash/import coverage, 24 h recursive grace window, symlink rejection, confirmed-folder re-audit) while preventing new leftover folders from forming.
+
+## D736 — Meeting merges refuse synced meetings and unknown audio custody, and move confirmed history (Dec 2026)
+
+**Context:** A merge replaces two recordings with one and later deletes the originals, so a merge on the wrong Mac can separate a transcript from its audio. Audio does not sync, and the synced meeting cannot tell "recorded on another Mac" from "never had audio". Confirmed Radar items are append-only by trigger and named the later meeting, which the merge deletes. The joined timeline drops the gap between sessions, so its end is not when the call ended. Another Mac can hold a synced part with edits this one has not seen; combining both copies during replay kept losing or reviving content in review (GAPS).
+
+**Decision:**
+1. Refuse a merge when either meeting has no `audioDirectory` and no `audioAsset` row, live or tombstoned, on this Mac. Admission, commit, preflight and suggestions share the rule. The message says that the audio *may* be on another Mac. Accept the known false refusals: text-only bundles, meetings whose audio retention removed on the Mac that recorded them, when merged elsewhere, and older meetings whose audio was removed before asset rows existed. A synced custody field is the possible follow-up (GAPS).
+2. Confirmed history stays immutable with one exception. Inside the merge transaction, `meetingMergeRelink` maps the later meeting, its segments and its notes to their copies, and the triggers accept only those mapped changes plus the matching transcript revision. Nothing else about an item changes. Evidence that was already stale, or that rests on a line a correction replaced, stays stale; the rest, in either part, stays current. The new revision is above both parts' revisions, so no stale row can match it by chance.
+3. Keep the real end of the last session in `meeting.lastSessionEndedAt` and measure every later gap and overlap from it.
+4. Refuse a merge when either meeting is or may be synced: its generation was ever acknowledged (sent or received), it was marked `stagedAt` before an upload, the transport holds an attempt, record metadata, a deferred replay or a replay cursor for it, or sync has consent. Transport state that cannot be read also refuses. The commit checks this inside its transaction. A meeting that was never handed to sync merges as before, and turning sync on later uploads the merged meeting as any other. The message gives the reason and no date.
+5. State in the confirmation sheet what the later meeting does not carry over: its capture report, enhanced notes, to-dos, transcript edits and issue links.
+6. Four invariants cover the rest, and new meeting data has to be checked against them:
+   - **Inheritance.** The merged meeting inherits every privacy and evidence record of both parts: data egress, generation runs, the Spotlight exclusion (excluding either half excludes the merged meeting), confirmed history, current card evidence, the calendar event, and suggested or declined speaker names. Privacy records are copied, so a part in Recently Deleted keeps its own receipt.
+   - **Custody.** No superseded original goes until the merged copy is present and readable. An unreadable copy keeps the original past its window.
+   - **Text keeps its audio.** Improving a meeting replaces every line with what its audio says, and the quality warning does not see a part that has none. When one part has a transcript but no audio and the other has audio, the merge refuses in either order. Two parts without audio still merge, because a meeting without audio cannot be improved.
+   - **Health.** A merge never hides unfinished work, and never leaves a retry that would redo the whole merged file: that retry replaces every line and speaker, so it would drop the names and evidence of the part that was fine. While either part still owes a transcript or voices, the merge refuses and the message says to finish or retry that part first. A transcription that ended without finding speech is finished (`processing.transcription.no_speech`), and so is a silent capture. An interrupted capture refuses too. None of them is suggested or opened in the sheet. A failed summary does not refuse, because the merge requests a new one that replaces it.
+
+**Rationale:** A refused merge leaves two meetings; a wrong one costs a recording or somebody's edits. Refusing synced meetings leaves most sync users without merges for now, which is better than a merge that another Mac can undo. Finishing one part first costs a retry; carrying its failure into the merged meeting costs the other part. Relinking keeps a commitment's evidence reachable without opening a general way to rewrite history.
+
+## D737 — Loopback is not proof of locality: refuse Ollama cloud models (Dec 2026)
+
+**Context:** Ollama runs cloud models (`gemma4:cloud`, `gpt-oss:120b-cloud`) on its own servers but answers for them on `localhost:11434`. Portavoz classified the transfer by host alone, so a signed-in Ollama user could send a transcript away through the engine labelled local, with a local receipt. The recommendation could even pick such a model.
+
+**Decision:**
+1. A model is remote when `/api/tags` gives it a `remote_host` or `remote_model`, or when its tag is `cloud` or ends in `-cloud`. Either is enough. A local model that somebody tagged that way is refused too, and works after `ollama cp` to another tag.
+2. `URLSessionDataEgressGateway` enforces the rule for every loopback chat request, because it is the one path that all consumers share: the name first, then the server's list, both before the receipt. The list is read again for each request, so a model saved by an earlier version or replaced later is covered.
+3. On Ollama's port, a list that cannot be read refuses the request. Another local server (LM Studio, llama.cpp) may not have the list, so its absence does not refuse.
+4. Discovery hides cloud models and never recommends them. Settings names a saved one, and summaries, enhanced notes and speaker naming say why nothing was sent.
+5. Supporting cloud models would mean the remote-provider flow, with its consent and a remote receipt. It is not offered now.
+
+**Rationale:** The privacy receipt has to describe where the text went, not which address took it. One check at the gateway costs a small local request per call and cannot be forgotten by a new feature.
+
+## D740 — Public builds require a Developer ID G2 certificate that the profile authorizes (Dec 2026)
+
+**Context:** Apple's original Developer ID authority expires on February 1, 2027, and the pinned release certificate comes from it. The release scripts only checked that an identity was set, so a wrong certificate surfaced after the full build, and a profile that does not list the certificate surfaced only when the notarized app failed to launch.
+
+**Decision:**
+1. `make-app.sh` runs `scripts/verify_signing_identity.mjs` before compiling whenever a provisioning profile is supplied. Releases and the production-sync qualification build through it, so the check lives there once. `make-dmg.sh --skip-build` compiles nothing and does not repeat it.
+2. The identity must be the SHA-1 of a valid keychain certificate, issued by `Developer ID Certification Authority` `OU=G2` and listed in the profile's `DeveloperCertificates`. Fewer than 30 days of validity only warns.
+3. `PORTAVOZ_ALLOW_LEGACY_SUB_CA=1` accepts the original authority with a warning, for a release before that date. Delete it once the certificate is replaced.
+4. Builds without a profile are local-only and are not checked.
+
+**Rationale:** `codesign`, notarization and Gatekeeper accept the expiring certificate until its last day, and none of them compares the signer with the profile. The check covers only what they do not.
+
+## D741 — A recorded meeting can be linked to another calendar event, and that event alone names its speakers (Dec 2026)
+
+**Context:** Only a recording started from a calendar event stored its identifier (D683), and naming ignored it: it read whatever events were around the start, so two overlapping bookings left a one-to-one unnamed. Nothing could add, correct or remove the link after the call.
+
+**Decision:**
+1. Meeting Detail can link a meeting to a nearby event, change the link or remove it. The link stays local to the Mac, as in D683.
+2. A linked event answers alone for every naming path, including the D694 pass before the summary. Without a link, or once the event is gone, the events around the start answer as before. If the link cannot be read, the calendar names nobody.
+3. Occurrences of a series share an identifier, so the link resolves to the one nearest the recording start, within 12 hours. A series with none there counts as gone.
+4. Linking renames nobody. It replaces the pending calendar suggestions, and a name applied automatically before keeps its own Undo.
+5. The storage call that changes the link clears the brief sources it affects. A trigger would also fire when a recording starts, and clear the brief of the event being recorded.
+6. Saved people and remembered voices are not added to the naming prompt. A proposed name must already appear in the transcript or among the invitees (D107), so the prompt would carry other people's names and gain nothing. They stay in the name sheet (D699).
+
+**Rationale:** The person knows which event a call was. The link replaces a guess by time, and every name it produces can still be refused or undone.

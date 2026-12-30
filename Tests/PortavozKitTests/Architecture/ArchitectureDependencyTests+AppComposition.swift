@@ -2,7 +2,8 @@ import ApplicationKit
 import Foundation
 import XCTest
 
-extension ArchitectureDependencyTests {
+final class ArchitectureAppCompositionTests: ArchitectureDependencyTestCase {
+    private static var checkoutRoot: URL { repoRoot }
     func testResourceWorkloadTelemetryRemainsContentFreeAndOutsideAudioCallbacks() throws {
         let contract = try Self.contents(
             of: "Sources/PortavozCore/ResourceWorkload.swift")
@@ -716,7 +717,7 @@ extension ArchitectureDependencyTests {
                 "Application workflow contains concrete app dependency \(concreteDependency)")
         }
         for adapterDependency in [
-            "RecordingsLocation", "FileManager", "acquireLiveSpeechRuntime",
+            "services.recordingsLocation.resolve(", "FileManager", "acquireLiveSpeechRuntime",
             "acquireDiarizationRuntime", "PostMeetingShortcut.runIfConfigured"
         ] {
             XCTAssertTrue(adapter.contains(adapterDependency))
@@ -854,7 +855,7 @@ extension ArchitectureDependencyTests {
         XCTAssertFalse(view.contains("let bundle = MeetingBundle("))
         XCTAssertFalse(view.contains("MeetingBundle.AudioAttachment"))
         XCTAssertFalse(view.contains("Data(contentsOf:"))
-        XCTAssertTrue(adapter.contains("exportMeetingBundleUseCase.execute"))
+        XCTAssertTrue(adapter.contains("exportMeetingBundleUseCase.exportArchive"))
         XCTAssertTrue(adapter.contains("MeetingBundle("))
         XCTAssertTrue(adapter.contains("Task.detached(priority: .utility)"))
         XCTAssertFalse(adapter.contains("store.contextItems(for:"))
@@ -880,7 +881,7 @@ extension ArchitectureDependencyTests {
         XCTAssertTrue(adapter.contains("services.acquireDiarizationRuntime("))
         XCTAssertTrue(adapter.contains("services.finishDiarizationRuntime("))
         XCTAssertTrue(adapter.contains("services.makeDiarizer("))
-        XCTAssertTrue(adapter.contains("RecordingsLocation.shared.resolve"))
+        XCTAssertTrue(adapter.contains("services.recordingsLocation.resolve"))
         XCTAssertTrue(adapter.contains("gallery.remember(voice)"))
         XCTAssertTrue(coordinator.contains("model.send(.loadVoiceSuggestions)"))
         XCTAssertTrue(coordinator.contains("model.send(.rememberVoice("))
@@ -984,6 +985,7 @@ extension ArchitectureDependencyTests {
     func testMeetingDetailAudioCoordinationEntersThroughApplicationKit() throws {
         let workflow = try Self.contents(
             of: "Sources/ApplicationKit/MeetingAudioWorkflows.swift")
+            + Self.contents(of: "Sources/ApplicationKit/MeetingPlaybackSession.swift")
         let adapter = try Self.contents(
             of: "Sources/portavoz-app/AppServices+MeetingAudio.swift")
         let model = try Self.meetingDetailModelContents()
@@ -1008,7 +1010,7 @@ extension ArchitectureDependencyTests {
         XCTAssertTrue(workflow.contains("Waveform.generateCancellable"))
         XCTAssertFalse(workflow.contains("Task.detached(priority: .userInitiated)"))
         XCTAssertTrue(workflow.contains("PlaybackRanges.outsideFocus"))
-        XCTAssertTrue(adapter.contains("RecordingsLocation.shared"))
+        XCTAssertTrue(adapter.contains("location: recordingsLocation"))
         XCTAssertTrue(adapter.contains("MeetingAudioLayout.channelFile"))
         XCTAssertTrue(model.contains("case loadPlayback"))
         XCTAssertTrue(model.contains("case compressAudio"))
@@ -1589,6 +1591,11 @@ extension ArchitectureDependencyTests {
         XCTAssertTrue(view.contains("let model: MeetingDetailModel"))
         XCTAssertTrue(view.contains(".task { await model.observe() }"))
         XCTAssertFalse(view.contains("AppServices"))
+        let jumpBar = try XCTUnwrap(view.range(of: "MeetingDetailSectionJumpBar("))
+        let pageInset = try XCTUnwrap(view.range(of: ".safeAreaInset(edge: .top"))
+        XCTAssertLessThan(
+            pageInset.lowerBound, jumpBar.lowerBound,
+            "the jump bar stays pinned as the page scroll's inset, which keeps the page on the player's column")
         XCTAssertFalse(view.contains("services."))
         XCTAssertEqual(
             presentation.components(separatedBy: .newlines)

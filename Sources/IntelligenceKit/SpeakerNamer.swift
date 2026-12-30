@@ -60,7 +60,6 @@ public enum NamingExcerpt {
         segments: [TranscriptSegment],
         speakers: [Speaker],
         attendeeCandidates: [String] = [],
-        knownNameHints: [String] = [],
         perSpeaker: Int = 3,
         minLength: Int = 25,
         budget: Int = 2000
@@ -77,29 +76,18 @@ public enum NamingExcerpt {
             chosen.append(segment)
         }
 
-        var chosenChars = chosen.reduce(0) { $0 + $1.text.count + 16 }
-        let attendeeTokens = attendeeCandidates.flatMap(PersonNameEvidenceMatcher.significantNameTokens(in:))
-        if !attendeeTokens.isEmpty {
+        if !attendeeCandidates.isEmpty {
+            // Whole-token matching, so a short name never matches inside a longer word.
+            let nameTokens = attendeeCandidates
+                .flatMap { $0.split(separator: " ") }
+                .map(String.init)
+                .filter { $0.count > 2 }
             for segment in segments where !pickedIDs.contains(segment.id) {
-                if attendeeTokens.contains(where: {
+                if nameTokens.contains(where: {
                     PersonNameEvidenceMatcher.contains($0, in: segment.text)
                 }) {
                     pickedIDs.insert(segment.id)
                     chosen.append(segment)
-                    chosenChars += segment.text.count + 16
-                }
-            }
-        }
-        let hintTokens = knownNameHints.flatMap(PersonNameEvidenceMatcher.significantNameTokens(in:))
-        if !hintTokens.isEmpty, chosenChars < budget {
-            for segment in segments where !pickedIDs.contains(segment.id) {
-                guard chosenChars < budget else { break }
-                if hintTokens.contains(where: {
-                    PersonNameEvidenceMatcher.contains($0, in: segment.text)
-                }) {
-                    pickedIDs.insert(segment.id)
-                    chosen.append(segment)
-                    chosenChars += segment.text.count + 16
                 }
             }
         }
@@ -134,14 +122,12 @@ public enum SpeakerNamePromptCodec {
         segments: [TranscriptSegment],
         speakers: [Speaker],
         attendeeCandidates: [String] = [],
-        knownNameHints: [String] = [],
         budget: Int = 4_000
     ) -> (system: String, user: String) {
         let excerpt = NamingExcerpt.build(
             segments: segments,
             speakers: speakers,
             attendeeCandidates: attendeeCandidates,
-            knownNameHints: knownNameHints,
             budget: budget)
         let schemaNote = """
             Respond with ONLY a JSON object shaped exactly like:
@@ -154,11 +140,6 @@ public enum SpeakerNamePromptCodec {
             user +=
                 "Calendar attendees (possible names, not identity proof): "
                 + attendeeCandidates.prefix(12).joined(separator: ", ") + "\n\n"
-        }
-        if let formattedHints = Self.formattedKnownNameHints(knownNameHints) {
-            user +=
-                "Known people mentioned in transcript (spelling hints only — require clear transcript evidence): "
-                + formattedHints + "\n\n"
         }
         user += "Suggest only labels supported by the transcript or calendar candidates."
         return (
@@ -199,28 +180,6 @@ public enum SpeakerNamePromptCodec {
         throw IntelligenceError.providerFailed(
             "speaker name suggestions did not return valid JSON")
     }
-
-    static func formattedKnownNameHints(
-        _ hints: [String],
-        maxCount: Int = 12,
-        maxCharacters: Int = 240
-    ) -> String? {
-        guard maxCount > 0, maxCharacters > 0, !hints.isEmpty else { return nil }
-        var kept: [String] = []
-        var total = 0
-        for raw in hints {
-            guard kept.count < maxCount else { break }
-            let sanitized = raw.unicodeScalars.filter { !CharacterSet.controlCharacters.contains($0) }
-            guard let clean = PersonAliasNormalizer.displayName(String(String.UnicodeScalarView(sanitized))) else {
-                continue
-            }
-            let addition = kept.isEmpty ? clean.count : clean.count + 2
-            guard total + addition <= maxCharacters else { break }
-            kept.append(clean)
-            total += addition
-        }
-        return kept.isEmpty ? nil : kept.joined(separator: ", ")
-    }
 }
 
 /// Suggests speaker names using the active embedded MLX model via the shared
@@ -243,8 +202,7 @@ public struct MLXSpeakerNamer: Sendable {
     public func suggestNames(
         segments: [TranscriptSegment],
         speakers: [Speaker],
-        attendeeCandidates: [String] = [],
-        knownNameHints: [String] = []
+        attendeeCandidates: [String] = []
     ) async throws -> [NameSuggestion] {
         let unnamed = Set(
             speakers.filter { !$0.isMe && $0.displayName == nil }.map(\.label))
@@ -253,8 +211,7 @@ public struct MLXSpeakerNamer: Sendable {
         let prompt = SpeakerNamePromptCodec.prompt(
             segments: segments,
             speakers: speakers,
-            attendeeCandidates: attendeeCandidates,
-            knownNameHints: knownNameHints)
+            attendeeCandidates: attendeeCandidates)
         let raw = try await IntelligenceScheduler.mlx.run(priority) {
             try await runtime.respond(
                 system: prompt.system,
@@ -297,7 +254,6 @@ public struct OpenAICompatibleSpeakerNamer: Sendable {
         segments: [TranscriptSegment],
         speakers: [Speaker],
         attendeeCandidates: [String] = [],
-        knownNameHints: [String] = [],
         meetingID: MeetingID
     ) async throws -> [NameSuggestion] {
         let unnamed = Set(
@@ -307,8 +263,7 @@ public struct OpenAICompatibleSpeakerNamer: Sendable {
         let prompt = SpeakerNamePromptCodec.prompt(
             segments: segments,
             speakers: speakers,
-            attendeeCandidates: attendeeCandidates,
-            knownNameHints: knownNameHints)
+            attendeeCandidates: attendeeCandidates)
         let raw = try await client.completeSummary(
             system: prompt.system,
             user: prompt.user,
@@ -344,8 +299,7 @@ public struct SpeakerNamer: Sendable {
     public func suggestNames(
         segments: [TranscriptSegment],
         speakers: [Speaker],
-        attendeeCandidates: [String] = [],
-        knownNameHints: [String] = []
+        attendeeCandidates: [String] = []
     ) async throws -> [NameSuggestion] {
         if let reason = FoundationModelSummaryProvider.unavailabilityReason() {
             throw IntelligenceError.modelUnavailable(reason)
@@ -356,27 +310,18 @@ public struct SpeakerNamer: Sendable {
 
         let transcript = TranscriptFormatter.format(segments: segments, speakers: speakers)
         let excerpt = NamingExcerpt.build(
-            segments: segments,
-            speakers: speakers,
-            attendeeCandidates: attendeeCandidates,
-            knownNameHints: knownNameHints)
+            segments: segments, speakers: speakers, attendeeCandidates: attendeeCandidates)
 
         // The 4096-token window also holds instructions, schema and output;
         // if a dense excerpt still overflows, halve it and try once more
         // before giving up.
         let suggestions: [NameSuggestion]
         do {
-            suggestions = try await propose(
-                excerpt: excerpt,
-                attendees: attendeeCandidates,
-                knownNameHints: knownNameHints)
-        } catch is CancellationError {
-            throw CancellationError()
+            suggestions = try await propose(excerpt: excerpt, attendees: attendeeCandidates)
         } catch {
             suggestions = try await propose(
                 excerpt: String(excerpt.prefix(excerpt.count / 2)),
-                attendees: attendeeCandidates,
-                knownNameHints: [])
+                attendees: attendeeCandidates)
         }
 
         return NameSuggestionFilter.validSuggestions(
@@ -387,20 +332,13 @@ public struct SpeakerNamer: Sendable {
     }
 
     private func propose(
-        excerpt: String,
-        attendees: [String],
-        knownNameHints: [String]
+        excerpt: String, attendees: [String]
     ) async throws -> [NameSuggestion] {
         var prompt = "Transcript:\n\n\(excerpt)\n\n"
         if !attendees.isEmpty {
             prompt +=
                 "Calendar attendees (possible names, not identity proof): "
                 + attendees.prefix(12).joined(separator: ", ") + "\n\n"
-        }
-        if let formattedHints = SpeakerNamePromptCodec.formattedKnownNameHints(knownNameHints) {
-            prompt +=
-                "Known people mentioned in transcript (spelling hints only — require clear transcript evidence): "
-                + formattedHints + "\n\n"
         }
         prompt += "Suggest only labels supported by the transcript or calendar candidates."
         let finalPrompt = prompt

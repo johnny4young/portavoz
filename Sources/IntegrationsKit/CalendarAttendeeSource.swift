@@ -63,10 +63,66 @@ public struct CalendarAttendeeSource: Sendable {
             withStart: now.addingTimeInterval(-15 * 60),
             end: endOfTomorrow,
             calendars: nil)
-        return store.events(matching: predicate)
-            .filter { !$0.isAllDay && $0.endDate > now }
+        let raw = store.events(matching: predicate)
+            .filter { !$0.isAllDay && $0.endDate > now && $0.calendar.type != .birthday }
             .sorted { $0.startDate < $1.startDate }
-            .compactMap(Self.upcoming(from:))
+            .compactMap { event in
+                Self.upcoming(from: event).map { (event: $0, externalID: event.calendarItemExternalIdentifier) }
+            }
+        return Self.deduplicate(raw)
+    }
+
+    /// Drops what the user declined, then keeps one copy of an occurrence synced
+    /// to several calendars: meeting link, then more attendees, then smallest id.
+    /// Declined copies go first, or one with a link would hide the accepted copy.
+    public static func deduplicate(
+        _ copies: [(event: UpcomingEvent, externalID: String?)]
+    ) -> [UpcomingEvent] {
+        var occurrences: [Occurrence] = []
+        for copy in copies where !copy.event.isDeclinedByUser {
+            let identity = CalendarAttendeeGroups.Event(
+                externalID: copy.externalID,
+                start: copy.event.startDate,
+                end: copy.event.endDate ?? copy.event.startDate,
+                names: copy.event.attendees)
+            if let index = occurrences.firstIndex(where: { $0.includes(copy.event, as: identity) }) {
+                occurrences[index].copies.append(identity)
+                if prefers(copy.event, over: occurrences[index].best) { occurrences[index].best = copy.event }
+            } else {
+                occurrences.append(Occurrence(best: copy.event, copies: [identity]))
+            }
+        }
+        return occurrences.map(\.best)
+    }
+
+    private struct Occurrence {
+        var best: UpcomingEvent
+        var copies: [CalendarAttendeeGroups.Event]
+
+        /// A synced copy can lack names (a feed that omits guests, or guests known
+        /// only by address), so an empty list never sets two copies apart.
+        func includes(_ event: UpcomingEvent, as identity: CalendarAttendeeGroups.Event) -> Bool {
+            guard Self.title(event) == Self.title(best),
+                  event.startDate == best.startDate, event.endDate == best.endDate
+            else { return false }
+            return identity.names.isEmpty
+                || copies.allSatisfy(\.names.isEmpty)
+                || copies.contains { $0.isSameMeeting(as: identity) }
+        }
+
+        private static func title(_ event: UpcomingEvent) -> String {
+            event.title.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        }
+    }
+
+    private static func prefers(_ candidate: UpcomingEvent, over existing: UpcomingEvent) -> Bool {
+        let candidateHasLink = candidate.platform != nil
+        let existingHasLink = existing.platform != nil
+        if candidateHasLink != existingHasLink { return candidateHasLink }
+        if candidate.attendees.count != existing.attendees.count {
+            return candidate.attendees.count > existing.attendees.count
+        }
+        return candidate.id < existing.id
     }
 
     /// The next event, if any. Kept for callers that only need one.
@@ -74,136 +130,54 @@ public struct CalendarAttendeeSource: Sendable {
         upcomingEvents().first
     }
 
-    /// Resolves the exact occurrence a proposal preview or meeting link named.
-    /// EventKit identifiers are local and can disappear after a full calendar
-    /// sync; callers must treat nil as stale rather than guessing by title/time.
+    /// Resolves the exact occurrence a proposal preview named. EventKit
+    /// identifiers are local and can disappear after a full calendar sync;
+    /// callers must treat nil as stale rather than guessing by title/time.
     public func event(matching identifier: String) -> UpcomingEvent? {
-        event(matching: identifier, around: nil)
-    }
-
-    /// Resolves a linked calendar event by identifier. When `date` is provided,
-    /// searches a `±12 h` window around `date` matching either `eventIdentifier`
-    /// or `calendarItemIdentifier` first so recurring series resolve to the
-    /// occurrence near the meeting instead of EventKit's first occurrence.
-    public func event(matching identifier: String, around date: Date?) -> UpcomingEvent? {
         guard Self.hasAccess,
               UpcomingEvent.isValidIdentity(identifier)
         else { return nil }
-        let store = EKEventStore()
-        if let date, date.timeIntervalSinceReferenceDate.isFinite {
-            let window: TimeInterval = 12 * 3600
-            let start = date.addingTimeInterval(-window)
-            let end = date.addingTimeInterval(window)
-            if start.timeIntervalSinceReferenceDate.isFinite,
-               end.timeIntervalSinceReferenceDate.isFinite {
-                let predicate = store.predicateForEvents(
-                    withStart: start,
-                    end: end,
-                    calendars: nil)
-                let candidates: [MatchingOccurrenceCandidate] = store.events(
-                    matching: predicate
-                ).compactMap { ekEvent in
-                    guard let upcoming = Self.upcoming(from: ekEvent) else { return nil }
-                    return MatchingOccurrenceCandidate(
-                        eventIdentifier: ekEvent.eventIdentifier,
-                        calendarItemIdentifier: ekEvent.calendarItemIdentifier,
-                        upcoming: upcoming)
-                }
-                if let matched = Self.selectMatchingOccurrence(
-                    identifier: identifier, around: date, from: candidates) {
-                    return matched
-                }
-            }
-        }
-        guard let fallback = store.event(withIdentifier: identifier) else { return nil }
-        // Do not fall back to the first occurrence of a recurring series when the
-        // occurrence near `date` was cancelled or moved outside the search window.
-        if date != nil, fallback.hasRecurrenceRules {
-            return nil
-        }
-        return Self.upcoming(from: fallback)
+        return Self.upcoming(from: EKEventStore().event(withIdentifier: identifier))
     }
 
-    /// Non-all-day, non-declined events within `±windowHours` of `date`, ordered
-    /// by proximity to `date` for the post-recording calendar link picker.
-    public func events(around date: Date, windowHours: Double = 12) -> [UpcomingEvent] {
-        guard Self.hasAccess,
-              date.timeIntervalSinceReferenceDate.isFinite,
-              windowHours.isFinite,
-              windowHours > 0
-        else { return [] }
-        let span = windowHours * 3600
-        let start = date.addingTimeInterval(-span)
-        let end = date.addingTimeInterval(span)
-        guard span.isFinite,
-              start.timeIntervalSinceReferenceDate.isFinite,
-              end.timeIntervalSinceReferenceDate.isFinite
-        else { return [] }
+    /// The occurrence of a linked event nearest `date`. A series shares one
+    /// identifier, for which EventKit returns the first occurrence, so a series
+    /// with none near `date` resolves to nil rather than to another day's guests.
+    public func event(matching identifier: String, near date: Date) -> UpcomingEvent? {
+        guard Self.hasAccess, UpcomingEvent.isValidIdentity(identifier) else { return nil }
         let store = EKEventStore()
+        if let nearby = Self.nearestOccurrences(Self.events(in: store, near: date), to: date)
+            .first(where: { $0.id == identifier }) {
+            return nearby
+        }
+        guard let event = store.event(withIdentifier: identifier), !event.hasRecurrenceRules else { return nil }
+        return Self.upcoming(from: event)
+    }
+
+    /// Timed events within 12 hours of `date` that the user has not declined,
+    /// nearest first.
+    public func events(near date: Date) -> [UpcomingEvent] {
+        guard Self.hasAccess else { return [] }
+        return Self.nearestOccurrences(
+            Self.events(in: EKEventStore(), near: date).filter { !$0.isDeclinedByUser }, to: date)
+    }
+
+    private static func events(in store: EKEventStore, near date: Date) -> [UpcomingEvent] {
+        let reach: TimeInterval = 12 * 3_600
         let predicate = store.predicateForEvents(
-            withStart: start,
-            end: end,
-            calendars: nil)
-        let eligible = store.events(matching: predicate)
-            .filter { !$0.isAllDay && !Self.isDeclinedByUser($0) }
-            .compactMap(Self.upcoming(from:))
-        return Self.orderNearbyEvents(eligible, around: date)
+            withStart: date.addingTimeInterval(-reach), end: date.addingTimeInterval(reach), calendars: nil)
+        return store.events(matching: predicate).filter { !$0.isAllDay }.compactMap(upcoming(from:))
     }
 
-    public struct MatchingOccurrenceCandidate: Sendable {
-        public let eventIdentifier: String?
-        public let calendarItemIdentifier: String?
-        public let upcoming: UpcomingEvent
-
-        public init(
-            eventIdentifier: String?,
-            calendarItemIdentifier: String?,
-            upcoming: UpcomingEvent
-        ) {
-            self.eventIdentifier = eventIdentifier
-            self.calendarItemIdentifier = calendarItemIdentifier
-            self.upcoming = upcoming
-        }
-    }
-
-    /// Pure selector for recurring-safe occurrence resolution around `date`.
-    public static func selectMatchingOccurrence(
-        identifier: String,
-        around date: Date,
-        from candidates: [MatchingOccurrenceCandidate]
-    ) -> UpcomingEvent? {
-        let exact = candidates.filter { $0.eventIdentifier == identifier }
-        let matching = exact.isEmpty
-            ? candidates.filter { $0.calendarItemIdentifier == identifier }
-            : exact
-        guard !matching.isEmpty else { return nil }
-        return matching.min { lhs, rhs in
-            let leftDelta = abs(lhs.upcoming.startDate.timeIntervalSince(date))
-            let rightDelta = abs(rhs.upcoming.startDate.timeIntervalSince(date))
-            if leftDelta != rightDelta { return leftDelta < rightDelta }
-            if lhs.upcoming.startDate != rhs.upcoming.startDate {
-                return lhs.upcoming.startDate < rhs.upcoming.startDate
-            }
-            return lhs.upcoming.id < rhs.upcoming.id
-        }?.upcoming
-    }
-
-    /// Pure deduplication and proximity ordering for nearby calendar picker events.
-    public static func orderNearbyEvents(
-        _ events: [UpcomingEvent],
-        around date: Date
-    ) -> [UpcomingEvent] {
-        let sorted = events
-            .filter { !$0.isDeclinedByUser }
-            .sorted { lhs, rhs in
-                let leftDelta = abs(lhs.startDate.timeIntervalSince(date))
-                let rightDelta = abs(rhs.startDate.timeIntervalSince(date))
-                if leftDelta != rightDelta { return leftDelta < rightDelta }
-                if lhs.startDate != rhs.startDate { return lhs.startDate < rhs.startDate }
-                return lhs.id < rhs.id
-            }
+    /// One occurrence per identifier, nearest `date` first.
+    public static func nearestOccurrences(_ events: [UpcomingEvent], to date: Date) -> [UpcomingEvent] {
         var seen = Set<String>()
-        return sorted.filter { seen.insert($0.id).inserted }
+        return events
+            .sorted {
+                (abs($0.startDate.timeIntervalSince(date)), $0.startDate, $0.id)
+                    < (abs($1.startDate.timeIntervalSince(date)), $1.startDate, $1.id)
+            }
+            .filter { seen.insert($0.id).inserted }
     }
 
     private static func upcoming(from event: EKEvent?) -> UpcomingEvent? {
@@ -249,19 +223,5 @@ public struct CalendarAttendeeSource: Sendable {
         case .yearly: .yearly
         @unknown default: nil
         }
-    }
-
-    /// Names of attendees (and organizers) of the one calendar slot
-    /// `CalendarEventMatchPolicy` matches at `date` under `window`
-    /// (back-to-back neighbours and all-day entries never contribute),
-    /// deduplicated, current user excluded when marked.
-    public func attendees(
-        around date: Date,
-        window: CalendarEventMatchPolicy.Window = CalendarEventMatchPolicy.attendeeLookup
-    ) async -> [String] {
-        var seen = Set<String>()
-        return await attendeesByEvent(around: date, window: window)
-            .flatMap(\.self)
-            .filter { seen.insert($0.lowercased()).inserted }
     }
 }

@@ -56,6 +56,28 @@ final class MeetingTranscriptTranslationUITests: PortavozUITestCase {
     }
 
     @MainActor
+    func testAnUnsupportedPairDisablesOnlyThatLanguage() throws {
+        let app = try launchOnSeededMeeting("-seed-meeting-translation-unsupported")
+        defer { finishUITestApplication(app) }
+        requestTranslation(into: "en", in: app)
+        let warning = app.descendants(matching: .any)
+            .matching(identifier: "detail-transcript-translation-unsupported").firstMatch
+        XCTAssertTrue(warning.waitForExistenceFast(timeout: 20))
+        let menu = app.control(withIdentifier: "detail-transcript-translate")
+        XCTAssertTrue(menu.waitForHittable(timeout: 5))
+        menu.click()
+        let spanish = app.menuItems["detail-transcript-translate-es"]
+        XCTAssertTrue(spanish.waitForExistenceFast(timeout: 5))
+        XCTAssertTrue(spanish.isEnabled)
+        XCTAssertFalse(app.menuItems["detail-transcript-translate-en"].isEnabled, "the refused language is off")
+        spanish.click()
+        XCTAssertTrue(
+            app.control(withIdentifier: "detail-transcript-language-es").waitForExistenceFast(timeout: 20),
+            "the other language still translates")
+        XCTAssertTrue(warning.waitForDisappearance(timeout: 5))
+    }
+
+    @MainActor
     private func requestTranslation(into language: String, in app: XCUIApplication) {
         XCTAssertTrue(app.revealMeetingDetailSection(.transcript))
         let menu = app.control(withIdentifier: "detail-transcript-translate")

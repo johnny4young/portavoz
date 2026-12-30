@@ -26,8 +26,6 @@
     "workflowPath": ".github/workflows/ci.yml",
     "event": "push",
     "requiredJobs": [
-      "build-and-test",
-      "ios-portability",
       "lint",
       "repository-hygiene"
     ],

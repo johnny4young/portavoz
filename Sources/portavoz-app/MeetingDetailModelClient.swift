@@ -133,12 +133,10 @@ protocol MeetingDetailModelClient: AnyObject {
         _ meetingID: MeetingID
     ) async throws -> [MeetingVoiceMergeSuggestion]
     func mergeMeetingDetailVoices(_ request: MergeMeetingVoicesRequest) async throws -> Int
-    func meetingDetailCalendarLink(
-        _ meetingID: MeetingID,
-        around date: Date
-    ) async -> MeetingDetailCalendarLinkInfo
-    func meetingDetailNearbyCalendarEvents(around date: Date) async -> MeetingDetailNearbyCalendarResult
-    func updateMeetingDetailCalendarLink(meetingID: MeetingID, eventID: String?) async throws
+    func meetingDetailCalendarLink(_ meetingID: MeetingID, near date: Date) async -> MeetingDetailCalendarLink
+    /// nil when the calendar may not be read.
+    func meetingDetailCalendarEvents(near date: Date) async -> [UpcomingEvent]?
+    func linkMeetingDetailCalendarEvent(_ eventID: String?, to meetingID: MeetingID) async throws
     func meetingDetailMetadataSuggestions(
         _ request: SuggestMeetingReviewMetadataRequest
     ) async throws -> MeetingReviewMetadataSuggestions
@@ -169,6 +167,14 @@ protocol MeetingDetailModelClient: AnyObject {
     ) async throws -> ManageMeetingVoiceMemoryResult
     func requestMeetingDetailSearchReindex()
     func requestMeetingDetailMemoryGraphReindex()
+    func meetingDetailMergeCandidate(_ meetingID: MeetingID) async throws -> MeetingMergeCandidate?
+    func meetingDetailMergePeers(_ meetingID: MeetingID) async throws -> [MeetingMergeCandidateInput]
+    func dismissMeetingDetailMergeSuggestion(firstID: MeetingID, secondID: MeetingID) async throws
+    func meetingDetailMergePreflight(
+        firstID: MeetingID,
+        secondID: MeetingID
+    ) async throws -> MeetingMergePreflightSummary
+    func mergeMeetings(firstID: MeetingID, secondID: MeetingID) async throws -> MeetingMergeResult
 }
 
 extension MeetingDetailModelClient {
@@ -178,16 +184,13 @@ extension MeetingDetailModelClient {
 
     func mergeMeetingDetailVoices(_ request: MergeMeetingVoicesRequest) async throws -> Int { 0 }
 
-    func meetingDetailCalendarLink(
-        _ meetingID: MeetingID,
-        around date: Date
-    ) async -> MeetingDetailCalendarLinkInfo { .unavailable }
-
-    func meetingDetailNearbyCalendarEvents(around date: Date) async -> MeetingDetailNearbyCalendarResult {
-        .loaded([])
+    func meetingDetailCalendarLink(_ meetingID: MeetingID, near date: Date) async -> MeetingDetailCalendarLink {
+        MeetingDetailCalendarLink()
     }
 
-    func updateMeetingDetailCalendarLink(meetingID: MeetingID, eventID: String?) async throws {}
+    func meetingDetailCalendarEvents(near date: Date) async -> [UpcomingEvent]? { nil }
+
+    func linkMeetingDetailCalendarEvent(_ eventID: String?, to meetingID: MeetingID) async throws {}
 
     func acquireMeetingAudioPlaybackLease(
         relativeAudioDirectory: String
@@ -210,6 +213,23 @@ extension MeetingDetailModelClient {
     func hasLinearToken() async -> Bool { true }
 
     func saveLinearToken(_ token: String) async throws {}
+
+    func meetingDetailMergeCandidate(_ meetingID: MeetingID) async throws -> MeetingMergeCandidate? { nil }
+
+    func meetingDetailMergePeers(_ meetingID: MeetingID) async throws -> [MeetingMergeCandidateInput] { [] }
+
+    func dismissMeetingDetailMergeSuggestion(firstID: MeetingID, secondID: MeetingID) async throws {}
+
+    func meetingDetailMergePreflight(
+        firstID: MeetingID,
+        secondID: MeetingID
+    ) async throws -> MeetingMergePreflightSummary {
+        throw MergeMeetingsError.unavailable("merge unavailable")
+    }
+
+    func mergeMeetings(firstID: MeetingID, secondID: MeetingID) async throws -> MeetingMergeResult {
+        throw MergeMeetingsError.unavailable("merge unavailable")
+    }
 }
 
 /// Synchronous, Sendable lease handle released on playback invalidation or deinit.

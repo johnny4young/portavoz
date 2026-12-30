@@ -435,7 +435,7 @@ private actor RegenerationFake: SummaryRegenerationQueueing {
 private struct InviteesFake: MeetingNameCandidateProviding {
     let names: [String]
 
-    func candidates(around date: Date) async -> MeetingNameCandidates {
+    func candidates(for meetingID: MeetingID, around date: Date) async -> MeetingNameCandidates {
         MeetingNameCandidates(events: names.isEmpty ? [] : [names])
     }
 }

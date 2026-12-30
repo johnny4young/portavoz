@@ -226,8 +226,8 @@ Singular camelCase tables, 1:1 with Codable records:
 | `companionCard` (v5) | id, meetingID (FK CASCADE), question, answer, kind, source, directed, askedAt, generationRunID? (v6), createdAt/updatedAt/deletedAt — reviewable Apuntador snapshot (D26) |
 | `audioAsset` (v6) | id, meetingID, channel, role, unique relativePath, optional finalized media metadata/checksum/levels, healthStatus, sourceAssetID lineage, createdAt/updatedAt/supersededAt/deletedAt |
 | `processingJob` (v6) | durable job state, priority/progress, retries, scheduling/lease/error timestamps; UNIQUE meetingID+kind+inputFingerprint; equal-timestamp reads use SQLite insertion order rather than random UUID order |
-| `generationRun` (v6) | provider/model/config/input/output/outcome/metrics envelope; nullable `generationRunID` FKs exist on segment, summary, and companionCard. Manual/post-refine, durable post-capture, and external-audio import successful summaries link atomically; accepted Refine links every replacement segment; generated live/post-Refine/explicit-review Apuntador cards link one current-workflow run and record only conservative external destination scope when transfer is attempted; failed/cancelled attempts persist separately (D62–D67/D331) |
-| `outboxEvent` (v6) | idempotent external-side-effect envelope with delivery state, attempts, and retry/delivery timestamps |
+| `generationRun` (v6) | provider/model/config/input/output/outcome/metrics envelope; nullable `generationRunID` FKs exist on segment, summary, and companionCard. Manual/post-refine and durable post-capture (external-audio imports included) successful summaries link atomically; accepted Refine links every replacement segment; generated live/post-Refine/explicit-review Apuntador cards link one current-workflow run and record only conservative external destination scope when transfer is attempted; failed/cancelled attempts persist separately (D62–D67/D331) |
+| `outboxEvent` (v6) | idempotent external-side-effect envelope with delivery state, attempts, and retry/delivery timestamps; `claimPostMeetingAction` writes one `post-meeting-action` row per meeting, and a completed import writes an `import-completed` row under the same key with the preferences stored for it, which survives a merge, is never synced or exported, and is erased by purge; a merge copies the source's claim when it really ran (`attempts` > 0), so the Shortcut runs once |
 | `meetingPreference` (v6) | one row per meeting for independent transcript/summary language modes and optional recipe/summary/refine engines |
 | `dataEgressEvent` (v7) | immutable content-free attempt: meeting, operation, conservative destination scope/host, classification, consent, provider/model, and attemptedAt; indexed by meeting/time |
 | `globalDataEgressEvent` (v43/v44) | immutable content-free attempt for local whole-library Ask generation or one consented direct-Web source request; checked operation/classification/consent/provider/model/scope matrix, with no meeting, URL path/query, question, page, prompt, citation, or answer column (D385/D387) |
@@ -1049,6 +1049,17 @@ person link and has no audio asset, embedding, generation run, job, receipt,
 model, secret, or voiceprint type. Format-1 decoding remains supported and
 cannot carry corrections.
 
+Synced summary evidence (claims, decisions, sections, action items) and
+Apuntador-card evidence keep the transcript revision they were written from. A
+tail trim raises the meeting's revision without rewriting earlier evidence, so
+replay accepts any revision from 0 through the meeting's own and stores it
+unchanged; older evidence then reads as stale on both Macs. A newer or negative
+revision is refused. Rewriting the current summary, for a speaker rename or an
+undone automatic name, carries its evidence forward under the same rule. Newly
+generated or saved evidence and bundle imports still require the current
+revision. Replay also still refuses evidence whose segment is absent from the
+aggregate.
+
 `applyRemoteMeetingSyncEnvelope(_:)` validates format, identity, ownership,
 uniqueness, evidence completeness, immutable-summary identity, portable
 correction history, immutable correction material, and monotonic tombstones
@@ -1182,7 +1193,26 @@ allows an exact finalized repeat as a no-op. An interrupted `capture.*`
 an already-ready meeting can validate exact evidence but cannot be downgraded
 or mutated. Publication-only recovery returns an aggregate with existing
 transcript content and no jobs to `ready`; usable audio without transcript is
-retained as `needsAttention` with `transcription.empty`.
+retained as `needsAttention` with `transcription.empty`. Accepting a non-empty
+refined cast (`MeetingStore.applyRefinedCast`) cancels the failed
+`transcription`, `diarization` and `refine` jobs it replaces, and clears a
+`transcription.*`, `processing.*` or `refine.*` attention state unless another
+failed job or a pending capture asset still needs it. `capture.*` errors,
+failed summaries and cancelled imports stay. Any generated summary, by hand or by
+a job, cancels in its own transaction every other `summary` job of the meeting
+that began before that summary's run did, or was queued before it and never
+claimed, and is now failed or waiting (`settleReplacedSummaryJobs`, code `processing.summary.replaced`, which does
+not use up the one repair), and clears only the attention those jobs raised.
+Nothing is cancelled while the meeting owes a naming pass or when a speaker
+changed after that run began. A running job keeps its lease and is settled if it fails later; an
+explicit retry that has not started stays.
+A running job that finishes also gives way: when a summary no job wrote (its run
+names no `jobID`) finished after the job was queued, `completeSummaryJob` saves
+nothing and ends the job with that same code, for recordings and imports alike, and
+the worker stores the discarded attempt as a cancelled run. An explicit retry or a
+new request for the same summary counts as queued when it is made (`createdAt`), so
+an older summary never ends it. A manual summary still being written when the job
+finishes is saved later and stays on top.
 For a stale content-bearing `recording` shell, ApplicationKit first performs the
 repeat-safe transition to `needsAttention` with
 `capture.publication.failed`, then invokes this same asset transaction in the
@@ -1245,18 +1275,19 @@ idempotently. Neither case reads or copies the user's real library.
 
 Recording durability APIs are `beginRecording(_:assets:calendarEventID:)`
 (atomic shell plus reservations, and the calendar event a recording was started
-from when its identifier is valid; `linkCalendarEvent(_:to:)`,
-`calendarEventID(for:)`, and `setCalendarEventID(_:for:)` read, link, change, or
-clear `meeting.calendarEventID` on a live meeting, with `v75`'s
-`meetingBriefLine_after_meeting_calendarEventID` trigger invalidating cached
-`meetingBriefLine` and `meetingBriefSource` rows for both the old event lineage
-and the newly linked event while skipping no-op writes), `audioAssets(for:)` (strict, live-rooted read), and
+from when its identifier is valid), `audioAssets(for:)` (strict, live-rooted read), and
 `discardUnstartedRecording(_:)` (D37-guarded no-data rollback).
 `MeetingStore` implements `StartRecordingStore` by adapting same-day sequence
 counting, `beginRecording`, guarded discard, and canonical
 `capture.start.failed` needs-attention marking. ApplicationKit sees no GRDB
 record or transaction detail; a real adapter test proves shell and all selected
 assets exist before the runtime source-start callback (D49).
+`calendarEventID(for:)` and `setCalendarEventID(_:for:)` read, change or, with
+nil, clear a live meeting's link afterwards (D741). A change also deletes, in
+the same transaction, the brief sources the meeting answers, the new event's
+sources for occurrences that start after the meeting ended, and the meeting's
+`suggested` names from the calendar; `applied` ones keep their Undo. Setting the
+same link writes nothing.
 `installCapturedSnapshot(_:enqueue:at:)` is the D38/D43 Unit of Work for the
 first durable post-capture projection and optional initial jobs; it accepts
 only an untouched `recording` shell with the exact pending reservation set and
@@ -1516,11 +1547,8 @@ that meeting, and rejects segment references outside the supplied cast with
 `StorageError.invalidImportedMeeting`. One GRDB transaction inserts the
 meeting root, speakers, and segments; a duplicate or injected child failure
 rolls back the complete aggregate, so the Library never observes a meeting
-without its required transcript (D46). The optional summary remains a later
-transaction. On success, `saveSummary(_:generationRun:)` atomically inserts its
-terminal run, immutable snapshot, and action items. A provider or publish
-failure stores one standalone failed/cancelled run best effort, while the prior
-imported aggregate cannot roll back (D64).
+without its required transcript (D46). The summary is later, separate
+durable work, so the imported aggregate cannot roll back with it (D64).
 
 `rewriteCurrentSummary(meetingID:_:)` reads the newest live snapshot, applies
 a deterministic rewrite and inserts the result as that recipe's next version
@@ -1531,8 +1559,10 @@ deleted meeting, no summary or a rewrite that returns nil writes nothing.
 Meeting-bundle import uses the superset
 `saveImportedMeetingBundle(_:at:)` Unit of Work (D51). Before writing it
 validates the relative audio directory; unique speaker/segment/note/card/action
-identities; meeting ownership; cast references; summary/action ownership; and
-current, card-targeted Apuntador evidence over imported segments.
+identities; meeting ownership; cast references; segment, note and card times
+below 1e9 seconds, because clock labels convert them to `Int`; summary/action
+ownership; and current, card-targeted Apuntador evidence over imported segments.
+A remote sync aggregate passes the same time check before it is applied.
 One transaction rejects an existing meeting ID and inserts the meeting, cast,
 transcript, optional summary as immutable version 1 with its action items,
 notes, Apuntador cards, and their evidence. A failure in the final evidence
@@ -1659,7 +1689,9 @@ ApplicationKit review updates.
 
 ## Search query history (v72)
 
-Schema v72 adds `searchQueryHistoryPolicy` (singleton `id = 1`, `isEnabled`, and monotonic `generation`) and `searchQueryHistory` (`id`, `scope`, `query`, `normalizedQuery`, `lastSearchedAt`, `sequence >= 1`, `UNIQUE(scope, normalizedQuery)`), indexed on `(scope, sequence DESC)`. Writes check `isEnabled` and optional `expectedGeneration` inside the SQLite write transaction so toggles or clearing atomically reject queued writes. Upserts refresh `query`, `lastSearchedAt`, and `sequence`, then prune entries beyond the configured cap; order and pruning follow `sequence` alone, so a clock moved back never misorders or prunes the newest write. Turning persistence off keeps saved rows but hides them from suggestions and recall until it is turned back on; Clear is the only erase. Rows carry no meeting identity, so permanently purging a meeting leaves any saved query that quotes its title or content until it is cleared or ages out of the cap. Neither table joins sync aggregates, exports, Markdown backups, Spotlight projections, or support diagnostics.
+Schema v72 adds `searchQueryHistoryPolicy` (singleton `id = 1`, `isEnabled`, and monotonic `generation`) and `searchQueryHistory` (`id`, `scope`, `query`, `normalizedQuery`, `lastSearchedAt`, `sequence >= 1`, `UNIQUE(scope, normalizedQuery)`), indexed on `(scope, sequence DESC)`. Writes check `isEnabled` and optional `expectedGeneration` inside the SQLite write transaction so toggles or clearing atomically reject queued writes. Upserts refresh `query`, `lastSearchedAt`, and `sequence`, then prune entries beyond the configured cap; order and pruning follow `sequence` alone, so a clock moved back never misorders or prunes the newest write. Turning persistence off with saved rows offers a choice between **Turn off and clear** (an atomic write that disables persistence, deletes all saved rows, and advances `generation` in one transaction) and **Turn off and keep** (keeping saved rows hidden from suggestions and recall until cleared or re-enabled). Rows carry no meeting identity, so permanently purging a meeting leaves any saved query that quotes its title or content until it is cleared or ages out of the cap; an aged-out query is gone from the app, but its text can stay readable on disk (see below). Neither table joins sync aggregates, exports, Markdown backups, Spotlight projections, or support diagnostics; whole-database copies — pre-migration backups (`pre-migration/`), the Markdown backup stage (a 0600 temporary file), and the user-requested launch recovery copy — as well as Time Machine backups still copy the entire SQLite file.
+
+Writable SQLite connections enable `PRAGMA secure_delete = ON` so deleted cells and freed B-tree pages are overwritten with zeroes going forward (clears performed before this setting took effect are not retroactively scrubbed without a `VACUUM`). It does not cover stale cell copies that page balancing can leave in the unused part of a page that still holds other rows. Clearing, removing one query, and disable-and-clear therefore empty `searchQueryHistory` and reinsert the kept rows in one transaction, which zeroes those pages. The cap prune in `recordSearchQuery` does neither that rewrite nor the checkpoint below: it is a plain partial `DELETE`, so an aged-out query can stay readable in the main file or `-wal` until SQLite reuses that space or one of those three erasures rewrites the table and truncates the log. Meeting purges and legacy retention deletes are partial deletes in shared tables, so a fragment of the deleted text can remain in the main file until SQLite reuses that space or the file is vacuumed. Permanent-erasure paths (`clearSearchQueryHistory`, `removeSearchQuery`, atomic disable-and-clear, `purge(_:)`, and legacy retention erasure) also run a truncating WAL checkpoint (`SQLITE_CHECKPOINT_TRUNCATE` on the writer connection, waiting at most 250 ms and never holding up pool reads) whenever rows are deleted. If a longer read, in the app or in another process, holds `-wal`, erasure still succeeds and the checkpoint stays pending: each blocked erasure retries once after five seconds, app activation retries while it is pending, and every launch runs one. After a meeting `purge(_:)`, FTS5 shadow tables (`segmentSearch`, `segmentCorrectedSearch`, `transcriptStructuralSearch`, `contextItemSearch`) append tombstones on trigger delete and retain tokens until FTS5 merges.
 
 File-backed production stores now run on a WAL-mode `DatabasePool` (concurrent readers, 5-second `busyTimeout`, mode `0600` sidecar files), superseding the original Band 3–4 single `DatabaseQueue` layout. Ephemeral test and preview stores (`MeetingStore.inMemory()`) clone a single lazily migrated v72 in-memory template via SQLite's online backup API (`sqlite3_backup`), refreshing `privacyReceiptCoverage.trackingStartedAt` per clone. The original scoped-observation slices
 added no migration; 3H adds only the schema-v7 receipt tables, while 3I adds no
@@ -1686,9 +1718,9 @@ format-v1 framing alone does not establish decoder or reader compatibility.
 ## Recordings folder — `RecordingsLocation`
 
 - User-selectable root; persists as a plain absolute path in `recordings-root.txt` NEXT TO THE DB (file, not UserDefaults → the CLI honors the same folder). No security-scoped bookmark: the app has hardened runtime but is NOT sandboxed; TCC prompts once for protected folders (usage strings in Info.plist, including external drives).
-- `currentRoot()` falls back to the default if the marker points to a missing folder (disconnected drive). `resolve(relative)` tries the current root → default (an interrupted migration remains fully readable).
+- `currentRoot()` falls back to the default if the marker points to a missing folder (disconnected drive). `resolve(relative)` tries the current root → default (an interrupted migration remains fully readable). Under `-use-temp-store` without `PORTAVOZ_AUDIO_ROOT`, `AppStorageIsolationPolicy` derives a per-store temporary `RecordingsLocation` next to the disposable database so temporary launches never scan or mutate `~/Library/Application Support/Portavoz`.
 - `migrateAudio(from:to:progress:)` moves one meeting directory at a time. A same-name destination is adopted only after recursively comparing every directory entry (including hidden children) and every regular file's bytes. Symlinks, different entry types, missing/extra children and different bytes are refused without deleting either copy. Verified duplicates retain their source through success and failure; rollback never moves a pre-existing destination back over the source.
-- `migrateRoot(to:skipping:progress:)` owns movement and marker publication together. A failed marker write or reset restores directories moved in this run, including custom-root-to-custom-root and custom-root-to-default moves. Marker reset propagates filesystem failures and refuses non-regular marker entries instead of recursively deleting them. An empty chosen root is created before its marker becomes authoritative.
+- `migrateRoot(to:skipping:progress:)` owns movement and marker publication together. When a configured custom root is unavailable on disk, every `migrateRoot`, including the reset to the default folder, fails closed with `RecordingsMigrationError.customRootUnavailable` without rewriting `recordings-root.txt`. `forgetUnavailableRoot()` is the confirmed way out: it only clears the marker, never moves audio, and does nothing when the folder is reachable again. Settings re-reads the location when *Use default folder* is pressed and on volume mount, unmount and app activation. Once the root is forgotten nothing marks it as disconnected, so day-based retention treats expired audio left there as already removed and clears its reference; the dialog says so when automatic deletion is on. A failed marker write or reset restores directories moved in this run, including custom-root-to-custom-root and custom-root-to-default moves. Marker reset propagates filesystem failures and refuses non-regular marker entries instead of recursively deleting them. An empty chosen root is created before its marker becomes authoritative.
 - A failed migration restores only its own moved directories and cleans only its own unique hidden `.partial-<name>-<UUID>` staging entry. Movement always uses an owned staged copy and same-directory publication before source removal, so a partial source-removal failure includes that entry in rollback. This requires temporary disk headroom and extra I/O even for same-volume moves. Restoration copies through a source-volume stage and preserves any recreated or partially removed origin under a unique hidden `.superseded-<name>-<UUID>` recovery name; these recovery copies are not automatically deleted. Destination cleanup is best-effort after complete original-path publication; if undo also fails, `RecordingsMigrationError.stranded` carries a count and folder without meeting names. The app translates this to `ManageRecordingStorageError.recordingsStranded`, avoiding a false generic recovery claim.
 - Canonically equal roots, including symlink aliases, do not move audio. `skipping` leaves reserved live directories untouched in audio-only moves. Root changes refuse a live reservation (`RecordingsMigrationError.recordingsInUse`, which the app adapter translates to `ManageRecordingStorageError.recordingInProgress`) so a custom-root writer remains reachable. The ApplicationKit activity gate remains required before root migration; the adapter samples the live reservation again before file work.
 
@@ -1733,11 +1765,11 @@ the host Keychain; actual platform availability remains a native integration gat
 2. Manual/post-refine regeneration, durable post-capture generation,
    external-audio import summaries, accepted Refine transcripts, and generated
    live/post-Refine Apuntador cards now write
-   validated terminal `generationRun` records. Manual/import success commits run, immutable
+   validated terminal `generationRun` records. Manual success commits run, immutable
    summary, and actions together; durable success additionally shares the job's
-   lease/revision-fenced completion and lifecycle transaction. Import summary
-   work starts only after its required aggregate transaction. Exact cache hits,
-   unavailable import providers, and pre-attempt durable exits create no run;
+   lease/revision-fenced completion and lifecycle transaction. An import summary
+   is one of those durable jobs, enqueued by its transcript transaction. Exact cache
+   hits and pre-attempt durable exits create no run;
    accepted Refine success additionally shares the source-revision-fenced cast
    and transcript transaction and links every replacement segment. Discarded,
    empty, stale, invalid, and rolled-back drafts leave no orphaned success;
@@ -2140,7 +2172,8 @@ database against an attacker who can rewrite both payload and digest.
 
 `completeAudioImport` reuses transcript validation and publication machinery,
 requires revision zero, empty prior cast/transcript, matching copy digest, live
-meeting and current lease, and commits content, revision and job success together.
+meeting and current lease, and commits content, revision, job success and the
+`summary` job the import is owed (`enqueue`) together.
 It preserves intervening title edits. Silent imports may retain owned audio with
 an empty transcript; existing non-import artifact validators still require text.
 `retryAudioImport` resets only failed/cancelled work under explicit user intent,
@@ -2335,8 +2368,10 @@ deletes every history and stats row, keeps the content-free egress receipts, and
 the history generation (stats have none), and runs FTS5 `delete-all` on
 `dictationRecordSearch` in the same transaction, so no dictated word stays in its segments. A
 purge that removed history runs FTS5 `optimize` in its transaction, which merges the
-segments and drops the expired words. Both are logical deletes, not a forensic wipe of
-free pages, WAL pages or backups. Copied meeting notes stay: a deleted dictation
+segments and drops the expired words. Writable connections enable `PRAGMA secure_delete = ON`
+and run a truncating WAL checkpoint after deleting rows; its limits are listed under
+[Search query history](#search-query-history-v72). Whole-database copies and Time Machine
+backups remain separate. Copied meeting notes stay: a deleted dictation
 cascades only its note link. Everything is SQL, with no dictation type.
 `LegacyDictationFixture.swift`, compiled only in debug builds, seeds one stats day so a
 disposable UI-test library looks upgraded.
@@ -2367,11 +2402,13 @@ these tables. What the frozen migrations left in a 1.x library:
 
 Isolation: sync aggregates, per-meeting export/import, Spotlight, MCP/CLI,
 support diagnostics and settings transfer name their tables, so none reads
-dictation rows. Two paths copy the whole database file and therefore include
-them: the Markdown backup stage (a 0600 temporary file excluded from backup that
-renders only meetings) and the launch recovery copy the user requests when the
-database cannot open. Like meetings, the main database is part of Time Machine
-backups; deletion is a SQLite `DELETE`, not forensic erasure.
+dictation rows. Three paths copy the whole database file and therefore include
+them: pre-migration backups (`pre-migration/`), the Markdown backup stage (a 0600
+temporary file excluded from backup that renders only meetings), and the launch
+recovery copy the user requests when the database cannot open. Like meetings, the
+main database is part of Time Machine backups; `PRAGMA secure_delete = ON` and
+truncating WAL checkpoints act on the active database and `-wal`, not on external
+copies or backups.
 
 Upgrade coverage: a synthetic library at each dictation starting schema, from
 v54 to the latest, opens and reopens with every dictation row, policy, link,
@@ -2602,11 +2639,26 @@ a person by preferred name whether or not they spoke, or nobody when confirmed
 unassigned or the person was removed), else the proposal's owner speaker only
 when that voice is linked to a person, which is what confirming preloads; an
 owner that was the evidence line's stored speaker follows a speaker fix on that
-line, since it was read off the same diarization. Speakers come back
+line, since it was read off the same diarization. `OpenItemSource` also carries
+`proposedOwner` (the unconfirmed proposal's voice, including `isMe` and unnamed
+remote speakers), `effectiveOwner` (`owner ?? proposedOwner`) and `isConfirmed`
+(Radar settled the assignee, even as nobody). They only sort Today's
+`Mine`/`Team` split and choose "said it" or "asked"; a surface names `owner`
+alone (D687). Speakers come back
 with `isMe`, label and display name; a deleted speaker reads as unknown. It is a
-read on demand for the few rows Today shows, never observed: attribution needs
-the whole corrected transcript, which an observation would rebuild on every
-caption.
+read on demand for the newest 20 open to-dos, the ones Today splits into Mine and
+Team, never observed: attribution needs the whole corrected transcript, which an
+observation would rebuild on every caption.
+
+### Skill offer recency window and bulk dismissal
+
+`proposedSkillOffers(limit:since:at:)` and `proposedSkillOfferIDs(since:at:)`
+share one predicate and the same optional `since` recency bound (14 days by
+default in `SkillOfferReviewSnapshot.defaultRecencyWindowSeconds`), so the
+toolbar count is the real uncapped total while the review sheet stays bounded
+(`defaultLimit = 20`). The snapshot keeps those IDs, and
+`dismissProposedSkillOffers(reviewIDs:at:)` dismisses exactly them in one
+transaction: an offer that arrives after the count stays.
 
 ### Speaker name proposals (schema v68, D694)
 
@@ -2640,3 +2692,118 @@ not rewritten when the cast changes; ApplicationKit's
 `SpeakerNameProposalPolicy` discards stale ones when they are read. Proposals
 stay device-local (neither synced nor exported), and remote `MeetingSyncAggregate`
 replays restore local proposals that still match the replayed cast.
+
+### Meeting merge and audio directory holds (schema v75)
+
+Migration `v75` (`Schema+MeetingMerge.swift`) adds three local, unsynced tables:
+
+- `meetingMergeDismissal(pairKey TEXT PRIMARY KEY, dismissedAt DATETIME)` stores
+  dismissed same-event merge pairs keyed canonically as `min(a,b):max(a,b)`.
+- `audioDirectoryHold(relativeDirectory TEXT PRIMARY KEY, meetingID TEXT, expiresAt DATETIME)`
+  retains a merged meeting's superseded `Audio/<uuid>` directory for a bounded
+  recovery window (7 days by default). `MeetingStore.referencedAudioDirectories()`
+  counts every hold as a reference, so orphan cleanup never offers a held
+  folder; once `expiresAt <= now`, `RunAudioStorageMaintenance` reclaims the
+  directory and deletes the hold row. While the merged copy is missing or
+  unreadable (`audioReplacing(heldDirectory:)`), the folder and its hold stay. Permanently deleting the meeting deletes
+  its held folders first. `meetingID` has no foreign key: a hold outlives its
+  meeting's row until the folder is gone.
+- `meetingMergeRelink(oldID TEXT PRIMARY KEY, newID TEXT)` maps the later
+  meeting, its segments and its notes to their copies. It has rows only inside
+  the merge transaction.
+
+It also adds three nullable columns:
+
+- `meeting.lastSessionEndedAt` travels as an optional envelope field.
+- `meeting.contentStoredSince` stays local. It keeps the date the oldest part was
+  stored, so the privacy receipt of a merged meeting never claims complete
+  coverage for a part from before egress was tracked.
+- `meetingSyncState.stagedAt` stays local. `CloudMeetingSyncCoordinator` writes it
+  before it reads a meeting for upload, and nothing clears it, so an upload whose
+  reply was lost still counts after **Remove this device**.
+
+`MeetingStore.mergeMeeting(_:)` (`MeetingStore+Merge.swift`) executes inside one
+revision-fenced SQLite transaction:
+
+- Orders chronologically (`earlier -> target`, `later -> source`), refusing
+  active recordings, pending/running processing jobs, overlapping sessions, or
+  audio `settledAudioOwner` does not admit (an interrupted capture still owns
+  its only files). `admitMeetingMerge` runs the same check before any file is
+  repaired or written.
+- Refuses a meeting that is or may be synced (`meetingMergeSynced`): an
+  acknowledged generation, `stagedAt`, or the `MeetingSyncExposure` the caller
+  must pass. That value comes from `CloudMeetingSyncSnapshot.exposure`: every
+  meeting while consent is active or the transport state cannot be read, otherwise
+  those with an attempt, record metadata, a deferred replay or a replay cursor.
+  `MergeMeetings` reads it again right before the commit. A pending generation
+  alone does not refuse, because every meeting has one even where sync was never
+  on. Suggestions, preflight, admission and commit share the rule
+  (`mergeRefusal`), and it is reported before any audio refusal.
+- Refuses a meeting with no `audioDirectory` and no `audioAsset` row, live or
+  tombstoned (`meetingMergeAudioElsewhere`). Audio does not sync, so it may be on
+  another Mac. The preflight throws the same error, and
+  `MeetingMergeCandidateInput.refusesMerge` keeps the pair from being suggested.
+  A pair refuses with `meetingMergeTranscriptWithoutAudio` when one part has live
+  segments but no `audioDirectory` and the other has a folder, in either order:
+  applying a refined draft of the merged meeting would tombstone lines that no
+  audio can restore. `MeetingMergeContent` holds that rule for suggestions,
+  preflight, admission and commit.
+  An interrupted capture (`meetingMergeCaptureUnfinished`) follows the same path, and
+  so does audio still owed a transcript or voices (`meetingMergeTranscriptUnfinished`):
+  a queued, running or failed import, transcription or diarization, or attention that
+  no job explains. A transcription that failed with `processing.transcription.no_speech`
+  is finished, and so is a capture whose channels are all silent.
+  D736 lists the known false refusals.
+- `renameMeeting(_:title:)` writes the title alone. A rename can stay open while a
+  merge commits, and `save(_:)` would put back the audio folder, end and revision
+  of the caller's older copy.
+- Stores the later session's real end in `lastSessionEndedAt`, because `endedAt`
+  follows the joined timeline. `Meeting.sessionEnd` is what the gap, the overlap
+  check and the suggestion window of a further part use. A peer that omits the
+  field does not erase it.
+- Copies `source` rows into `target` with **fresh UUIDs** (never reparenting rows
+  in-place) so the first sync after a merge never meets primary-key collisions,
+  whether `target` or the tombstoned `source` arrives first.
+- Copies the later meeting's egress events and generation runs.
+- Unifies `isMe == 1` and matching `personID` speakers, then speakers whose
+  normalized name is unique in both parts unless both already have different
+  people, mints sequential labels
+  for anonymous speakers, shifts copied `segment`, `SegmentWordsCodec` word
+  timings, `contextItem` (plus a continuity gap note), and `companionCard` /
+  `companionCardEvidence` timestamps by `+delta`. The gap note arrives already
+  localized from the app.
+- Keeps card evidence at the merged revision. Evidence that is stale, corrected or
+  has a missing line is dropped, because replay rejects it on another Mac; the
+  card stays.
+- Excludes the result from Spotlight and Siri when either meeting was excluded.
+- Moves confirmed history to the merged meeting (`MeetingMergeHistory`):
+  commitments, decisions, topics, decision-topic links, questions and blockers,
+  with their events. Meeting, segment and note identities follow
+  `meetingMergeRelink`, and current evidence takes the merged revision; evidence
+  that was already stale, or that cites a corrected line, keeps its old one. The
+  earlier meeting's rows map to themselves and follow the same rule. Item identities, wording, status and
+  dates do not change. The immutability triggers admit only those mapped
+  changes, and only while the mapping table has rows. These rows do not sync.
+- Invalidates only derived
+  projections (`voiceColumns`, `meetingBriefSource`,
+  `skillOfferProposal`, `meetingMemoryGraph*` edges, corrected search projection),
+  replaces `target`'s `audioAsset` rows atomically with the new sibling
+  `"Audio/<uuid>"` directory, retires `target`'s import authority (the merged
+  file is not the imported copy), sets `target.transcriptRevision`
+  above both parts, resets the summary readmission count, and tombstones `source`
+  (`deletedAt = timestamp`).
+- Cancels the target's no-speech transcription job, whose retry would transcribe the
+  whole merged file. A failed summary stays until the summary the merge requests is
+  committed, which cancels it (`settleReplacedSummaryJobs`). A summary that waits for a
+  recording or for host pressure is active work, so the merge waits for it. A missing
+  `language` is taken from the source.
+- Runs the post-meeting action at most once in total: a claim the target holds stays,
+  and one the source really used is copied to it (`carryPostMeetingAction`). First,
+  `keepCompletedImport` writes the `import-completed` row of either part that was
+  imported before that row existed, from the `audioImportInput` the merge deletes.
+- Merged assets carry their `sha256`, and stay `silent` when no part of the channel
+  has a sample other than zero.
+- Clears `heardAt` when audio was added; the position stays.
+
+Audio retention counts a merged meeting from the creation of its merged capture
+asset. Compressing that audio later does not restart the count.

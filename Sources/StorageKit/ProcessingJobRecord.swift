@@ -15,6 +15,8 @@ struct ProcessingJobRecord: Codable, FetchableRecord, PersistableRecord {
         startedAt = nil
         finishedAt = nil
         updatedAt = timestamp
+        // A summary saved before this request does not answer it.
+        if kind == ProcessingJobKind.summary.rawValue { createdAt = timestamp }
     }
 
     static let databaseTableName = "processingJob"

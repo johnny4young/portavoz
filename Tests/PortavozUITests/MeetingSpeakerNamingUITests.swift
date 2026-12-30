@@ -64,50 +64,49 @@ final class MeetingSpeakerNamingUITests: PortavozUITestCase {
         let app = try launchOnSeededMeeting("-seed-unnamed-speaker", "-seed-calendar-link")
         defer { finishUITestApplication(app) }
 
-        let linkButton = app.control(withIdentifier: "detail-calendar-link")
-        XCTAssertTrue(linkButton.waitForExistenceFast(timeout: 10), "unlinked meeting offers Link event")
+        let link = app.control(withIdentifier: "detail-calendar-link")
+        let event = { (index: Int) in app.control(withIdentifier: "detail-calendar-event-\(index)") }
+        let suggestion = app.control(withIdentifier: "detail-name-suggestion-S1")
+        XCTAssertTrue(link.waitForExistenceFast(timeout: 10))
         attachScreenshot(of: app, named: "pr-calendar-link-unlinked")
+        let unlinkedLabel = renderedText(of: link)
+        XCTAssertFalse(suggestion.exists, "overlapping events cannot say who joined")
 
-        linkButton.click()
-        let firstEvent = app.control(withIdentifier: "detail-calendar-event-0")
-        XCTAssertTrue(firstEvent.waitForExistenceFast(timeout: 5), "picker lists nearby events")
-        XCTAssertTrue(app.control(withIdentifier: "detail-calendar-event-1").exists)
-        firstEvent.click()
-
-        let linkedMenu = app.control(withIdentifier: "detail-calendar-menu")
-        XCTAssertTrue(linkedMenu.waitForExistenceFast(timeout: 10), "linking replaces Link event with event pill")
-        XCTAssertTrue(waitForUITestCondition(timeout: 5) {
-            renderedText(of: linkedMenu).contains("Design sync with Elena")
+        link.click()
+        XCTAssertTrue(event(0).waitForExistenceFast(timeout: 5))
+        XCTAssertTrue(event(1).exists)
+        XCTAssertFalse(app.control(withIdentifier: "detail-calendar-unlink").exists)
+        attachScreenshot(of: app, named: "pr-calendar-link-picker")
+        event(0).click()
+        XCTAssertTrue(waitForUITestCondition(timeout: 10) {
+            renderedText(of: link).contains("Design sync with Elena")
         })
+        XCTAssertTrue(suggestion.waitForExistenceFast(timeout: 5), "the linked one-to-one names its guest")
         attachScreenshot(of: app, named: "pr-calendar-link-linked")
 
-        // Opening the speaker rename sheet prioritizes the linked event's attendee first.
+        // The name sheet lists the linked event's guest first.
         let speaker = app.control(withIdentifier: "cast-speaker-S1")
         XCTAssertTrue(speaker.waitForHittable(timeout: 5))
         speaker.click()
         let firstCandidate = app.control(withIdentifier: "speaker-name-candidate-0")
         XCTAssertTrue(firstCandidate.waitForExistenceFast(timeout: 5))
-        XCTAssertTrue(waitForUITestCondition(timeout: 5) {
-            renderedText(of: firstCandidate).contains("Elena Vargas")
-        })
+        XCTAssertTrue(renderedText(of: firstCandidate).contains("Elena Vargas"))
         app.buttons["speaker-rename-cancel"].click()
         XCTAssertTrue(app.textFields["speaker-name-field"].waitForDisappearance(timeout: 5))
 
-        // Change linked event to the second nearby event.
-        linkedMenu.click()
-        let secondEvent = app.control(withIdentifier: "detail-calendar-event-1")
-        XCTAssertTrue(secondEvent.waitForExistenceFast(timeout: 5))
-        secondEvent.click()
+        link.click()
+        XCTAssertTrue(event(1).waitForExistenceFast(timeout: 5))
+        event(1).click()
         XCTAssertTrue(waitForUITestCondition(timeout: 5) {
-            renderedText(of: linkedMenu).contains("Architecture review")
+            renderedText(of: link).contains("Architecture review")
         })
+        XCTAssertTrue(suggestion.waitForDisappearance(timeout: 5), "the old event's guest is no longer offered")
 
-        // Unlink restores the Link event button.
-        linkedMenu.click()
+        link.click()
         let unlink = app.control(withIdentifier: "detail-calendar-unlink")
         XCTAssertTrue(unlink.waitForExistenceFast(timeout: 5))
         unlink.click()
-        XCTAssertTrue(linkButton.waitForExistenceFast(timeout: 10), "unlinking restores Link event")
+        XCTAssertTrue(waitForUITestCondition(timeout: 5) { renderedText(of: link) == unlinkedLabel })
     }
 
     @MainActor

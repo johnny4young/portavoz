@@ -34,6 +34,8 @@ extension MeetingRecord {
         captureReport = try row.decode(forColumn: "captureReport")
         excludeFromSystemIndex = try row.hasColumn("excludeFromSystemIndex")
             && row.decode(forColumn: "excludeFromSystemIndex")
+        lastSessionEndedAt = try row.hasColumn("lastSessionEndedAt")
+            ? row.decode(forColumn: "lastSessionEndedAt") : nil
         createdAt = try row.decode(forColumn: "createdAt")
         updatedAt = try row.decode(forColumn: "updatedAt")
         deletedAt = try row.decode(forColumn: "deletedAt")
@@ -57,6 +59,8 @@ extension MeetingRecord {
         if excludeFromSystemIndex {
             container["excludeFromSystemIndex"] = true
         }
+        // Likewise omitted while unknown, for fixtures older than v75.
+        if let lastSessionEndedAt { container["lastSessionEndedAt"] = lastSessionEndedAt }
         container["createdAt"] = createdAt
         container["updatedAt"] = updatedAt
         container["deletedAt"] = deletedAt

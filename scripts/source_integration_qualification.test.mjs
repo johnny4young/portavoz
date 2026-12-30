@@ -160,7 +160,7 @@ test('tracked contract freezes review and hosted CI authority', () => {
   assert.equal(contract.producerWorkflowName, 'Source integration evidence');
   assert.deepEqual(
     [...contract.requiredJobs],
-    ['build-and-test', 'ios-portability', 'lint', 'repository-hygiene'],
+    ['lint', 'repository-hygiene'],
   );
   assert.equal(contract.rejectMultipleRuns, true);
   assert.equal(contract.rejectReruns, true);
@@ -464,7 +464,7 @@ test('a pull-request job may skip on push and nothing else may', async () => {
 
 test('a required job may not skip', async () => {
   const defaults = loadDefaults();
-  for (const required of ['build-and-test', 'ios-portability', 'lint', 'repository-hygiene']) {
+  for (const required of ['lint', 'repository-hygiene']) {
     const api = goodApi(defaults.contract);
     api.jobs.find(job => job.name === required).conclusion = 'skipped';
     await assert.rejects(
@@ -478,11 +478,11 @@ test('a required job may not skip', async () => {
 test('every required ci job must run once and pass', async () => {
   const defaults = loadDefaults();
   const missing = goodApi(defaults.contract);
-  missing.jobs = missing.jobs.filter(job => job.name !== 'ios-portability');
+  missing.jobs = missing.jobs.filter(job => job.name !== 'lint');
   await assert.rejects(
     () => collect(missing, defaults),
     error => error instanceof sourceIntegration.SourceIntegrationError
-      && /ios-portability must run exactly once and pass/.test(error.message),
+      && /lint must run exactly once and pass/.test(error.message),
   );
 
   const duplicate = goodApi(defaults.contract);

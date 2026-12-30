@@ -650,7 +650,8 @@ actor CLIRefineMeetingProcessor: RefineMeetingProcessor {
         return RefineMeetingTranscriptionProvider(
             providerID: "whisperkit/coreml",
             modelID: descriptor.id,
-            modelRevision: descriptor.revision)
+            modelRevision: descriptor.revision,
+            displayName: "Whisper")
     }
 
     func prepare(progress: @escaping RefineMeetingProgressHandler) async throws {

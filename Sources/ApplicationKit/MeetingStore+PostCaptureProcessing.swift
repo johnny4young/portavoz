@@ -90,12 +90,12 @@ extension MeetingStore: PostCaptureProcessingStore {
         owner: String,
         artifact: SummaryArtifact,
         at timestamp: Date
-    ) async throws {
-        _ = try await completeSummaryJob(
+    ) async throws -> Bool {
+        try await completeSummaryJob(
             jobID,
             owner: owner,
             artifact: artifact,
-            at: timestamp)
+            at: timestamp).completedJob.state == .succeeded
     }
 
     public func savePostCaptureGenerationRun(_ run: GenerationRun) async throws {
@@ -173,6 +173,12 @@ extension MeetingStore: PostCaptureProcessingStore {
 
     public func postCaptureSummaryJobs(_ meetingID: MeetingID) async throws -> [ProcessingJob] {
         try await processingJobs(for: meetingID).filter { $0.kind == .summary }
+    }
+
+    public func postCaptureImportPreferences(
+        _ meetingID: MeetingID
+    ) async throws -> ImportMeetingPreferencesSnapshot? {
+        try await audioImportPreferences(for: meetingID)
     }
 
     public func clearPostCaptureSpeakerNaming(_ meetingID: MeetingID) async throws {

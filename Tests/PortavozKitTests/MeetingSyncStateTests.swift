@@ -25,7 +25,7 @@ final class MeetingSyncStateTests: XCTestCase {
                 try Set(db.columns(in: "meetingSyncState").map(\.name)),
                 [
                     "meetingID", "localGeneration", "acknowledgedGeneration",
-                    "changedAt", "isDeleted",
+                    "changedAt", "isDeleted", "stagedAt",
                 ])
             XCTAssertTrue(
                 try db.foreignKeys(on: "meetingSyncState").isEmpty,

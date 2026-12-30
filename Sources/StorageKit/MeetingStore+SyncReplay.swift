@@ -32,6 +32,14 @@ extension MeetingStore {
                 "remote aggregate root or format is invalid")
         }
 
+        guard timesArePlausible(
+            segments: aggregate.segments.map(\.value),
+            notes: aggregate.contextItems.map(\.value),
+            cards: aggregate.companionCards.map(\.value))
+        else {
+            throw StorageError.invalidSyncState("remote times must be plausible recording offsets")
+        }
+
         let (speakerIDs, segmentIDs) = try validateRemoteCastAndTranscript(
             aggregate,
             meetingID: meetingID)
@@ -448,6 +456,7 @@ extension MeetingStore {
                 synced.value.evidence,
                 cardID: synced.value.id,
                 meetingID: meetingID,
+                revisionRule: .currentOrOlder,
                 at: synced.updatedAt,
                 in: db)
         }

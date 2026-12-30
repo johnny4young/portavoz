@@ -1,6 +1,7 @@
 import Foundation
 import GRDB
 import PortavozCore
+import Synchronization
 
 public enum StorageError: Error, LocalizedError {
     /// D4: the database never stores invalid paths or escapes the audio root.
@@ -10,6 +11,14 @@ public enum StorageError: Error, LocalizedError {
     case invalidRefinedMeeting(String)
     case invalidTrimCutoff(TimeInterval)
     case audioTrimUnavailable(MeetingID)
+    case meetingMergeUnavailable(String)
+    case meetingMergeOverlap
+    case meetingMergeSynced
+    case meetingMergeAudioElsewhere
+    case meetingMergeCaptureUnfinished
+    case meetingMergeTranscriptUnfinished
+    case meetingMergeTranscriptWithoutAudio
+    case staleMergeRevision(meetingID: MeetingID, expected: Int, actual: Int)
     case invalidSemanticEmbedding(String)
     case invalidDerivedMaintenanceJob(String)
     case invalidTranscriptCorrection(String)
@@ -23,7 +32,6 @@ public enum StorageError: Error, LocalizedError {
     case legacyDictationHorizonUnavailable
     case staleRefineDraft(meetingID: MeetingID, expected: Int, actual: Int)
     case invalidRecordingReservation(String)
-    case invalidCalendarEventID
     case invalidAudioAsset(String)
     case invalidProcessingJob(String)
     case invalidGenerationRun(String)
@@ -59,6 +67,23 @@ public enum StorageError: Error, LocalizedError {
             return "invalid audio trim point: \(cutoff)"
         case .audioTrimUnavailable:
             return "audio can only be trimmed when the meeting is ready and has no active processing jobs"
+        case .meetingMergeUnavailable(let reason):
+            return "meetings cannot be merged: \(reason)"
+        case .meetingMergeOverlap:
+            return "meetings cannot be merged: they overlap in time"
+        case .meetingMergeSynced:
+            return "meetings cannot be merged: one of them is or may be synced"
+        case .meetingMergeAudioElsewhere:
+            return "meetings cannot be merged: this Mac never had the audio of one of them"
+        case .meetingMergeCaptureUnfinished:
+            return "meetings cannot be merged: an interrupted recording is not recovered yet"
+        case .meetingMergeTranscriptUnfinished:
+            return "meetings cannot be merged: the transcript or voices of one of them are not finished"
+        case .meetingMergeTranscriptWithoutAudio:
+            return "meetings cannot be merged: one has a transcript without audio and the other has audio"
+        case .staleMergeRevision(let meetingID, let expected, let actual):
+            return "merge for \(meetingID.rawValue.uuidString) expected transcript revision "
+                + "\(expected), current revision is \(actual)"
         case .invalidSemanticEmbedding(let reason):
             return "invalid semantic embedding publication: \(reason)"
         case .invalidDerivedMaintenanceJob(let reason):
@@ -86,8 +111,6 @@ public enum StorageError: Error, LocalizedError {
                 + "\(expected), current revision is \(actual)"
         case .invalidRecordingReservation(let reason):
             return "invalid recording reservation: \(reason)"
-        case .invalidCalendarEventID:
-            return "calendar event identifier is invalid"
         case .invalidAudioAsset(let reason):
             return "invalid audio asset: \(reason)"
         case .invalidProcessingJob(let reason):
@@ -248,6 +271,8 @@ public final class MeetingStore: Sendable {
     /// still never exposed publicly.
     let database: any DatabaseWriter
     let semanticVectorCache: SemanticVectorPackCache
+    /// Set while rows erased on purpose may still sit in `-wal`.
+    let erasureWALCheckpointPending = Mutex(false)
 
     /// The platform Application Support container under `Portavoz/portavoz.sqlite`.
     public static var defaultDatabaseURL: URL {
@@ -387,6 +412,9 @@ public final class MeetingStore: Sendable {
         let busyMilliseconds = max(0, Int((busyTimeout * 1_000).rounded()))
         configuration.prepareDatabase { database in
             try database.execute(sql: "PRAGMA busy_timeout = \(busyMilliseconds)")
+            if !database.configuration.readonly {
+                try database.execute(sql: "PRAGMA secure_delete = ON")
+            }
         }
         return configuration
     }
@@ -432,6 +460,17 @@ public final class MeetingStore: Sendable {
         }
     }
 
+    /// Writes the title alone: the caller's copy may predate a merge or a
+    /// re-transcription, and saving it whole would undo them.
+    public func renameMeeting(_ meetingID: MeetingID, title: String) async throws {
+        try await database.write { db in
+            try db.execute(
+                sql: "UPDATE meeting SET title = ?, updatedAt = ? WHERE id = ? AND deletedAt IS NULL",
+                arguments: [title, Date(), meetingID.rawValue.uuidString])
+            guard db.changesCount > 0 else { throw StorageError.meetingNotFound(meetingID) }
+        }
+    }
+
     public func save(_ speakers: [Speaker]) async throws {
         try await database.write { db in
             let now = Date()
@@ -449,20 +488,29 @@ public final class MeetingStore: Sendable {
     public func save(_ segments: [TranscriptSegment]) async throws {
         try await database.write { db in
             let now = Date()
-            for segment in segments {
-                let existing = try SegmentRecord.fetchOne(db, key: segment.id.uuidString)
-                var record = SegmentRecord(
-                    segment, createdAt: existing?.createdAt ?? now, updatedAt: now)
-                record.deletedAt = existing?.deletedAt
-                record.generationRunID = existing?.generationRunID
-                // Text unchanged → the stored embedding stays valid.
-                if existing?.text == segment.text {
-                    record.embedding = existing?.embedding
-                    record.embeddingFingerprint = existing?.embeddingFingerprint
+            for start in stride(from: 0, to: segments.count, by: 500) {
+                let chunk = segments[start..<min(start + 500, segments.count)]
+                var stored: [String: SegmentRecord] = [:]
+                for record in try SegmentRecord.fetchAll(db, keys: chunk.map(\.id.uuidString)) {
+                    stored[record.id] = record
                 }
-                try record.save(db)
-                try Self.syncSegmentWordsOnDirectSave(
-                    segment, saved: record, existing: existing, in: db)
+                for segment in chunk {
+                    let existing = stored[segment.id.uuidString]
+                    var record = SegmentRecord(
+                        segment, createdAt: existing?.createdAt ?? now, updatedAt: now)
+                    record.deletedAt = existing?.deletedAt
+                    record.generationRunID = existing?.generationRunID
+                    // Text unchanged → the stored embedding stays valid.
+                    if existing?.text == segment.text {
+                        record.embedding = existing?.embedding
+                        record.embeddingFingerprint = existing?.embeddingFingerprint
+                    }
+                    try record.save(db)
+                    try Self.syncSegmentWordsOnDirectSave(
+                        segment, saved: record, existing: existing, in: db)
+                    // A repeated ID in one call updates the row just written.
+                    stored[record.id] = record
+                }
             }
         }
     }
@@ -633,11 +681,11 @@ public final class MeetingStore: Sendable {
     /// the audio folder on disk is the caller's job (paths are app-side).
     public func purge(_ id: MeetingID) async throws {
         let key = id.rawValue.uuidString
-        try await database.write { db in
+        let purged = try await database.write { db -> Bool in
             guard
                 let record = try MeetingRecord.fetchOne(db, key: key),
                 record.deletedAt != nil
-            else { return }
+            else { return false }
             // `transcriptCorrection.supersedesCorrectionID` is a self-reference
             // with RESTRICT, which SQLite checks per row. Editing one line twice
             // builds such a chain, and the meeting cascade would then delete the
@@ -651,7 +699,13 @@ public final class MeetingStore: Sendable {
                 try db.execute(
                     sql: "DELETE FROM \(table) WHERE meetingID = ?", arguments: [key])
             }
+            // No foreign key reaches this table, and an import keeps its vocabulary there.
+            try db.execute(sql: "DELETE FROM outboxEvent WHERE aggregateID = ?", arguments: [key])
             try db.execute(sql: "DELETE FROM meeting WHERE id = ?", arguments: [key])
+            return db.changesCount > 0
+        }
+        if purged {
+            _ = await checkpointWALForErasureIfPossible()
         }
     }
 

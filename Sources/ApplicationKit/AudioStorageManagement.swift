@@ -355,6 +355,7 @@ public struct CompressMeetingLibraryBatch: ApplicationUseCase {
             compressionAdmission: BatchCompressionAdmission(base: compressionAdmission),
             assetStore: assetStore,
             lock: directoryLock,
+            waitForFolderLock: false,
             playbackLeases: playbackLeases,
             // The batch already holds the storage mutex for every meeting.
             storageMutex: nil,
@@ -396,7 +397,7 @@ public struct CompressMeetingLibraryBatch: ApplicationUseCase {
             let outcome = try await single.execute(CompressMeetingAudioRequest(
                 relativeAudioDirectory: directory,
                 workloadClass: workloadClass))
-            if outcome.bytesFreed > 0 {
+            if outcome.didMutateStorage {
                 state.compressedCount += 1
                 state.bytesFreed += outcome.bytesFreed
             } else {

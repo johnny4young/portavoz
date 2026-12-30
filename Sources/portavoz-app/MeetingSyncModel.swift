@@ -17,6 +17,7 @@ protocol MeetingSyncModelClient: AnyObject {
     func pause() async -> CloudMeetingSyncStatus
     func removeThisDevice() async -> CloudMeetingSyncStatus
     func currentStatus() async -> CloudMeetingSyncStatus
+    func exposure() async -> MeetingSyncExposure
     func observeJournal() async -> AsyncThrowingStream<MeetingSyncJournalStatus, Error>
     func observeAccountChanges() -> AsyncStream<Void>
     func setRemoteNotificationsEnabled(_ enabled: Bool)
@@ -78,6 +79,11 @@ final class MeetingSyncModel {
         self.telemetry = telemetry
     }
 
+    /// Asked of the transport each time: `status` may be older than its last change.
+    func exposure() async -> MeetingSyncExposure {
+        await client.exposure()
+    }
+
     func start() async {
         guard !didStart else { return }
         didStart = true
@@ -102,8 +108,9 @@ final class MeetingSyncModel {
         await send(.pause)
     }
 
+    /// Actions sent before `start()` wait for it, so resuming never races a user action.
     func send(_ action: Action) async {
-        guard !isBusy else {
+        guard didStart, !isBusy else {
             queuedActions.append(action)
             return
         }
@@ -113,13 +120,18 @@ final class MeetingSyncModel {
     private func performAction(_ action: Action) async {
         switch action {
         case .enable:
-            guard proAccess?.checkAccess(to: .crossMacSync, meetingID: nil) ?? true else {
+            guard proAccess?.checkChoice(of: .crossMacSync) ?? true else {
                 await drainRequestedWork()
                 return
             }
-            proAccess?.settleEarlyUserGrantEnd(for: .iCloudSync)
             await perform(workloadClass: .userInitiated) {
-                await self.client.enable()
+                let enabled = await self.client.enable()
+                guard enabled.isEnabled else { return enabled }
+                guard self.proAccess?.checkAccess(to: .crossMacSync, meetingID: nil) ?? true else {
+                    return await self.client.pause()
+                }
+                self.proAccess?.settleEarlyUserGrantEnd(for: .iCloudSync)
+                return enabled
             }
         case .synchronize:
             // A queued Sync can become inapplicable after an earlier queued
@@ -468,6 +480,12 @@ final class LifecycleMeetingSyncClient: MeetingSyncModelClient {
         return await lifecycle.currentStatus()
     }
 
+    func exposure() async -> MeetingSyncExposure {
+        // Unreadable transport state proves nothing about what was sent.
+        guard let lifecycle, !isRemoving else { return .everyMeeting }
+        return await lifecycle.exposure()
+    }
+
     func observeJournal() async -> AsyncThrowingStream<MeetingSyncJournalStatus, Error> {
         guard let lifecycle else {
             return AsyncThrowingStream { $0.finish() }
@@ -534,6 +552,7 @@ final class UITestMeetingSyncClient: MeetingSyncModelClient {
     }
 
     func currentStatus() async -> CloudMeetingSyncStatus { status }
+    func exposure() async -> MeetingSyncExposure { status.isEnabled ? .everyMeeting : .meetings([]) }
 
     /// Stays open like the real journal so the model never sees an ended stream.
     func observeJournal() async -> AsyncThrowingStream<MeetingSyncJournalStatus, Error> {

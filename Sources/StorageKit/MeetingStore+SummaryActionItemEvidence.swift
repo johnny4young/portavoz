@@ -6,6 +6,7 @@ extension MeetingStore {
     static func insertSummaryActionItemEvidence(
         _ evidence: [SummaryActionItemEvidence],
         draft: SummaryDraft,
+        revisionRule: EvidenceRevisionRule,
         at timestamp: Date,
         in db: Database
     ) throws {
@@ -24,6 +25,7 @@ extension MeetingStore {
                 itemEvidence.evidenceSegmentIDs,
                 unavailableCount: itemEvidence.unavailableEvidenceCount,
                 sourceRevision: itemEvidence.sourceTranscriptRevision,
+                revisionRule: revisionRule,
                 meetingID: draft.meetingID,
                 in: db)
             let evidenceKey = itemEvidence.id.rawValue.uuidString

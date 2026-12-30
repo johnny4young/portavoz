@@ -175,6 +175,8 @@ final class LibraryModel {
         fileprivate(set) var playbackPositions: [MeetingID: MeetingPlaybackPosition]?
         /// Who said each shown to-do, by item.
         fileprivate(set) var openItemSources: [UUID: OpenItemSource] = [:]
+        /// Kept here so neither a resize nor a visit to a to-do's meeting resets it.
+        fileprivate(set) var todoOwnerFilter = TodoOwnerFilter.mine
         /// Generated suggestions waiting in Radar's review queue.
         fileprivate(set) var suggestionsToReview = 0
 
@@ -182,8 +184,10 @@ final class LibraryModel {
         /// and an unreadable store is not worded as an empty one.
         var showsNoMeetings: Bool { meetingsRead && meetings.isEmpty }
 
-        /// The open to-dos Today lists.
-        var shownOpenItems: ArraySlice<LibraryOpenItem> { openItems.prefix(TodayPickUp.maximumOpenItems) }
+        /// Meetings indexed by ID for Today provenance date formatting.
+        var meetingDatesByID: [MeetingID: Date] {
+            Dictionary(uniqueKeysWithValues: meetings.map { ($0.id, $0.startedAt) })
+        }
 
         /// Pick up where you left off; rows carry no progress until positions load.
         var pickUpRows: [TodayPickUp.Row] {
@@ -211,8 +215,9 @@ final class LibraryModel {
         /// invitees, the brief source, to-do sources and pick-up rows.
         func pageCast(pickUp: [TodayPickUp.Row]) -> TodayPageCast {
             let ids = [heroBriefPreview?.lines?.sourceMeetingID].compactMap(\.self)
-                + shownOpenItems.map(\.meetingID)
+                + openItems.prefix(TodayPickUp.maximumOpenItems).map(\.meetingID)
                 + pickUp.map(\.meeting.id)
+                + openItems.map(\.meetingID)
             return TodayPageCast(
                 day: todayVoices, hero: heroEvent?.event,
                 meetings: ids.compactMap { id in voiceSources[id].map { (id, $0) } })
@@ -250,6 +255,13 @@ final class LibraryModel {
         case refreshAutomations
         case refreshSuggestions
         case loadTodayWork
+        case showTodos(TodoOwnerFilter)
+    }
+
+    /// Whose open to-dos Today lists.
+    enum TodoOwnerFilter {
+        case mine
+        case team
     }
 
     enum Effect: Equatable {
@@ -438,6 +450,8 @@ private extension LibraryModel {
             await refreshSuggestions()
         case .loadTodayWork:
             await loadTodayWork()
+        case .showTodos(let owner):
+            state.todoOwnerFilter = owner
         default:
             break
         }
@@ -726,7 +740,7 @@ private extension LibraryModel {
         todayWorkTask?.cancel()
         let request = LoadTodayWork.Request(
             meetingIDs: TodayPickUp.candidates(state.meetings).map(\.id),
-            itemIDs: state.shownOpenItems.map(\.id))
+            itemIDs: state.openItems.map(\.id))
         let task = Task {
             guard let work = try? await client.libraryTodayWork(request), !Task.isCancelled else { return }
             if let positions = work.positions, positions != state.playbackPositions {

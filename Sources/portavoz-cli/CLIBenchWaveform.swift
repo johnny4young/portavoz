@@ -284,7 +284,7 @@ private enum WaveformBenchmark {
         #else
         let buildConfiguration = "release"
         #endif
-        return try await withWaveformTemporaryDirectory { directory in
+        return try await CLISupport.withTemporaryDirectory(prefix: "portavoz-bench-waveform") { directory in
             let source = try copySource(options: options, to: directory)
             let measurement = try await measureSource(
                 source, options: options, directory: directory)
@@ -353,7 +353,7 @@ private enum WaveformBenchmark {
             buildConfiguration: buildConfiguration,
             host: .init(
                 operatingSystem: ProcessInfo.processInfo.operatingSystemVersionString,
-                architecture: ProcessInfo.processInfo.waveformMachineArchitecture,
+                architecture: ProcessInfo.processInfo.cliMachineArchitecture,
                 processorCount: ProcessInfo.processInfo.processorCount,
                 physicalMemoryBytes: ProcessInfo.processInfo.physicalMemory),
             configuration: .init(repeatedRuns: options.runs, bucketCount: options.buckets),
@@ -538,26 +538,4 @@ private func waveformMilliseconds(since start: ContinuousClock.Instant) -> Doubl
     let components = duration.components
     return Double(components.seconds) * 1_000
         + Double(components.attoseconds) / 1_000_000_000_000_000
-}
-
-private func withWaveformTemporaryDirectory<Value>(
-    operation: (URL) async throws -> Value
-) async throws -> Value {
-    let directory = FileManager.default.temporaryDirectory
-        .appendingPathComponent("portavoz-bench-waveform-\(UUID().uuidString)", isDirectory: true)
-    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-    defer { try? FileManager.default.removeItem(at: directory) }
-    return try await operation(directory)
-}
-
-private extension ProcessInfo {
-    var waveformMachineArchitecture: String {
-        var system = utsname()
-        uname(&system)
-        return withUnsafePointer(to: &system.machine) { pointer in
-            pointer.withMemoryRebound(to: CChar.self, capacity: 1) {
-                String(cString: $0)
-            }
-        }
-    }
 }

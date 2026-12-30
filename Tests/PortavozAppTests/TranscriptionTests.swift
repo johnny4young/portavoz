@@ -126,7 +126,7 @@ final class ModelCatalogTests: XCTestCase {
     func testMLXSummaryProfilesArePinnedApacheAndRecommendedByRAM() {
         let profiles = ModelCatalog.mlxSummaryProfiles
         XCTAssertEqual(profiles.count, 4)
-        XCTAssertEqual(profiles.map(\.minimumRAMGB), [8, 16, 24, 32])
+        XCTAssertEqual(profiles.map(\.minimumRAMGB), [8, 16, 48, 64])
         XCTAssertEqual(Set(profiles.map(\.id)).count, profiles.count)
 
         for profile in profiles {
@@ -152,9 +152,18 @@ final class ModelCatalogTests: XCTestCase {
             ModelCatalog.mlxQwen35NineB.id)
         XCTAssertEqual(
             ModelCatalog.recommendedMLXSummaryProfile(physicalMemoryGB: 24).id,
-            ModelCatalog.mlxGemma4TwentySixB.id)
+            ModelCatalog.mlxQwen35NineB.id)
+        XCTAssertEqual(
+            ModelCatalog.recommendedMLXSummaryProfile(physicalMemoryGB: 32).id,
+            ModelCatalog.mlxQwen35NineB.id)
         XCTAssertEqual(
             ModelCatalog.recommendedMLXSummaryProfile(physicalMemoryGB: 36).id,
+            ModelCatalog.mlxQwen35NineB.id)
+        XCTAssertEqual(
+            ModelCatalog.recommendedMLXSummaryProfile(physicalMemoryGB: 48).id,
+            ModelCatalog.mlxGemma4TwentySixB.id)
+        XCTAssertEqual(
+            ModelCatalog.recommendedMLXSummaryProfile(physicalMemoryGB: 64).id,
             ModelCatalog.mlxQwen35ThirtyFiveB.id)
         XCTAssertNil(ModelCatalog.mlxSummaryProfile(id: "unknown-id"))
         XCTAssertNil(ModelCatalog.mlxSummaryProfile(id: nil))
@@ -419,6 +428,30 @@ final class ModelStoreTests: XCTestCase {
         XCTAssertEqual(callCount, 2, "the waiter must re-check current state after invalidation")
     }
 
+    func testVerifiedLifecycleVerifiesAMissingModelOnceForConcurrentCallers() async throws {
+        let (descriptor, _) = try makeFixtureModel()
+        let releaseVerification = Gate()
+        let calls = CallCounter()
+        let lifecycle = VerifiedModelLifecycle(
+            verifyInstallation: { _ in
+                _ = await calls.next()
+                await releaseVerification.wait()
+                return nil
+            },
+            installModel: { _, _ in throw CancellationError() },
+            removeModel: { _ in })
+
+        let callers = await lifecycle.waitingCallers(3, for: descriptor)
+        await releaseVerification.open()
+        for caller in callers {
+            let installation = await caller.value
+            XCTAssertNil(installation)
+        }
+
+        let callCount = await calls.value
+        XCTAssertEqual(callCount, 1)
+    }
+
     func testVerifiedLifecycleForcedVerificationSupersedesAnOlderCheck() async throws {
         let (descriptor, _) = try makeFixtureModel()
         let firstVerificationStarted = Gate()
@@ -607,6 +640,17 @@ final class ModelStoreTests: XCTestCase {
 
     private static func sha256(_ data: Data) -> String {
         SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
+    }
+}
+
+private extension VerifiedModelLifecycle {
+    /// Returns once every caller, queued on this actor in order, has reached its wait.
+    func waitingCallers(
+        _ count: Int, for descriptor: ModelDescriptor
+    ) async -> [Task<ModelStore.VerifiedInstallation?, Never>] {
+        let callers = (0..<count).map { _ in Task { await self.installation(for: descriptor) } }
+        await Task { _ = self }.value
+        return callers
     }
 }
 

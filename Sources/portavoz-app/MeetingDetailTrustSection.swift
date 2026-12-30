@@ -208,7 +208,7 @@ struct MeetingDetailTrustSection: View {
 
     private func recoveryExplanation(_ code: String?) -> String {
         switch code {
-        case "transcription.empty":
+        case "transcription.empty", ProcessingJobFailure.transcriptionFoundNoSpeechCode:
             L10n.text(
                 // One-line UI explanation.
                 "No reliable speech was found. Improve re-transcribes the saved audio and shows you a draft first.")

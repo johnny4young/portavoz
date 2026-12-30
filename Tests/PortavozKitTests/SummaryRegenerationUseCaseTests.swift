@@ -112,13 +112,30 @@ final class SummaryRegenerationUseCaseTests: XCTestCase {
         XCTAssertEqual(failedRuns.first?.metricsJSON, #"{"failureCategory":"unknown"}"#)
     }
 
+    func testARefusedModelShowsItsOwnReason() async {
+        let fixture = Fixture()
+        let refusal = SpeakerNamingDeferral(postCaptureRetryDelay: nil)
+        let useCase = RegenerateSummary(
+            store: SummaryRegenerationStoreSpy(),
+            preferences: SummaryRegenerationPreferencesStub(),
+            providers: SummaryRegenerationProviderResolverSpy(
+                resolution: .available(SummaryRegenerationProviderSpy(
+                    summaryDraft: fixture.draft(), refusal: refusal))))
+        let result = await useCase.execute(fixture.request)
+        XCTAssertEqual(
+            result, .generationFailed(.resourcesUnavailable(message: refusal.localizedDescription)))
+    }
+
     func testFailureCategoryClassifierMapsTypedErrors() {
         let cases: [(any Error, SummaryGenerationFailureCategory)] = [
             (CancellationError(), .cancelled),
             (URLError(.cancelled), .cancelled),
+            (SpeakerNamingDeferral(postCaptureRetryDelay: 60), .resourcesUnavailable),
             (URLError(.timedOut), .timeout),
             (URLError(.cannotConnectToHost), .providerUnavailable),
             (MLXSummaryRuntimeError.notPrepared, .notPrepared),
+            (DataEgressGatewayError.cloudModel("gemma4:cloud"), .cloudModelRefused),
+            (DataEgressGatewayError.nonHTTPResponse, .unknown),
             (IntelligenceError.modelUnavailable("off"), .modelUnavailable),
             (SummaryGenerationError.repetitionLoop, .repetitionLoop),
             (SummaryGenerationError.truncated, .truncated),
@@ -131,6 +148,8 @@ final class SummaryRegenerationUseCaseTests: XCTestCase {
         ]
         for (error, expected) in cases {
             XCTAssertEqual(SummaryGenerationFailureCategory.classify(error), expected, "\(error)")
+            let stopped = [.cancelled, .resourcesUnavailable].contains(expected)
+            XCTAssertEqual(expected.outcome, stopped ? .cancelled : .failed, "\(error)")
         }
     }
 
@@ -827,6 +846,7 @@ private actor SummaryRegenerationProviderSpy: SummaryRegenerationProvider {
     private let summaryDraft: SummaryDraft
     private let translatedDraft: SummaryDraft
     private let summarizeFails: Bool
+    private let refusal: SpeakerNamingDeferral?
     private let summarizeCancels: Bool
     private let translateFails: Bool
     private var summaryRequests: [SummaryRequest] = []
@@ -841,6 +861,7 @@ private actor SummaryRegenerationProviderSpy: SummaryRegenerationProvider {
         summaryDraft: SummaryDraft,
         translatedDraft: SummaryDraft? = nil,
         summarizeFails: Bool = false,
+        refusal: SpeakerNamingDeferral? = nil,
         summarizeCancels: Bool = false,
         translateFails: Bool = false
     ) {
@@ -852,6 +873,7 @@ private actor SummaryRegenerationProviderSpy: SummaryRegenerationProvider {
         self.summaryDraft = summaryDraft
         self.translatedDraft = translatedDraft ?? summaryDraft
         self.summarizeFails = summarizeFails
+        self.refusal = refusal
         self.summarizeCancels = summarizeCancels
         self.translateFails = translateFails
     }
@@ -862,6 +884,7 @@ private actor SummaryRegenerationProviderSpy: SummaryRegenerationProvider {
             withUnsafeCurrentTask { $0?.cancel() }
             throw CancellationError()
         }
+        if let refusal { throw refusal }
         if summarizeFails { throw Failure() }
         return summaryDraft
     }

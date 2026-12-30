@@ -49,12 +49,14 @@ test('documentation, site, and tooling diffs select only checkout readers', () =
   }
 });
 
-test('release-prep and site-only diffs require no Swift build and no Swift test reads those paths', () => {
+test('release-prep, Linux-only workflows, and site-only diffs require no Swift build and no Swift test reads those paths', () => {
   for (const changed of [
     ['CHANGELOG.md', 'README.md', 'site/index.html'],
     ['site/feed.xml', 'site/styles.css'],
     ['AGENTS.md'],
     ['LICENSE'],
+    ['.github/workflows/pages.yml', '.github/workflows/update-cask.yml'],
+    ['.github/workflows/centinela.yml', '.github/workflows/centinela-execute.yml', '.github/workflows/ci-time-slo.yml'],
   ]) {
     assert.equal(swiftRequired(changed), false, JSON.stringify(changed));
   }
@@ -63,17 +65,26 @@ test('release-prep and site-only diffs require no Swift build and no Swift test 
     ['docs/GAPS.md'],
     ['CHANGELOG.md', 'docs/ARCHITECTURE.md'],
     ['CHANGELOG.md', 'scripts/release_notes.mjs'],
+    ['.github/workflows/source-integration-evidence.yml'],
     ['Sources/portavoz-app/ContentView.swift'],
   ]) {
     assert.equal(swiftRequired(changed), true, JSON.stringify(changed));
   }
   // Any string literal naming a skipped file or a `site` component (bare, relative, or
   // concatenated), and any listing of the checkout root itself, counts as a reader.
-  const names = [...NO_SWIFT_REQUIRED_FILES].map(f => f.replace(/\.md$/, ''));
-  const prefixes = NO_SWIFT_REQUIRED_PREFIXES.map(prefix => prefix.replace(/\/$/, ''));
+  const escape = value => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const names = [...NO_SWIFT_REQUIRED_FILES].map(f => escape(f.replace(/\.md$/, '')));
+  const prefixes = NO_SWIFT_REQUIRED_PREFIXES.map(prefix => escape(prefix.replace(/\/$/, '')));
   const skippedPattern = new RegExp(`"(?:[^"\\n]*/)?(?:(?:${names.join('|')})(?:\\.md)?|${prefixes.join('|')})(?:"|/|\\.)`);
   const rootListing = /(?:enumerator|contentsOfDirectory|subpathsOfDirectory)\((?:at(?:Path)?:\s*)?(?:Self\.)?(?:repoRoot|repositoryRoot)\b/;
-  for (const probe of ['"../site/index.html"', '"site"', '"README" + ".md"', '"../../CHANGELOG.md"', '"LICENSE"']) {
+  for (const probe of [
+    '"../site/index.html"',
+    '"site"',
+    '"README" + ".md"',
+    '"../../CHANGELOG.md"',
+    '"LICENSE"',
+    '".github/workflows/pages.yml"',
+  ]) {
     assert.equal(skippedPattern.test(probe), true, probe);
   }
   assert.equal(rootListing.test('FileManager.default.enumerator(atPath: repoRoot.path)'), true);

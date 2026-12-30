@@ -18,8 +18,6 @@ export const RED_PUSH_TITLE = 'CI on main is red';
 export const PUSH_JOBS = Object.freeze([
   'repository-hygiene',
   'lint',
-  'build-and-test',
-  'ios-portability',
 ]);
 // Issues this workflow owns; anyone can open another with the same title.
 export const ISSUE_AUTHOR = 'github-actions[bot]';

@@ -49,6 +49,9 @@ public struct ProcessingJobRequest: Sendable, Equatable {
 }
 
 public struct ProcessingJobFailure: Sendable, Equatable {
+    /// Transcription ran to its end and heard no speech, unlike one that broke.
+    public static let transcriptionFoundNoSpeechCode = "processing.transcription.no_speech"
+
     public let code: String
     public let message: String?
 

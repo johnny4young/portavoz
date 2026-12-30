@@ -20,8 +20,6 @@ enum PostCaptureProcessingError: LocalizedError {
     /// Speakers were renamed while the summary ran; the current cast's summary
     /// replaces it even if an earlier job already saw that cast.
     case speakerNamesChanged(replacement: ProcessingJobRequest)
-    /// Post-capture naming yielded to an active capture; the summary waits too.
-    case speakerNamingDeferred
     case meetingUnavailable
     case summaryProviderUnavailable
     /// A row could not be translated in time; the job retries once.
@@ -40,8 +38,6 @@ enum PostCaptureProcessingError: LocalizedError {
             "Speakers were named before the summary ran."
         case .speakerNamesChanged:
             "Speakers were renamed while the summary was being written."
-        case .speakerNamingDeferred:
-            "Speaker naming yielded to an active capture."
         case .meetingUnavailable:
             "The meeting is no longer available."
         case .summaryProviderUnavailable:

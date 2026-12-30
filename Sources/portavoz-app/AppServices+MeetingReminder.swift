@@ -11,16 +11,22 @@ extension AppServices {
         activeCallNudge.start(services: self)
     }
 
+    /// Reopens the main library window when it was closed and brings the app
+    /// to the front so external routes (notifications, Spotlight, bundles)
+    /// are visible immediately.
+    func openMainWindowOrActivate() {
+        if let openMainWindow = palette.openMainWindow {
+            openMainWindow()
+        }
+        NSApp.activate(ignoringOtherApps: true)
+    }
+
     /// Routes a floating prompt's Record click, reopening the library window
     /// when it was closed.
     func presentRecording(for event: UpcomingEvent?, startInHUD: Bool = false) {
         pendingRecordingStartInHUD = startInHUD
         pendingRoute = .recording(event)
-        if let openMainWindow = palette.openMainWindow {
-            openMainWindow()
-        } else {
-            NSApp.activate(ignoringOtherApps: true)
-        }
+        openMainWindowOrActivate()
     }
 
     /// Best-effort no-prompt lookup for an ongoing calendar event matching an

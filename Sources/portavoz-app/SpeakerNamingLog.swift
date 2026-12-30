@@ -21,6 +21,7 @@ enum SpeakerNamingLog {
         switch skip {
         case .timedOut(let stage): "timeout:\(stage.rawValue)"
         case .deferred(let stage): "deferred:\(stage.rawValue)"
+        case .heldBack(let stage, _): "pressure:\(stage.rawValue)"
         case .failed(let stage): "failed:\(stage.rawValue)"
         case .refused(let stage): "refused:\(stage.rawValue)"
         }

@@ -65,6 +65,7 @@ struct SettingsView: View {
     @State private var ollamaStatus: String?
     @State private var detectingOllama = false
     @State private var providerRecommendation: LocalSummaryProviderRecommendation?
+    @State private var freeDiskGB: Int?
     @State private var whisperVariants: [AppServices.WhisperVariant] = []
 
     /// 2a: category navigation instead of one endless scroll. The search
@@ -220,7 +221,10 @@ struct SettingsView: View {
         }
         // The Apuntador status reads the same validated capability that
         // builds the provider client, and follows every input that changes it.
-        .task(id: "\(companionBYOKEnabled)|\(byokEndpoint)|\(byokModel)|\(hasStoredBYOKKey)") {
+        .task(id: [
+            "\(companionBYOKEnabled)", byokEndpoint, byokModel, "\(hasStoredBYOKKey)",
+            summaryEngine, "\(services.mlxModels.activeID ?? "")", "\(services.mlxModels.installedIDs.sorted())"
+        ]) {
             byokAnswersReady = await services.companionAnswersAvailable()
         }
     }
@@ -328,10 +332,6 @@ extension SettingsView {
 
     private func saveVocabularyEntries(_ entries: [GlossaryEntry]) {
         LearnedVocabularyStore.saveGlossaryEntries(entries)
-    }
-
-    private var vocabularyTerms: [String] {
-        GlossaryStore.plainTerms(vocabularyEntries)
     }
 
     private var vocabularySection: some View {
@@ -465,7 +465,7 @@ extension SettingsView {
                         .font(.callout.weight(.medium))
                     ForEach(
                         providerRecommendation.localizedReasons(
-                            builtInProfile: services.recommendedMLXProfile),
+                            builtInProfile: services.mlxModels.recommendedProfile(freeDiskGB: freeDiskGB)),
                         id: \.self
                     ) { reason in
                         Text("• \(reason)").font(.caption).foregroundStyle(.ink3)
@@ -495,7 +495,9 @@ extension SettingsView {
             }
             SummaryEngineCapabilityNotice(
                 engine: summaryEngine,
-                capability: services.foundationModelsCapability)
+                capability: services.foundationModelsCapability,
+                ollamaModel: ollamaModel,
+                ollamaModels: ollamaModels)
             if summaryEngine == "ollama" {
                 HStack {
                     Button {
@@ -515,10 +517,11 @@ extension SettingsView {
                         Text(ollamaStatus).font(.caption).foregroundStyle(.ink3)
                     }
                 }
-                if !ollamaModels.isEmpty {
+                let localModels = ollamaModels.filter { !$0.isRemote }
+                if !localModels.isEmpty {
                     Picker("Model", selection: $ollamaModel) {
                         Text("Choose a model").tag("")
-                        ForEach(ollamaModels) { model in
+                        ForEach(localModels) { model in
                             Text(
                                 model.parameterSize.isEmpty
                                     ? model.name : "\(model.name) · \(model.parameterSize)"
@@ -528,7 +531,7 @@ extension SettingsView {
                 }
             }
             if summaryEngine == "mlx" {
-                MLXModelRow(library: services.mlxModels)
+                MLXModelRow(library: services.mlxModels, answersAvailable: byokAnswersReady, freeDiskGB: freeDiskGB)
             }
             Text(
                 // One-line UI help text.
@@ -608,6 +611,7 @@ extension SettingsView {
         defer { detectingOllama = false }
         let discovery = await services.discoverLocalSummaryProviders()
         providerRecommendation = discovery.recommendation
+        freeDiskGB = discovery.profile.freeDiskGB
         ollamaModels = discovery.profile.ollama.models
         if showOllamaStatus {
             ollamaStatus = discovery.localizedOllamaStatus
@@ -618,7 +622,7 @@ extension SettingsView {
         guard let selection = recommendation.selection else { return }
         summaryEngine = selection.engine.rawValue
         if selection.engine == .mlx {
-            services.mlxModels.applyRecommendation()
+            services.mlxModels.applyRecommendation(freeDiskGB: freeDiskGB)
         }
         if let model = selection.ollamaModel {
             ollamaModel = model

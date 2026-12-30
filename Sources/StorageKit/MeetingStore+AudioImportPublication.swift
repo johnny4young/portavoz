@@ -35,12 +35,15 @@ extension MeetingStore {
         }
     }
 
-    /// Required transcript and job success share one write transaction. The
+    /// Required transcript, job success and the summary owed to it share one
+    /// write transaction, so nothing between them can lose that summary. The
     /// durable copy survives failed/cancelled processing and can be retried.
     public func completeAudioImport(
         _ jobID: ProcessingJobID, owner: String, artifact: TranscriptionArtifact,
-        audioDuration: TimeInterval, audioDigest: String, at timestamp: Date = Date()
+        audioDuration: TimeInterval, audioDigest: String,
+        enqueue followUps: [ProcessingJobRequest] = [], at timestamp: Date = Date()
     ) async throws -> ProcessingArtifactCommit {
+        try Self.validateFollowUps(followUps)
         let transcript = TranscriptArtifactEnvelope(artifact)
         // A genuinely silent selected file still belongs in the library.
         try Self.validateTranscriptArtifact(transcript, allowingEmptyTranscript: true)
@@ -73,10 +76,12 @@ extension MeetingStore {
             owned.meeting.startedAt = start
             owned.meeting.endedAt = end
             try Self.writeTranscriptArtifact(transcript, meeting: &owned.meeting, at: timestamp, in: db)
+            try Self.recordCompletedImport(input, at: timestamp, in: db)
+            let enqueued = try Self.enqueueFollowUps(followUps, after: owned.job, at: timestamp, in: db)
             let completed = try Self.succeed(&owned.job, at: timestamp, in: db)
             try Self.reconcileProcessingLifecycle(for: input.meetingID, at: timestamp, in: db)
             return ProcessingArtifactCommit(
-                completedJob: completed, enqueuedJobs: [], artifactVersion: owned.meeting.transcriptRevision)
+                completedJob: completed, enqueuedJobs: enqueued, artifactVersion: owned.meeting.transcriptRevision)
         }
     }
 }

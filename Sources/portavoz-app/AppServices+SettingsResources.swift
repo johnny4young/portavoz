@@ -12,21 +12,21 @@ extension AppServices {
 
     func recordingStorageLocation() async -> RecordingStorageLocation {
         let result = try? await ManageRecordingStorage(
-            storage: AppRecordingStorageManager(),
+            storage: AppRecordingStorageManager(location: recordingsLocation),
             storageMutex: recordingStorageMutex
         ).execute(ManageRecordingStorageRequest(action: .inspect))
         guard case .location(let location) = result else {
-            let fallback = RecordingsLocation.shared
             return RecordingStorageLocation(
-                currentRoot: fallback.currentRoot(),
-                defaultRoot: fallback.defaultRoot,
-                isCustom: fallback.isCustom)
+                currentRoot: recordingsLocation.currentRoot(),
+                defaultRoot: recordingsLocation.defaultRoot,
+                isCustom: recordingsLocation.isCustom,
+                unavailableCustomRootPath: recordingsLocation.unavailableConfiguredRoot()?.path)
         }
         return location
     }
 
     func updateRecordingStorage(
-        to destination: URL?,
+        _ action: ManageRecordingStorageAction,
         progress: @escaping @MainActor (RecordingStorageProgress) -> Void
     ) async throws -> (location: RecordingStorageLocation, recordingCount: Int) {
         try audioImports.beginStorageMove()
@@ -41,13 +41,14 @@ extension AppServices {
             // the open writers, so the phase gate below is backed by an
             // explicit reservation sampled just before the first rename.
             storage: AppRecordingStorageManager(
+                location: recordingsLocation,
                 reservedDirectoryNames: { [recording] in
                     await MainActor.run { recording.reservedAudioDirectoryNames }
                 }),
             activity: AppRecordingStorageActivity(recording: recording),
             storageMutex: recordingStorageMutex
         ).execute(ManageRecordingStorageRequest(
-            action: .move(to: destination),
+            action: action,
             progress: { update in
                 await MainActor.run { progress(update) }
             }))
@@ -164,7 +165,7 @@ struct AppRecordingStorageActivity: RecordingStorageActivity {
 }
 
 private struct AppRecordingStorageManager: RecordingStorageManaging {
-    private let location = RecordingsLocation.shared
+    private let location: RecordingsLocation
 
     /// Directory names that must stay where they are because their writers are
     /// live. `ManageRecordingStorage` samples the recording phase once before
@@ -174,8 +175,10 @@ private struct AppRecordingStorageManager: RecordingStorageManaging {
     private let reservedDirectoryNames: @Sendable () async -> Set<String>
 
     init(
+        location: RecordingsLocation,
         reservedDirectoryNames: @escaping @Sendable () async -> Set<String> = { [] }
     ) {
+        self.location = location
         self.reservedDirectoryNames = reservedDirectoryNames
     }
 
@@ -183,7 +186,8 @@ private struct AppRecordingStorageManager: RecordingStorageManaging {
         RecordingStorageLocation(
             currentRoot: location.currentRoot(),
             defaultRoot: location.defaultRoot,
-            isCustom: location.isCustom)
+            isCustom: location.isCustom,
+            unavailableCustomRootPath: location.unavailableConfiguredRoot()?.path)
     }
 
     func migrateRecordingStorage(
@@ -226,8 +230,15 @@ private struct AppRecordingStorageManager: RecordingStorageManaging {
             if case RecordingsMigrationError.recordingsInUse = error {
                 throw ManageRecordingStorageError.recordingInProgress
             }
+            if case RecordingsMigrationError.customRootUnavailable(let at) = error {
+                throw ManageRecordingStorageError.customRootUnavailable(path: at.path)
+            }
             throw error
         }
+    }
+
+    func forgetUnavailableRecordingRoot() async throws {
+        try location.forgetUnavailableRoot()
     }
 }
 

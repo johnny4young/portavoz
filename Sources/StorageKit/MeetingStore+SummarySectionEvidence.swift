@@ -7,31 +7,35 @@ extension MeetingStore {
         draft: SummaryDraft,
         summaryID: String,
         allowClaimFeedback: Bool,
+        revisionRule: EvidenceRevisionRule = .current,
         at timestamp: Date,
         in db: Database
     ) throws {
         try insertSummaryActionItemEvidence(
             draft.actionItemEvidence,
             draft: draft,
+            revisionRule: revisionRule,
             at: timestamp,
             in: db)
         try insertSummaryClaims(
-            draft.claims,
+            draft: draft,
             summaryID: summaryID,
-            meetingID: draft.meetingID,
             allowFeedback: allowClaimFeedback,
+            revisionRule: revisionRule,
             at: timestamp,
             in: db)
         try insertSummaryDecisionEvidence(
             draft.decisionEvidence,
             summaryID: summaryID,
             draft: draft,
+            revisionRule: revisionRule,
             at: timestamp,
             in: db)
         try insertSummarySectionEvidence(
             draft.sectionEvidence,
             summaryID: summaryID,
             draft: draft,
+            revisionRule: revisionRule,
             at: timestamp,
             in: db)
     }
@@ -40,6 +44,7 @@ extension MeetingStore {
         _ entries: [SummarySectionEvidence],
         summaryID: String,
         draft: SummaryDraft,
+        revisionRule: EvidenceRevisionRule,
         at timestamp: Date,
         in db: Database
     ) throws {
@@ -65,6 +70,7 @@ extension MeetingStore {
                 entry.evidenceSegmentIDs,
                 unavailableCount: entry.unavailableEvidenceCount,
                 sourceRevision: entry.sourceTranscriptRevision,
+                revisionRule: revisionRule,
                 meetingID: draft.meetingID,
                 in: db)
             let entryKey = entry.id.uuidString

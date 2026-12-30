@@ -146,7 +146,7 @@ struct AudioStorageSettingsModelTests {
 
     @Test
     func batchResultReportsFailedMeetings() {
-        let failures = L10n.format("%d meeting(s) couldn't be compressed.", 2)
+        let failures = L10n.format("%d meetings couldn't be compressed.", 2)
         let allFailed = AudioStorageSettingsModel.formatBatchResult(AudioBatchCompressionResult(
             compressedCount: 0, skippedCount: 0, failedCount: 2,
             totalCandidates: 2, bytesFreed: 0, wasCancelled: false, stoppedForRecording: false))
@@ -160,7 +160,7 @@ struct AudioStorageSettingsModelTests {
         let skipped = AudioStorageSettingsModel.formatBatchResult(AudioBatchCompressionResult(
             compressedCount: 0, skippedCount: 1, failedCount: 0,
             totalCandidates: 1, bytesFreed: 0, wasCancelled: false, stoppedForRecording: false))
-        #expect(skipped == L10n.format("%d meeting(s) skipped.", 1))
+        #expect(skipped == L10n.text("1 meeting skipped."))
     }
 
     @Test
@@ -529,7 +529,9 @@ struct AudioStorageSettingsModelTests {
         let capture = root.appendingPathComponent("\(occupied)/system.partial.caf")
         try Data([1]).write(to: capture)
 
-        let files = AppRecordingAudioFiles(root: root)
+        let files = AppRecordingAudioFiles(location: RecordingsLocation(
+            defaultRoot: root,
+            markerURL: root.appendingPathComponent("recordings-root.txt")))
         await files.removeEmptyAudioDirectory(empty)
         await files.removeEmptyAudioDirectory(occupied)
 
@@ -649,6 +651,134 @@ struct AudioStorageSettingsModelTests {
         #expect(client.orphanCleanupCalls == 0)
     }
 
+    // MARK: - Default folder while the custom root comes and goes
+
+    /// A custom root holding one recording, plus a model that reads the real disk.
+    private func makeCustomRoot() throws -> (
+        base: URL, location: RecordingsLocation, custom: URL, unplugged: URL,
+        client: StubAudioStorageClient, model: AudioStorageSettingsModel
+    ) {
+        let base = FileManager.default.temporaryDirectory
+            .appendingPathComponent("default-folder-\(UUID().uuidString)", isDirectory: true)
+        let custom = base.appendingPathComponent("Drive", isDirectory: true)
+        try FileManager.default.createDirectory(
+            at: custom.appendingPathComponent("Audio/x"), withIntermediateDirectories: true)
+        try Data([1]).write(to: custom.appendingPathComponent("Audio/x/system.caf"))
+        let location = RecordingsLocation(root: base.appendingPathComponent("Default", isDirectory: true))
+        try FileManager.default.createDirectory(at: location.defaultRoot, withIntermediateDirectories: true)
+        try location.setRoot(custom)
+        let empty = RecordingStorageFootprint(
+            totalAudioBytes: 0, compressibleMeetingCount: 0,
+            compressibleRawBytes: 0, estimatedReclaimableBytes: 0)
+        let client = StubAudioStorageClient(initialFootprint: empty, postBatchFootprint: empty) { _ in
+            throw CancellationError()
+        }
+        client.recordings = location
+        return (
+            base, location, custom, base.appendingPathComponent("Unplugged", isDirectory: true),
+            client, AudioStorageSettingsModel(client: client))
+    }
+
+    @Test
+    func defaultFolderAsksWhenTheDriveWasUnpluggedAfterTheLastRefresh() async throws {
+        let (base, location, custom, unplugged, client, model) = try makeCustomRoot()
+        defer { try? FileManager.default.removeItem(at: base) }
+        await model.refresh()
+        #expect(!model.isCustomRootUnavailable)
+        try FileManager.default.moveItem(at: custom, to: unplugged)
+
+        model.requestDefaultFolder()
+        await model.waitForMigration()
+        #expect(model.disconnectedRootToForget == custom.path)
+        #expect(location.configuredCustomRoot() != nil, "nothing changes until the user confirms")
+
+        model.cancelDefaultFolder()
+        await model.refreshIfRootAvailabilityChanged()
+        #expect(client.footprintLoads == 2, "the figures must not describe the connected folder")
+
+        model.requestDefaultFolder()
+        await model.waitForMigration()
+        #expect(client.footprintLoads == 2, "nothing changed since the last scan")
+        model.confirmDefaultFolder()
+        await model.waitForMigration()
+        #expect(location.configuredCustomRoot() == nil)
+        #expect(!model.isCustomRootUnavailable)
+        #expect(!model.isBusy)
+    }
+
+    @Test
+    func confirmingAfterTheDriveCameBackKeepsItsRecordings() async throws {
+        let (base, location, custom, unplugged, _, model) = try makeCustomRoot()
+        defer { try? FileManager.default.removeItem(at: base) }
+        try FileManager.default.moveItem(at: custom, to: unplugged)
+        await model.refresh()
+        #expect(!model.canChangeLocation)
+        model.requestDefaultFolder()
+        await model.waitForMigration()
+        #expect(model.disconnectedRootToForget != nil)
+        try FileManager.default.moveItem(at: unplugged, to: custom)
+
+        model.confirmDefaultFolder()
+        await model.waitForMigration()
+        #expect(location.currentRoot().path == custom.path)
+        #expect(FileManager.default.fileExists(atPath: custom.appendingPathComponent("Audio/x/system.caf").path))
+        #expect(model.canChangeLocation)
+        #expect(model.migrationStatus == nil)
+    }
+
+    @Test
+    func reconnectingTheDriveReenablesChangeAndWithdrawsTheDialog() async throws {
+        let (base, _, custom, unplugged, _, model) = try makeCustomRoot()
+        defer { try? FileManager.default.removeItem(at: base) }
+        try FileManager.default.moveItem(at: custom, to: unplugged)
+        await model.refresh()
+        model.requestDefaultFolder()
+        await model.waitForMigration()
+        try FileManager.default.moveItem(at: unplugged, to: custom)
+
+        await model.refreshIfRootAvailabilityChanged()
+        #expect(model.canChangeLocation)
+        #expect(model.disconnectedRootToForget == nil)
+    }
+
+    @Test
+    func defaultFolderMovesRecordingsOnlyFromAConnectedDrive() async throws {
+        let (base, location, _, _, _, model) = try makeCustomRoot()
+        defer { try? FileManager.default.removeItem(at: base) }
+        await model.refresh()
+        model.requestDefaultFolder()
+        await model.waitForMigration()
+        #expect(model.disconnectedRootToForget == nil)
+        #expect(!location.isCustom)
+        #expect(FileManager.default.fileExists(
+            atPath: location.defaultRoot.appendingPathComponent("Audio/x/system.caf").path))
+    }
+
+    @Test
+    func theAppForgetsTheDisconnectedRootOnDisk() async throws {
+        let services = try AppServices(arguments: ["-use-temp-store"], environment: [:])
+        let location = services.recordingsLocation
+        defer { try? FileManager.default.removeItem(at: location.defaultRoot) }
+        try FileManager.default.createDirectory(at: location.defaultRoot, withIntermediateDirectories: true)
+        let missing = location.defaultRoot.appendingPathComponent("Unplugged", isDirectory: true)
+        try location.setRoot(missing)
+
+        #expect(await services.recordingStorageLocation().unavailableCustomRootPath == missing.path)
+
+        let updated = try await services.updateRecordingStorage(.forgetUnavailableRoot) { _ in }
+        #expect(location.configuredCustomRoot() == nil)
+        #expect(updated.location.unavailableCustomRootPath == nil)
+    }
+
+    @Test
+    func forgetRootMessageWarnsAboutAutomaticDeletionOnlyWhenItIsOn() {
+        let kept = AudioStorageSettingsModel.forgetRootMessage(path: "/Volumes/X", retention: .keep)
+        let expiring = AudioStorageSettingsModel.forgetRootMessage(path: "/Volumes/X", retention: .after30Days)
+        #expect(kept.contains("/Volumes/X"))
+        #expect(expiring.hasPrefix(kept))
+        #expect(expiring.count > kept.count)
+    }
+
     private func writeMonoCAF(to url: URL, seconds: Double) throws {
         let rate = 16_000.0
         let format = try #require(AVAudioFormat(
@@ -674,7 +804,8 @@ private final class StubAudioStorageClient: AudioStorageSettingsClient {
     let postBatchFootprint: RecordingStorageFootprint
     let batchHandler: @MainActor (@escaping @MainActor (AudioBatchCompressionProgress) -> Void) async throws -> AudioBatchCompressionResult
     private(set) var completedBatch = false
-    private(set) var footprintLoadStarted = false
+    private(set) var footprintLoads = 0
+    var footprintLoadStarted: Bool { footprintLoads > 0 }
     var footprintFailure: (any Error)?
     var footprintOverride: RecordingStorageFootprint?
     var footprintGate: ContinuationGate?
@@ -697,7 +828,17 @@ private final class StubAudioStorageClient: AudioStorageSettingsClient {
         self.batchHandler = batchHandler
     }
 
+    /// When set, location reads and moves act on this real location.
+    var recordings: RecordingsLocation?
+
     func loadLocation() async -> RecordingStorageLocation {
+        if let recordings {
+            return RecordingStorageLocation(
+                currentRoot: recordings.currentRoot(),
+                defaultRoot: recordings.defaultRoot,
+                isCustom: recordings.isCustom,
+                unavailableCustomRootPath: recordings.unavailableConfiguredRoot()?.path)
+        }
         let url = URL(fileURLWithPath: "/tmp/portavoz-stub")
         return RecordingStorageLocation(currentRoot: url, defaultRoot: url, isCustom: false)
     }
@@ -708,7 +849,7 @@ private final class StubAudioStorageClient: AudioStorageSettingsClient {
         if let footprintFailure { throw footprintFailure }
         // The scan reads the library before any slow work, as the real scanner does.
         let snapshot = footprintOverride ?? (completedBatch ? postBatchFootprint : initialFootprint)
-        footprintLoadStarted = true
+        footprintLoads += 1
         if let gate = footprintGate {
             footprintGate = nil
             await gate.wait()
@@ -720,7 +861,13 @@ private final class StubAudioStorageClient: AudioStorageSettingsClient {
         to destination: URL?,
         progress: @escaping @MainActor (RecordingStorageProgress) -> Void
     ) async throws -> (location: RecordingStorageLocation, recordingCount: Int) {
-        (await loadLocation(), 0)
+        let moved = try recordings?.migrateRoot(to: destination) ?? 0
+        return (await loadLocation(), moved)
+    }
+
+    func forgetUnavailableRoot() async throws -> RecordingStorageLocation {
+        try recordings?.forgetUnavailableRoot()
+        return await loadLocation()
     }
 
     func compressBatch(

@@ -35,7 +35,7 @@ extension AppServices {
         let segmentCount = Self.scaleSegmentCount(arguments: arguments)
         let duration: TimeInterval = 2 * 60 * 60
         let audioDirectory = arguments.contains("-scale-profile-audio")
-            ? Self.prepareSeedAudio()
+            ? prepareSeedAudio()
             : nil
         let meeting = Meeting(
             title: "Scale baseline · 2 h · \(segmentCount) segments",

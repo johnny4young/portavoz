@@ -329,6 +329,24 @@ public enum DataEgressGatewayError: Error, Equatable, Sendable {
     case invalidMetadata(String)
     case nonHTTPResponse
     case responseTooLarge(actualBytes: Int, maximumBytes: Int)
+    /// A loopback server would run this model on somebody else's computer.
+    case cloudModel(String)
+    /// Ollama answered without the model list that shows where the model runs.
+    case unverifiedLocalModel(String)
+}
+
+extension DataEgressGatewayError: LocalizedError {
+    /// English text for the CLI; the app localizes these cases itself.
+    public var errorDescription: String? {
+        switch self {
+        case .cloudModel(let model):
+            "“\(model)” runs on Ollama’s servers, not on this Mac, so nothing was sent. Choose a local model."
+        case .unverifiedLocalModel(let model):
+            "Ollama did not confirm that “\(model)” runs on this Mac, so nothing was sent. Update Ollama and try again."
+        case .invalidMetadata, .nonHTTPResponse, .responseTooLarge:
+            nil
+        }
+    }
 }
 
 /// The only transport port for meeting-derived data leaving a capability.

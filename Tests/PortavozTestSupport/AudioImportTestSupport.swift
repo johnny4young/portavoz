@@ -1,7 +1,6 @@
 import ApplicationKit
 import DiarizationKit
 import Foundation
-import IntelligenceKit
 import PlatformKit
 import PortavozCore
 import StorageKit
@@ -36,9 +35,10 @@ struct ImportQueueFixture {
         return input
     }
 
-    func worker(_ processor: ImportQueueProcessor, files override: (any AudioImportFiles)? = nil) -> ProcessAudioImports {
+    func worker(_ processor: any ImportMeetingProcessor, files override: (any AudioImportFiles)? = nil,
+                summaries: any ImportSummaryPlanning = NoImportSummary()) -> ProcessAudioImports {
         ProcessAudioImports(store: store, files: override ?? files, makeProcessor: { processor },
-                            summaries: ImportQueueSummary(), heartbeatInterval: .milliseconds(10))
+                            summaries: summaries, heartbeatInterval: .milliseconds(10))
     }
 
     func remove() { try? FileManager.default.removeItem(at: directory) }
@@ -97,16 +97,11 @@ actor ImportQueueProcessor: ImportMeetingProcessor {
 
 private enum ImportQueueTestError: Error { case transcription, diarizerPreparation }
 
-struct ImportQueueSummary: ImportMeetingSummaryProviderResolver, ImportMeetingSummaryProvider {
-    var providerID: String { "fixture" }
-    var modelID: String { "scripted" }
-    var modelRevision: String? { nil }
-    func resolveImportMeetingSummaryProvider() -> ImportMeetingSummaryProviderResolution { .available(self) }
-    func summarize(_ request: SummaryRequest) -> SummaryDraft {
-        SummaryDraft(meetingID: request.meetingID, recipeID: request.recipe.id,
-                     language: request.targetLanguage, markdown: "A synthetic summary.", actionItems: [],
-                     fingerprint: SummaryFingerprint.compute(request: request, providerID: providerID))
-    }
+/// Imports as when no summary can be written.
+struct NoImportSummary: ImportSummaryPlanning {
+    func importedSummaryJobs(
+        meeting: Meeting, speakers: [Speaker], segments: [TranscriptSegment], transcriptRevision: Int
+    ) -> [ProcessingJobRequest] { [] }
 }
 
 /// Holds the real native copy before publication, including when the old lease

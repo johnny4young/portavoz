@@ -12,7 +12,7 @@ enum CalendarLinkUITestFixture {
             && ProcessInfo.processInfo.arguments.contains(argument)
     }
 
-    static func nearbyEvents(around date: Date) -> [UpcomingEvent] {
+    static func events(near date: Date) -> [UpcomingEvent] {
         [
             UpcomingEvent(
                 id: "fixture-cal-sync",
@@ -27,9 +27,5 @@ enum CalendarLinkUITestFixture {
                 attendees: ["Carlos Mendez", "Sofia Ruiz"],
                 endDate: date.addingTimeInterval(90 * 60))
         ]
-    }
-
-    static func event(matching identifier: String, around date: Date) -> UpcomingEvent? {
-        nearbyEvents(around: date).first { $0.id == identifier }
     }
 }

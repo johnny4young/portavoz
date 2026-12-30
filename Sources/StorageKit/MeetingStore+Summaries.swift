@@ -140,11 +140,18 @@ extension MeetingStore {
                 "summary generation source is stale")
         }
         try GenerationRunRecord(generationRun).insert(db)
-        return try insertSummarySnapshot(
+        let version = try insertSummarySnapshot(
             draft,
             at: timestamp,
             generationRunID: generationRun.id,
             in: db)
+        let settled = try settleReplacedSummaryJobs(for: draft.meetingID, at: timestamp, in: db)
+        // Attention those jobs did not raise stays.
+        if !settled.isEmpty,
+           meeting.lifecycleState != .needsAttention || settled.contains(meeting.lastProcessingError) {
+            try reconcileProcessingLifecycle(for: draft.meetingID, at: timestamp, in: db)
+        }
+        return version
     }
 
     /// Transaction-scoped primitive shared by direct saves and durable job
@@ -155,6 +162,7 @@ extension MeetingStore {
         at timestamp: Date,
         generationRunID: GenerationRunID? = nil,
         allowClaimFeedback: Bool = false,
+        revisionRule: EvidenceRevisionRule = .current,
         in db: Database
     ) throws -> Int {
         let meetingKey = draft.meetingID.rawValue.uuidString
@@ -198,6 +206,7 @@ extension MeetingStore {
             draft: draft,
             summaryID: summaryID,
             allowClaimFeedback: allowClaimFeedback,
+            revisionRule: revisionRule,
             at: timestamp,
             in: db)
         return version
@@ -246,18 +255,20 @@ extension MeetingStore {
             draft: draft,
             summaryID: summaryKey,
             allowClaimFeedback: true,
+            revisionRule: .currentOrOlder,
             at: summary.createdAt,
             in: db)
     }
 
     static func insertSummaryClaims(
-        _ claims: [SummaryClaim],
+        draft: SummaryDraft,
         summaryID: String,
-        meetingID: MeetingID,
         allowFeedback: Bool,
+        revisionRule: EvidenceRevisionRule,
         at timestamp: Date,
         in db: Database
     ) throws {
+        let claims = draft.claims
         guard !claims.isEmpty else { return }
         guard claims.count == 1, claims[0].kind == .overview else {
             throw StorageError.invalidSummaryClaim(
@@ -272,7 +283,8 @@ extension MeetingStore {
             claim.evidenceSegmentIDs,
             unavailableCount: claim.unavailableEvidenceCount,
             sourceRevision: claim.sourceTranscriptRevision,
-            meetingID: meetingID,
+            revisionRule: revisionRule,
+            meetingID: draft.meetingID,
             in: db)
 
         let claimKey = claim.id.rawValue.uuidString

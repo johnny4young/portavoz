@@ -2,131 +2,78 @@ import ApplicationKit
 import Foundation
 import PortavozCore
 
-/// Resolved device-local calendar link metadata for one open meeting.
-struct MeetingDetailCalendarLinkInfo: Equatable, Sendable {
-    let eventID: String?
-    let title: String?
-    let canLink: Bool
-
-    static let unavailable = Self(eventID: nil, title: nil, canLink: false)
-}
-
-/// Result of an explicit user-initiated nearby calendar event lookup.
-enum MeetingDetailNearbyCalendarResult: Equatable, Sendable {
-    case loaded([UpcomingEvent])
-    case accessDenied
-}
-
-/// UI state for linking, changing, or unlinking a meeting's calendar event.
-struct MeetingDetailCalendarLinkState: Equatable {
-    var linkedEventID: String?
-    var linkedEventTitle: String?
+/// The calendar event an open meeting is linked to on this Mac.
+struct MeetingDetailCalendarLink: Equatable, Sendable {
+    var eventID: String?
+    /// nil when the event is gone or the calendar cannot be read.
+    var title: String?
     var canLink = false
-    var nearbyEvents: [UpcomingEvent] = []
-    var isLoadingNearby = false
+}
+
+struct MeetingDetailCalendarLinkState: Equatable {
+    private(set) var link = MeetingDetailCalendarLink()
+    /// nil while they load.
+    private(set) var nearbyEvents: [UpcomingEvent]?
     var isUpdating = false
-    /// Monotonic token so a slower initial load cannot overwrite a newer user edit.
-    private(set) var mutationGeneration = 0
-    /// Monotonic token so overlapping nearby lookups cannot clear loading early or overwrite newer results.
-    private(set) var nearbyLoadGeneration = 0
+    /// Counts the user's edits, so a read that began before one is dropped.
+    private(set) var edits = 0
 
-    var isLinked: Bool { linkedEventID != nil }
-
-    mutating func receiveInitial(_ info: MeetingDetailCalendarLinkInfo, generation: Int) {
-        guard generation == mutationGeneration else { return }
-        linkedEventID = info.eventID
-        linkedEventTitle = info.title
-        canLink = info.canLink
+    mutating func receive(_ link: MeetingDetailCalendarLink, readAt edits: Int) {
+        guard edits == self.edits else { return }
+        self.link = link
     }
 
-    mutating func beginNearbyLoad() -> Int {
-        nearbyLoadGeneration += 1
-        isLoadingNearby = true
-        return nearbyLoadGeneration
+    mutating func beginNearbyEvents() { nearbyEvents = nil }
+
+    /// nil events mean the calendar may not be read.
+    mutating func receiveNearbyEvents(_ events: [UpcomingEvent]?) {
+        nearbyEvents = events ?? []
+        link.canLink = events != nil
+        if link.title == nil { link.title = events?.first { $0.id == link.eventID }?.title }
     }
 
-    mutating func finishNearbyLoad(
-        _ result: MeetingDetailNearbyCalendarResult,
-        generation: Int
-    ) {
-        guard generation == nearbyLoadGeneration else { return }
-        isLoadingNearby = false
-        switch result {
-        case .accessDenied:
-            canLink = false
-            nearbyEvents = []
-        case .loaded(let events):
-            canLink = true
-            nearbyEvents = events
-            if let linkedEventID,
-               linkedEventTitle == nil,
-               let match = events.first(where: { $0.id == linkedEventID }) {
-                linkedEventTitle = match.title
-            }
-        }
-    }
-
-    mutating func cancelNearbyLoad(generation: Int) {
-        guard generation == nearbyLoadGeneration else { return }
-        isLoadingNearby = false
-    }
-
-    mutating func didUpdate(to event: UpcomingEvent?) {
-        mutationGeneration += 1
-        linkedEventID = event?.id
-        linkedEventTitle = event?.title
+    mutating func linked(to event: UpcomingEvent?) {
+        edits += 1
+        link.eventID = event?.id
+        link.title = event?.title
     }
 }
 
 extension MeetingDetailModel {
-    /// Silently loads the current calendar link and occurrence title without prompting for TCC.
+    /// Never asks for calendar access.
     func loadCalendarLink() async {
-        guard !Task.isCancelled, let startedAt = state.readModel?.meeting.startedAt else { return }
-        let generation = state.calendarLink.mutationGeneration
-        let info = await client.meetingDetailCalendarLink(meetingID, around: startedAt)
-        guard !Task.isCancelled else { return }
-        mutateCalendarLink { $0.receiveInitial(info, generation: generation) }
+        guard let startedAt = state.readModel?.meeting.startedAt else { return }
+        let edits = state.calendarLink.edits
+        let link = await client.meetingDetailCalendarLink(meetingID, near: startedAt)
+        mutateCalendarLink { $0.receive(link, readAt: edits) }
     }
 
-    /// Loads nearby calendar events around the meeting's start time on explicit user interaction.
+    /// Asks for calendar access when it was never decided.
     func loadNearbyCalendarEvents() async {
         guard let startedAt = state.readModel?.meeting.startedAt else { return }
-        let generation = mutateCalendarLink { $0.beginNearbyLoad() }
-        let result = await client.meetingDetailNearbyCalendarEvents(around: startedAt)
-        guard !Task.isCancelled else {
-            mutateCalendarLink { $0.cancelNearbyLoad(generation: generation) }
-            return
-        }
-        mutateCalendarLink { $0.finishNearbyLoad(result, generation: generation) }
+        mutateCalendarLink { $0.beginNearbyEvents() }
+        let events = await client.meetingDetailCalendarEvents(near: startedAt)
+        mutateCalendarLink { $0.receiveNearbyEvents(events) }
     }
 
-    /// Persists a new calendar event link (or `nil` to unlink) and refreshes
-    /// deterministic 1:1 speaker suggestions against the updated event.
-    func updateCalendarLink(to event: UpcomingEvent?) async -> Effect? {
-        guard mutateCalendarLink({ link in
-            guard !link.isUpdating else { return false }
-            link.isUpdating = true
-            return true
-        }) else { return nil }
+    /// Links the meeting to `event`, or unlinks it with nil, and offers the
+    /// names the new link gives. A name already applied keeps its own Undo.
+    func linkCalendarEvent(_ event: UpcomingEvent?) async -> Effect? {
+        guard !state.calendarLink.isUpdating else { return nil }
+        mutateCalendarLink { $0.isUpdating = true }
+        defer { mutateCalendarLink { $0.isUpdating = false } }
         do {
-            try await client.updateMeetingDetailCalendarLink(
-                meetingID: meetingID,
-                eventID: event?.id)
-            mutateCalendarLink { link in
-                link.didUpdate(to: event)
-                link.isUpdating = false
-            }
-            recordLastActionError(nil)
-            await refreshDeterministicNameSuggestionsAfterCalendarChange()
-            return nil
+            try await client.linkMeetingDetailCalendarEvent(event?.id, to: meetingID)
         } catch {
-            mutateCalendarLink { $0.isUpdating = false }
-            let detail = UseCaseErrorMessages.describe(error)
             let message = event == nil
-                ? L10n.format("Could not unlink the calendar event: %@", detail)
-                : L10n.format("Could not link the calendar event: %@", detail)
+                ? L10n.format("Could not unlink the calendar event: %@", UseCaseErrorMessages.describe(error))
+                : L10n.format("Could not link the calendar event: %@", UseCaseErrorMessages.describe(error))
             recordLastActionError(message)
             return .operationFailed(message)
         }
+        mutateCalendarLink { $0.linked(to: event) }
+        recordLastActionError(nil)
+        await replaceCalendarNameSuggestions()
+        return nil
     }
 }

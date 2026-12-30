@@ -244,7 +244,7 @@ private enum SpotlightBenchmark {
         let buildConfiguration = "release"
         #endif
 
-        return try await withSpotlightTemporaryDirectory { directory in
+        return try await CLISupport.withTemporaryDirectory(prefix: "portavoz-bench-spotlight") { directory in
             let databaseURL = directory.appendingPathComponent("spotlight.sqlite")
             let seedStart = ContinuousClock.now
             try seed(databaseURL: databaseURL, meetingCount: options.meetings)
@@ -271,7 +271,7 @@ private enum SpotlightBenchmark {
                 buildConfiguration: buildConfiguration,
                 host: .init(
                     operatingSystem: ProcessInfo.processInfo.operatingSystemVersionString,
-                    architecture: ProcessInfo.processInfo.spotlightMachineArchitecture,
+                    architecture: ProcessInfo.processInfo.cliMachineArchitecture,
                     processorCount: ProcessInfo.processInfo.processorCount,
                     physicalMemoryBytes: ProcessInfo.processInfo.physicalMemory),
                 configuration: .init(
@@ -549,26 +549,4 @@ private func spotlightMilliseconds(since start: ContinuousClock.Instant) -> Doub
     let components = duration.components
     return Double(components.seconds) * 1_000
         + Double(components.attoseconds) / 1_000_000_000_000_000
-}
-
-private func withSpotlightTemporaryDirectory<Value>(
-    operation: (URL) async throws -> Value
-) async throws -> Value {
-    let directory = FileManager.default.temporaryDirectory
-        .appendingPathComponent("portavoz-bench-spotlight-\(UUID().uuidString)", isDirectory: true)
-    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-    defer { try? FileManager.default.removeItem(at: directory) }
-    return try await operation(directory)
-}
-
-private extension ProcessInfo {
-    var spotlightMachineArchitecture: String {
-        var system = utsname()
-        uname(&system)
-        return withUnsafePointer(to: &system.machine) { pointer in
-            pointer.withMemoryRebound(to: CChar.self, capacity: 1) {
-                String(cString: $0)
-            }
-        }
-    }
 }

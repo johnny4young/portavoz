@@ -2,7 +2,8 @@ import ApplicationKit
 import Foundation
 import XCTest
 
-extension ArchitectureDependencyTests {
+final class ArchitectureAskRetrievalTests: ArchitectureDependencyTestCase {
+    private static var checkoutRoot: URL { repoRoot }
     func testAskPipelineTelemetryRemainsContentFreeAndPlatformRecorded() throws {
         let contract = try Self.contents(
             of: "Sources/ApplicationKit/AskPipelineTelemetry.swift")

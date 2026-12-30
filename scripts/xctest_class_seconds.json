@@ -1,5 +1,12 @@
 {
-  "ArchitectureDependencyTests": 45.7,
+  "ArchitectureAppCompositionTests": 8.0,
+  "ArchitectureAskRetrievalTests": 6.5,
+  "ArchitectureDependencyTests": 7.0,
+  "ArchitectureEvidenceAndSyncTests": 3.5,
+  "ArchitectureExactPathEvidenceTests": 6.0,
+  "ArchitectureMeetingMemoryGraphTests": 5.0,
+  "ArchitectureSkillsAndIntegrationsTests": 6.0,
+  "ArchitectureTestingAndDistributionTests": 6.5,
   "AskNoteSearchTests": 3.5,
   "AskPipelineTelemetryTests": 2.3,
   "AskQualityAttributionTests": 5.2,

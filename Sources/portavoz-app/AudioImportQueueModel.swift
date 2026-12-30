@@ -55,6 +55,12 @@ final class AudioImportQueueModel {
         kick()
     }
 
+    /// A recording or another model may have held an import back.
+    func resumeHeldImports() {
+        guard drain != nil || page.unfinished > 0 else { return }
+        kick()
+    }
+
     func admit(_ urls: [URL]) async throws {
         guard let client, !isAdmitting, !storageMoveActive else { throw AudioImportQueueError.busy }
         isAdmitting = true

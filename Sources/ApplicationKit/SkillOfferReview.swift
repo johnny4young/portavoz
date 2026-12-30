@@ -28,19 +28,31 @@ public struct SkillOfferReviewItem: Equatable, Sendable, Identifiable {
 public struct SkillOfferReviewSnapshot: Equatable, Sendable {
     public static let defaultLimit = 20
     public static let maximumLimit = 50
+    /// Shared 14-day relevance window for Today counts and Settings review.
+    public static let defaultRecencyWindowSeconds: TimeInterval = 14 * 24 * 3600
 
     public let offers: [SkillOfferReviewItem]
+    /// Every offer in the same window, listed or not: what Dismiss all covers.
+    public let offerIDs: [UUID]
+    public var totalCount: Int { offerIDs.count }
 
-    public init(offers: [SkillOfferReviewItem]) {
+    public init(offers: [SkillOfferReviewItem], offerIDs: [UUID]? = nil) {
         self.offers = offers
+        self.offerIDs = offerIDs ?? offers.map(\.id)
     }
 }
 
 public protocol SkillOfferReviewStore: SkillExecutionPolicyReading, Sendable {
     func proposedSkillOffers(
         limit: Int,
+        since: Date?,
         at now: Date
     ) async throws -> [SkillOfferReviewRecord]
+
+    func proposedSkillOfferIDs(
+        since: Date?,
+        at now: Date
+    ) async throws -> [UUID]
 
     func dismissProposedSkillOffer(
         reviewID: UUID,
@@ -57,11 +69,16 @@ extension MeetingStore: SkillOfferReviewStore {}
 
 public struct LoadSkillOfferReviewRequest: Equatable, Sendable {
     public let limit: Int
+    public let since: Date?
 
-    public init(limit: Int = SkillOfferReviewSnapshot.defaultLimit) {
+    public init(
+        limit: Int = SkillOfferReviewSnapshot.defaultLimit,
+        since: Date? = nil
+    ) {
         self.limit = min(
             max(limit, 1),
             SkillOfferReviewSnapshot.maximumLimit)
+        self.since = since
     }
 }
 
@@ -88,15 +105,22 @@ public struct LoadSkillOfferReview: ApplicationUseCase {
         async let policyRead = store.skillExecutionPolicy()
         async let offerRead = store.proposedSkillOffers(
             limit: request.limit,
+            since: request.since,
             at: timestamp)
-        let (policy, records) = try await (policyRead, offerRead)
+        async let offerIDRead = store.proposedSkillOfferIDs(
+            since: request.since,
+            at: timestamp)
+        let (policy, records, offerIDs) = try await (policyRead, offerRead, offerIDRead)
         let validated = try records.map(Self.validate)
         guard !policy.isPaused else {
             return SkillOfferReviewSnapshot(offers: [])
         }
-        return SkillOfferReviewSnapshot(offers: validated.filter {
+        let filtered = validated.filter {
             policy.isIndividuallyEnabled(skillID: $0.skillID)
-        })
+        }
+        return SkillOfferReviewSnapshot(
+            offers: filtered,
+            offerIDs: filtered.count < validated.count ? nil : offerIDs)
     }
 
     private static func validate(

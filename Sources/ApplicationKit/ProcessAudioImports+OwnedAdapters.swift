@@ -26,27 +26,41 @@ struct OwnedImportStore: ImportMeetingStore {
     let job: ProcessingJob
     let owner: String
     let copy: AudioImportCopy
+    let summaries: any ImportSummaryPlanning
     let now: @Sendable () -> Date
 
     func installImportedMeeting(
         _ meeting: Meeting, speakers: [Speaker], segments: [TranscriptSegment]
-    ) async throws -> Int {
+    ) async throws {
         try Task.checkCancellation()
         guard let end = meeting.endedAt else { throw AudioImportFileError.invalidOwnedCopy }
-        let result = try await store.completeAudioImport(
+        let duration = end.timeIntervalSince(meeting.startedAt)
+        let summary = duration > 0 && !TranscriptContentPolicy.retainLexicalSegments(segments).isEmpty
+            ? try await owedSummary(meeting, speakers: speakers, segments: segments)
+            : []
+        _ = try await store.completeAudioImport(
             job.id, owner: owner,
             artifact: TranscriptionArtifact(
                 meetingID: meeting.id, inputFingerprint: job.inputFingerprint, sourceTranscriptRevision: 0,
                 language: meeting.language, speakers: speakers, segments: segments),
-            audioDuration: end.timeIntervalSince(meeting.startedAt), audioDigest: copy.digest, at: now())
-        return result.artifactVersion
+            audioDuration: duration, audioDigest: copy.digest, enqueue: summary, at: now())
     }
 
-    func saveImportedSummary(_ draft: SummaryDraft, generationRun: GenerationRun) async throws {
-        _ = try await store.saveSummary(draft, generationRun: generationRun)
-    }
-
-    func saveImportedSummaryRun(_ run: GenerationRun) async throws {
-        try await store.saveGenerationRun(run)
+    private func owedSummary(
+        _ meeting: Meeting, speakers: [Speaker], segments: [TranscriptSegment]
+    ) async throws -> [ProcessingJobRequest] {
+        do {
+            // Planned from the order the summary worker reads back, or its
+            // fingerprint would not match.
+            return try await summaries.importedSummaryJobs(
+                meeting: meeting, speakers: speakers, segments: TranscriptSegmentOrder.canonical(segments),
+                transcriptRevision: meeting.transcriptRevision + 1)
+        } catch {
+            try Task.checkCancellation()
+            // The transcript outranks its summary. The worker replaces a job whose
+            // fingerprint is not the summary's with the one it computes itself.
+            return [ProcessPostCaptureJobs.summaryJobRequest(
+                fingerprint: job.inputFingerprint, priority: ProcessPostCaptureJobs.importedSummaryPriority)]
+        }
     }
 }

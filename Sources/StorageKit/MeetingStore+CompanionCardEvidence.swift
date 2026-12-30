@@ -29,6 +29,7 @@ extension MeetingStore {
         _ evidence: CompanionCardEvidence?,
         cardID: UUID,
         meetingID: MeetingID,
+        revisionRule: EvidenceRevisionRule = .current,
         at timestamp: Date,
         in db: Database
     ) throws {
@@ -37,6 +38,7 @@ extension MeetingStore {
                 $0,
                 cardID: cardID,
                 meetingID: meetingID,
+                revisionRule: revisionRule,
                 in: db)
         }
         try db.execute(
@@ -80,6 +82,7 @@ extension MeetingStore {
         _ evidence: CompanionCardEvidence,
         cardID: UUID,
         meetingID: MeetingID,
+        revisionRule: EvidenceRevisionRule,
         in db: Database
     ) throws -> (questionIDs: [UUID], answerIDs: [UUID], revision: Int) {
         try validateCompanionEvidenceShape(
@@ -90,8 +93,10 @@ extension MeetingStore {
         guard let meeting = try MeetingRecord.fetchOne(db, key: meetingKey) else {
             throw StorageError.meetingNotFound(meetingID)
         }
-        if let sourceRevision = evidence.sourceTranscriptRevision,
-           sourceRevision != meeting.transcriptRevision {
+        guard let revision = revisionRule.storedRevision(
+            source: evidence.sourceTranscriptRevision,
+            current: meeting.transcriptRevision)
+        else {
             throw StorageError.invalidGenerationRun("Companion evidence is stale")
         }
         for segmentID in evidence.questionSegmentIDs + evidence.answerSegmentIDs {
@@ -106,7 +111,7 @@ extension MeetingStore {
         return (
             evidence.questionSegmentIDs,
             evidence.answerSegmentIDs,
-            meeting.transcriptRevision)
+            revision)
     }
 
     private static func insertCompanionEvidenceLinks(

@@ -55,6 +55,7 @@ extension MeetingStore {
             at: max(Date(), record.createdAt.addingTimeInterval(0.001)),
             generationRunID: runID,
             allowClaimFeedback: true,
+            revisionRule: .currentOrOlder,
             in: db)
     }
 

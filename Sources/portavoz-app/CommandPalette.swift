@@ -73,7 +73,7 @@ final class CommandPaletteController {
 /// text field remains a real keyboard destination. Closing it also
 /// discards/cancels state.
 @MainActor
-private final class CommandPalettePanelController {
+final class CommandPalettePanelController {
     private var panel: PalettePanel?
 
     var isVisible: Bool { panel != nil }
@@ -83,17 +83,7 @@ private final class CommandPalettePanelController {
         model: CommandPaletteModel
     ) {
         guard panel == nil else { return }
-        let panel = PalettePanel(
-            contentRect: NSRect(x: 0, y: 0, width: 620, height: 76),
-            styleMask: [.borderless],
-            backing: .buffered,
-            defer: false)
-        panel.level = UITestWindowPlacement.floatingPanelLevel()
-        panel.identifier = NSUserInterfaceItemIdentifier("command-palette-window")
-        panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
-        panel.backgroundColor = .clear
-        panel.isOpaque = false
-        panel.hasShadow = true
+        let panel = Self.makePanel()
         panel.onResignKey = { [weak controller] in controller?.hide() }
         panel.contentView = NSHostingView(
             rootView: CommandPaletteView(
@@ -117,9 +107,26 @@ private final class CommandPalettePanelController {
         panel?.orderOut(nil)
         panel = nil
     }
+
+    static func makePanel() -> PalettePanel {
+        let panel = PalettePanel(
+            contentRect: NSRect(x: 0, y: 0, width: 620, height: 76),
+            styleMask: [.borderless],
+            backing: .buffered,
+            defer: false)
+        panel.level = UITestWindowPlacement.floatingPanelLevel()
+        panel.identifier = NSUserInterfaceItemIdentifier("command-palette-window")
+        panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
+        panel.backgroundColor = .clear
+        panel.isOpaque = false
+        panel.hasShadow = true
+        // Best-effort parity with the other floating panels when sharing screen.
+        panel.sharingType = .none
+        return panel
+    }
 }
 
-private final class PalettePanel: NSPanel {
+final class PalettePanel: NSPanel {
     var onResignKey: (() -> Void)?
     override var canBecomeKey: Bool { true }
 
@@ -138,7 +145,7 @@ private struct CommandPaletteView: View {
         VStack(alignment: .leading, spacing: 0) {
             inputRow
             if model.state.isAnswering {
-                Divider()
+                PVDivider()
                 HStack(spacing: 8) {
                     ProgressView().controlSize(.small)
                     Text("Searching your meetings…").foregroundStyle(.ink3)
@@ -146,15 +153,15 @@ private struct CommandPaletteView: View {
                 .padding(12)
                 .accessibilityIdentifier("palette-progress")
             } else if let answer = model.state.answer {
-                Divider()
+                PVDivider()
                 answerView(answer)
             } else if !model.state.hits.isEmpty || !model.state.recentSuggestions.isEmpty {
-                Divider()
+                PVDivider()
                 if !model.state.hits.isEmpty {
                     hitsList
                 }
                 if !model.state.recentSuggestions.isEmpty {
-                    if !model.state.hits.isEmpty { Divider() }
+                    if !model.state.hits.isEmpty { PVDivider() }
                     historyList
                 }
             }

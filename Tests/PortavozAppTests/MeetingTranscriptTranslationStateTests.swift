@@ -20,9 +20,11 @@ final class MeetingTranscriptTranslationStateTests: XCTestCase {
             translations: translations)
     }
 
-    private func job(_ state: ProcessingJobState, code: String? = nil, at offset: TimeInterval = 0) -> ProcessingJob {
+    private func job(
+        _ state: ProcessingJobState, code: String? = nil, at offset: TimeInterval = 0, fingerprint: String = "f"
+    ) -> ProcessingJob {
         ProcessingJob(
-            meetingID: meeting.id, kind: .transcriptTranslation, inputFingerprint: "f", state: state,
+            meetingID: meeting.id, kind: .transcriptTranslation, inputFingerprint: fingerprint, state: state,
             errorCode: code, createdAt: now.addingTimeInterval(offset))
     }
 
@@ -30,6 +32,23 @@ final class MeetingTranscriptTranslationStateTests: XCTestCase {
         TranscriptTranslation(
             meetingID: meeting.id, targetLanguage: "en", sourceTranscriptRevision: revision,
             sourceCorrectionRevision: .accepted, lines: [segment.id: "Hello everyone"], createdAt: now)
+    }
+
+    func testAnUnsupportedPairOnlyRetiresTheLanguageItFailedFor() {
+        func state(revision: Int, _ jobState: ProcessingJobState, code: String?) -> MeetingTranscriptTranslationState {
+            MeetingTranscriptTranslationState(detail(jobs: [
+                job(jobState, code: code, fingerprint: TranscriptTranslation.fingerprint(
+                    meetingID: meeting.id, targetLanguage: "es", transcriptRevision: revision,
+                    correctionRevision: .accepted))
+            ]))
+        }
+        let unsupported = TranscriptTranslationFailure.unsupported.code
+        let current = meeting.transcriptRevision
+        XCTAssertEqual(state(revision: current, .cancelled, code: unsupported).unsupportedTarget, "es")
+        XCTAssertNil(
+            state(revision: current + 1, .cancelled, code: unsupported).unsupportedTarget,
+            "another reading may translate")
+        XCTAssertNil(state(revision: current, .failed, code: nil).unsupportedTarget, "a temporary failure can retry")
     }
 
     func testTheLatestJobDecidesWhatTheHeaderOffers() {
@@ -40,9 +59,14 @@ final class MeetingTranscriptTranslationStateTests: XCTestCase {
                 job(.running, at: 0),
                 job(.cancelled, code: TranscriptTranslationFailure.languagesMissing.code, at: 1)
             ])).activity,
-            .failed(missingLanguages: true))
+            .failed(reason: .missingLanguages))
+        XCTAssertEqual(
+            MeetingTranscriptTranslationState(detail(jobs: [
+                job(.cancelled, code: TranscriptTranslationFailure.unsupported.code)
+            ])).activity,
+            .failed(reason: .unsupported))
         XCTAssertEqual(MeetingTranscriptTranslationState(detail(jobs: [job(.failed)])).activity,
-                       .failed(missingLanguages: false))
+                       .failed(reason: .temporary))
         XCTAssertEqual(
             MeetingTranscriptTranslationState(detail(jobs: [job(.cancelled, code: "translation.cancelled")])).activity,
             .idle)

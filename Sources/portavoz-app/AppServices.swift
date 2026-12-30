@@ -55,8 +55,9 @@ final class AppServices {
     /// Meeting audio lives under here; the database only ever stores the
     /// path relative to it (D4). The user can point it elsewhere in
     /// Settings → Recordings; reads should go through
-    /// `RecordingsLocation.shared.resolve(_:)` for the old-root fallback.
-    static var audioRoot: URL { RecordingsLocation.shared.currentRoot() }
+    /// `recordingsLocation.resolve(_:)` for the old-root fallback.
+    @ObservationIgnored let recordingsLocation: RecordingsLocation
+    var audioRoot: URL { recordingsLocation.currentRoot() }
 
     let store: MeetingStore
     /// One process-owned permission/reconciliation model schedules only
@@ -212,6 +213,12 @@ final class AppServices {
     @ObservationIgnored let mlxSummaryRuntime = MLXSummaryRuntime()
     @ObservationIgnored var mlxRuntimeLoad: MLXRuntimeLoad?
     @ObservationIgnored var mlxRuntimeRelease: Task<Bool, Never>?
+    /// Matches a directory to its installed model; tests hold it to order an acquisition.
+    @ObservationIgnored var mlxDescriptorLookup: @MainActor (String, ModelStore) async -> ModelDescriptor? = {
+        await AppServices.installedMLXDescriptor(directoryKey: $0, in: $1)
+    }
+    /// How long a request waits for another model's last inference to finish.
+    @ObservationIgnored var mlxHandoverTimeout: Duration = .seconds(60)
     @ObservationIgnored var mlxModelLease: ModelStore.ModelLease?
     var mlxRuntimeDirectoryKey: String?
 
@@ -322,6 +329,7 @@ final class AppServices {
         recording = RecordingController(defaults: defaults)
         let usesTemporaryStore = storagePolicy.usesTemporaryMeetingStore
         usesTemporaryMeetingStore = usesTemporaryStore
+        recordingsLocation = storagePolicy.recordingsLocation
         liveAssistUITestFixture = LiveAssistUITestFixture(
             arguments: arguments, usesTemporaryStore: usesTemporaryStore)
         enablesMLXDownloadUITestFixture = usesTemporaryStore
@@ -382,7 +390,8 @@ final class AppServices {
         let askUseCase = semanticSearch.ask
         firstRun = Self.makeFirstRunModel(store: store)
         localDataLedger = Self.makeLocalDataLedgerModel(
-            store: store, usesTemporaryStore: usesTemporaryStore,
+            store: store, recordingsLocation: recordingsLocation,
+            usesTemporaryStore: usesTemporaryStore,
             voiceGallery: voiceGallery, voiceprintStore: voiceprintStore)
         askClient = Self.makeAskModelClient(composition: semanticSearch, store: store)
         recapSkillDelivery = Self.makeRecapSkillDelivery(arguments: arguments, usesTemporaryStore: usesTemporaryStore)
@@ -465,6 +474,7 @@ final class AppServices {
 
     private static func makeLocalDataLedgerModel(
         store: MeetingStore,
+        recordingsLocation: RecordingsLocation,
         usesTemporaryStore: Bool,
         voiceGallery: VoiceGallery,
         voiceprintStore: VoiceprintStore
@@ -472,7 +482,7 @@ final class AppServices {
         LocalDataLedgerModel(
             client: AppLocalDataLedgerModelClient(useCase: LoadLocalDataLedger(
                 meetings: AppLocalMeetingCounter(store: store),
-                audio: AppLocalAudioUsageMeter(),
+                audio: AppLocalAudioUsageMeter(location: recordingsLocation),
                 voices: AppLocalVoiceCounter(
                     usesTemporaryStore: usesTemporaryStore,
                     voiceGallery: voiceGallery,
@@ -595,14 +605,22 @@ extension AppServices {
     }
 
     /// Whether Apuntador can draft answers, not only show questions: Apple
-    /// Intelligence, a configured local Ollama/MLX engine, or a BYOK provider
-    /// that would actually build a client (never the consent flag alone).
+    /// Intelligence, a configured local Ollama/live-eligible MLX engine, or a
+    /// BYOK provider that would actually build a client. Pure availability check
+    /// with no governor eviction side effects.
     func companionAnswersAvailable() async -> Bool {
         if appleSummaryAvailable { return true }
         // The disposable UI-test store never reaches the Keychain or host
         // runtimes, keeping journeys deterministic and prompt-free.
         if usesTemporaryMeetingStore { return false }
-        if await localCompanionAnswerer() != nil { return true }
+        switch summaryEngine {
+        case .appleOnDevice:
+            break
+        case .ollama:
+            if let ollamaModel, await OllamaService.canRunLocally(ollamaModel) { return true }
+        case .mlx:
+            if await installedLiveMLXSummaryModel() != nil { return true }
+        }
         return await companionBYOKClient() != nil
     }
 

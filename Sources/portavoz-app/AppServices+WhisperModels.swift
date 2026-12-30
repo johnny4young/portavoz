@@ -192,6 +192,12 @@ extension AppServices {
             : "whisperkit/coreml"
     }
 
+    static func qualityDisplayName(for descriptor: ModelDescriptor) -> String {
+        descriptor.id == ModelCatalog.cohereTranscribe2.id
+            ? "Cohere Transcribe 2.0"
+            : "Whisper"
+    }
+
     static var compactQualityModelID: String {
         ModelCatalog.whisperLargeV3_626MB.id
     }

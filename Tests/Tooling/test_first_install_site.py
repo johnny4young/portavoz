@@ -32,8 +32,8 @@ class FirstInstallSiteTests(unittest.TestCase):
 
     def test_both_languages_state_distributed_release_floor(self):
         html = (ROOT / "site/index.html").read_text()
-        self.assertEqual(html.count("macOS Tahoe (26)+ · Apple Silicon"), 2)
-        self.assertNotIn("macOS Sequoia (15)+", html)
+        self.assertEqual(html.count("macOS Sequoia (15)+ · Apple Silicon"), 2)
+        self.assertNotIn("macOS Tahoe (26)+", html)
         self.assertNotIn("macOS 14.4+ · Apple Silicon", html)
         self.assertIn("Open the DMG and drag Portavoz to Applications.", html)
         self.assertIn("Abre el DMG y arrastra Portavoz a Aplicaciones.", html)
@@ -45,7 +45,7 @@ class FirstInstallSiteTests(unittest.TestCase):
         for language in ("es", "en"):
             span = re.search(rf'<span class="{language}">(.*?)</span>', platform, re.S).group(1)
             self.assertIn(f'<a href="{dmg}">', span, language)
-            self.assertIn("macOS 14.4–15", span, language)
+            self.assertIn("macOS 14.4 Sonoma", span, language)
 
     def test_release_kicker_names_the_latest_changelog_release(self):
         html = (ROOT / "site/index.html").read_text()
@@ -53,10 +53,9 @@ class FirstInstallSiteTests(unittest.TestCase):
         latest = re.search(r"^## (\d+\.\d+\.\d+) ", (ROOT / "CHANGELOG.md").read_text(), re.M).group(1)
         self.assertEqual(re.findall(r"Portavoz (\d+\.\d+\.\d+)", kicker), [latest, latest])
 
-    def test_readme_states_the_released_macos_26_floor(self):
-        # Flipped to Sequoia by the first release built at the macOS 15 floor (RELEASING.md).
+    def test_readme_states_the_released_macos_15_floor(self):
         readme = (ROOT / "README.md").read_text()
-        self.assertIn("Releases after 1.2.0 require macOS 26 Tahoe", readme)
+        self.assertIn("Releases from 2.6.0 onward run on macOS 15 Sequoia+", readme)
         self.assertIn("targeting **macOS 15.0 Sequoia+**", readme)
         self.assertNotIn("macOS 14.4+**", readme)
 
