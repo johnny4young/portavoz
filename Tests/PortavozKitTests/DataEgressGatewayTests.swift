@@ -741,7 +741,7 @@ final class DataEgressGatewayTests: XCTestCase {
     }
 
     func testAServerWithoutOllamasListStaysUsableOnACustomPort() async throws {
-        // LM Studio answers 200 with an error object; llama.cpp and MLX answer 404.
+        // LM Studio answers 200 with an error object; MLX and current llama.cpp answer 404.
         for (status, body) in [
             (200, #"{"error":"Unexpected endpoint"}"#), (404, "Not Found"), (405, ""), (501, "")
         ] {
@@ -805,6 +805,32 @@ final class DataEgressGatewayTests: XCTestCase {
             let result = try await askCustomPort(model: name, modelList: list)
             XCTAssertNil(result.error, name)
             XCTAssertEqual(result.timeline, ["model-check", "receipt", "transport"], name)
+        }
+    }
+
+    func testAnExplicitLocalSuffixIsJudgedByTheModelItNames() async throws {
+        let list = """
+            {"models":[
+              {"name":"notes:latest","remote_host":"https://ollama.com:443"},{"name":"gpt-oss:120b-cloud"},
+              {"name":"qwen3:8b"},{"name":"llama3.2:latest"},{"name":"mine:local"}
+            ]}
+            """
+        // Ollama reads the suffix as "only on this Mac" and never lists it.
+        for name in ["qwen3:8b:local", "llama3.2:local", "llama3.2:LOCAL", "mine:local"] {
+            let result = try await askCustomPort(model: name, modelList: list)
+            XCTAssertNil(result.error, name)
+            XCTAssertEqual(result.timeline, ["model-check", "receipt", "transport"], name)
+        }
+        for (name, error) in [
+            ("notes:local", DataEgressGatewayError.cloudModel("notes:local")),
+            ("gpt-oss:120b-cloud:local", .cloudModel("gpt-oss:120b-cloud:local")),
+            ("gemma4:cloud:local", .unverifiedLocalModel("gemma4:cloud:local")),
+            ("missing:local", .unverifiedLocalModel("missing:local")),
+            ("qwen3:8b:local:local", .unverifiedLocalModel("qwen3:8b:local:local"))
+        ] {
+            let result = try await askCustomPort(model: name, modelList: list)
+            XCTAssertEqual(result.error as? DataEgressGatewayError, error, name)
+            XCTAssertFalse(result.timeline.contains("receipt"), name)
         }
     }
 

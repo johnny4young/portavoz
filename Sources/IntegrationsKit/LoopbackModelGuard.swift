@@ -26,11 +26,13 @@ struct LoopbackModelGuard {
         case .missing:
             return
         case .ollama(let list):
-            if OllamaModelLocality.isListedAsRemote(model, inTags: list) == true {
-                throw DataEgressGatewayError.cloudModel(model)
+            for name in [model, OllamaModelLocality.withoutLocalSuffix(model)].compactMap({ $0 }) {
+                if OllamaModelLocality.isListedAsRemote(name, inTags: list) == true {
+                    throw DataEgressGatewayError.cloudModel(model)
+                }
+                if OllamaModelLocality.isListed(name, inTags: list) { return }
             }
             // Ollama also resolves names that its list does not show, such as a digest.
-            if OllamaModelLocality.isListed(model, inTags: list) { return }
             if try await offers(model, behind: chatRequest) { return }
             throw DataEgressGatewayError.unverifiedLocalModel(model)
         case .unreadable:

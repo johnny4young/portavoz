@@ -44,6 +44,13 @@ public enum OllamaModelLocality {
         entries(inTags: data)?.contains { $0.names.contains(canonical(model)) } == true
     }
 
+    /// `qwen3:8b` for `qwen3:8b:local`, or `nil` without that suffix. Ollama reads it
+    /// as "only on this Mac" and never lists it.
+    public static func withoutLocalSuffix(_ name: String) -> String? {
+        let name = normalized(name)
+        return name.hasSuffix(":local") ? String(name.dropLast(":local".count)) : nil
+    }
+
     private static func entries(inTags data: Data) -> [Entry]? {
         let decoder = JSONDecoder()
         decoder.keyDecodingStrategy = .convertFromSnakeCase
