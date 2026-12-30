@@ -740,6 +740,171 @@ final class DataEgressGatewayTests: XCTestCase {
         XCTAssertEqual(state.snapshot().timeline, ["model-check", "receipt", "transport"])
     }
 
+    func testAServerWithoutOllamasListStaysUsableOnACustomPort() async throws {
+        // LM Studio answers 200 with an error object; MLX and current llama.cpp answer 404.
+        for (status, body) in [
+            (200, #"{"error":"Unexpected endpoint"}"#), (404, "Not Found"), (405, ""), (501, "")
+        ] {
+            let result = try await askCustomPort(modelList: body, modelListStatus: status)
+            XCTAssertNil(result.error, "\(status)")
+            XCTAssertEqual(result.timeline, ["model-check", "receipt", "transport"], "\(status)")
+        }
+    }
+
+    func testAModelListThatCannotBeReadRefusesOnACustomPort() async throws {
+        for (status, body) in [
+            (200, #"{"models":[{"name":7}]}"#), (200, #"{"models":[{"na"#), (200, "<!doctype html>"),
+            (302, ""), (401, "{}"), (403, ""), (408, ""), (429, ""), (500, "{}")
+        ] {
+            let result = try await askCustomPort(modelList: body, modelListStatus: status)
+            XCTAssertEqual(
+                result.error as? DataEgressGatewayError, .unverifiedLocalModel("qwen-local"), "\(status)")
+            XCTAssertEqual(result.timeline, ["model-check"], "\(status)")
+        }
+        for code in [URLError.timedOut, .networkConnectionLost] {
+            let result = try await askCustomPort(modelListError: URLError(code))
+            XCTAssertEqual((result.error as? URLError)?.code, code)
+            XCTAssertEqual(result.timeline, ["model-check"])
+        }
+    }
+
+    func testTheModelListIsReadWithTheRequestsKeyNextToItsV1Path() async throws {
+        let remote = #"{"models":[{"name":"notes:latest","remote_host":"https://ollama.com:443"}]}"#
+        for (endpoint, list) in [
+            ("http://localhost:11435/v1", "http://localhost:11435/api/tags"),
+            ("http://localhost:8080/ollama/v1/", "http://localhost:8080/ollama/api/tags"),
+            ("http://localhost:8080/my%20llm", "http://localhost:8080/my%20llm/api/tags")
+        ] {
+            let result = try await askCustomPort(model: "notes", endpoint: endpoint, modelList: remote)
+            XCTAssertEqual(result.error as? DataEgressGatewayError, .cloudModel("notes"), endpoint)
+            XCTAssertEqual(result.lookup?.url?.absoluteString, list)
+            XCTAssertEqual(result.lookup?.value(forHTTPHeaderField: "Authorization"), "Bearer ollama")
+        }
+    }
+
+    func testAModelMissingFromTheOllamaListIsRefusedOnLoopback() async throws {
+        let list = """
+            {"models":[
+              {"name":"notes:latest","digest":"a1b2c3d4e5f6","remote_host":"https://ollama.com:443"},
+              {"name":"qwen3:8b"},{"name":"llama3.2:latest"},{"name":"hf.co/Org/Model-GGUF:Q4_K_M"}
+            ]}
+            """
+        // Ollama resolves all of these to `notes`, which only its own name shows as remote.
+        for name in [
+            "a1b2c3d4e5f6", "a1b2c3d4e5f6:latest", "library/a1b2c3d4e5f6", "ggml: a1b2c3d4e5f6",
+            "registry.ollama.ai/library/a1b2c3d4e5f6:latest", "https://registry.ollama.ai/library/notes"
+        ] {
+            let result = try await askCustomPort(model: name, modelList: list)
+            XCTAssertEqual(result.error as? DataEgressGatewayError, .unverifiedLocalModel(name), name)
+            XCTAssertFalse(result.timeline.contains("receipt"), name)
+        }
+        for name in [
+            "qwen3:8b", "Qwen3:8B", "llama3.2", "library/llama3.2", "registry.ollama.ai/library/llama3.2:latest",
+            "hf.co/org/model-gguf:q4_k_m"
+        ] {
+            let result = try await askCustomPort(model: name, modelList: list)
+            XCTAssertNil(result.error, name)
+            XCTAssertEqual(result.timeline, ["model-check", "receipt", "transport"], name)
+        }
+    }
+
+    func testAnExplicitLocalSuffixIsJudgedByTheModelItNames() async throws {
+        let list = """
+            {"models":[
+              {"name":"notes:latest","remote_host":"https://ollama.com:443"},{"name":"gpt-oss:120b-cloud"},
+              {"name":"qwen3:8b"},{"name":"llama3.2:latest"},{"name":"mine:local"}
+            ]}
+            """
+        // Ollama reads the suffix as "only on this Mac" and never lists it.
+        for name in ["qwen3:8b:local", "llama3.2:local", "llama3.2:LOCAL", "mine:local"] {
+            let result = try await askCustomPort(model: name, modelList: list)
+            XCTAssertNil(result.error, name)
+            XCTAssertEqual(result.timeline, ["model-check", "receipt", "transport"], name)
+        }
+        for (name, error) in [
+            ("notes:local", DataEgressGatewayError.cloudModel("notes:local")),
+            ("gpt-oss:120b-cloud:local", .cloudModel("gpt-oss:120b-cloud:local")),
+            ("gemma4:cloud:local", .unverifiedLocalModel("gemma4:cloud:local")),
+            ("missing:local", .unverifiedLocalModel("missing:local")),
+            ("qwen3:8b:local:local", .unverifiedLocalModel("qwen3:8b:local:local"))
+        ] {
+            let result = try await askCustomPort(model: name, modelList: list)
+            XCTAssertEqual(result.error as? DataEgressGatewayError, error, name)
+            XCTAssertFalse(result.timeline.contains("receipt"), name)
+        }
+    }
+
+    func testAModelThatOnlyTheOpenAIListOffersStaysUsable() async throws {
+        // KoboldCpp's router offers more models in `/v1/models` than in `/api/tags`.
+        let result = try await askCustomPort(
+            model: "other.gguf",
+            modelList: #"{"models":[{"name":"koboldcpp/loaded","model":"koboldcpp/loaded:latest"}]}"#,
+            openAIList: #"{"data":[{"id":"koboldcpp/loaded"},{"id":"other.gguf"}]}"#)
+        XCTAssertNil(result.error)
+        XCTAssertEqual(result.timeline, ["model-check", "receipt", "transport"])
+    }
+
+    func testAListOnlyAtTheRootStillRefusesACloudModelBehindAPath() async throws {
+        let remote = #"{"models":[{"name":"notes:latest","remote_host":"https://ollama.com:443"}]}"#
+        let endpoint = "http://localhost:8080/openai/v1"
+        let refused = try await askCustomPort(
+            model: "notes", endpoint: endpoint, modelListStatus: 404, rootList: (200, remote))
+        XCTAssertEqual(refused.error as? DataEgressGatewayError, .cloudModel("notes"))
+        XCTAssertEqual(refused.timeline, ["model-check"])
+
+        // The root may be a web dashboard or lack the list, but it has to answer.
+        for root in [
+            (200, "\n<!doctype html>"), (200, #"{"error":"no"}"#), (301, ""), (404, ""), (405, ""), (501, "")
+        ] {
+            let result = try await askCustomPort(endpoint: endpoint, modelListStatus: 404, rootList: root)
+            XCTAssertNil(result.error, "\(root)")
+        }
+        for root in [
+            (200, ""), (200, #"{"models":[{"na"#), (200, #"{"models":null}"#), (200, #"{"models":[]}"#),
+            (401, ""), (403, ""), (408, ""), (429, ""), (500, ""), (503, "")
+        ] {
+            let result = try await askCustomPort(endpoint: endpoint, modelListStatus: 404, rootList: root)
+            XCTAssertEqual(
+                result.error as? DataEgressGatewayError, .unverifiedLocalModel("qwen-local"), "\(root)")
+            XCTAssertEqual(result.timeline, ["model-check"], "\(root)")
+        }
+        for code in [URLError.timedOut, .networkConnectionLost, .cancelled] {
+            let result = try await askCustomPort(
+                endpoint: endpoint, modelListStatus: 404, rootError: URLError(code))
+            XCTAssertEqual((result.error as? URLError)?.code, code)
+            XCTAssertEqual(result.timeline, ["model-check"], "\(code)")
+        }
+    }
+
+    private func askCustomPort(
+        model: String = "qwen-local",
+        endpoint: String = "http://localhost:11435/v1",
+        modelList: String = "",
+        modelListStatus: Int = 200,
+        modelListError: URLError? = nil,
+        rootList: (status: Int, body: String)? = nil,
+        rootError: URLError? = nil,
+        openAIList: String = #"{"data":[]}"#
+    ) async throws -> (error: (any Error)?, timeline: [String], lookup: URLRequest?) {
+        let state = ReceiptTransportState.shared
+        let session = receiptSession()
+        defer { session.invalidateAndCancel(); state.reset() }
+        let gateway = URLSessionDataEgressGateway(
+            session: session,
+            receiptRecorder: ReceiptRecorderProbe(state: state))
+        state.reset(
+            modelList: modelList, modelListStatus: modelListStatus, modelListError: modelListError,
+            rootList: rootList, rootError: rootError, openAIList: openAIList)
+        let (request, metadata) = try loopbackAskRequest(
+            model: model, endpoint: try XCTUnwrap(URL(string: endpoint)))
+        do {
+            _ = try await gateway.perform(request, metadata: metadata)
+            return (nil, state.snapshot().timeline, state.lastModelCheck())
+        } catch {
+            return (error, state.snapshot().timeline, state.lastModelCheck())
+        }
+    }
+
     func testACloudNameIsOnlyRefusedOnLoopback() async throws {
         let state = ReceiptTransportState.shared
         state.reset()
@@ -1056,8 +1221,14 @@ private final class ReceiptTransportState: @unchecked Sendable {
     private var error: Error?
     private var responseData = Data(#"{"ok":true}"#.utf8)
     private var responseHeaders = ["Content-Type": "application/json"]
-    private var modelList = ReceiptTransportState.emptyModelList
-    static let emptyModelList = #"{"models":[]}"#
+    private var modelList = ReceiptTransportState.localModelList
+    private var modelListStatus = 200
+    private var modelListError: URLError?
+    private var modelCheck: URLRequest?
+    private var rootList: (status: Int, body: String)?
+    private var rootError: URLError?
+    private var openAIList = ""
+    static let localModelList = #"{"models":[{"name":"qwen-local"}]}"#
 
     func reset(
         error: Error? = nil,
@@ -1065,10 +1236,21 @@ private final class ReceiptTransportState: @unchecked Sendable {
         responseHeaders: [String: String] = [
             "Content-Type": "application/json",
         ],
-        modelList: String = ReceiptTransportState.emptyModelList
+        modelList: String = ReceiptTransportState.localModelList,
+        modelListStatus: Int = 200,
+        modelListError: URLError? = nil,
+        rootList: (status: Int, body: String)? = nil,
+        rootError: URLError? = nil,
+        openAIList: String = ""
     ) {
         lock.lock()
         self.modelList = modelList
+        self.modelListStatus = modelListStatus
+        self.modelListError = modelListError
+        modelCheck = nil
+        self.rootList = rootList
+        self.rootError = rootError
+        self.openAIList = openAIList
         timeline = []
         requestCount = 0
         self.error = error
@@ -1084,13 +1266,20 @@ private final class ReceiptTransportState: @unchecked Sendable {
     }
 
     /// The content-free lookup that precedes a loopback request is not a transfer.
-    func answerModelCheck() -> Data {
+    func answerModelCheck(_ request: URLRequest) -> (data: Data, statusCode: Int, error: URLError?) {
         lock.lock()
+        defer { lock.unlock() }
+        // A timeline entry per request to send, not per lookup that it needs.
+        if request.url?.lastPathComponent == "models" { return (Data(openAIList.utf8), 200, nil) }
+        if rootList != nil || rootError != nil, request.url?.path == "/api/tags" {
+            return (Data((rootList?.body ?? "").utf8), rootList?.status ?? 200, rootError)
+        }
         timeline.append("model-check")
-        let list = Data(modelList.utf8)
-        lock.unlock()
-        return list
+        modelCheck = request
+        return (Data(modelList.utf8), modelListStatus, modelListError)
     }
+
+    func lastModelCheck() -> URLRequest? { lock.withLock { modelCheck } }
 
     func beginTransport() -> Error? {
         lock.lock()
@@ -1142,10 +1331,15 @@ private final class ReceiptURLProtocol: URLProtocol, @unchecked Sendable {
 
     override func startLoading() {
         let fixture: (data: Data, headers: [String: String])
-        if request.url?.path == "/api/tags" {
-            fixture = (
-                ReceiptTransportState.shared.answerModelCheck(),
-                ["Content-Type": "application/json"])
+        var statusCode = 200
+        if ["tags", "models"].contains(request.url?.lastPathComponent) {
+            let answer = ReceiptTransportState.shared.answerModelCheck(request)
+            if let error = answer.error {
+                client?.urlProtocol(self, didFailWithError: error)
+                return
+            }
+            fixture = (answer.data, ["Content-Type": "application/json"])
+            statusCode = answer.statusCode
         } else if let error = ReceiptTransportState.shared.beginTransport() {
             client?.urlProtocol(self, didFailWithError: error)
             return
@@ -1154,7 +1348,7 @@ private final class ReceiptURLProtocol: URLProtocol, @unchecked Sendable {
         }
         let response = HTTPURLResponse(
             url: request.url!,
-            statusCode: 200,
+            statusCode: statusCode,
             httpVersion: "HTTP/1.1",
             headerFields: fixture.headers)!
         client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)

@@ -649,8 +649,10 @@ content through `prioritize`. `MeetingDetailPlayerSlotLayout` likewise answers
 AppKit's zero-size `minSize()` probe without measuring `MeetingPlayerBar`'s
 nested `ViewThatFits`, `PlayerClock` isolates its 5 fps digits in an overlay over
 a duration-sized hidden placeholder, and `MeetingPlaybackSession.synchronize()`
-writes observed transport fields only on change so toolbar and player views are
-not invalidated at 5 fps while idle or playing. On a one-column page the same
+runs when a paused player reports a change, never on a timer, samples a playing
+one every 200 ms of wall time whatever its speed, and writes observed
+transport fields only on change, so toolbar and player views are not invalidated
+at 5 fps while idle or playing. On a one-column page the same
 cards fold under the line's text, on its edge. Because `MeetingDetailPageLayout`
 no longer passes a concrete height to the transcript, a long transcript renders
 all reading items in one `LazyVStack` instead of stacked lazy runs (which caused
@@ -2023,8 +2025,9 @@ and `presentRecording(for:)` reopens that window for a Record click.
 
 `MeetingAppDetector.catalog` is the one table of recognized apps: bundle ID,
 fallback display name and kind. Meeting-first apps (Zoom, Teams, Slack, Discord,
-Webex, FaceTime, Tuple, RingCentral, Dialpad, GoTo, 8x8 Work) and browsers are
-tapped whenever they run. Messaging-first apps (WhatsApp, Signal, both Telegram
+Webex, FaceTime, Tuple, RingCentral, Dialpad, GoTo, 8x8 Work) and browsers
+(Chrome, Safari, Arc, Dia, Edge, Brave, Firefox, Vivaldi, Opera, Comet) are
+tapped when they run at Start. Messaging-first apps (WhatsApp, Signal, both Telegram
 clients, Loom, Lark/Feishu, Gather) still raise the nudge, but the per-app
 system tap includes them only when one of their processes is running microphone
 input in the Core Audio snapshot taken at Start, that is, when they are already
@@ -2040,13 +2043,31 @@ processes join the tap during the recording (spec 01). Safari plays calls from
 `AudioProcessCatalog.owningBundleID` counts that process as Safari only when
 macOS holds `com.apple.Safari` responsible for it. That owner comes from
 `responsibility_get_pid_responsible_for_pid`, which is not public API: it is
-looked up at runtime, and without it the process stays out of the tap. When nothing qualifies, the recording falls back to
+looked up at runtime, and without it the process stays out of the tap. Dia is
+built on Arc's framework and its helpers report `company.thebrowser.browser.helper`,
+so the same owner lookup tells Dia from Arc; with any other owner, or none, they
+count as Arc.
+
+After Start, `MeetingAppDetector.updated` decides which apps join an active
+per-app tap: those that two polls in a row hear in a call. A meeting-first app
+counts while it records or plays, since a muted one may only play; one that
+merely opens never joins, so it does not rebuild a live tap. A browser or
+messaging app counts only while it records and plays together; a voice note or a
+voice search records without playing. An app that joined stays until Stop, even
+after its call ends: its later notifications, voice notes and media also reach
+"Them". **Capture all system audio** keeps an admitted messaging app only if it
+is recording or playing at that moment. `LiveTapSelection` holds that growing selection, and
+`RecordingTappedAppsModel` shows each new name in the stage and in the capture
+note, which returns if the user had dismissed it.
+
+At Start, Dia, Vivaldi, Opera and Comet qualify only once one of their processes
+is registered with Core Audio, because a per-app tap of an app with none fails
+to start. When nothing qualifies at Start, the recording falls back to
 the global tap, built with `ProcessTapSource(globalExcludingProcessIDs:)` so the
 chat apps left out, and every Core Audio process of theirs known at Start (idle
 helpers included), stay excluded. Running-app lookups compare bundle IDs
-case-insensitively. A messaging call that starts after Start is not added to
-that recording's tap (GAPS, "Chat calls that start mid-recording are not
-tapped"), and a chat helper spawned after Start is not in the global exclusion.
+case-insensitively. A global tap's exclusions stay as decided when it was built
+(GAPS, "A global tap keeps its chat exclusions").
 
 `PortavozCore.CalendarEventMatchPolicy` is the one calendar matcher for the
 nudge's title (`ActiveCallCalendarMatcher`) and for speaker-name candidates

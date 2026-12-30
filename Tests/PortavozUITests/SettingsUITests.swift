@@ -416,6 +416,7 @@ final class SettingsUITests: PortavozUITestCase {
             for token in ["date", "time", "seq", "weekday"] {
                 XCTAssertTrue(app.control(withIdentifier: "settings-title-token-\(token)").exists, token)
             }
+            XCTAssertTrue(app.control(withIdentifier: "settings-title-template").exists)
             XCTAssertTrue(app.buttons["settings-title-help"].exists)
             let dateToken = app.buttons["settings-title-token-date"]
             XCTAssertFalse(dateToken.label.contains("{date}"))
@@ -471,6 +472,15 @@ final class SettingsUITests: PortavozUITestCase {
         _ = try uiSnapshotElement("settings-sync-pause", type: .button, in: enabledSync)
         _ = try uiSnapshotElement("settings-sync-remove", type: .button, in: enabledSync)
         attachScreenshot(of: app, named: "band-6c-cloud-sync")
+
+        for (action, dialog) in [("seed", "include-existing"), ("remove", "remove-device")] {
+            app.buttons["settings-sync-\(action)"].click()
+            let cancel = app.buttons["settings-sync-\(dialog)-cancel"]
+            XCTAssertTrue(cancel.waitForExistenceFast(timeout: 5))
+            XCTAssertTrue(app.buttons["settings-sync-\(dialog)-confirm"].exists)
+            cancel.click()
+            XCTAssertTrue(cancel.waitForDisappearance(timeout: 5))
+        }
     }
 
     @MainActor
@@ -552,6 +562,7 @@ final class SettingsUITests: PortavozUITestCase {
         // "Add structure" opens the editor sheet and Tab traverses out of sections.
         let app = try XCUIApplication.portavoz(openSettings: true)
         app.launchArguments += XCUIApplication.appearanceArguments(dark: false)
+        app.launchArguments += ["-summaryEngine", "ollama"]
         app.launchPortavoz()
         defer { finishUITestApplication(app) }
 
@@ -559,6 +570,8 @@ final class SettingsUITests: PortavozUITestCase {
             "settings-category-intelligence",
             revealing: "settings-add-structure",
             in: app)
+        XCTAssertTrue(app.control(withIdentifier: "settings-ollama-detect").waitForExistenceFast(timeout: 5))
+        XCTAssertTrue(app.control(withIdentifier: "settings-apuntador-user-name").exists)
 
         let add = app.buttons["settings-add-structure"]
         XCTAssertTrue(
