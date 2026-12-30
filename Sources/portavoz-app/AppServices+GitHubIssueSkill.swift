@@ -143,8 +143,7 @@ extension AppServices {
             return AppGitHubIssueSkillPublisher(
                 repository: draft.repository,
                 secrets: secrets,
-                gateway: URLSessionDataEgressGateway(
-                    session: AppGitHubIssueNetworkPolicy.makeSession(),
+                gateway: AppIssueEgressGateway(
                     receiptRecorder: store,
                     makeEventID: { eventID }))
         }
@@ -170,6 +169,35 @@ enum AppGitHubIssueNetworkPolicy {
         configuration.requestCachePolicy = .reloadIgnoringLocalAndRemoteCacheData
         configuration.httpShouldSetCookies = false
         return URLSession(configuration: configuration)
+    }
+}
+
+/// Owns its session and ends it, because URLSession keeps every session alive
+/// until then. Sharing one instead would publish on a pooled connection that
+/// may have died, and an issue with an unknown outcome cannot be retried.
+final class AppIssueEgressGateway: DataEgressGateway {
+    private let session: URLSession
+    private let gateway: URLSessionDataEgressGateway
+
+    init(
+        session: URLSession = AppGitHubIssueNetworkPolicy.makeSession(),
+        receiptRecorder: any DataEgressEventRecorder,
+        makeEventID: @escaping @Sendable () -> DataEgressEventID = { DataEgressEventID() }
+    ) {
+        self.session = session
+        gateway = URLSessionDataEgressGateway(
+            session: session,
+            receiptRecorder: receiptRecorder,
+            makeEventID: makeEventID)
+    }
+
+    deinit { session.finishTasksAndInvalidate() }
+
+    func perform(
+        _ networkRequest: URLRequest,
+        metadata: DataEgressRequest
+    ) async throws -> DataEgressResponse {
+        try await gateway.perform(networkRequest, metadata: metadata)
     }
 }
 

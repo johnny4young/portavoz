@@ -266,6 +266,26 @@ final class RecordingSummaryTests: XCTestCase {
         XCTAssertNotNil(summary.errors[.microphone])
     }
 
+    func testOverlappingStopsShareOneCompleteSummary() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let source = FakeCaptureSource(channel: .microphone, stopError: FakeCaptureError.streamFailed, chunks: [
+            AudioChunk(channel: .microphone, samples: [0.25], sampleRate: 48_000, timestamp: 0)
+        ])
+        let session = RecordingSession(outputDirectory: root)
+        try await session.start(sources: [source])
+
+        async let first = session.stop()
+        async let second = session.stop()
+        for summary in await [first, second] {
+            XCTAssertEqual(summary.framesWritten[.microphone], 1)
+            XCTAssertNotNil(summary.files[.microphone])
+            XCTAssertNotNil(summary.errors[.microphone])
+            XCTAssertNotNil(summary.captureReport)
+        }
+        XCTAssertEqual(source.stopCount, 1)
+    }
+
     func testDriftRequiresBothChannels() {
         let micOnly = RecordingSession.Summary(
             files: [.microphone: URL(fileURLWithPath: "/tmp/microphone.wav")],

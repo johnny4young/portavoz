@@ -92,7 +92,6 @@ actor CLISemanticEmbeddingRuntime:
 /// Process-wide concrete platform/security dependencies for CLI product
 /// commands. Benchmark harnesses intentionally retain isolated construction.
 struct CLIPlatformDependencies {
-    let secretStorage: KeychainSecretStore
     let secrets: ManageSecrets
     let voiceprintStore: VoiceprintStore
     let voiceGallery: VoiceGallery
@@ -102,27 +101,9 @@ struct CLIPlatformDependencies {
 
     init() {
         let secretStorage = KeychainSecretStore()
-        self.secretStorage = secretStorage
         secrets = ManageSecrets(storage: secretStorage)
         voiceprintStore = VoiceprintStore(secrets: secretStorage)
         voiceGallery = VoiceGallery(secrets: secretStorage)
-    }
-
-    /// Keychain is authoritative when it contains a non-empty value. A
-    /// temporary Keychain failure or an absent value may still use the
-    /// command's explicit environment-variable fallback.
-    func credential(
-        for identifier: SecretIdentifier,
-        environmentVariable: String
-    ) async -> String? {
-        if let stored = try? await secrets.value(for: identifier),
-           !stored.isEmpty {
-            return stored
-        }
-        guard let fallback = ProcessInfo.processInfo.environment[environmentVariable],
-              !fallback.isEmpty
-        else { return nil }
-        return fallback
     }
 
     func transcribeAudio(modelsDirectory: String?) -> TranscribeAudioFile {

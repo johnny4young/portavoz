@@ -108,8 +108,9 @@ final class MeetingSyncModel {
         await send(.pause)
     }
 
+    /// Actions sent before `start()` wait for it, so resuming never races a user action.
     func send(_ action: Action) async {
-        guard !isBusy else {
+        guard didStart, !isBusy else {
             queuedActions.append(action)
             return
         }

@@ -595,11 +595,6 @@ extension RecordingController {
         liveSummaryWorkCoordinator?.cancel()
     }
 
-    private var isFailed: Bool {
-        if case .failed = phase { return true }
-        return false
-    }
-
     private func presentStartFailure(_ failure: StartRecordingFailure) {
         let message: String
         let recovery: RecordingFailureRecovery
@@ -726,7 +721,6 @@ extension RecordingController {
     }
 
     var translationNeedsDownload: Bool { translationState == .needsDownload }
-    var liveTranscriptDeferred: Bool { liveTranscriptState == .preparing }
 
     /// Closes the platform session before crossing the durable application
     /// boundary. This controller only maps typed results into presentation.

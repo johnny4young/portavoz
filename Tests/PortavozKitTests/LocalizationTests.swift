@@ -117,6 +117,12 @@ final class LocalizationTests: XCTestCase {
             #"\.(?:navigationTitle|alert|confirmationDialog|help)\(\s*\"([^\"\\]+)\""#,
             #"L10n\.(?:text|format)\(\s*\"([^\"\\]+)\""#
         ].map { try NSRegularExpression(pattern: $0) }
+        // Wrapped prose, inline in `Text` or returned by a `LocalizedStringKey` property.
+        let multilineProseRegex = try NSRegularExpression(
+            pattern: #"(?:Text\(|return)\s*\"\"\"\n([\s\S]*?)\n[ \t]*\"\"\""#)
+        // A `??` fallback makes the argument a `String`, which SwiftUI shows verbatim.
+        let verbatimFallbackRegex = try NSRegularExpression(
+            pattern: #"(?:Text|Label|Button)\([^()\"\n]*\?\?\s*\"[A-Z][a-z][^\"]*\""#)
         // Example values and glyphs read the same in every language.
         let untranslatable = Set(["https://api.openai.com/v1", "owner/name"])
 
@@ -131,6 +137,20 @@ final class LocalizationTests: XCTestCase {
                     guard literal.contains(where: \.isLetter), !untranslatable.contains(literal) else { continue }
                     XCTAssertTrue(keys.contains(literal), "Sources/portavoz-app/\(file): '\(literal)' is not in Localizable.xcstrings")
                 }
+            }
+            XCTAssertNil(
+                verbatimFallbackRegex.firstMatch(in: source, range: NSRange(source.startIndex..., in: source)),
+                "Sources/portavoz-app/\(file): wrap the `??` fallback in L10n.text")
+            for match in multilineProseRegex.matches(in: source, range: NSRange(source.startIndex..., in: source)) {
+                guard let range = Range(match.range(at: 1), in: source) else { continue }
+                let raw = String(source[range])
+                guard !raw.contains(#"\("#) else { continue }
+                let unfolded = raw
+                    .replacingOccurrences(of: #"\\\n[ \t]*"#, with: "", options: .regularExpression)
+                    .trimmingCharacters(in: .whitespacesAndNewlines)
+                // A real line break means a Markdown fixture, not wrapped prose.
+                guard !unfolded.contains("\n"), unfolded.contains(where: \.isLetter) else { continue }
+                XCTAssertTrue(keys.contains(unfolded), "Sources/portavoz-app/\(file): '\(unfolded)' is not in Localizable.xcstrings")
             }
         }
     }

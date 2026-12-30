@@ -554,7 +554,7 @@ opening the default library (D556). Explicit disposable validation uses
 database identity of an ordinary manual Dev launch. It does not retroactively
 prove an earlier library unchanged or qualify concurrent production owners.
 
-### Source-size and lexical reuse boundaries
+### Source-size boundaries
 
 The 2,400-line test-file check is a file readability limit, not a limit on an
 extension-split test class and not evidence of independent behavior coverage.
@@ -564,17 +564,6 @@ behavioral spelling ratchets should migrate to reachable integration/UI tests
 when their behavior is changed, rather than an arbitrary aggregate class cap.
 The objective count-delta ratchet has been replaced by a real coalesced-arrival
 journey; this does not claim the rest of the suite has been migrated.
-
-`CompanionCardAdmission.tokens(in:)` in PortavozCore and
-`SummaryEvidenceAdmission.normalizedTokens(in:)` in IntelligenceKit still repeat
-the same case/diacritic folding and alphanumeric split. Both are private to
-separate admission concerns. There is no public equivalent to call without
-changing that boundary: `PersonAliasNormalizer.normalize` also validates a
-bounded person label and performs width folding, so it is not interchangeable
-with transcript tokenization. A shared lexical primitive must preserve both
-callers' behavior; their different stop-word lists and minimum-token rules
-must remain separate policies. This review did not consolidate those policies
-or claim a tokenization benchmark improvement.
 
 ### Shared-desktop UI qualification remains conditional
 

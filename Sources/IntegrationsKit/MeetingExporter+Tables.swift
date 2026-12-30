@@ -204,13 +204,6 @@ extension MeetingExporter {
             self.cursorY = printable.maxY
         }
 
-        mutating func ensurePageOpen() {
-            guard !pageOpen else { return }
-            context.beginPDFPage(nil)
-            pageOpen = true
-            cursorY = printable.maxY
-        }
-
         mutating func startNewPage() {
             if pageOpen {
                 context.endPDFPage()

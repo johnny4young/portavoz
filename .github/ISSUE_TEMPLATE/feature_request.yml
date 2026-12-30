@@ -35,12 +35,15 @@ body:
       options:
         - Capture (mic / system audio)
         - Transcription (live / refine)
+        - Live translation
         - Diarization (who-said-what)
         - Summaries / Intelligence
-        - Companion (live questions)
+        - Apuntador (live companion)
+        - Commitments / Radar
         - App UI
         - CLI / automation
         - Integrations (GitHub / Linear / MCP / Shortcuts)
+        - Export / Backup / Sync
         - iOS / iPadOS
         - Other
     validations:

@@ -132,29 +132,9 @@ final class ActiveCallNudgeController {
             },
             onDismiss: { [weak self] in self?.dismiss(at: Date()) })
 
-        let panel = ActiveCallBannerPanel(
-            contentRect: NSRect(x: 0, y: 0, width: 420, height: 68),
-            styleMask: [.borderless, .nonactivatingPanel],
-            backing: .buffered,
-            defer: false)
-        panel.level = UITestWindowPlacement.floatingPanelLevel()
-        panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
-        panel.isMovableByWindowBackground = true
-        panel.backgroundColor = .clear
-        panel.isOpaque = false
-        panel.hasShadow = true
-        panel.sharingType = .none
-        panel.contentView = NSHostingView(
-            rootView: AnyView(
-                content
-                    .portavozLocalized()
-                    .portavozSurfaceAppearance()
-                    .tint(PVDesign.controlTint)))
-        if let screen = NSScreen.main {
-            let frame = screen.visibleFrame
-            panel.setFrameOrigin(NSPoint(x: frame.maxX - 436, y: frame.maxY - 84))
-        }
-        panel.orderFrontRegardless()
+        let panel = FloatingNudgePanel.present(
+            size: NSSize(width: 420, height: 68),
+            content: content)
         self.panel = panel
         armAutoDismiss(for: panel)
     }
@@ -181,10 +161,6 @@ final class ActiveCallNudgeController {
         panel = nil
         shownNudge = nil
     }
-}
-
-private final class ActiveCallBannerPanel: NSPanel {
-    override var canBecomeKey: Bool { true }
 }
 
 struct ActiveCallBannerView: View {

@@ -145,7 +145,7 @@ final class AudioStorageMaintenanceModel {
                 result = nil
             } catch {
                 Self.logger.error(
-                    "Audio storage maintenance sweep failed: \(error.localizedDescription, privacy: .public)")
+                    "Audio storage maintenance sweep failed: \(error.localizedDescription, privacy: .private)")
                 result = nil
             }
             self.finishSweep(result: result)

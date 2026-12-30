@@ -100,6 +100,29 @@ if [[ ! "$BUILD_RELEASE_DATE" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[
   exit 64
 fi
 
+# Ad-hoc by default; export PORTAVOZ_SIGN_IDENTITY for a real signature. With a
+# provisioning profile it has to be the certificate's SHA-1.
+SIGN_ID="${PORTAVOZ_SIGN_IDENTITY:--}"
+PROVISIONING_PROFILE="${PORTAVOZ_PROVISIONING_PROFILE:-}"
+REQUIRE_CLOUDKIT_PROFILE="${PORTAVOZ_REQUIRE_CLOUDKIT_PROFILE:-0}"
+if [[ -n "${PORTAVOZ_NOTARY_PROFILE:-}" ]]; then
+  REQUIRE_CLOUDKIT_PROFILE=1
+fi
+if [[ -n "$PROVISIONING_PROFILE" ]]; then
+  if [[ "$SIGN_ID" == "-" ]]; then
+    echo "PORTAVOZ_PROVISIONING_PROFILE requires a real signing identity." >&2
+    exit 64
+  fi
+  if [[ ! -f "$PROVISIONING_PROFILE" ]]; then
+    echo "provisioning profile not found: $PROVISIONING_PROFILE" >&2
+    exit 66
+  fi
+  node scripts/verify_signing_identity.mjs "$SIGN_ID" "$PROVISIONING_PROFILE"
+elif [[ "$REQUIRE_CLOUDKIT_PROFILE" == "1" ]]; then
+  echo "A public CloudKit build requires PORTAVOZ_PROVISIONING_PROFILE." >&2
+  exit 64
+fi
+
 # A release must ship the MLX metallib (see below); resolving it first fails a
 # host without the Metal Toolchain in seconds instead of after the full build.
 MLX_BUNDLE=""
@@ -130,15 +153,6 @@ swift build --product portavoz-app "${SWIFT_BUILD_FLAGS[@]}"
 BIN_DIR="$(swift build --show-bin-path "${SWIFT_BUILD_FLAGS[@]}")"
 BIN="$BIN_DIR/portavoz-app"
 
-# Ad-hoc by default; export PORTAVOZ_SIGN_IDENTITY="Developer ID Application: …"
-# for a real distribution signature.
-SIGN_ID="${PORTAVOZ_SIGN_IDENTITY:--}"
-PROVISIONING_PROFILE="${PORTAVOZ_PROVISIONING_PROFILE:-}"
-REQUIRE_CLOUDKIT_PROFILE="${PORTAVOZ_REQUIRE_CLOUDKIT_PROFILE:-0}"
-if [[ -n "${PORTAVOZ_NOTARY_PROFILE:-}" ]]; then
-  REQUIRE_CLOUDKIT_PROFILE=1
-fi
-
 APP=dist/Portavoz.app
 rm -rf "$APP" "$APP.dSYM"
 rm -f dist/.portavoz-sign-entitlements
@@ -150,14 +164,6 @@ mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources" "$APP/Contents/Framewor
 # with the unrestricted entitlements and stay local-only.
 SIGN_ENTITLEMENTS=packaging/portavoz-local.entitlements
 if [[ -n "$PROVISIONING_PROFILE" ]]; then
-  if [[ "$SIGN_ID" == "-" ]]; then
-    echo "PORTAVOZ_PROVISIONING_PROFILE requires a real signing identity." >&2
-    exit 64
-  fi
-  if [[ ! -f "$PROVISIONING_PROFILE" ]]; then
-    echo "provisioning profile not found: $PROVISIONING_PROFILE" >&2
-    exit 66
-  fi
   cp "$PROVISIONING_PROFILE" "$APP/Contents/embedded.provisionprofile"
   security cms -D -i "$PROVISIONING_PROFILE" > "$PROFILE_PLIST"
   node scripts/materialize-cloudkit-entitlements.mjs \
@@ -167,9 +173,6 @@ if [[ -n "$PROVISIONING_PROFILE" ]]; then
     app.portavoz.mac
   rm -f "$PROFILE_PLIST"
   SIGN_ENTITLEMENTS=dist/.portavoz-production.entitlements
-elif [[ "$REQUIRE_CLOUDKIT_PROFILE" == "1" ]]; then
-  echo "A public CloudKit build requires PORTAVOZ_PROVISIONING_PROFILE." >&2
-  exit 64
 elif [[ "$SIGN_ID" != "-" ]]; then
   echo "warning: no CloudKit provisioning profile; signing a local-only developer app." >&2
 fi

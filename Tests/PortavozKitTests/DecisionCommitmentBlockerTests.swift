@@ -246,6 +246,52 @@ final class DecisionCommitmentBlockerStorageTests: XCTestCase {
         XCTAssertTrue(unchanged.events.isEmpty)
     }
 
+    /// Database triggers also reject bad evidence, so storage tests that only
+    /// expect a throw cannot tell whether this shared guard still works.
+    func testSharedEvidenceGuardAcceptsOnlyCurrentUncorrectedSegments() async throws {
+        let fixture = try await seededFixture()
+        let meetingID = fixture.meeting.id
+        let revision = fixture.meeting.transcriptRevision
+        let ids = fixture.segments.map(\.id)
+        func isValid(
+            _ segmentIDs: [UUID], revision: Int, meetingID: MeetingID
+        ) async throws -> Bool {
+            try await fixture.store.database.read { database in
+                try MeetingStore.hasValidAcceptedSegmentEvidence(
+                    meetingID: meetingID,
+                    sourceTranscriptRevision: revision,
+                    segmentIDs: segmentIDs,
+                    in: database)
+            }
+        }
+
+        let current = try await isValid(ids, revision: revision, meetingID: meetingID)
+        XCTAssertTrue(current)
+        let rejected: [(String, [UUID], Int, MeetingID)] = [
+            ("stale revision", [ids[0]], revision + 1, meetingID),
+            ("empty", [], revision, meetingID),
+            ("duplicate", [ids[0], ids[0]], revision, meetingID),
+            ("missing segment", [ids[0], UUID()], revision, meetingID),
+            ("missing meeting", [ids[0]], revision, MeetingID())
+        ]
+        for (name, segmentIDs, revision, meetingID) in rejected {
+            let valid = try await isValid(segmentIDs, revision: revision, meetingID: meetingID)
+            XCTAssertFalse(valid, name)
+        }
+
+        _ = try await fixture.store.appendTranscriptCorrection(TranscriptCorrectionEvent(
+            meetingID: meetingID,
+            baseTranscriptRevision: revision,
+            targetSegmentIDs: [ids[0]],
+            kind: .replaceText(text: "The launch remains blocked.", language: "en"),
+            sourceDeviceID: UUID(),
+            createdAt: Self.baseDate.addingTimeInterval(20)))
+        let corrected = try await isValid([ids[0]], revision: revision, meetingID: meetingID)
+        XCTAssertFalse(corrected)
+        let untouched = try await isValid([ids[1]], revision: revision, meetingID: meetingID)
+        XCTAssertTrue(untouched)
+    }
+
     func testReopenAndActiveServingRequireLiveConfirmedEndpoints() async throws {
         let fixture = try await seededFixture()
         let blockerID = DecisionCommitmentBlockerID()

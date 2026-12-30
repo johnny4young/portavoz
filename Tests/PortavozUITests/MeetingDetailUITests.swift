@@ -2139,7 +2139,10 @@ final class MeetingDetailUITests: PortavozUITestCase {
         XCTAssertTrue(
             app.control(withIdentifier: "mirror-card").waitForExistenceFast(timeout: 10),
             "an opted-in fresh qualifying meeting must show its factual mirror")
-        attachScreenshot(of: app, named: "meeting-detail-post-meeting-mirror")
+        for identifier in ["mirror-card-close", "mirror-card-see-trend", "mirror-card-turn-off"] {
+            XCTAssertTrue(app.control(withIdentifier: identifier).exists, identifier)
+        }
+        attachScreenshot(of: app, named: "pr-meeting-detail-post-meeting-mirror")
     }
 
     @MainActor
