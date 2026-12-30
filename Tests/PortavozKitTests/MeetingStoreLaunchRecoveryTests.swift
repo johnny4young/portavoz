@@ -118,6 +118,28 @@ final class MeetingStoreLaunchRecoveryTests: XCTestCase {
         }
     }
 
+    func testRecoveryCopyReadsALibraryWithoutWALFiles() async throws {
+        let workspace = try temporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: workspace) }
+        let sourceURL = workspace.appendingPathComponent("restored.sqlite")
+        let destinationRoot = try temporaryDirectory(in: workspace, name: "exports")
+        let meeting = Meeting(title: "Restored", startedAt: Date(timeIntervalSince1970: 1_790_000_200))
+        let source = try MeetingStore(databaseURL: sourceURL)
+        try await source.save(meeting)
+        try source.database.close()
+        for suffix in ["-wal", "-shm"] {
+            try FileManager.default.removeItem(atPath: sourceURL.path + suffix)
+        }
+        let sourceBefore = try sourceArtifacts(at: sourceURL)
+
+        let copy = try await MeetingStore.makeReadOnlyRecoveryCopy(of: sourceURL, in: destinationRoot)
+
+        XCTAssertEqual(try sourceArtifacts(at: sourceURL), sourceBefore)
+        let recovered = try MeetingStore(databaseURL: copy.appendingPathComponent("portavoz.sqlite"))
+        let meetings = try await recovered.meetings()
+        XCTAssertEqual(meetings.map(\.id), [meeting.id])
+    }
+
     private func temporaryDirectory(
         in root: URL = FileManager.default.temporaryDirectory,
         name: String = "PortavozLaunchRecovery-\(UUID().uuidString)"

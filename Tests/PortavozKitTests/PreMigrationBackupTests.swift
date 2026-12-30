@@ -238,6 +238,32 @@ final class PreMigrationBackupTests: XCTestCase {
             try names(), copies.union([try XCTUnwrap(next.createdPreMigrationBackup).lastPathComponent]))
     }
 
+    /// What only the lost `-wal` held may survive in a copy, so that copy never counts as replaced.
+    func testALibraryThatLostItsWALKeepsTheCopiesOfWhatItNoLongerKnows() async throws {
+        let store = try MeetingStore(databaseURL: databaseURL)
+        let saved = Meeting(title: "Saved", startedAt: Date())
+        try await store.save(saved)
+        try await store.database.writeWithoutTransaction { _ = try $0.checkpoint(.truncate) }
+        let lost = MeetingID()
+        let redundant = try file(name(id: "AAAAAAAA"), age: 20 * day, holding: [saved.id])
+        let onlyCopy = try file(name(id: "BBBBBBBB"), age: 20 * day, holding: [saved.id, lost])
+        for suffix in ["-wal", "-shm"] { try FileManager.default.removeItem(atPath: databaseURL.path + suffix) }
+
+        XCTAssertThrowsError(try migrate()) { error in
+            XCTAssertEqual(error as? MeetingStoreOpenError, .needsReopen(isAppLibrary: false))
+        }
+        XCTAssertEqual(try names(), [redundant, onlyCopy], "a refused open neither copies nor deletes")
+
+        try store.database.close()
+        let reopened = try migrate()
+        let own = try XCTUnwrap(reopened.createdPreMigrationBackup).lastPathComponent
+        let health = await reopened.checkLibraryHealth()
+        XCTAssertEqual(health, .sound)
+        let expired = await reopened.deleteExpiredPreMigrationBackups()
+        XCTAssertEqual(expired, .finished)
+        XCTAssertEqual(try names(), [onlyCopy, own])
+    }
+
     func testCopiesOfPurgedMeetingsStillExpireFromAnEmptiedLibrary() async throws {
         let store = try MeetingStore(databaseURL: databaseURL)
         let meeting = Meeting(title: "Purged", startedAt: Date())

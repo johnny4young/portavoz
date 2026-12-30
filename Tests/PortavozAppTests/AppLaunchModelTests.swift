@@ -1,4 +1,6 @@
 import Foundation
+import PortavozCore
+import StorageKit
 import XCTest
 
 @testable import portavoz_app
@@ -147,6 +149,39 @@ final class AppLaunchModelTests: XCTestCase {
             return XCTFail("Expected async store open to publish .ready")
         }
         XCTAssertTrue(PortavozAppDelegate.services === services)
+    }
+
+    func testLaunchEmptiesTheWALThatACrashLeftAndKeepsItsCommits() async throws {
+        let workspace = try temporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: workspace) }
+        let runningURL = workspace.appendingPathComponent("running.sqlite")
+        let databaseURL = workspace.appendingPathComponent("crashed.sqlite")
+        let replacedTitle = "sentinel-replaced-title-vbn31"
+        let meeting = Meeting(title: replacedTitle, startedAt: Date())
+        let running = try MeetingStore(databaseURL: runningURL)
+        try await running.save(meeting)
+        try await running.renameMeeting(meeting.id, title: "Kept title")
+        for suffix in ["", "-wal"] {
+            try FileManager.default.copyItem(
+                atPath: runningURL.path + suffix, toPath: databaseURL.path + suffix)
+        }
+        let walURL = URL(fileURLWithPath: databaseURL.path + "-wal")
+        func walHoldsReplacedTitle() throws -> Bool {
+            try Data(contentsOf: walURL).range(of: Data(replacedTitle.utf8)) != nil
+        }
+        XCTAssertTrue(try walHoldsReplacedTitle())
+
+        let model = AppLaunchModel(
+            arguments: ["Portavoz", "-use-temp-store"],
+            environment: ["PORTAVOZ_UI_TEST_DATABASE_PATH": databaseURL.path])
+
+        let deadline = ContinuousClock.now + .seconds(5)
+        while try walHoldsReplacedTitle(), ContinuousClock.now < deadline {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        XCTAssertFalse(try walHoldsReplacedTitle())
+        let meetings = try await XCTUnwrap(model.services).store.meetings()
+        XCTAssertEqual(meetings.map(\.title), ["Kept title"])
     }
 
     private func temporaryDirectory() throws -> URL {
