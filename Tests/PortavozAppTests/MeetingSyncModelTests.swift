@@ -142,6 +142,24 @@ final class MeetingSyncModelTests: XCTestCase {
         XCTAssertTrue(gate.settledSurfaces.isEmpty)
     }
 
+    func testAnActionSentBeforeStartRunsAfterResuming() async throws {
+        let client = TestMeetingSyncModelClient()
+        client.suspendEnable = true
+        let model = MeetingSyncModel(client: client)
+
+        let enable = Task { await model.send(.enable) }
+        for _ in 0..<10 { await Task.yield() }
+        let start = Task { await model.start() }
+        try await waitUntil { client.enableContinuation != nil }
+        client.resumeEnable()
+        await enable.value
+        await start.value
+
+        XCTAssertEqual(client.resumeCount, 1)
+        XCTAssertEqual(client.enableCount, 1)
+        XCTAssertTrue(model.status.isEnabled)
+    }
+
     func testPauseDisarmsObserversWithoutDeletingLocalPolicyState() async {
         let client = TestMeetingSyncModelClient()
         let model = MeetingSyncModel(client: client)

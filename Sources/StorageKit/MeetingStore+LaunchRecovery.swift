@@ -196,12 +196,7 @@ extension MeetingStore {
         let name = "portavoz-v\(paddedVersion)-\(stamp)-\(UUID().uuidString.prefix(8)).sqlite"
         let stageURL = backupRoot.appendingPathComponent(".\(name).partial")
         let finalURL = backupRoot.appendingPathComponent(name)
-        defer {
-            // SQLite keeps `-wal` and `-shm` after the last close on Apple platforms.
-            for suffix in ["", "-wal", "-shm", "-journal"] {
-                try? manager.removeItem(atPath: stageURL.path + suffix)
-            }
-        }
+        defer { removeStageAndSidecars(at: stageURL) }
 
         guard manager.createFile(
             atPath: stageURL.path,
@@ -236,6 +231,13 @@ extension MeetingStore {
         try manager.moveItem(at: stageURL, to: finalURL)
         try manager.setAttributes([.posixPermissions: 0o600], ofItemAtPath: finalURL.path)
         return finalURL
+    }
+
+    /// SQLite keeps `-wal` and `-shm` after the last close on Apple platforms.
+    private static func removeStageAndSidecars(at url: URL) {
+        for suffix in ["", "-wal", "-shm", "-journal"] {
+            try? FileManager.default.removeItem(atPath: url.path + suffix)
+        }
     }
 
     private static func fileSizeBytes(at url: URL, manager: FileManager) -> UInt64 {

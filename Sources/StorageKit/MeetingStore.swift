@@ -489,20 +489,29 @@ public final class MeetingStore: Sendable {
     public func save(_ segments: [TranscriptSegment]) async throws {
         try await database.write { db in
             let now = Date()
-            for segment in segments {
-                let existing = try SegmentRecord.fetchOne(db, key: segment.id.uuidString)
-                var record = SegmentRecord(
-                    segment, createdAt: existing?.createdAt ?? now, updatedAt: now)
-                record.deletedAt = existing?.deletedAt
-                record.generationRunID = existing?.generationRunID
-                // Text unchanged → the stored embedding stays valid.
-                if existing?.text == segment.text {
-                    record.embedding = existing?.embedding
-                    record.embeddingFingerprint = existing?.embeddingFingerprint
+            for start in stride(from: 0, to: segments.count, by: 500) {
+                let chunk = segments[start..<min(start + 500, segments.count)]
+                var stored: [String: SegmentRecord] = [:]
+                for record in try SegmentRecord.fetchAll(db, keys: chunk.map(\.id.uuidString)) {
+                    stored[record.id] = record
                 }
-                try record.save(db)
-                try Self.syncSegmentWordsOnDirectSave(
-                    segment, saved: record, existing: existing, in: db)
+                for segment in chunk {
+                    let existing = stored[segment.id.uuidString]
+                    var record = SegmentRecord(
+                        segment, createdAt: existing?.createdAt ?? now, updatedAt: now)
+                    record.deletedAt = existing?.deletedAt
+                    record.generationRunID = existing?.generationRunID
+                    // Text unchanged → the stored embedding stays valid.
+                    if existing?.text == segment.text {
+                        record.embedding = existing?.embedding
+                        record.embeddingFingerprint = existing?.embeddingFingerprint
+                    }
+                    try record.save(db)
+                    try Self.syncSegmentWordsOnDirectSave(
+                        segment, saved: record, existing: existing, in: db)
+                    // A repeated ID in one call updates the row just written.
+                    stored[record.id] = record
+                }
             }
         }
     }
