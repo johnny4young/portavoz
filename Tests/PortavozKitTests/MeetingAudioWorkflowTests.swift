@@ -56,6 +56,45 @@ final class MeetingAudioWorkflowTests: XCTestCase {
         playback.session.invalidate()
     }
 
+    func testPlaybackClampsSeeksDropsStaleClipMarksAndStaysStoppedOnceInvalidated() async throws {
+        let fixture = try MeetingAudioWorkflowFixture()
+        defer { fixture.remove() }
+        let prepared = try await PrepareMeetingPlayback(
+            resolver: fixture.resolver, compressionAdmission: AllowAudioCompression()).execute(
+                PrepareMeetingPlaybackRequest(relativeAudioDirectory: "Audio/meeting", segments: []))
+        let session = try XCTUnwrap(prepared).session
+
+        session.seek(to: -5)
+        XCTAssertEqual(session.currentTime, 0)
+        session.seek(to: 99)
+        XCTAssertEqual(session.currentTime, session.duration)
+
+        session.seek(to: 0.4)
+        session.markClipStart()
+        session.seek(to: 0.6)
+        session.markClipEnd()
+        session.seek(to: 0.8)
+        session.markClipStart()
+        session.seek(to: 0.2)
+        session.markClipStart()
+        XCTAssertNil(session.clipRange, "a start past the end drops that end")
+        session.seek(to: 0.1)
+        session.markClipEnd()
+        session.seek(to: 0.6)
+        session.markClipEnd()
+        XCTAssertNil(session.clipRange, "an end before the start drops that start")
+
+        session.seek(to: 0.3)
+        session.markClipStart()
+        XCTAssertEqual(session.clipRange, 0.3...0.6)
+        session.clearClip()
+        XCTAssertNil(session.clipRange)
+
+        session.invalidate()
+        session.play()
+        XCTAssertFalse(session.isPlaying)
+    }
+
     func testMicOnlyPlaybackNeverOffersChannelAttenuation() async throws {
         let fixture = try MeetingAudioWorkflowFixture()
         defer { fixture.remove() }

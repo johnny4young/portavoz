@@ -6,7 +6,6 @@ import TranscriptionKit
 
 extension RecordingController {
     var translationNeedsDownload: Bool { translationState == .needsDownload }
-    var liveTranscriptDeferred: Bool { liveTranscriptState == .preparing }
 
     func receiveLiveCaption(_ segment: TranscriptSegment) {
         meetingID = segment.meetingID

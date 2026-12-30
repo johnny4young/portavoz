@@ -852,7 +852,7 @@ final class ArchitectureAppCompositionTests: ArchitectureDependencyTestCase {
         XCTAssertFalse(view.contains("let bundle = MeetingBundle("))
         XCTAssertFalse(view.contains("MeetingBundle.AudioAttachment"))
         XCTAssertFalse(view.contains("Data(contentsOf:"))
-        XCTAssertTrue(adapter.contains("exportMeetingBundleUseCase.execute"))
+        XCTAssertTrue(adapter.contains("exportMeetingBundleUseCase.exportArchive"))
         XCTAssertTrue(adapter.contains("MeetingBundle("))
         XCTAssertTrue(adapter.contains("Task.detached(priority: .utility)"))
         XCTAssertFalse(adapter.contains("store.contextItems(for:"))

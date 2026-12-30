@@ -203,7 +203,7 @@ private enum ScaleBenchmark {
         #else
         let buildConfiguration = "release"
         #endif
-        return try await withTemporaryDirectory(prefix: "portavoz-bench-scale") { root in
+        return try await CLISupport.withTemporaryDirectory(prefix: "portavoz-bench-scale") { root in
             let library = try await libraryMatrix(root: root, options: options)
             let meetings = try await longMeetingMatrix(
                 root: root,
@@ -216,7 +216,7 @@ private enum ScaleBenchmark {
                 buildConfiguration: buildConfiguration,
                 host: .init(
                     operatingSystem: ProcessInfo.processInfo.operatingSystemVersionString,
-                    architecture: ProcessInfo.processInfo.machineArchitecture,
+                    architecture: ProcessInfo.processInfo.cliMachineArchitecture,
                     processorCount: ProcessInfo.processInfo.processorCount,
                     physicalMemoryBytes: ProcessInfo.processInfo.physicalMemory),
                 configuration: .init(
@@ -448,27 +448,4 @@ private func milliseconds(since start: ContinuousClock.Instant) -> Double {
     let components = duration.components
     return Double(components.seconds) * 1_000
         + Double(components.attoseconds) / 1_000_000_000_000_000
-}
-
-private func withTemporaryDirectory<Value>(
-    prefix: String,
-    operation: (URL) async throws -> Value
-) async throws -> Value {
-    let directory = FileManager.default.temporaryDirectory
-        .appendingPathComponent("\(prefix)-\(UUID().uuidString)", isDirectory: true)
-    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-    defer { try? FileManager.default.removeItem(at: directory) }
-    return try await operation(directory)
-}
-
-private extension ProcessInfo {
-    var machineArchitecture: String {
-        var system = utsname()
-        uname(&system)
-        return withUnsafePointer(to: &system.machine) { pointer in
-            pointer.withMemoryRebound(to: CChar.self, capacity: 1) {
-                String(cString: $0)
-            }
-        }
-    }
 }

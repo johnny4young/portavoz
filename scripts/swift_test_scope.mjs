@@ -54,7 +54,7 @@ export const RUNS_THE_SUITE = new Set([
 // strip it before testing whether a source locates the checkout.
 export const ASSERTION_FILE_PATH_PARAM = /\bfile:\s*StaticString\s*=\s*#filePath\s*,\s*line:\s*UInt\s*=\s*#line\b/g;
 // A source that locates the checkout can read any tracked file.
-export const READS_CHECKOUT = /#filePath|\brepoRoot\b|\brepositoryRoot\b/;
+export const READS_CHECKOUT = /#filePath|\brepoRoot\b|\brepositoryRoot\b|\bArchitectureDependencyTestCase\b/;
 export const DECLARATION = /^\s*(?:@\w+\s+)*(?:final\s+)?(?:class|struct|extension)\s+(\w+)\b/gm;
 export const MODULE = 'Portavoz(Kit|App)Tests';
 
