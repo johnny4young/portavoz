@@ -826,9 +826,27 @@ final class DataEgressGatewayTests: XCTestCase {
         XCTAssertEqual(refused.error as? DataEgressGatewayError, .cloudModel("notes"))
         XCTAssertEqual(refused.timeline, ["model-check"])
 
-        for root in [(200, "<!doctype html>"), (404, ""), (500, ""), (0, "")] {
+        // The root may be a web dashboard or lack the list, but it has to answer.
+        for root in [
+            (200, "\n<!doctype html>"), (200, #"{"error":"no"}"#), (301, ""), (404, ""), (405, ""), (501, "")
+        ] {
             let result = try await askCustomPort(endpoint: endpoint, modelListStatus: 404, rootList: root)
             XCTAssertNil(result.error, "\(root)")
+        }
+        for root in [
+            (200, ""), (200, #"{"models":[{"na"#), (200, #"{"models":null}"#), (200, #"{"models":[]}"#),
+            (401, ""), (403, ""), (408, ""), (429, ""), (500, ""), (503, "")
+        ] {
+            let result = try await askCustomPort(endpoint: endpoint, modelListStatus: 404, rootList: root)
+            XCTAssertEqual(
+                result.error as? DataEgressGatewayError, .unverifiedLocalModel("qwen-local"), "\(root)")
+            XCTAssertEqual(result.timeline, ["model-check"], "\(root)")
+        }
+        for code in [URLError.timedOut, .networkConnectionLost, .cancelled] {
+            let result = try await askCustomPort(
+                endpoint: endpoint, modelListStatus: 404, rootError: URLError(code))
+            XCTAssertEqual((result.error as? URLError)?.code, code)
+            XCTAssertEqual(result.timeline, ["model-check"], "\(code)")
         }
     }
 
@@ -839,6 +857,7 @@ final class DataEgressGatewayTests: XCTestCase {
         modelListStatus: Int = 200,
         modelListError: URLError? = nil,
         rootList: (status: Int, body: String)? = nil,
+        rootError: URLError? = nil,
         openAIList: String = #"{"data":[]}"#
     ) async throws -> (error: (any Error)?, timeline: [String], lookup: URLRequest?) {
         let state = ReceiptTransportState.shared
@@ -849,7 +868,7 @@ final class DataEgressGatewayTests: XCTestCase {
             receiptRecorder: ReceiptRecorderProbe(state: state))
         state.reset(
             modelList: modelList, modelListStatus: modelListStatus, modelListError: modelListError,
-            rootList: rootList, openAIList: openAIList)
+            rootList: rootList, rootError: rootError, openAIList: openAIList)
         let (request, metadata) = try loopbackAskRequest(
             model: model, endpoint: try XCTUnwrap(URL(string: endpoint)))
         do {
@@ -1181,6 +1200,7 @@ private final class ReceiptTransportState: @unchecked Sendable {
     private var modelListError: URLError?
     private var modelCheck: URLRequest?
     private var rootList: (status: Int, body: String)?
+    private var rootError: URLError?
     private var openAIList = ""
     static let localModelList = #"{"models":[{"name":"qwen-local"}]}"#
 
@@ -1194,6 +1214,7 @@ private final class ReceiptTransportState: @unchecked Sendable {
         modelListStatus: Int = 200,
         modelListError: URLError? = nil,
         rootList: (status: Int, body: String)? = nil,
+        rootError: URLError? = nil,
         openAIList: String = ""
     ) {
         lock.lock()
@@ -1202,6 +1223,7 @@ private final class ReceiptTransportState: @unchecked Sendable {
         self.modelListError = modelListError
         modelCheck = nil
         self.rootList = rootList
+        self.rootError = rootError
         self.openAIList = openAIList
         timeline = []
         requestCount = 0
@@ -1223,9 +1245,8 @@ private final class ReceiptTransportState: @unchecked Sendable {
         defer { lock.unlock() }
         // A timeline entry per request to send, not per lookup that it needs.
         if request.url?.lastPathComponent == "models" { return (Data(openAIList.utf8), 200, nil) }
-        if let rootList, request.url?.path == "/api/tags" {
-            let error = rootList.status == 0 ? URLError(.timedOut) : nil
-            return (Data(rootList.body.utf8), rootList.status, error)
+        if rootList != nil || rootError != nil, request.url?.path == "/api/tags" {
+            return (Data((rootList?.body ?? "").utf8), rootList?.status ?? 200, rootError)
         }
         timeline.append("model-check")
         modelCheck = request

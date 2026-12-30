@@ -56,24 +56,34 @@ struct LoopbackModelGuard {
         else { return .unreadable }
         let list = try await readModelList(at: listURL, for: apiRequest)
         guard case .missing = list else { return list }
-        // A proxy may put only `/v1` under a path. Nothing but a list counts at the root.
-        if !prefix.isEmpty, case .ollama(let list)? = try? await readModelList(at: rootURL, for: apiRequest) {
-            return .ollama(list)
+        // A proxy may put only `/v1` under a path, so the root has to lack the list too.
+        if !prefix.isEmpty {
+            let rootList = try await readModelList(at: rootURL, for: apiRequest, mayBeWebsite: true)
+            guard case .missing = rootList else { return rootList }
         }
-        try Task.checkCancellation()
         // LM Studio, llama.cpp and MLX have no cloud models, but this is Ollama's own port.
         return url.port == OllamaService.baseURL.port ? .unreadable : .missing
     }
 
-    private func readModelList(at url: URL, for apiRequest: URLRequest) async throws -> ModelList {
+    /// `mayBeWebsite`: a page or a redirect is what a dashboard at the root of a proxy answers.
+    private func readModelList(
+        at url: URL,
+        for apiRequest: URLRequest,
+        mayBeWebsite: Bool = false
+    ) async throws -> ModelList {
         let answer = try await get(url, for: apiRequest)
         switch answer.statusCode {
         case 200?:
             if OllamaModelLocality.localModels(among: [], inTags: answer.data) != nil { return .ollama(answer.data) }
+            if mayBeWebsite, answer.data.first(where: { !" \t\r\n".utf8.contains($0) }) == UInt8(ascii: "<") {
+                return .missing
+            }
             // LM Studio answers 200 with an error object. A list that cannot be read is not that.
             let json = try? JSONSerialization.jsonObject(with: answer.data) as? [String: Any]
             return json.map { $0["models"] == nil } == true ? .missing : .unreadable
         case 404?, 405?, 501?:
+            return .missing
+        case (300..<400)? where mayBeWebsite:
             return .missing
         default:
             return .unreadable

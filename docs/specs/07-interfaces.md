@@ -285,8 +285,9 @@ receipt and the transport, and the lookup carries no meeting material. On port
 object without `models`, means a server without the list (LM Studio, llama.cpp,
 MLX) and is allowed; a timeout, a transport error, a redirect, another status or
 an unreadable list refuses. The lookup goes next to the endpoint's `/v1` path
-with the request's own key, and falls back to a valid list at the root when that
-path has a prefix. A model that is neither on the Ollama list nor, by its exact
+with the request's own key. When that path has a prefix and no list, the root is
+asked under the same rule, except that a redirect or a web page there also means
+no list. A model that is neither on the Ollama list nor, by its exact
 name, in `/v1/models` is refused, which covers digests and other names that
 Ollama resolves by itself. The rule covers summaries, enhanced notes, Ask,
 Apuntador, speaker naming, a BYOK endpoint that points at localhost, and CLI

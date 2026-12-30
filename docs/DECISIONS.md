@@ -25496,11 +25496,11 @@ Turbo/Compact than as a silent default replacement.
 
 **Update (Dec 2026):** Point 3 read every failed lookup outside Ollama's port as a server without the list, so Ollama on another port (`OLLAMA_HOST`) that timed out or returned an error was trusted.
 - Only an answer that says the list is missing counts now: status 404, 405 or 501, or a JSON object without `models`. A timeout, a lost connection, a redirect, any other status or an unreadable list refuses on every port. This needs no memory of which ports served Ollama, so it also holds for the first request after launch and for the CLI.
-- The lookup goes next to the endpoint's `/v1` path. When that path has a prefix and has no list, a valid list at the root counts too; any other answer there changes nothing. The lookup carries the request's own key, which the same server receives anyway. Redirects stay blocked.
+- The lookup goes next to the endpoint's `/v1` path. When that path has a prefix and has no list, the root is asked too: a valid list there is used; status 404, 405 or 501, a JSON object without `models`, a redirect or a web page means no list; anything else, a timeout included, refuses. The lookup carries the request's own key, which the same server receives anyway. Redirects stay blocked.
 - When there is an Ollama list, the model has to be on it, or in the server's own `/v1/models` by its exact name. Ollama also resolves names that the list does not show, such as a manifest digest, and builds both lists from one source; KoboldCpp's router has models only in the second.
 - BYOK model discovery applies the same lookup, so it also hides a renamed cloud model.
 - **Cost:** a local server that cannot answer a small request within ten seconds is refused, and so is one that answers unknown paths with its web page. Open WebUI does the latter, and it can forward to remote providers. A model that Ollama does not have is refused before the request instead of failing with its "not found".
-- **Not covered:** a proxy in front of Ollama that answers 404 for the list both next to its `/v1` path and at the root looks like a server without the list.
+- **Not covered:** a proxy in front of Ollama that says at both places that there is no list looks like a server without the list.
 
 ## D740 — Public builds require a Developer ID G2 certificate that the profile authorizes (Dec 2026)
 
