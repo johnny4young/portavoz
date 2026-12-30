@@ -183,6 +183,7 @@ fingerprint held by the Application observer.
 
 GRDB 7 (`upToNextMajor(from: 7.11.1)`), SQLite through a WAL-backed `DatabasePool` (with a bounded 5-second `busyTimeout`, zero `mmap_size`, and `DatabaseQueue` retained only for `:memory:` and isolated read-only snapshot stages), at `Portavoz/portavoz.sqlite` inside the platform Application Support container (`~/Library/Application Support` on macOS; the app container on iOS). `MeetingStore.defaultDatabaseURL` owns that default, `AppLaunchModel` opens and migrates the store off `@MainActor` before activating services, and the CLI accepts `--db`.
 Concurrent readers (`portavoz-cli`, MCP stdio queries, or in-process projections) read WAL snapshots without blocking `StopRecording` or background job claims; if an external writer holds an exclusive write transaction past `busyTimeout`, explicit failure and preserved accepted-input guarantees still apply.
+SQLite cannot open a WAL database read-only when its `-wal` file is missing, as after copying or restoring the `.sqlite` file alone (a normal close keeps `-wal` and `-shm` on Apple's SQLite). The schema guard then reads only the version through an `immutable=1` URI, which creates nothing, and only while no `-wal` exists beside the resolved file. A newer schema is refused as `schemaNewerThanApp`; a read-only open (CLI, MCP) fails with `MeetingStoreOpenError.needsReopen` and never returns content read that way, because `immutable` takes no locks; a writable open lets SQLite recreate both files, then inspects, backs up and migrates as usual.
 Exact semantic search (`MeetingStore.searchSemantic`) keeps normalized `Float32` BLOBs as the sole SQLite authority and accelerates queries without `mmap` via a lazy in-memory `Float16` packed vector index (`SemanticVectorPackCache`, keyed by the `semantic-vector-pack` row of `derivedMaintenanceSource` that v64 triggers advance in every transaction that changes a segment's identity, meeting, vector, or tombstone, a meeting's tombstone or transcript revision, or any correction search table, so every connection and process reads the version of its own snapshot; released on capture or memory pressure) paired with an exact `Float32` dot-product rerank over the shortlisted candidates.
 
 ### Database-open recovery (D319)
@@ -193,7 +194,7 @@ the app shell: content-free typed failure evidence and a recovery copy. The
 copy resolves the source, requires an existing regular SQLite file, and copies
 it plus any committed WAL with filesystem reads into a random hidden directory
 under the user-selected destination. Only that private snapshot is opened with
-GRDB `readonly`; SQLite online backup writes `portavoz.sqlite` beside it. It
+GRDB `readonly` (as `immutable` when the source had no `-wal`); SQLite online backup writes `portavoz.sqlite` beside it. It
 closes both queues, requires `PRAGMA quick_check` to return exactly `ok`, sets
 the stage/database to mode `0700`/`0600`, removes the private input snapshot,
 and renames the stage to a unique visible folder. An existing name is never replaced; corrupt input, unavailable

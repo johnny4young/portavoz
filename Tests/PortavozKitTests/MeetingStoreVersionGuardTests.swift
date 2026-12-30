@@ -173,6 +173,104 @@ final class MeetingStoreVersionGuardTests: XCTestCase {
         XCTAssertEqual(hashAfter, hashBefore, "read-only CLI/MCP open must not migrate an outdated database")
     }
 
+    func testReadOnlyOpenRefusesLibraryWithoutWALFilesUntilAWriterRecreatesThem() async throws {
+        let folder = directory.appendingPathComponent("my library #1?50%", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let dbURL = folder.appendingPathComponent("restored.sqlite")
+        let meeting = Meeting(title: "Restored", startedAt: Date())
+        let original = try MeetingStore(databaseURL: dbURL)
+        try await original.save(meeting)
+        try closeAndRemoveWALFiles(of: original, at: dbURL)
+        let hashBefore = try sha256(of: dbURL)
+
+        XCTAssertThrowsError(try MeetingStore(databaseURL: dbURL, mode: .readOnly)) { error in
+            XCTAssertEqual(error as? MeetingStoreOpenError, .needsReopen)
+        }
+        XCTAssertEqual(try sha256(of: dbURL), hashBefore)
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: folder.path), ["restored.sqlite"])
+
+        let writer = try MeetingStore(databaseURL: dbURL)
+        let reopened = try await writer.meetings()
+        XCTAssertEqual(reopened.map(\.id), [meeting.id])
+        try writer.database.close()
+
+        let reader = try MeetingStore(databaseURL: dbURL, mode: .readOnly)
+        let read = try await reader.meetings()
+        XCTAssertEqual(read.map(\.id), [meeting.id])
+    }
+
+    func testNewerSchemaWithoutWALFilesIsRefusedWithoutTouchingTheFolder() throws {
+        let dbURL = directory.appendingPathComponent("future.sqlite")
+        var futureMigrator = StorageSchema.migrator()
+        futureMigrator.registerMigration("v999_future_test") { db in
+            try db.execute(sql: "CREATE TABLE futureSentinel (id TEXT PRIMARY KEY)")
+        }
+        let future = try MeetingStore(databaseURL: dbURL, ownsParentDirectory: false, migrator: futureMigrator)
+        try closeAndRemoveWALFiles(of: future, at: dbURL)
+        let hashBefore = try sha256(of: dbURL)
+
+        for mode in [MeetingStore.OpenMode.readWrite(), .readOnly] {
+            XCTAssertThrowsError(try MeetingStore(databaseURL: dbURL, mode: mode)) { error in
+                XCTAssertEqual(error as? MeetingStoreOpenError, .schemaNewerThanApp)
+            }
+        }
+        XCTAssertEqual(try sha256(of: dbURL), hashBefore)
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: directory.path), ["future.sqlite"])
+    }
+
+    func testOlderSchemaWithoutWALFilesIsBackedUpAndMigrated() async throws {
+        let dbURL = directory.appendingPathComponent("older.sqlite")
+        var migrator = DatabaseMigrator()
+        migrator.registerMigration("v1_seed") { db in
+            try db.execute(sql: "CREATE TABLE seedRow (id TEXT PRIMARY KEY)")
+            try db.execute(sql: "INSERT INTO seedRow (id) VALUES ('kept')")
+        }
+        let older = try MeetingStore(databaseURL: dbURL, ownsParentDirectory: false, migrator: migrator)
+        try closeAndRemoveWALFiles(of: older, at: dbURL)
+
+        migrator.registerMigration("v2_add_col") { db in
+            try db.execute(sql: "ALTER TABLE seedRow ADD COLUMN note TEXT")
+        }
+        let upgraded = try MeetingStore(databaseURL: dbURL, ownsParentDirectory: false, migrator: migrator)
+        let rows = try await upgraded.database.read { db in
+            try String.fetchAll(db, sql: "SELECT id FROM seedRow WHERE note IS NULL")
+        }
+        XCTAssertEqual(rows, ["kept"])
+        let backups = try FileManager.default.contentsOfDirectory(
+            atPath: MeetingStore.preMigrationBackupDirectory(for: dbURL).path)
+        XCTAssertEqual(backups.filter { $0.hasSuffix(".sqlite") }.count, 1)
+    }
+
+    /// SQLite looks for `-wal` beside the file a link points to, so the guard must too.
+    func testLinkedLibraryWithCommittedWALIsNeverInspectedWithoutIt() async throws {
+        try XCTSkipIf(geteuid() == 0, "root ignores folder permissions")
+        let manager = FileManager.default
+        let sourceURL = directory.appendingPathComponent("source.sqlite")
+        let lockedFolder = directory.appendingPathComponent("locked", isDirectory: true)
+        let targetURL = lockedFolder.appendingPathComponent("target.sqlite")
+        let linkURL = directory.appendingPathComponent("link.sqlite")
+        let source = try MeetingStore(databaseURL: sourceURL)
+        try await source.save(Meeting(title: "Only in the WAL", startedAt: Date()))
+        try manager.createDirectory(at: lockedFolder, withIntermediateDirectories: true)
+        try manager.copyItem(at: sourceURL, to: targetURL)
+        try manager.copyItem(atPath: sourceURL.path + "-wal", toPath: targetURL.path + "-wal")
+        try manager.createSymbolicLink(at: linkURL, withDestinationURL: targetURL)
+        try manager.setAttributes([.posixPermissions: 0o500], ofItemAtPath: lockedFolder.path)
+        defer { try? manager.setAttributes([.posixPermissions: 0o700], ofItemAtPath: lockedFolder.path) }
+
+        XCTAssertThrowsError(try MeetingStore(databaseURL: linkURL, mode: .readOnly)) { error in
+            XCTAssertEqual((error as? DatabaseError)?.resultCode, .SQLITE_CANTOPEN)
+        }
+    }
+
+    /// Leaves the library as a copy or restore of the `.sqlite` file alone does.
+    private func closeAndRemoveWALFiles(of store: MeetingStore, at url: URL) throws {
+        try store.database.close()
+        for suffix in ["-wal", "-shm"] {
+            try FileManager.default.removeItem(atPath: url.path + suffix)
+        }
+    }
+
     private func sha256(of url: URL) throws -> String {
         let data = try Data(contentsOf: url)
         return SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()

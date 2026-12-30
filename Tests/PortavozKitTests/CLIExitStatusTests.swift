@@ -451,6 +451,19 @@ final class CLIExitStatusTests: XCTestCase {
         try AVAudioFile(forWriting: url, settings: format.settings).write(from: buffer)
     }
 
+    func testLibraryWithoutWALFilesExplainsHowToReopenIt() async throws {
+        do { _ = try MeetingStore(databaseURL: URL(fileURLWithPath: dbPath)) }
+        for suffix in ["-wal", "-shm"] {
+            try FileManager.default.removeItem(atPath: dbPath + suffix)
+        }
+
+        for arguments in [["mcp"], ["meetings", "list"]] {
+            let run = await capture { await PortavozCLI.dispatch(arguments: arguments + ["--db", dbPath]) }
+            XCTAssertEqual(run.status, 1)
+            XCTAssertTrue(run.stderr.contains("Open Portavoz once"), run.stderr)
+        }
+    }
+
     private func capture(_ body: () async -> Int32) async -> Run {
         let out = directory.appendingPathComponent("stdout-\(UUID().uuidString)")
         let err = directory.appendingPathComponent("stderr-\(UUID().uuidString)")
