@@ -28,6 +28,9 @@ final class MeetingTranscriptTranslationUITests: PortavozUITestCase {
         XCTAssertTrue(menu.waitForExistenceFast(timeout: 10))
         menu.click()
         XCTAssertTrue(app.menuItems["detail-export-srt"].waitForExistenceFast(timeout: 5))
+        for format in ["markdown", "pdf", "meeting-bundle", "meeting-bundle-audio", "gist"] {
+            XCTAssertTrue(app.menuItems["detail-export-\(format)"].exists, format)
+        }
         XCTAssertFalse(app.menuItems["detail-export-translation-original"].exists,
                        "Without a translation, the export offers no transcript language")
         typeKey(.escape, modifierFlags: [], in: app)

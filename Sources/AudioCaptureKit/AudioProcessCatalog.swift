@@ -90,11 +90,20 @@ public enum AudioProcessCatalog {
     /// Safari plays audio from `com.apple.WebKit.GPU`, and so does every app
     /// with a web view. Only Safari's own process counts as Safari; another
     /// app's, or one whose owner is unknown, is nil and never tapped.
+    ///
+    /// Dia is built on Arc's framework and names its helpers after Arc, so the
+    /// owner tells them apart. Any other owner, such as the terminal that
+    /// started Arc, keeps the reported name.
     static func owningBundleID(
         of bundleID: String,
         responsible: () -> String?
     ) -> String? {
-        guard bundleID.lowercased() == "com.apple.webkit.gpu" else { return bundleID }
+        let reported = bundleID.lowercased()
+        if reported.hasPrefix("company.thebrowser.browser.") {
+            let dia = "company.thebrowser.dia"
+            return responsible() == dia ? dia : bundleID
+        }
+        guard reported == "com.apple.webkit.gpu" else { return bundleID }
         return responsible() == "com.apple.Safari" ? "com.apple.Safari" : nil
     }
 

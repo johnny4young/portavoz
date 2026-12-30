@@ -985,6 +985,7 @@ final class ArchitectureAppCompositionTests: ArchitectureDependencyTestCase {
     func testMeetingDetailAudioCoordinationEntersThroughApplicationKit() throws {
         let workflow = try Self.contents(
             of: "Sources/ApplicationKit/MeetingAudioWorkflows.swift")
+            + Self.contents(of: "Sources/ApplicationKit/MeetingPlaybackSession.swift")
         let adapter = try Self.contents(
             of: "Sources/portavoz-app/AppServices+MeetingAudio.swift")
         let model = try Self.meetingDetailModelContents()

@@ -216,6 +216,7 @@ struct SettingsTitleSection: View {
                 TextField("Template", text: $titleTemplate)
                     .textFieldStyle(.roundedBorder)
                     .font(.body.monospaced())
+                    .accessibilityIdentifier("settings-title-template")
                 Button {
                     showTitleHelp.toggle()
                 } label: {
