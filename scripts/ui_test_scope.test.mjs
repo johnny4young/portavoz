@@ -441,6 +441,15 @@ test('database launch recovery selects failure and normal shell evidence', () =>
   }
   const storage = selectPaths(['Sources/StorageKit/MeetingStore+LaunchRecovery.swift']);
   assert.deepEqual(storage.tests, recovery);
+  for (const path of [
+    'Sources/portavoz-app/DatabaseBackupsSection.swift',
+    'Sources/portavoz-app/DatabaseBackupsModel.swift',
+    'Sources/PortavozCore/PreMigrationBackup.swift',
+    'Sources/ApplicationKit/PreMigrationBackupStore.swift',
+    'Sources/StorageKit/MeetingStore+PreMigrationBackups.swift',
+  ]) {
+    assert.deepEqual(selectPaths([path]).tests, FEATURE_TESTS['settings-data'], path);
+  }
 });
 
 test('resource benchmark owners select startup canaries', () => {

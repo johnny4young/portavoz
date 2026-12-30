@@ -142,6 +142,7 @@ struct SettingsView: View {
                     SettingsTransferSection()
                     SupportDiagnosticsSection()
                     BackupSection()
+                    DatabaseBackupsSection(model: services.databaseBackups)
                     SettingsRecordingsSection(model: services.audioStorage)
                     ModelsOnThisMacSection(services: services)
                     ModelCreditsSection()

@@ -24742,6 +24742,186 @@
         }
       }
     },
+    "%d backups · %@": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%d copias de seguridad · %@"
+          }
+        }
+      }
+    },
+    "1 backup · %@": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 copia de seguridad · %@"
+          }
+        }
+      }
+    },
+    "Created before database updates. Removed automatically after 14 days or when you permanently delete a meeting.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se crean antes de actualizar la base de datos. Se eliminan automáticamente a los 14 días o al eliminar una reunión de forma permanente."
+          }
+        }
+      }
+    },
+    "Database backups": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copias de seguridad de la base de datos"
+          }
+        }
+      }
+    },
+    "Database backups folder could not be read.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se pudo leer la carpeta de copias de seguridad de la base de datos."
+          }
+        }
+      }
+    },
+    "Delete backups": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eliminar copias de seguridad"
+          }
+        }
+      }
+    },
+    "Delete database backups?": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "¿Eliminar las copias de seguridad de la base de datos?"
+          }
+        }
+      }
+    },
+    "No database backups on disk.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No hay copias de seguridad de la base de datos en el disco."
+          }
+        }
+      }
+    },
+    "Some database backups could not be removed.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se pudieron eliminar algunas copias de seguridad de la base de datos."
+          }
+        }
+      }
+    },
+    "Some backups may have meetings that aren’t in this library. They stay until you delete them.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Algunas copias de seguridad pueden tener reuniones que no están en esta biblioteca. Se conservan hasta que las elimines."
+          }
+        }
+      }
+    },
+    "Some backups may have meetings that aren’t in this library. You can’t undo this.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Algunas copias de seguridad pueden tener reuniones que no están en esta biblioteca. Esta acción no se puede deshacer."
+          }
+        }
+      }
+    },
+    "The meeting was deleted, but it may still be in a database backup. That backup was kept because it may have meetings that aren’t in this library.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La reunión se eliminó, pero puede seguir en una copia de seguridad de la base de datos. Esa copia se conservó porque puede tener reuniones que no están en esta biblioteca."
+          }
+        }
+      }
+    },
+    "The meeting was deleted, but your library is damaged. Database backups were kept because one may be the only good version.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La reunión se eliminó, pero tu biblioteca está dañada. Las copias de seguridad de la base de datos se conservaron porque una puede ser la única versión buena."
+          }
+        }
+      }
+    },
+    "Your library could not be checked. One of these backups may be the only good version. You can’t undo this.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se pudo revisar tu biblioteca. Una de estas copias de seguridad puede ser la única versión buena. Esta acción no se puede deshacer."
+          }
+        }
+      }
+    },
+    "Your library is damaged. Backups are kept because one may be the only good version.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tu biblioteca está dañada. Las copias de seguridad se conservan porque una puede ser la única versión buena."
+          }
+        }
+      }
+    },
+    "Your library is damaged, and one of these backups may be the only good version. You can’t undo this.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tu biblioteca está dañada y una de estas copias de seguridad puede ser la única versión buena. Esta acción no se puede deshacer."
+          }
+        }
+      }
+    },
+    "The meeting was deleted, but older database backups could not be removed. You can remove them in Settings → Data & privacy.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La reunión se eliminó, pero no se pudieron quitar las copias de seguridad anteriores de la base de datos. Puedes eliminarlas en Ajustes → Datos y privacidad."
+          }
+        }
+      }
+    },
+    "This removes automatic pre-update copies of your database from this Mac. Your current meetings stay intact.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Esto elimina las copias automáticas anteriores a actualizaciones de tu base de datos en este Mac. Tus reuniones actuales no cambian."
+          }
+        }
+      }
+    },
     "A recovery copy is created by reading the failed library without modifying it, verified before publication, and never overwrites an existing copy.": {
       "localizations": {
         "es": {

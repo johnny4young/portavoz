@@ -28,6 +28,7 @@ public protocol MeetingPurgeStore: Sendable {
     func purge(_ id: MeetingID) async throws
     func meetingPurgeCandidates() async throws -> [MeetingPurgeCandidate]
     func meetingPurgeCandidate(_ id: MeetingID) async throws -> MeetingPurgeCandidate?
+    func deletePreMigrationBackups(afterPurging id: MeetingID) async -> PreMigrationBackupRemoval
 }
 
 extension MeetingStore: MeetingPurgeStore {
@@ -69,9 +70,18 @@ public struct PurgeMeetingResult: Equatable, Sendable {
     /// True when there was no referenced directory or removal completed. False
     /// means the tombstone was kept so the meeting stays in Recently deleted.
     public let audioRemovalSucceeded: Bool
+    /// Anything but `finished` means the meeting was purged but a database copy may still hold it.
+    public let backupRemoval: PreMigrationBackupRemoval
 }
 
-/// Permanently removes audio, then purges the tombstoned aggregate.
+public struct PurgeExpiredTrashResult: Equatable, Sendable {
+    public let attempted: Int
+    public let backupRemoval: PreMigrationBackupRemoval
+}
+
+/// Permanently removes audio, then the tombstoned aggregate, then the database
+/// copies that still hold it. Copies stay when the purge fails: nothing was
+/// erased, and they may be the way back from a bad migration.
 ///
 /// When audio removal fails the row is kept, so no audio outlives the meeting
 /// that owns it and the purge can be retried. A busy acquisition or storage
@@ -89,27 +99,45 @@ public struct PurgeMeeting: ApplicationUseCase {
     }
 
     public func execute(_ request: PurgeMeetingRequest) async throws -> PurgeMeetingResult {
-        if let acquisition {
-            return try await acquisition.withAcquisitionAccess { try await purge(request) }
-        }
-        return try await purge(request)
+        try await execute(request, deletingBackups: true)
     }
 
-    private func purge(_ request: PurgeMeetingRequest) async throws -> PurgeMeetingResult {
+    func execute(_ request: PurgeMeetingRequest, deletingBackups: Bool) async throws -> PurgeMeetingResult {
+        let outcome = if let acquisition {
+            try await acquisition.withAcquisitionAccess { try await purge(request) }
+        } else {
+            try await purge(request)
+        }
+        guard outcome == .purged else {
+            return PurgeMeetingResult(
+                audioRemovalSucceeded: outcome != .audioRemains, backupRemoval: .finished)
+        }
+        // Outside the lock: checking a large library takes seconds, and imports, restores and other purges need it.
+        return PurgeMeetingResult(
+            audioRemovalSucceeded: true,
+            backupRemoval: deletingBackups
+                ? await store.deletePreMigrationBackups(afterPurging: request.meetingID) : .finished)
+    }
+
+    private enum Outcome {
+        case purged, nothingToPurge, audioRemains
+    }
+
+    private func purge(_ request: PurgeMeetingRequest) async throws -> Outcome {
         guard let candidate = try await store.meetingPurgeCandidate(request.meetingID),
               request.deletedBefore.map({ candidate.deletedAt < $0 }) ?? true else {
-            return PurgeMeetingResult(audioRemovalSucceeded: true)
+            return .nothingToPurge
         }
         // A removed folder's hold row stays; its expiry finds nothing to delete.
         for relativePath in candidate.heldAudioDirectories + [candidate.audioDirectory].compactMap({ $0 }) {
             do {
                 try await audioFiles.removeAudioDirectory(relativePath)
             } catch {
-                return PurgeMeetingResult(audioRemovalSucceeded: false)
+                return .audioRemains
             }
         }
         try await store.purge(request.meetingID)
-        return PurgeMeetingResult(audioRemovalSucceeded: true)
+        return .purged
     }
 }
 
@@ -126,14 +154,20 @@ public struct PurgeExpiredTrash: ApplicationUseCase {
         purgeMeeting = PurgeMeeting(store: store, audioFiles: audioFiles, acquisition: acquisition)
     }
 
-    public func execute(_ cutoff: Date) async throws -> Int {
+    public func execute(_ cutoff: Date) async throws -> PurgeExpiredTrashResult {
         let expired = try await store.meetingPurgeCandidates()
             .filter { $0.deletedAt < cutoff }
+        var backupRemoval = PreMigrationBackupRemoval.finished
         for candidate in expired {
             let request = PurgeMeetingRequest(meetingID: candidate.meetingID, deletedBefore: cutoff)
-            _ = try? await purgeMeeting.execute(request)
+            // After one refusal, the rest would only repeat the same whole-file check.
+            if let result = try? await purgeMeeting.execute(request, deletingBackups: backupRemoval == .finished),
+               backupRemoval == .finished {
+                backupRemoval = result.backupRemoval
+            }
         }
-        return expired.count
+        return PurgeExpiredTrashResult(
+            attempted: expired.count, backupRemoval: backupRemoval)
     }
 }
 

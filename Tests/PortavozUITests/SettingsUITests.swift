@@ -1,3 +1,4 @@
+import SQLite3
 import XCTest
 
 /// The redesigned Settings (design system 2a): a category sidebar with the
@@ -1314,6 +1315,166 @@ final class SettingsUITests: PortavozUITestCase {
         XCTAssertTrue(
             FileManager.default.fileExists(atPath: freshFile.path),
             "folders modified within the 24-hour grace window must remain untouched")
+    }
+
+    @MainActor
+    func testDataPaneShowsAndDeletesPreMigrationDatabaseBackups() throws {
+        let storageDir = try UITestStorage.makeDirectory()
+        let dbURL = storageDir.appendingPathComponent("portavoz.sqlite")
+        let backupDir = storageDir.appendingPathComponent("pre-migration", isDirectory: true)
+        try FileManager.default.createDirectory(at: backupDir, withIntermediateDirectories: true)
+
+        let recentBackup = seedDatabaseBackup(in: backupDir, daysOld: 2, id: "11111111")
+        let expiredBackup = seedDatabaseBackup(in: backupDir, daysOld: 20, id: "22222222")
+
+        let app = try XCUIApplication.portavoz(openSettings: true)
+        app.launchEnvironment["PORTAVOZ_UI_TEST_DATABASE_PATH"] = dbURL.path
+        app.launchPortavoz()
+        defer { finishUITestApplication(app) }
+
+        openCategory(
+            "settings-category-data",
+            revealing: "settings-db-backups-summary",
+            in: app)
+
+        let summary = app.staticTexts["settings-db-backups-summary"]
+        XCTAssertTrue(summary.waitForExistenceFast(timeout: 10))
+        XCTAssertTrue(
+            renderedText(of: summary).hasPrefix("1 backup · "),
+            "expired backup must be pruned at launch, leaving only the 1 recent backup")
+        XCTAssertFalse(
+            FileManager.default.fileExists(atPath: expiredBackup.path),
+            "expired 20-day-old backup must be pruned on launch")
+        XCTAssertTrue(
+            FileManager.default.fileExists(atPath: recentBackup.path),
+            "recent 2-day-old backup must stay on disk until deleted")
+        XCTAssertTrue(app.control(withIdentifier: "settings-db-backups-row-0").waitForExistenceFast(timeout: 5))
+
+        let deleteButton = app.buttons["settings-db-backups-delete"]
+        XCTAssertTrue(deleteButton.waitForExistenceFast(timeout: 5))
+        let settingsWindow = app.windows.containing(
+            .any, identifier: "settings-category-list"
+        ).firstMatch
+        let settingsForm = settingsWindow.scrollViews.element(boundBy: 1)
+        let footnote = app.staticTexts["settings-db-backups-footnote"]
+        XCTAssertTrue(
+            footnote.revealVertically(
+                in: settingsForm,
+                maximumStep: max(settingsForm.frame.height, 240)),
+            "Database backups section must be scrolled fully into view before capturing UI evidence")
+        attachScreenshot(of: app, named: "pr-backups-populated")
+
+        deleteButton.click()
+        let confirm = app.buttons["settings-db-backups-delete-confirm"]
+        XCTAssertTrue(
+            confirm.waitForExistenceFast(timeout: 5),
+            "deleting pre-migration database backups must ask for confirmation")
+        XCTAssertTrue(app.buttons["settings-db-backups-delete-cancel"].exists)
+        attachScreenshot(of: app, named: "pr-backups-confirm")
+
+        confirm.click()
+        let empty = app.staticTexts["settings-db-backups-empty"]
+        XCTAssertTrue(empty.waitForExistenceFast(timeout: 10))
+        XCTAssertFalse(app.control(withIdentifier: "settings-db-backups-failure").exists)
+        XCTAssertTrue(
+            footnote.revealVertically(
+                in: settingsForm,
+                maximumStep: max(settingsForm.frame.height, 240)),
+            "Database backups empty state and footnote must be visible in UI evidence")
+        XCTAssertFalse(
+            FileManager.default.fileExists(atPath: recentBackup.path),
+            "confirming Delete backups must remove the backup file from disk")
+        attachScreenshot(of: app, named: "pr-backups-empty")
+
+        // A copy with a meeting this library never had outlives the age limit.
+        let otherBackup = seedDatabaseBackup(
+            in: backupDir, daysOld: 20, id: "33333333", meetingID: UUID().uuidString)
+        openCategory("settings-category-general", revealing: "settings-language-system-toggle", in: app)
+        openCategory(
+            "settings-category-data",
+            revealing: "settings-db-backups-kept-other-meetings",
+            in: app)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: otherBackup.path))
+        XCTAssertTrue(
+            footnote.revealVertically(
+                in: settingsForm,
+                maximumStep: max(settingsForm.frame.height, 240)))
+        deleteButton.click()
+        assertDeletionWarns("Some backups may have meetings that aren’t in this library. You can’t", in: app)
+        app.buttons["settings-db-backups-delete-cancel"].click()
+    }
+
+    @MainActor
+    func testDataPaneKeepsDatabaseBackupsWhileTheLibraryIsDamaged() throws {
+        let storageDir = try UITestStorage.makeDirectory()
+        let dbURL = storageDir.appendingPathComponent("portavoz.sqlite")
+        let backupDir = storageDir.appendingPathComponent("pre-migration", isDirectory: true)
+        try FileManager.default.createDirectory(at: backupDir, withIntermediateDirectories: true)
+        // The app opens and migrates this file. Only the whole-file check reads the damaged second page.
+        writeDatabase(at: dbURL, "CREATE TABLE damaged (value TEXT);")
+        let file = try FileHandle(forWritingTo: dbURL)
+        try file.seek(toOffset: 4_096)
+        try file.write(contentsOf: Data(repeating: 0xFF, count: 512))
+        try file.close()
+        let backup = seedDatabaseBackup(in: backupDir, daysOld: 20, id: "11111111")
+
+        let app = try XCUIApplication.portavoz(openSettings: true)
+        app.launchEnvironment["PORTAVOZ_UI_TEST_DATABASE_PATH"] = dbURL.path
+        app.launchPortavoz()
+        defer { finishUITestApplication(app) }
+
+        openCategory(
+            "settings-category-data",
+            revealing: "settings-db-backups-kept-damaged",
+            in: app)
+        XCTAssertFalse(app.control(withIdentifier: "settings-db-backups-failure").exists)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: backup.path))
+
+        let settingsForm = app.windows.containing(.any, identifier: "settings-category-list")
+            .firstMatch.scrollViews.element(boundBy: 1)
+        XCTAssertTrue(
+            app.staticTexts["settings-db-backups-footnote"].revealVertically(
+                in: settingsForm,
+                maximumStep: max(settingsForm.frame.height, 240)))
+        attachScreenshot(of: app, named: "pr-backups-damaged")
+
+        app.buttons["settings-db-backups-delete"].click()
+        assertDeletionWarns("Your library is damaged, and one of these backups", in: app)
+        app.buttons["settings-db-backups-delete-confirm"].click()
+        XCTAssertTrue(app.staticTexts["settings-db-backups-empty"].waitForExistenceFast(timeout: 10))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: backup.path))
+    }
+
+    @MainActor
+    private func assertDeletionWarns(_ warning: String, in app: XCUIApplication) {
+        XCTAssertTrue(app.buttons["settings-db-backups-delete-confirm"].waitForExistenceFast(timeout: 5))
+        XCTAssertTrue(
+            app.staticTexts.matching(
+                NSPredicate(format: "label CONTAINS %@ OR value CONTAINS %@", warning, warning)
+            ).firstMatch.waitForExistenceFast(timeout: 5),
+            "the confirmation must say what deleting the backups can lose")
+    }
+
+    /// Portavoz dates a backup by the UTC stamp in its name.
+    private func seedDatabaseBackup(
+        in folder: URL, daysOld: Double, id: String, meetingID: String? = nil
+    ) -> URL {
+        let stamp = ISO8601DateFormatter()
+        stamp.formatOptions = [.withFullDate, .withTime, .withDashSeparatorInDate]
+        let date = Date().addingTimeInterval(-daysOld * 86_400)
+        let url = folder.appendingPathComponent("portavoz-v0074-\(stamp.string(from: date))-\(id).sqlite")
+        writeDatabase(
+            at: url,
+            "CREATE TABLE meeting (id TEXT PRIMARY KEY);"
+                + (meetingID.map { "INSERT INTO meeting VALUES ('\($0)');" } ?? ""))
+        return url
+    }
+
+    private func writeDatabase(at url: URL, _ sql: String) {
+        var database: OpaquePointer?
+        defer { sqlite3_close(database) }
+        XCTAssertEqual(sqlite3_open(url.path, &database), SQLITE_OK)
+        XCTAssertEqual(sqlite3_exec(database, sql, nil, nil, nil), SQLITE_OK)
     }
 
     /// Settings lives in its own macOS window, so a category can exist while
