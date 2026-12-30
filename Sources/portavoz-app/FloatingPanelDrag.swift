@@ -108,16 +108,6 @@ enum RecordingHUDPlacement {
         return clamped(frame, into: screen(for: frame, among: screens) ?? main)
     }
 
-    /// `frame` resized to `height`, keeping `edge` fixed, then kept on-screen.
-    static func resized(
-        _ frame: NSRect, to height: CGFloat, keeping edge: RecordingHUDAnchor.Edge, in visible: NSRect
-    ) -> NSRect {
-        var result = frame
-        result.size.height = height
-        if edge == .top { result.origin.y = frame.maxY - height }
-        return clamped(result, into: visible)
-    }
-
     /// The visible frame the rect overlaps most; nil when it is on no screen.
     static func screen(for frame: NSRect, among screens: [NSRect]) -> NSRect? {
         func overlap(_ screen: NSRect) -> CGFloat {

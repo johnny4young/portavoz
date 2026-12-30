@@ -1,6 +1,7 @@
 import Foundation
 import GRDB
 import PortavozCore
+import Synchronization
 
 public enum StorageError: Error, LocalizedError {
     /// D4: the database never stores invalid paths or escapes the audio root.
@@ -270,6 +271,8 @@ public final class MeetingStore: Sendable {
     /// still never exposed publicly.
     let database: any DatabaseWriter
     let semanticVectorCache: SemanticVectorPackCache
+    /// Set while rows erased on purpose may still sit in `-wal`.
+    let erasureWALCheckpointPending = Mutex(false)
 
     /// The platform Application Support container under `Portavoz/portavoz.sqlite`.
     public static var defaultDatabaseURL: URL {
@@ -409,6 +412,9 @@ public final class MeetingStore: Sendable {
         let busyMilliseconds = max(0, Int((busyTimeout * 1_000).rounded()))
         configuration.prepareDatabase { database in
             try database.execute(sql: "PRAGMA busy_timeout = \(busyMilliseconds)")
+            if !database.configuration.readonly {
+                try database.execute(sql: "PRAGMA secure_delete = ON")
+            }
         }
         return configuration
     }
@@ -482,20 +488,29 @@ public final class MeetingStore: Sendable {
     public func save(_ segments: [TranscriptSegment]) async throws {
         try await database.write { db in
             let now = Date()
-            for segment in segments {
-                let existing = try SegmentRecord.fetchOne(db, key: segment.id.uuidString)
-                var record = SegmentRecord(
-                    segment, createdAt: existing?.createdAt ?? now, updatedAt: now)
-                record.deletedAt = existing?.deletedAt
-                record.generationRunID = existing?.generationRunID
-                // Text unchanged → the stored embedding stays valid.
-                if existing?.text == segment.text {
-                    record.embedding = existing?.embedding
-                    record.embeddingFingerprint = existing?.embeddingFingerprint
+            for start in stride(from: 0, to: segments.count, by: 500) {
+                let chunk = segments[start..<min(start + 500, segments.count)]
+                var stored: [String: SegmentRecord] = [:]
+                for record in try SegmentRecord.fetchAll(db, keys: chunk.map(\.id.uuidString)) {
+                    stored[record.id] = record
                 }
-                try record.save(db)
-                try Self.syncSegmentWordsOnDirectSave(
-                    segment, saved: record, existing: existing, in: db)
+                for segment in chunk {
+                    let existing = stored[segment.id.uuidString]
+                    var record = SegmentRecord(
+                        segment, createdAt: existing?.createdAt ?? now, updatedAt: now)
+                    record.deletedAt = existing?.deletedAt
+                    record.generationRunID = existing?.generationRunID
+                    // Text unchanged → the stored embedding stays valid.
+                    if existing?.text == segment.text {
+                        record.embedding = existing?.embedding
+                        record.embeddingFingerprint = existing?.embeddingFingerprint
+                    }
+                    try record.save(db)
+                    try Self.syncSegmentWordsOnDirectSave(
+                        segment, saved: record, existing: existing, in: db)
+                    // A repeated ID in one call updates the row just written.
+                    stored[record.id] = record
+                }
             }
         }
     }
@@ -666,11 +681,11 @@ public final class MeetingStore: Sendable {
     /// the audio folder on disk is the caller's job (paths are app-side).
     public func purge(_ id: MeetingID) async throws {
         let key = id.rawValue.uuidString
-        try await database.write { db in
+        let purged = try await database.write { db -> Bool in
             guard
                 let record = try MeetingRecord.fetchOne(db, key: key),
                 record.deletedAt != nil
-            else { return }
+            else { return false }
             // `transcriptCorrection.supersedesCorrectionID` is a self-reference
             // with RESTRICT, which SQLite checks per row. Editing one line twice
             // builds such a chain, and the meeting cascade would then delete the
@@ -687,6 +702,10 @@ public final class MeetingStore: Sendable {
             // No foreign key reaches this table, and an import keeps its vocabulary there.
             try db.execute(sql: "DELETE FROM outboxEvent WHERE aggregateID = ?", arguments: [key])
             try db.execute(sql: "DELETE FROM meeting WHERE id = ?", arguments: [key])
+            return db.changesCount > 0
+        }
+        if purged {
+            _ = await checkpointWALForErasureIfPossible()
         }
     }
 

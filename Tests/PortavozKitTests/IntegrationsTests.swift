@@ -345,6 +345,15 @@ final class GistPublisherTests: XCTestCase {
 
     func testRejectsMalformedResponse() {
         XCTAssertThrowsError(try GistPublisher.parseResponse(Data("{}".utf8)))
+        for invalid in [
+            "javascript:alert(1)",
+            "http://gist.github.com/johnny/abc123",
+            "https://example.com/johnny/abc123",
+            "https://user:secret@gist.github.com/johnny/abc123",
+        ] {
+            XCTAssertThrowsError(
+                try GistPublisher.parseResponse(Data(#"{"html_url": "\#(invalid)"}"#.utf8)), invalid)
+        }
     }
 
     func testPublishRoutesMeetingDocumentThroughGateway() async throws {

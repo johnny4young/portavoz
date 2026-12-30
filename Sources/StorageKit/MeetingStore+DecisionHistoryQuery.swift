@@ -79,18 +79,18 @@ extension MeetingStore {
         rootTopicID: String,
         in database: Database
     ) throws -> Bool {
-        for link in links {
-            let exists = try Bool.fetchOne(
+        let decisionIDs = Array(Set(links.map(\.decisionID)))
+        for start in stride(from: 0, to: decisionIDs.count, by: 500) {
+            let chunk = Array(decisionIDs[start..<min(start + 500, decisionIDs.count)])
+            let projected = try Int.fetchOne(
                 database,
                 sql: """
-                    SELECT EXISTS (
-                        SELECT 1
-                        FROM meetingMemoryGraphDecisionTopic
-                        WHERE decisionID = ? AND topicID = ?
-                    )
+                    SELECT COUNT(DISTINCT decisionID)
+                    FROM meetingMemoryGraphDecisionTopic
+                    WHERE topicID = ? AND decisionID IN (\(databaseQuestionMarks(count: chunk.count)))
                     """,
-                arguments: [link.decisionID, rootTopicID]) ?? false
-            guard exists else { return false }
+                arguments: StatementArguments([rootTopicID] + chunk))
+            guard projected == chunk.count else { return false }
         }
         return true
     }
@@ -102,7 +102,7 @@ extension MeetingStore {
         in database: Database
     ) throws -> MeetingMemoryGraphQueryResult {
         var page = DecisionHistoryPage(itemLimit: query.itemLimit)
-        for link in links {
+        for link in links where !page.isComplete {
             guard let continuity = try matchingDecisionHistory(
                 link: link,
                 filter: query.filter,
@@ -200,6 +200,10 @@ private struct DecisionHistoryPage {
 
     var needsHydration: Bool {
         facts.count < itemLimit
+    }
+
+    var isComplete: Bool {
+        !needsHydration && matchingCount > itemLimit
     }
 
     var emptyReason: MeetingMemoryGraphQueryAbstention {

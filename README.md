@@ -4,7 +4,9 @@
 
 Portavoz records your meetings, transcribes them live, and tells apart every voice — including yours. Built natively in Swift for Apple platforms, its default path stays on-device: Neural Engine transcription, local diarization, local search, and local summaries. Optional remote providers and private sync are explicit choices with visible receipts.
 
-**[portavoz.app](https://portavoz.app)** · `brew install --cask johnny4young/tap/portavoz`
+**[portavoz.app](https://portavoz.app)** · `brew install --cask johnny4young/tap/portavoz` · [Releases](https://github.com/johnny4young/portavoz/releases) · [Discussions](https://github.com/johnny4young/portavoz/discussions)
+
+[Why Portavoz](#why-portavoz) · [macOS compatibility](#macos-compatibility) · [MCP & CLI quick start](#mcp--cli-quick-start) · [Benchmarks](#benchmarks) · [Models](#models) · [Build from source](#build-from-source) · [Privacy](#privacy)
 
 [![CI](https://github.com/johnny4young/portavoz/actions/workflows/ci.yml/badge.svg)](https://github.com/johnny4young/portavoz/actions/workflows/ci.yml)
 [![License: FSL-1.1-MIT](https://img.shields.io/badge/License-FSL--1.1--MIT-blue.svg)](LICENSE)
@@ -56,6 +58,31 @@ Gatekeeper boundary.
 
 Capture, live + refine transcription, on-device diarization, bilingual summaries (three local engines), audio playback, co-authoring notes, pre-meeting briefs, and the live companion are all built and measured (see below). Every feature that ships lands in the [changelog](CHANGELOG.md).
 
+### macOS compatibility
+
+| Capability | macOS 15 Sequoia | macOS 26 Tahoe+ |
+|---|---|---|
+| Dual-channel capture, live Parakeet transcription & Pyannote diarization | Yes | Yes |
+| Refine & audio import (Whisper large-v3-turbo / Compact / Cohere 2.0) | Yes | Yes |
+| Local search (FTS5 + bilingual expansion), playback, clips & exports | Yes | Yes |
+| Local summaries via Ollama or embedded MLX (4B / 9B / 26B / 35B) | Yes | Yes |
+| GitHub/Linear Issues, Obsidian/Logseq vault sync, CLI & local MCP server | Yes | Yes |
+| Written answers in Ask and live Apuntador | Ollama or MLX (Apuntador also BYOK) | Also Apple Intelligence |
+| Apple SpeechAnalyzer live engine & saved-transcript translation | No | Yes |
+
+### MCP & CLI quick start
+
+Homebrew links `portavoz-cli` onto your path. With the DMG, install it from **Settings › Automations**, which also copies a `claude mcp add` command. The server speaks stdio and opens no network listener; a client you connect can read every meeting.
+
+```sh
+# Connect Claude Code to your local Portavoz meeting library
+claude mcp add portavoz -- portavoz-cli mcp
+
+# List meetings, or ask across them (a written answer needs Apple Intelligence)
+portavoz-cli meetings list
+portavoz-cli ask "what did we decide about SQLite WAL?"
+```
+
 ## What you get
 
 Everything below runs on your Mac. Grouped by what you're doing:
@@ -96,7 +123,7 @@ Everything below runs on your Mac. Grouped by what you're doing:
 - **Menu-bar resident** — recording state, live Apuntador cards, one-click record and ask, and your next calendar meeting, with the window closed.
 - **Pre-meeting briefs** from your calendar, with verifiable citations, and recordings born with the real event name.
 - **Review suggestions that wait for you** — optional titles, uncertain speaker names, summary structures, and summary retries are admitted against one meeting revision, stay inert until you accept them, expose a tiny dismiss action, and never make a failed rename look saved.
-- **Developer glue** — review-first action items → **GitHub Issues** and **Linear Issues** directly from Meeting Detail, a local **MCP server** so your AI tools can ask "what did I agree to yesterday?", installed with the app (Settings › Integrations puts `portavoz-cli` on your path and copies the `claude mcp add` command; Homebrew links it for you), a native **Start recording** action in the Shortcuts action picker (add it once to a custom Shortcut for reliable Spotlight/Siri invocation on macOS), plus Shortcuts automation on meeting end.
+- **Developer glue** — review-first action items → **GitHub Issues** and **Linear Issues** directly from Meeting Detail, a local **MCP server** so your AI tools can ask "what did I agree to yesterday?", installed with the app (Settings › Automations puts `portavoz-cli` on your path and copies the `claude mcp add` command; Homebrew links it for you), a native **Start recording** action in the Shortcuts action picker (add it once to a custom Shortcut for reliable Spotlight/Siri invocation on macOS), plus Shortcuts automation on meeting end.
 
 **Own your data**
 - **Open format** — a WAL-mode SQLite file (`DatabasePool`) you own, canonical Markdown, opt-in automatic **Markdown / Obsidian vault sync** (preserving your own notes outside Portavoz's managed markers), diarized SRT/WebVTT subtitles, and portable `.portavoz` bundles. Full-library backup reads one consistent snapshot, shows partial progress honestly, resumes safe interrupted work after relaunch, and publishes Markdown without replacing existing files; per-meeting bundles optionally include audio, and **trash** restores meetings before automatic purge after 30 days. No accounts, no lock-in.
@@ -223,9 +250,10 @@ feature-parity migration also proves capture, updates, and automation.
 
 ## Contributing
 
-Issues are the most valuable contribution right now — use cases, platform
-quirks, model recommendations. Start with [CONTRIBUTING.md](CONTRIBUTING.md),
-follow the [Code of Conduct](CODE_OF_CONDUCT.md), and report vulnerabilities
+Bug reports, platform quirks, hardware benchmark reports, and focused pull
+requests are welcome — start with [CONTRIBUTING.md](CONTRIBUTING.md) or join
+[GitHub Discussions](https://github.com/johnny4young/portavoz/discussions).
+Follow the [Code of Conduct](CODE_OF_CONDUCT.md), and report vulnerabilities
 through the private process in [SECURITY.md](SECURITY.md). Privacy is
 non-negotiable and we are licensed under FSL-1.1-MIT (no GPL code ports).
 

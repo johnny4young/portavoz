@@ -220,7 +220,7 @@ extension JSONEncoder {
 struct MeetingMemoryGraphScaleHarness {
     /// Bounded by each query's item limit, so every corpus size must match.
     static let expectedSelectStatements = [
-        "decisionHistory": 78,
+        "decisionHistory": 69,
         "decisionConflicts": 160,
         "changeSince": 161,
         "firstDiscussion": 12,
