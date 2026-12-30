@@ -366,12 +366,7 @@ public final class MeetingStore: Sendable {
 
     private static func restrictDatabaseFilePermissions(at databaseURL: URL) {
         let fileManager = FileManager.default
-        let paths = [
-            databaseURL.path,
-            databaseURL.path + "-wal",
-            databaseURL.path + "-shm",
-            databaseURL.path + "-journal"
-        ]
+        let paths = ["", "-wal", "-shm", "-journal"].map { companionPath($0, for: databaseURL) }
         for path in paths where fileManager.fileExists(atPath: path) {
             try? fileManager.setAttributes([.posixPermissions: 0o600], ofItemAtPath: path)
         }

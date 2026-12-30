@@ -7,7 +7,10 @@ public enum MeetingStoreOpenError: Error, LocalizedError, Equatable, Sendable {
     case schemaNewerThanApp
     case schemaNeedsMigration
     case databaseNotFound
-    case needsReopen
+    /// `-wal` is missing. Only the app's own library can be reopened from the app.
+    case needsReopen(isAppLibrary: Bool)
+    /// `-wal` is missing and what is left fails SQLite's check.
+    case damagedWithoutWAL
     case insufficientDiskSpaceForPreMigrationBackup(requiredBytes: UInt64, availableBytes: UInt64)
 
     public var errorDescription: String? {
@@ -18,10 +21,21 @@ public enum MeetingStoreOpenError: Error, LocalizedError, Equatable, Sendable {
             "This library needs to be migrated by the Portavoz app before read-only access."
         case .databaseNotFound:
             "No Portavoz library exists at that location yet. Open Portavoz first to create it."
-        case .needsReopen:
+        case .needsReopen(isAppLibrary: true):
             """
-            This library is missing its -wal and -shm files. Open Portavoz once to recreate them, \
-            or copy them together with the library.
+            This library is missing its -wal file. If you copied it here, quit Portavoz and copy the \
+            .sqlite, -wal and -shm files together. Otherwise, open Portavoz once; recent changes may be missing.
+            """
+        case .needsReopen(isAppLibrary: false):
+            """
+            This library is missing its -wal file. Quit Portavoz and copy the .sqlite, -wal and -shm \
+            files together. If this file is all you have, run /usr/bin/sqlite3 <file> "PRAGMA quick_check" once; \
+            recent changes may be missing.
+            """
+        case .damagedWithoutWAL:
+            """
+            This library is missing its -wal file and is damaged. Quit Portavoz and copy the .sqlite, \
+            -wal and -shm files together.
             """
         case .insufficientDiskSpaceForPreMigrationBackup:
             "Not enough free disk space to back up the library before migrating."
@@ -88,6 +102,11 @@ extension MeetingStore {
                     kind: .storageUnavailable,
                     authority: "sqlite",
                     numericCode: Int(ResultCode.SQLITE_CANTOPEN.rawValue))
+            case .damagedWithoutWAL:
+                return MeetingStoreOpenFailureEvidence(
+                    kind: .damagedOrIncompatible,
+                    authority: "sqlite",
+                    numericCode: Int(ResultCode.SQLITE_CORRUPT.rawValue))
             case .insufficientDiskSpaceForPreMigrationBackup:
                 return MeetingStoreOpenFailureEvidence(
                     kind: .storageUnavailable,
@@ -121,25 +140,8 @@ extension MeetingStore {
         busyTimeout: TimeInterval,
         availableSpaceProvider: ((URL) -> UInt64?)?
     ) throws -> Bool {
-        let configuration = Self.databaseConfiguration(busyTimeout: busyTimeout, readonly: true)
-        var status: SchemaStatus
-        do {
-            status = try Self.schemaStatus(
-                atPath: databaseURL.path, configuration: configuration, migrator: migrator)
-        } catch let error as DatabaseError
-            where error.resultCode == .SQLITE_CANTOPEN && !Self.hasWALFile(for: databaseURL) {
-            // A copied or restored `.sqlite` alone. Read only its version this way: another
-            // process may open the library at any moment, so its content could be torn.
-            status = try Self.schemaStatus(
-                atPath: Self.immutablePath(for: databaseURL), configuration: configuration, migrator: migrator)
-            if !status.superseded {
-                guard mode != .readOnly else { throw MeetingStoreOpenError.needsReopen }
-                try Self.recreateWALFiles(for: databaseURL, busyTimeout: busyTimeout)
-                status = try Self.schemaStatus(
-                    atPath: databaseURL.path, configuration: configuration, migrator: migrator)
-            }
-        }
-
+        let status = try Self.inspectSchema(
+            at: databaseURL, mode: mode, migrator: migrator, busyTimeout: busyTimeout)
         if status.superseded {
             throw MeetingStoreOpenError.schemaNewerThanApp
         }
@@ -164,23 +166,58 @@ extension MeetingStore {
 
     private typealias SchemaStatus = (superseded: Bool, completed: Bool, appliedCount: Int)
 
-    private static func schemaStatus(
-        atPath path: String,
-        configuration: Configuration,
-        migrator: DatabaseMigrator
+    private static func inspectSchema(
+        at databaseURL: URL,
+        mode: OpenMode,
+        migrator: DatabaseMigrator,
+        busyTimeout: TimeInterval
     ) throws -> SchemaStatus {
-        let inspector = try DatabaseQueue(path: path, configuration: configuration)
-        defer { try? inspector.close() }
-        return try inspector.read { db in
+        func read<T>(_ path: String, _ body: (Database) throws -> T) throws -> T {
+            let inspector = try DatabaseQueue(
+                path: path,
+                configuration: databaseConfiguration(busyTimeout: busyTimeout, readonly: true))
+            defer { try? inspector.close() }
+            return try inspector.read(body)
+        }
+        func status(_ db: Database) throws -> SchemaStatus {
             (superseded: try migrator.hasBeenSuperseded(db),
              completed: try migrator.hasCompletedMigrations(db),
              appliedCount: try migrator.appliedMigrations(db).count)
         }
+
+        do {
+            return try read(databaseURL.path, status)
+        } catch let error as DatabaseError where error.resultCode == .SQLITE_CANTOPEN {
+            // Another process may have created `-wal` just after this attempt.
+            if hasWALFile(for: databaseURL) { return try read(databaseURL.path, status) }
+        }
+
+        // A copied or restored `.sqlite` alone. No meeting is ever returned from this read: another
+        // process may open the library at any moment, so its content could be torn.
+        let path = immutablePath(for: databaseURL)
+        let found = try read(path, status)
+        if found.superseded { return found }
+        guard mode != .readOnly else {
+            throw MeetingStoreOpenError.needsReopen(isAppLibrary: isDefaultDatabase(databaseURL))
+        }
+        // A copy made while the library was in use can be corrupt; writing would make it worse.
+        do {
+            let check = try read(path) { try String.fetchOne($0, sql: "PRAGMA quick_check(1)") }
+            guard check == "ok" else { throw MeetingStoreOpenError.damagedWithoutWAL }
+        } catch let error as DatabaseError where error.resultCode == .SQLITE_CORRUPT {
+            throw MeetingStoreOpenError.damagedWithoutWAL
+        }
+        try recreateWALFiles(for: databaseURL, busyTimeout: busyTimeout)
+        return try read(databaseURL.path, status)
     }
 
-    /// SQLite keeps `-wal` beside the file that a link points to.
+    /// SQLite keeps these files beside the one that a link points to.
+    static func companionPath(_ suffix: String, for databaseURL: URL) -> String {
+        databaseURL.resolvingSymlinksInPath().path + suffix
+    }
+
     private static func hasWALFile(for databaseURL: URL) -> Bool {
-        FileManager.default.fileExists(atPath: databaseURL.resolvingSymlinksInPath().path + "-wal")
+        FileManager.default.fileExists(atPath: companionPath("-wal", for: databaseURL))
     }
 
     /// SQLite cannot open a WAL database read-only without its `-wal`, except as immutable. That
@@ -220,8 +257,9 @@ extension MeetingStore {
         _ = maxBackups
         let manager = FileManager.default
         let parentDir = databaseURL.deletingLastPathComponent()
-        let dbBytes = fileSizeBytes(at: databaseURL, manager: manager)
-        let walBytes = fileSizeBytes(at: URL(fileURLWithPath: databaseURL.path + "-wal"), manager: manager)
+        let dbBytes = fileSizeBytes(at: databaseURL.resolvingSymlinksInPath(), manager: manager)
+        let walURL = URL(fileURLWithPath: companionPath("-wal", for: databaseURL))
+        let walBytes = fileSizeBytes(at: walURL, manager: manager)
         // Reserve room for both the backup copy and SQLite migration headroom.
         let requiredBytes = requiredBackupBytes(dbBytes: dbBytes, walBytes: walBytes)
         let availableBytes = availableSpaceProvider?(parentDir)

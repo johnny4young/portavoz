@@ -184,7 +184,7 @@ final class MeetingStoreVersionGuardTests: XCTestCase {
         let hashBefore = try sha256(of: dbURL)
 
         XCTAssertThrowsError(try MeetingStore(databaseURL: dbURL, mode: .readOnly)) { error in
-            XCTAssertEqual(error as? MeetingStoreOpenError, .needsReopen)
+            XCTAssertEqual(error as? MeetingStoreOpenError, .needsReopen(isAppLibrary: false))
         }
         XCTAssertEqual(try sha256(of: dbURL), hashBefore)
         XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: folder.path), ["restored.sqlite"])
@@ -241,6 +241,93 @@ final class MeetingStoreVersionGuardTests: XCTestCase {
         XCTAssertEqual(backups.filter { $0.hasSuffix(".sqlite") }.count, 1)
     }
 
+    func testDamagedCopyWithoutWALFilesIsRefusedBeforeAnythingIsWritten() async throws {
+        let dbURL = directory.appendingPathComponent("damaged.sqlite")
+        let store = try MeetingStore(databaseURL: dbURL)
+        try await store.save(Meeting(title: "Copied while in use", startedAt: Date()))
+        let (page, pageSize) = try await store.database.read { db in
+            (try Int.fetchOne(db, sql: "SELECT rootpage FROM sqlite_master WHERE name = 'meeting'") ?? 0,
+             try Int.fetchOne(db, sql: "PRAGMA page_size") ?? 0)
+        }
+        try closeAndRemoveWALFiles(of: store, at: dbURL)
+        let file = try FileHandle(forWritingTo: dbURL)
+        try file.seek(toOffset: UInt64((page - 1) * pageSize))
+        try file.write(contentsOf: Data(count: pageSize))
+        try file.close()
+        let hashBefore = try sha256(of: dbURL)
+
+        XCTAssertThrowsError(try MeetingStore(databaseURL: dbURL)) { error in
+            XCTAssertEqual(error as? MeetingStoreOpenError, .damagedWithoutWAL)
+            XCTAssertEqual(MeetingStore.openFailureEvidence(for: error).kind, .damagedOrIncompatible)
+        }
+        XCTAssertEqual(try sha256(of: dbURL), hashBefore)
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: directory.path), ["damaged.sqlite"])
+    }
+
+    /// Another process opening the same library creates `-wal`, at any point of this inspection.
+    func testWALCreatedDuringTheInspectionNeverSurfacesTheRawError() throws {
+        let dbURL = directory.appendingPathComponent("contended.sqlite")
+        try closeAndRemoveWALFiles(of: MeetingStore(databaseURL: dbURL), at: dbURL)
+        let walPath = dbURL.path + "-wal"
+        for round in 0..<600 {
+            let otherProcess = Thread {
+                usleep(UInt32(round % 60) * 10)
+                FileManager.default.createFile(atPath: walPath, contents: nil)
+            }
+            otherProcess.start()
+            do {
+                try MeetingStore.guardExistingDatabaseSchema(
+                    at: dbURL,
+                    mode: .readOnly,
+                    migrator: StorageSchema.migrator(),
+                    busyTimeout: 1,
+                    availableSpaceProvider: nil)
+            } catch MeetingStoreOpenError.needsReopen {
+                // The inspection finished before `-wal` appeared.
+            }
+            while !otherProcess.isFinished { usleep(50) }
+            for suffix in ["-wal", "-shm"] {
+                try? FileManager.default.removeItem(atPath: dbURL.path + suffix)
+            }
+        }
+    }
+
+    func testOnlyTheAppLibraryIsToldToOpenPortavoz() throws {
+        let app = MeetingStoreOpenError.needsReopen(isAppLibrary: true).localizedDescription
+        let other = MeetingStoreOpenError.needsReopen(isAppLibrary: false).localizedDescription
+        XCTAssertTrue(app.contains("open Portavoz once"))
+        XCTAssertFalse(other.contains("open Portavoz"))
+        XCTAssertTrue(other.contains("sqlite3"))
+    }
+
+    func testLinkedLibraryRestrictsAndMeasuresTheRealFiles() throws {
+        let dbURL = directory.appendingPathComponent("real.sqlite")
+        let folder = directory.appendingPathComponent("elsewhere", isDirectory: true)
+        let linkURL = folder.appendingPathComponent("link.sqlite")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try closeAndRemoveWALFiles(of: MeetingStore(databaseURL: dbURL), at: dbURL)
+        try FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: dbURL.path)
+        try FileManager.default.createSymbolicLink(at: linkURL, withDestinationURL: dbURL)
+
+        let store = try MeetingStore(databaseURL: linkURL)
+        var sizes: [String: UInt64] = [:]
+        for suffix in ["", "-wal", "-shm"] {
+            let attributes = try FileManager.default.attributesOfItem(atPath: dbURL.path + suffix)
+            XCTAssertEqual(attributes[.posixPermissions] as? Int, 0o600, suffix)
+            sizes[suffix] = attributes[.size] as? UInt64
+        }
+        let walBytes = try XCTUnwrap(sizes["-wal"])
+        XCTAssertGreaterThan(walBytes, 0)
+        let required = try XCTUnwrap(sizes[""]) * 2 + walBytes + 4 * 1024 * 1024
+        XCTAssertThrowsError(try MeetingStore.createPreMigrationBackup(
+            of: linkURL, fromVersion: 1, availableSpaceProvider: { _ in 1 })) { error in
+            XCTAssertEqual(
+                error as? MeetingStoreOpenError,
+                .insufficientDiskSpaceForPreMigrationBackup(requiredBytes: required, availableBytes: 1))
+        }
+        try store.database.close()
+    }
+
     /// SQLite looks for `-wal` beside the file a link points to, so the guard must too.
     func testLinkedLibraryWithCommittedWALIsNeverInspectedWithoutIt() async throws {
         try XCTSkipIf(geteuid() == 0, "root ignores folder permissions")
@@ -265,6 +352,8 @@ final class MeetingStoreVersionGuardTests: XCTestCase {
 
     /// Leaves the library as a copy or restore of the `.sqlite` file alone does.
     private func closeAndRemoveWALFiles(of store: MeetingStore, at url: URL) throws {
+        // Closing does not empty `-wal` when a reader is the last to close.
+        try store.database.writeWithoutTransaction { _ = try $0.checkpoint(.truncate) }
         try store.database.close()
         for suffix in ["-wal", "-shm"] {
             try FileManager.default.removeItem(atPath: url.path + suffix)
