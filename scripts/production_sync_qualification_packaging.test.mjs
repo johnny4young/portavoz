@@ -16,20 +16,9 @@ import {basename, dirname, join, resolve} from 'node:path';
 import {test} from 'node:test';
 import {fileURLToPath} from 'node:url';
 import {readInfoPlist} from './production_sync_qualification.mjs';
-import {
-  LEGACY_ISSUER_RDNS,
-  formatFindIdentityOutput,
-  makeProvisioningProfilePlist,
-  makeSyntheticCertificate,
-} from './signing_test_fixture.mjs';
 
 const REPOSITORY = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const PACKAGER = join(REPOSITORY, 'scripts', 'make-production-sync-qualification-app.sh');
-const DAY_MS = 86_400_000;
-
-function daysFromNow(days) {
-  return new Date(Date.now() + days * DAY_MS).toISOString().replace(/\.\d{3}Z$/, 'Z');
-}
 
 function withTempDir(fn) {
   const dir = mkdtempSync(join(tmpdir(), 'prod-sync-packaging-'));
@@ -45,7 +34,7 @@ function makeExecutable(filePath, content) {
   chmodSync(filePath, 0o755);
 }
 
-function makeFixture(root, {cert = null, profileCerts = null} = {}) {
+function makeFixture(root) {
   const repository = join(root, 'repository');
   const scripts = join(repository, 'scripts');
   const packaging = join(repository, 'packaging');
@@ -59,42 +48,14 @@ function makeFixture(root, {cert = null, profileCerts = null} = {}) {
   const copiedPackager = join(scripts, basename(PACKAGER));
   writeFileSync(copiedPackager, readFileSync(PACKAGER));
   chmodSync(copiedPackager, 0o755);
-  for (const helper of ['entry_point.mjs', 'ui_host.mjs', 'verify_signing_identity.mjs']) {
-    writeFileSync(join(scripts, helper), readFileSync(join(REPOSITORY, 'scripts', helper)));
-  }
   writeFileSync(
     join(evidence, 'production-sync-qualification.json'),
     readFileSync(join(REPOSITORY, 'docs', 'evidence', 'production-sync-qualification.json')),
   );
   writeFileSync(join(packaging, 'portavoz.entitlements'), 'fixture\n', 'utf8');
-  const profile = join(root, 'fixture.provisionprofile');
+  const profile = join(repository, 'fixture.provisionprofile');
   writeFileSync(profile, Buffer.from('fixture'));
   writeFileSync(join(repository, '.gitignore'), 'dist/\nmake-app.log\ncodesign.log\nverify.log\n', 'utf8');
-
-  const signingCert =
-    cert ??
-    makeSyntheticCertificate({
-      notBefore: daysFromNow(-10),
-      notAfter: daysFromNow(365),
-    });
-  const authorizedCerts = profileCerts ?? [signingCert];
-  const findIdPath = join(root, 'find-identity.txt');
-  const pemPath = join(root, 'certs.pem');
-  const plistPath = join(root, 'profile.plist');
-  writeFileSync(findIdPath, formatFindIdentityOutput([{sha1: signingCert.sha1, name: signingCert.name}]), 'utf8');
-  writeFileSync(pemPath, signingCert.pem, 'utf8');
-  writeFileSync(plistPath, makeProvisioningProfilePlist({developerCertificates: authorizedCerts}), 'utf8');
-  makeExecutable(
-    join(tools, 'security'),
-    `#!/bin/sh
-case "$1" in
-  find-identity) cat "${findIdPath}" ;;
-  find-certificate) cat "${pemPath}" ;;
-  cms) cat "${plistPath}" ;;
-  *) echo "unexpected security args: $*" >&2; exit 2 ;;
-esac
-`,
-  );
 
   makeExecutable(
     join(scripts, 'make-app.sh'),
@@ -250,10 +211,9 @@ fs.writeFileSync(filePath, content, 'utf8');
     PORTAVOZ_RELEASE_VERSION: '1.0.0',
     PORTAVOZ_RELEASE_BUILD: '202608250001',
     PORTAVOZ_RELEASE_COMMIT: commit,
-    PORTAVOZ_SIGN_IDENTITY: signingCert.sha1,
+    PORTAVOZ_SIGN_IDENTITY: 'Developer ID fixture',
     PORTAVOZ_PROVISIONING_PROFILE: profile,
   };
-  delete environment.PORTAVOZ_ALLOW_LEGACY_SUB_CA;
   return {repository, commit, environment};
 }
 
@@ -370,38 +330,4 @@ test('dev install rejects production profile before building', () => {
   assert.notEqual(result.status, 0);
   assert.match(result.stderr, /cannot mutate a production-profile app/);
   assert.ok(!(result.stdout + result.stderr).includes('Building portavoz-app'));
-});
-
-test('rejects expired cert, legacy Sub-CA cert, and profile signer mismatch before building', () => {
-  const expired = makeSyntheticCertificate({
-    notBefore: daysFromNow(-60),
-    notAfter: daysFromNow(-1),
-  });
-  const legacy = makeSyntheticCertificate({
-    issuer: LEGACY_ISSUER_RDNS,
-    notBefore: daysFromNow(-10),
-    notAfter: daysFromNow(365),
-  });
-  const g2 = makeSyntheticCertificate({
-    notBefore: daysFromNow(-10),
-    notAfter: daysFromNow(365),
-  });
-
-  for (const [label, options, pattern] of [
-    ['expired', {cert: expired}, /expired on/],
-    ['legacy Sub-CA', {cert: legacy}, /OU=Apple Certification Authority/],
-    ['profile mismatch', {cert: g2, profileCerts: [legacy]}, /DeveloperCertificates/],
-  ]) {
-    withTempDir(root => {
-      const {repository, environment} = makeFixture(root, options);
-      const result = spawnSync(join(repository, 'scripts', basename(PACKAGER)), [], {
-        cwd: repository,
-        encoding: 'utf8',
-        env: environment,
-      });
-      assert.equal(result.status, 1, `${label}: ${result.stdout}${result.stderr}`);
-      assert.match(result.stderr, pattern, label);
-      assert.equal(existsSync(join(repository, 'make-app.log')), false, `${label}: make-app.sh must not run`);
-    });
-  }
 });

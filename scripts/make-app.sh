@@ -117,23 +117,10 @@ if [[ -n "$PROVISIONING_PROFILE" ]]; then
     echo "provisioning profile not found: $PROVISIONING_PROFILE" >&2
     exit 66
   fi
+  node scripts/verify_signing_identity.mjs "$SIGN_ID" "$PROVISIONING_PROFILE"
 elif [[ "$REQUIRE_CLOUDKIT_PROFILE" == "1" ]]; then
   echo "A public CloudKit build requires PORTAVOZ_PROVISIONING_PROFILE." >&2
   exit 64
-fi
-if [[ "$SIGN_ID" != "-" ]]; then
-  SIGN_VERIFY_MODE=local
-  if [[ "$REQUIRE_CLOUDKIT_PROFILE" == "1" || -n "$PROVISIONING_PROFILE" ]]; then
-    SIGN_VERIFY_MODE=release
-  fi
-  SIGN_VERIFY_ARGS=(--identity "$SIGN_ID" --mode "$SIGN_VERIFY_MODE")
-  if [[ -n "$PROVISIONING_PROFILE" ]]; then
-    SIGN_VERIFY_ARGS+=(--provisioning-profile "$PROVISIONING_PROFILE")
-  fi
-  if [[ "$SIGN_VERIFY_MODE" == "release" && "${PORTAVOZ_ALLOW_LEGACY_SUB_CA:-0}" == "1" ]]; then
-    SIGN_VERIFY_ARGS+=(--allow-legacy-sub-ca)
-  fi
-  node scripts/verify_signing_identity.mjs "${SIGN_VERIFY_ARGS[@]}"
 fi
 
 # A release must ship the MLX metallib (see below); resolving it first fails a

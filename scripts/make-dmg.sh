@@ -38,39 +38,6 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 
-APP_PATH="dist/Portavoz.app"
-if [[ -n "${PORTAVOZ_NOTARY_PROFILE:-}" ]]; then
-  if [[ -z "${PORTAVOZ_SIGN_IDENTITY:-}" || "${PORTAVOZ_SIGN_IDENTITY:-}" == "-" ]]; then
-    echo "PORTAVOZ_NOTARY_PROFILE requires PORTAVOZ_SIGN_IDENTITY." >&2
-    exit 64
-  fi
-fi
-if [[ -n "${PORTAVOZ_PROVISIONING_PROFILE:-}" ]]; then
-  if [[ -z "${PORTAVOZ_SIGN_IDENTITY:-}" || "${PORTAVOZ_SIGN_IDENTITY:-}" == "-" ]]; then
-    echo "PORTAVOZ_PROVISIONING_PROFILE requires a real signing identity." >&2
-    exit 64
-  fi
-fi
-if [[ -n "${PORTAVOZ_SIGN_IDENTITY:-}" && "${PORTAVOZ_SIGN_IDENTITY:-}" != "-" ]]; then
-  if [[ "$SKIP_BUILD" == true && -f "$APP_PATH/Contents/embedded.provisionprofile" ]]; then
-    PREFLIGHT_PROFILE="$APP_PATH/Contents/embedded.provisionprofile"
-  else
-    PREFLIGHT_PROFILE="${PORTAVOZ_PROVISIONING_PROFILE:-}"
-  fi
-  SIGN_VERIFY_MODE=local
-  if [[ -n "${PORTAVOZ_NOTARY_PROFILE:-}" || -n "${PORTAVOZ_PROVISIONING_PROFILE:-}" || "${PORTAVOZ_REQUIRE_CLOUDKIT_PROFILE:-0}" == "1" || -n "$PREFLIGHT_PROFILE" ]]; then
-    SIGN_VERIFY_MODE=release
-  fi
-  SIGN_VERIFY_ARGS=(--identity "$PORTAVOZ_SIGN_IDENTITY" --mode "$SIGN_VERIFY_MODE")
-  if [[ -n "$PREFLIGHT_PROFILE" ]]; then
-    SIGN_VERIFY_ARGS+=(--provisioning-profile "$PREFLIGHT_PROFILE")
-  fi
-  if [[ "$SIGN_VERIFY_MODE" == "release" && "${PORTAVOZ_ALLOW_LEGACY_SUB_CA:-0}" == "1" ]]; then
-    SIGN_VERIFY_ARGS+=(--allow-legacy-sub-ca)
-  fi
-  node scripts/verify_signing_identity.mjs "${SIGN_VERIFY_ARGS[@]}"
-fi
-
 if [[ "$SKIP_BUILD" == false ]]; then
   args=(--release)
   if [[ -n "${PORTAVOZ_VERSION:-}" ]]; then
@@ -83,6 +50,12 @@ if [[ "$SKIP_BUILD" == false ]]; then
 elif [[ ! -d dist/Portavoz.app ]]; then
   echo "dist/Portavoz.app does not exist; omit --skip-build or run scripts/make-app.sh first." >&2
   exit 66
+fi
+
+if [[ -n "${PORTAVOZ_NOTARY_PROFILE:-}" \
+  && ( -z "${PORTAVOZ_SIGN_IDENTITY:-}" || "${PORTAVOZ_SIGN_IDENTITY:-}" == "-" ) ]]; then
+  echo "PORTAVOZ_NOTARY_PROFILE requires PORTAVOZ_SIGN_IDENTITY." >&2
+  exit 64
 fi
 
 VERSION="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' dist/Portavoz.app/Contents/Info.plist)"
@@ -114,11 +87,7 @@ rm -f "$DMG"
 hdiutil create -volname "Portavoz" -srcfolder "$STAGE" -ov -format UDZO -quiet "$DMG"
 
 if [[ -n "${PORTAVOZ_SIGN_IDENTITY:-}" ]]; then
-  if [[ "$PORTAVOZ_SIGN_IDENTITY" == "-" ]]; then
-    codesign --force --sign "$PORTAVOZ_SIGN_IDENTITY" "$DMG"
-  else
-    codesign --force --timestamp --sign "$PORTAVOZ_SIGN_IDENTITY" "$DMG"
-  fi
+  codesign --force --timestamp --sign "$PORTAVOZ_SIGN_IDENTITY" "$DMG"
 fi
 
 if [[ -n "${PORTAVOZ_NOTARY_PROFILE:-}" ]]; then

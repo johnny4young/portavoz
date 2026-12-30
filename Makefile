@@ -8,8 +8,8 @@ XCODE := DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
 
 # The local signing identity — a REAL Developer ID (not ad-hoc) so macOS
 # keeps the app's TCC permissions across reinstalls instead of re-prompting.
-# Pinning by SHA-1 avoids duplicate-CN ambiguity during certificate rotation.
-# Override with the env var.
+# Pinned by SHA-1: during a renewal two certificates share one name. Override
+# with the env var.
 PORTAVOZ_SIGN_IDENTITY ?= 8C8B5B1453BB7E3CC48D78FE2D4A47AC6EBB9D17
 PORTAVOZ_LSREGISTER := /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister
 
