@@ -139,11 +139,11 @@ struct MenuBarContent: View {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(event.title)
-                        .pvScaledFont(size: 13, weight: .semibold, relativeTo: .callout)
+                        .font(.system(size: 13, weight: .semibold))
                         .foregroundStyle(PVDesign.ink)
                         .lineLimit(1)
                     Text(MenuBarFormat.eventDetail(event))
-                        .pvScaledFont(size: 11.5, relativeTo: .caption, monospacedDigit: true)
+                        .font(.system(size: 11.5).monospacedDigit())
                         .foregroundStyle(.ink3)
                         .lineLimit(1)
                 }
@@ -181,7 +181,7 @@ struct MenuBarContent: View {
                 .help("Don't suggest a brief for this event again")
             } else if model.state.preparedEventID == event.id {
                 PVStatusLabel("Brief prepared", status: .success)
-                    .pvScaledFont(size: 12, weight: .semibold, relativeTo: .caption)
+                    .font(.system(size: 12, weight: .semibold))
                     .accessibilityIdentifier("menu-bar-brief-prepared")
             }
             // One recording at a time: the next meeting records once this one stops.
@@ -192,7 +192,7 @@ struct MenuBarContent: View {
                 } label: {
                     RecordLabel("Record")
                 }
-                .pvScaledFont(size: 12, weight: .semibold, relativeTo: .caption)
+                .font(.system(size: 12, weight: .semibold))
                 .buttonStyle(.plain)
                 .foregroundStyle(PVDesign.ink)
                 .accessibilityIdentifier("menu-bar-record-next")
@@ -214,7 +214,7 @@ struct MenuBarContent: View {
                 Text("Prepare brief")
             }
         }
-        .pvScaledFont(size: 12, weight: .semibold, relativeTo: .caption)
+        .font(.system(size: 12, weight: .semibold))
         .foregroundStyle(PVDesign.green)
         .buttonStyle(.plain)
         .disabled(model.state.briefPreparationRequest != nil)
@@ -253,15 +253,15 @@ struct MenuBarContent: View {
             if let pending = model.state.pendingByMeeting[meeting.id], pending > 0 {
                 Label("\(pending)", systemImage: PVSymbol.automations)
                     .labelStyle(.titleAndIcon)
-                    .pvScaledFont(size: 10.5, weight: .semibold, relativeTo: .caption2)
+                    .font(.system(size: 10.5, weight: .semibold))
                     .foregroundStyle(PVDesign.green)
                     .padding(.horizontal, 6)
-                    .frame(minHeight: 18)
+                    .frame(height: 18)
                     .background(PVDesign.greenBg, in: Capsule())
                     .fixedSize()
             }
             Text(MenuBarFormat.started(meeting.startedAt))
-                .pvScaledFont(size: 11.5, relativeTo: .caption, monospacedDigit: true)
+                .font(.system(size: 11.5).monospacedDigit())
                 .foregroundStyle(.ink3)
                 .fixedSize()
         }
@@ -349,7 +349,7 @@ private struct MenuBarLiveMeeting: View {
                     startedAt: controller.startedAt, style: .clock(size: 30), identifier: "menu-bar-elapsed-time")
             }
             Text(controller.title ?? L10n.text("Recording"))
-                .pvScaledFont(size: 14, weight: .semibold, relativeTo: .body)
+                .font(.system(size: 14, weight: .semibold))
                 .foregroundStyle(PVDesign.ink)
                 .lineLimit(1)
                 .padding(.top, 2)
@@ -362,7 +362,7 @@ private struct MenuBarLiveMeeting: View {
             }
             Button(action: onOpenFloatingPanel) {
                 Label(L10n.text("Floating mini panel"), systemImage: "arrow.down.right.and.arrow.up.left")
-                    .pvScaledFont(size: 11.5, weight: .medium, relativeTo: .caption)
+                    .font(.system(size: 11.5, weight: .medium))
                     .foregroundStyle(PVDesign.ink2)
             }
             .buttonStyle(.plain)
@@ -428,7 +428,7 @@ private struct LiveSpeakerLineView: View {
                         .fixedSize()
                 }
             }
-            .pvScaledFont(size: 12.5, relativeTo: .callout)
+            .font(.system(size: 12.5))
             .accessibilityElement(children: .ignore)
             .accessibilityLabel([line.spoken, line.voices].compactMap(\.self).joined(separator: ", "))
             .accessibilityIdentifier("menu-bar-speaker")
@@ -464,7 +464,7 @@ private struct MenuBarRow<Label: View>: View {
     var body: some View {
         Button(action: action) {
             label()
-                .pvScaledFont(size: 13, relativeTo: .body)
+                .font(.system(size: 13))
                 .foregroundStyle(PVDesign.ink)
                 .frame(maxWidth: .infinity, minHeight: 28, alignment: .leading)
                 .padding(.horizontal, 10)
@@ -514,7 +514,7 @@ private struct LaunchAtLoginToggle: View {
     var body: some View {
         Toggle("Launch at login", isOn: toggleBinding)
             .toggleStyle(.checkbox)
-            .pvScaledFont(size: 13, relativeTo: .body)
+            .font(.system(size: 13))
             .accessibilityIdentifier("menu-bar-launch-at-login")
             .onAppear {
                 enabled = SMAppService.mainApp.status == .enabled

@@ -117,7 +117,7 @@ struct SettingsSidebar: View {
         } label: {
             HStack(spacing: 8) {
                 Image(systemName: item.icon)
-                    .pvScaledFont(size: 13, relativeTo: .body)
+                    .font(.system(size: 13))
                     .foregroundStyle(on ? PVDesign.ink : PVDesign.ink2)
                     .frame(width: 20)
                     .accessibilityHidden(true)

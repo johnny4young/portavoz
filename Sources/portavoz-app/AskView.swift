@@ -412,7 +412,7 @@ extension AskView {
                     get: { model.state.draft },
                     set: { model.updateDraft($0) }))
                 .textFieldStyle(.plain)
-                .pvScaledFont(size: 14, relativeTo: .body)
+                .font(.system(size: 14))
                 .focused($questionFocused)
                 .onSubmit { submitQuestion() }
                 .accessibilityIdentifier("ask-question-field")

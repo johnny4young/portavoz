@@ -239,7 +239,7 @@ struct RecordingHUDView: View {
                 HStack(alignment: .firstTextBaseline, spacing: 10) {
                     VStack(alignment: .leading, spacing: 3) {
                         Text(controller.captions.last?.text ?? "…")
-                            .pvScaledFont(size: 12, relativeTo: .callout)
+                            .font(.system(size: 12))
                             .foregroundStyle(PVDesign.ink2)
                             // Grow with the current utterance, but keep the NEWEST words
                             // visible: past the cap, truncate the head (what was said
@@ -251,7 +251,7 @@ struct RecordingHUDView: View {
                         if controller.translationTarget != nil,
                            let translated = latestHUDTranslation {
                             Text(translated)
-                                .pvScaledFont(size: 11.5, weight: .medium, relativeTo: .caption)
+                                .font(.system(size: 11.5, weight: .medium))
                                 .foregroundStyle(PVDesign.green)
                                 .lineLimit(2)
                                 .frame(maxWidth: .infinity, alignment: .leading)

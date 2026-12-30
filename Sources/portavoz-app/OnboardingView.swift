@@ -23,11 +23,6 @@ struct OnboardingView: View {
 
     private let lastStep = 4
 
-    init(initialStep: Int = 0, onFinish: @escaping () -> Void) {
-        self.onFinish = onFinish
-        _step = State(initialValue: initialStep)
-    }
-
     var body: some View {
         // The sheet is as tall as the step, so a short step leaves no empty
         // band above the footer; a long one scrolls past the cap.
@@ -143,14 +138,18 @@ struct OnboardingView: View {
         VStack(alignment: .leading, spacing: 4) {
             Label("Example", systemImage: PVSymbol.apuntador)
                 .font(.caption2.weight(.semibold))
-                .foregroundStyle(PVDesign.green)
+                .foregroundStyle(PVDesign.accent)
             Text("They asked: “When do we ship the report?”")
                 .font(.callout.weight(.semibold))
             Text("Friday, after the review — said at 12:40.")
                 .font(.callout)
-                .foregroundStyle(PVDesign.ink2)
+                .foregroundStyle(.ink3)
         }
-        .pvCard(.generated, padding: 10)
+        .padding(10)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(PVDesign.accent.opacity(0.08), in: RoundedRectangle(cornerRadius: 8))
+        .overlay(
+            RoundedRectangle(cornerRadius: 8).strokeBorder(PVDesign.accent.opacity(0.25), lineWidth: 1))
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier("onboarding-example-card")
     }

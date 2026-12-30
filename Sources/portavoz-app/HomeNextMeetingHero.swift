@@ -170,7 +170,7 @@ struct HomeNextMeetingHero: View {
         }
         if !cast.others.isEmpty {
             Text(L10n.format("Others · %d", cast.others.count))
-                .pvScaledFont(size: 15, weight: .bold, relativeTo: .body)
+                .font(.system(size: 15, weight: .bold))
                 .foregroundStyle(PVDesign.ink2)
         }
     }
@@ -206,7 +206,7 @@ private struct HomeInvitee: View {
                 .frame(width: 10, height: 10)
                 .accessibilityHidden(true)
             Text(voice.isMe ? L10n.text("You") : voice.name ?? "")
-                .pvScaledFont(size: 15, weight: .bold, relativeTo: .body)
+                .font(.system(size: 15, weight: .bold))
                 .foregroundStyle(PVDesign.ink)
         }
     }

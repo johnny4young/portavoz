@@ -4,9 +4,9 @@ Public releases are summarized first; the dated ledger keeps every
 user-visible change in the order it landed. Contributors: add one short,
 catchy entry for every user-visible change — feature name + what it gives you.
 
-## December 26, 2026
+## December 29, 2026
 
-- **🔍 Sharper Dynamic Type & Increase Contrast** — live captions, menu bar rows, Today cards, and assist labels scale with macOS text size settings, content dividers strengthen automatically in Increase Contrast mode, and the onboarding Apuntador preview matches Portavoz’s green generated-content surface.
+- **🔲 Clearer dividers with Increase Contrast** — section dividers on Today, onboarding, the command palette, Ask, audio imports and the menu bar grow stronger when macOS Increase Contrast is on.
 
 ## 2.6.0 — December 24, 2026
 

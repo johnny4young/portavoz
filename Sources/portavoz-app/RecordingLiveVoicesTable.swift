@@ -62,11 +62,7 @@ struct RecordingLiveVoicesTable: View {
                 LiveSpeakerGlyph(row: row, dotSize: 10)
             }
             Text(recency)
-                .pvScaledFont(
-                    size: 12,
-                    weight: row.isSpeaking ? .semibold : .regular,
-                    relativeTo: .caption,
-                    monospacedDigit: true)
+                .font(.system(size: 12, weight: row.isSpeaking ? .semibold : .regular).monospacedDigit())
                 .foregroundStyle(row.isSpeaking ? PVDesign.ink : PVDesign.ink3)
                 .lineLimit(1)
                 .minimumScaleFactor(0.8)
@@ -88,7 +84,7 @@ struct RecordingLiveVoicesTable: View {
             HStack(spacing: 12) {
                 nameColumn(title, size: 13.5, ink: PVDesign.ink2) { VoiceDot(tint: .grey, size: 10) }
                 Text(VoicesTableFormat.summary(table.others.map { LiveVoiceName.of($0.voice) }))
-                    .pvScaledFont(size: 12, relativeTo: .caption)
+                    .font(.system(size: 12))
                     .foregroundStyle(PVDesign.ink3)
                     .lineLimit(1)
                     .frame(width: metrics.recency, alignment: .leading)
@@ -127,7 +123,7 @@ struct RecordingLiveVoicesTable: View {
         HStack(spacing: 8) {
             glyph().frame(width: 14)
             Text(name)
-                .pvScaledFont(size: size, weight: .bold, relativeTo: .callout)
+                .font(.system(size: size, weight: .bold))
                 .foregroundStyle(ink)
                 .lineLimit(1)
         }

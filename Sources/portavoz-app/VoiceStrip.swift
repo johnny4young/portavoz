@@ -265,7 +265,7 @@ struct VoiceShareColumn: View {
             Text(1.0.formatted(VoiceStrip.percent)).hidden()
             Text(share.formatted(VoiceStrip.percent))
         }
-        .pvScaledFont(size: 13, weight: .semibold, relativeTo: .callout, monospacedDigit: true)
+        .font(.system(size: 13, weight: .semibold).monospacedDigit())
         .foregroundStyle(PVDesign.ink)
         .fixedSize()
     }

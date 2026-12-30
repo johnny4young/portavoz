@@ -75,7 +75,7 @@ struct RecordingStageDetail: View {
             apps: controller.tappedMeetingApps,
             startedAt: controller.startedAt,
             voices: controller.liveVoices.stage.voiceCount))
-            .pvScaledFont(size: 13, relativeTo: .callout)
+            .font(.system(size: 13))
             .foregroundStyle(PVDesign.ink2)
             .lineLimit(2)
             .accessibilityIdentifier("recording-stage-detail")

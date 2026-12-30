@@ -337,7 +337,7 @@ private struct LiveRecordingCaptionsView: View {
                     // Live voices are unnamed, so grey; reading the cast would rebuild captions every refresh.
                     VoiceDot(tint: key == LiveVoiceStage.youKey ? .you : .grey, size: 7)
                     Text(LiveVoiceName.of(key: key))
-                        .pvScaledFont(size: 12.5, weight: .bold, relativeTo: .callout)
+                        .font(.system(size: 12.5, weight: .bold))
                         .foregroundStyle(nameInk(key))
                         .lineLimit(1)
                 }
@@ -348,10 +348,7 @@ private struct LiveRecordingCaptionsView: View {
             .frame(width: Self.marginWidth, alignment: .trailing)
             VStack(alignment: .leading, spacing: 4) {
                 Text(segment.text)
-                    .pvScaledFont(
-                        size: active ? 21 : 16.5,
-                        weight: active ? .medium : .regular,
-                        relativeTo: active ? .title2 : .body)
+                    .font(.system(size: active ? 21 : 16.5, weight: active ? .medium : .regular))
                     .lineSpacing(active ? 5 : 4)
                     .foregroundStyle(segment.isFinal ? PVDesign.ink : PVDesign.ink3)
                     .fixedSize(horizontal: false, vertical: true)

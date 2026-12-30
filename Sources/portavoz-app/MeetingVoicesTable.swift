@@ -292,7 +292,7 @@ struct MeetingVoicesTable<Trailing: View>: View {
         HStack(spacing: 7) {
             dot
             Text(name)
-                .pvScaledFont(size: 13.5, weight: .bold, relativeTo: .callout)
+                .font(.system(size: 13.5, weight: .bold))
                 .foregroundStyle(ink)
                 .lineLimit(1)
                 .truncationMode(.tail)

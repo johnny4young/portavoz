@@ -20,12 +20,12 @@ struct RecordingNoteField: View {
             }
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Image(systemName: "pencil")
-                    .pvScaledFont(size: 12, weight: .medium, relativeTo: .callout)
+                    .font(.system(size: 12, weight: .medium))
                     .foregroundStyle(.ink3)
                     .accessibilityHidden(true)
                 TextField("", text: $controller.drafts.note, axis: .vertical)
                     .textFieldStyle(.plain)
-                    .pvScaledFont(size: 12.5, relativeTo: .callout)
+                    .font(.system(size: 12.5))
                     .lineLimit(1...3)
                     .onSubmit(add)
                     .accessibilityLabel(L10n.text("Add a note…"))
@@ -106,7 +106,7 @@ private struct RecordingNotePlaceholder: View {
             Text(L10n.format(
                 "Note at %@…",
                 ClockFormat.mmss(context.date.timeIntervalSince(startedAt))))
-                .pvScaledFont(size: 12.5, relativeTo: .callout)
+                .font(.system(size: 12.5))
                 .foregroundStyle(.ink3)
                 .lineLimit(1)
         }

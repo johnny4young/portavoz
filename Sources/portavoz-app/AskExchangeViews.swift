@@ -232,7 +232,7 @@ private struct AskEvidenceRow: View {
 
     private var number: some View {
         Text(verbatim: "\(row.number)")
-            .pvScaledFont(size: 10.5, weight: .bold, relativeTo: .caption2, monospacedDigit: true)
+            .font(.system(size: 10.5, weight: .bold).monospacedDigit())
             .foregroundStyle(PVDesign.onInk)
             .frame(width: 18, height: 18)
             .background(PVDesign.green, in: Circle())
@@ -256,7 +256,7 @@ private struct AskEvidenceRow: View {
             VoiceDot(tint: tint, size: 10, isOpen: isOpen)
                 .alignmentGuide(.firstTextBaseline) { $0[.bottom] - 1 }
             name
-                .pvScaledFont(size: 14, weight: .bold, relativeTo: .body)
+                .font(.system(size: 14, weight: .bold))
                 .foregroundStyle(ink)
                 .lineLimit(2)
                 .minimumScaleFactor(0.8)

@@ -202,7 +202,7 @@ struct RecordingSignalStrip: View {
             let tint = RecordingSignalPresentation.tint(for: signal.kind)
             HStack(spacing: 10) {
                 Image(systemName: RecordingSignalPresentation.symbol(for: signal.kind))
-                    .pvScaledFont(size: 12, weight: .semibold, relativeTo: .caption)
+                    .font(.system(size: 12, weight: .semibold))
                     .foregroundStyle(tint)
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 1) {
@@ -231,7 +231,7 @@ struct RecordingSignalStrip: View {
                     controller.liveSignals.dismiss(signal.id)
                 } label: {
                     Image(systemName: "xmark")
-                        .pvScaledFont(size: 10, weight: .semibold, relativeTo: .caption2)
+                        .font(.system(size: 10, weight: .semibold))
                         .foregroundStyle(PVDesign.ink3)
                         .frame(width: 24, height: 24)
                         .contentShape(Rectangle())

@@ -224,48 +224,6 @@ extension View {
     func pvDisplay(_ style: PVDisplayStyle) -> some View {
         modifier(PVDisplayModifier(style))
     }
-
-    /// Sets a system font that preserves default point metrics while scaling
-    /// with Dynamic Type relative to `textStyle`.
-    func pvScaledFont(
-        size: CGFloat,
-        weight: Font.Weight = .regular,
-        design: Font.Design = .default,
-        relativeTo textStyle: Font.TextStyle = .body,
-        monospacedDigit: Bool = false
-    ) -> some View {
-        modifier(PVScaledSystemFontModifier(
-            size: size,
-            weight: weight,
-            design: design,
-            relativeTo: textStyle,
-            monospacedDigit: monospacedDigit))
-    }
-}
-
-private struct PVScaledSystemFontModifier: ViewModifier {
-    let weight: Font.Weight
-    let design: Font.Design
-    let monospacedDigit: Bool
-    @ScaledMetric private var size: CGFloat
-
-    init(
-        size: CGFloat,
-        weight: Font.Weight,
-        design: Font.Design,
-        relativeTo textStyle: Font.TextStyle,
-        monospacedDigit: Bool
-    ) {
-        self.weight = weight
-        self.design = design
-        self.monospacedDigit = monospacedDigit
-        _size = ScaledMetric(wrappedValue: size, relativeTo: textStyle)
-    }
-
-    func body(content: Content) -> some View {
-        let font = Font.system(size: size, weight: weight, design: design)
-        content.font(monospacedDigit ? font.monospacedDigit() : font)
-    }
 }
 
 /// Time set in a display role with every digit in an equal cell, so a
