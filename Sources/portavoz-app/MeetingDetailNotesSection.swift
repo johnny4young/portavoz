@@ -76,6 +76,7 @@ struct MeetingDetailNotesSection: View {
                     Button("English") { actions.enhance(.english, alternate.engine) }
                         .accessibilityIdentifier("detail-enhance-notes-alternate-english")
                 }
+                .accessibilityIdentifier("detail-enhance-notes-alternate-menu")
             }
         } label: {
             Label("Tidy up", systemImage: PVSymbol.generate)

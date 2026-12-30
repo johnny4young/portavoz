@@ -143,6 +143,15 @@ final class CommitmentRadarUITests: PortavozUITestCase {
             "completion must persist and return as a durable Radar action")
         attachScreenshot(of: app, named: "commitment-radar-completed")
 
+        app.control(withIdentifier: "commitment-radar-details-\(mineID)").click()
+        let detailSource = app.control(
+            withIdentifier: "commitment-radar-detail-source-B5D20000-0000-4000-8000-000000000002")
+        XCTAssertTrue(detailSource.waitForExistenceFast(timeout: 5))
+        XCTAssertTrue(app.control(
+            withIdentifier: "commitment-radar-history-B5D30000-0000-4000-8000-000000000003").exists)
+        typeKey(.escape, modifierFlags: [], in: app)
+        XCTAssertTrue(detailSource.waitForDisappearance(timeout: 5))
+
         let source = app.control(
             withIdentifier: "commitment-radar-source-B5D20000-0000-4000-8000-000000000002")
         XCTAssertTrue(source.waitForExistenceFast(timeout: 5))

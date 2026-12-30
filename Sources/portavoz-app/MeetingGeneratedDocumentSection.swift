@@ -268,6 +268,7 @@ struct MeetingGeneratedDocumentSection: View {
                         Button("English") { actions.regenerate(.english, alternate.engine, nil) }
                             .accessibilityIdentifier("detail-regenerate-alternate-english")
                     }
+                    .accessibilityIdentifier("detail-regenerate-alternate-menu")
                 }
             } label: {
                 Image(systemName: PVSymbol.retry)

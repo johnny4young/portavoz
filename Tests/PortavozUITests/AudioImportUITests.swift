@@ -87,6 +87,7 @@ final class AudioImportUITests: PortavozUITestCase {
         let app = try fixtureApp(holdFirst: true)
         let folder = try makeAudioSelection(count: 2, app: app)
         app.launchArguments.append("-audio-import-fail-mutations-once")
+        app.launchArguments += ["-trashSectionExpanded", "YES"]
         app.launchPortavoz()
         defer { finishUITestApplication(app) }
         guard chooseFiles(app: app) else { return }
@@ -217,6 +218,14 @@ final class AudioImportUITests: PortavozUITestCase {
         XCTAssertTrue(row.waitForExistenceFast(timeout: 5))
         let delete = "library-meeting-delete-\(id)"
         row.rightClick()
+        app.menuItems["library-meeting-rename-\(id)"].click()
+        let cancelRename = app.buttons["library-rename-cancel"]
+        XCTAssertTrue(cancelRename.waitForExistenceFast(timeout: 5))
+        XCTAssertTrue(app.textFields["library-rename-field"].exists)
+        XCTAssertTrue(app.buttons["library-rename-save"].exists)
+        cancelRename.click()
+        XCTAssertTrue(cancelRename.waitForDisappearance(timeout: 3))
+        row.rightClick()
         app.menuItems[delete].click()
         let error = app.staticTexts["library-action-error"]
         XCTAssertTrue(error.waitForExistenceFast(timeout: 5))
@@ -226,6 +235,11 @@ final class AudioImportUITests: PortavozUITestCase {
         row.rightClick()
         app.menuItems[delete].click()
         XCTAssertTrue(row.waitForDisappearance(timeout: 5))
+        let restore = app.buttons["trash-restore-\(id)"]
+        XCTAssertTrue(restore.waitForExistenceFast(timeout: 5))
+        restore.rightClick()
+        XCTAssertTrue(app.menuItems["trash-purge-\(id)"].waitForExistenceFast(timeout: 5))
+        typeKey(.escape, modifierFlags: [], in: app)
     }
 
     @MainActor

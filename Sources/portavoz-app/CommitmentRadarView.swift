@@ -546,7 +546,7 @@ private extension CommitmentRadarView {
                     onOpenMeeting(meetingID, nil)
                 }
                 .buttonStyle(.pvLink)
-                .accessibilityIdentifier("radar-source-meeting-\(meetingID.rawValue.uuidString)")
+                .accessibilityIdentifier("commitment-radar-detail-source-\(source.id.rawValue.uuidString)")
             } else {
                 Text("Source unavailable")
             }
@@ -569,7 +569,7 @@ private extension CommitmentRadarView {
                         onOpenMeeting(meetingID, nil)
                     }
                     .buttonStyle(.pvLink)
-                    .accessibilityIdentifier("radar-history-meeting-\(event.id.rawValue.uuidString)")
+                    .accessibilityIdentifier("commitment-radar-history-\(event.id.rawValue.uuidString)")
                 }
             }
             .font(.caption2)

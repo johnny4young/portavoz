@@ -1660,6 +1660,12 @@
     {
       "path": "Sources/portavoz-app/MeetingDetailNotesSection.swift",
       "category": "identifier",
+      "source": ".accessibilityIdentifier(\"detail-enhance-notes-alternate-menu\")",
+      "occurrences": 1
+    },
+    {
+      "path": "Sources/portavoz-app/MeetingDetailNotesSection.swift",
+      "category": "identifier",
       "source": ".accessibilityIdentifier(\"detail-enhance-notes-alternate-spanish\")",
       "occurrences": 1
     },
@@ -2243,6 +2249,12 @@
       "path": "Sources/portavoz-app/MeetingGeneratedDocumentSection.swift",
       "category": "identifier",
       "source": ".accessibilityIdentifier(\"detail-regenerate-alternate-english\")",
+      "occurrences": 1
+    },
+    {
+      "path": "Sources/portavoz-app/MeetingGeneratedDocumentSection.swift",
+      "category": "identifier",
+      "source": ".accessibilityIdentifier(\"detail-regenerate-alternate-menu\")",
       "occurrences": 1
     },
     {
