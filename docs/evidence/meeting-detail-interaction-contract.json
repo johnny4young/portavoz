@@ -1822,19 +1822,7 @@
     {
       "path": "Sources/portavoz-app/MeetingDetailRefineReviewSheet.swift",
       "category": "identifier",
-      "source": ".accessibilityIdentifier(\"refine-review-apply\")",
-      "occurrences": 1
-    },
-    {
-      "path": "Sources/portavoz-app/MeetingDetailRefineReviewSheet.swift",
-      "category": "identifier",
       "source": ".accessibilityIdentifier(\"refine-review-named-voices\")",
-      "occurrences": 1
-    },
-    {
-      "path": "Sources/portavoz-app/MeetingDetailRefineReviewSheet.swift",
-      "category": "keyboard",
-      "source": ".keyboardShortcut(draft.looksLossy ? nil : .defaultAction)",
       "occurrences": 1
     },
     {
