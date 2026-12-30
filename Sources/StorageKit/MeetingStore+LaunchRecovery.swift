@@ -1,5 +1,6 @@
 import Foundation
 import GRDB
+import SQLite3
 
 /// Typed errors thrown when opening a file-backed `MeetingStore` fails a
 /// schema compatibility or pre-migration safety guard.
@@ -7,7 +8,8 @@ public enum MeetingStoreOpenError: Error, LocalizedError, Equatable, Sendable {
     case schemaNewerThanApp
     case schemaNeedsMigration
     case databaseNotFound
-    /// `-wal` is missing. Only the app's own library can be reopened from the app.
+    /// `-wal` or `-shm` is missing and this open may not recreate it. Only the app's own library
+    /// can be reopened from the app.
     case needsReopen(isAppLibrary: Bool)
     /// `-wal` is missing and what is left fails SQLite's check.
     case damagedWithoutWAL
@@ -23,14 +25,16 @@ public enum MeetingStoreOpenError: Error, LocalizedError, Equatable, Sendable {
             "No Portavoz library exists at that location yet. Open Portavoz first to create it."
         case .needsReopen(isAppLibrary: true):
             """
-            This library is missing its -wal file. If you copied it here, quit Portavoz and copy the \
-            .sqlite, -wal and -shm files together. Otherwise, open Portavoz once; recent changes may be missing.
+            This library is missing its -wal or -shm file. If you copied it here, quit Portavoz and copy \
+            the .sqlite, -wal and -shm files together. Otherwise, quit everything that uses it and \
+            open Portavoz once; recent changes may be missing.
             """
         case .needsReopen(isAppLibrary: false):
             """
-            This library is missing its -wal file. Quit Portavoz and copy the .sqlite, -wal and -shm \
-            files together. If this file is all you have, run /usr/bin/sqlite3 <file> "PRAGMA quick_check" \
-            and continue only if it prints ok; recent changes may be missing.
+            This library is missing its -wal or -shm file. Quit Portavoz and copy the .sqlite, -wal and \
+            -shm files together. If this file is all you have, quit everything that uses it, run \
+            /usr/bin/sqlite3 <file> "PRAGMA quick_check" and continue only if it prints ok; recent \
+            changes may be missing.
             """
         case .damagedWithoutWAL:
             """
@@ -185,11 +189,18 @@ extension MeetingStore {
              appliedCount: try migrator.appliedMigrations(db).count)
         }
 
+        // SQLite creates a missing `-shm` without asking, even for a read-only connection.
+        func readWithWAL() throws -> SchemaStatus {
+            if !hasCompanion("-shm", for: databaseURL) { try recreateCompanions(for: databaseURL) }
+            return try read(databaseURL.path, status)
+        }
+
+        if hasCompanion("-wal", for: databaseURL) { return try readWithWAL() }
         do {
             return try read(databaseURL.path, status)
         } catch let error as DatabaseError where error.resultCode == .SQLITE_CANTOPEN {
             // Another process may have created `-wal` just after this attempt.
-            if hasWALFile(for: databaseURL) { return try read(databaseURL.path, status) }
+            if hasCompanion("-wal", for: databaseURL) { return try readWithWAL() }
         }
 
         // A copied or restored `.sqlite` alone. A copy made while the library was in use can be
@@ -207,13 +218,13 @@ extension MeetingStore {
             }
         }
         // Those reads take no locks. If another process opened the library meanwhile, they may be torn.
-        if hasWALFile(for: databaseURL) { return try read(databaseURL.path, status) }
+        if hasCompanion("-wal", for: databaseURL) { return try readWithWAL() }
         let found = try unlocked.get()
         if found.superseded { return found }
         guard mode != .readOnly else {
             throw MeetingStoreOpenError.needsReopen(isAppLibrary: isDefaultDatabase(databaseURL))
         }
-        try recreateWALFiles(for: databaseURL, busyTimeout: busyTimeout)
+        try recreateCompanions(for: databaseURL)
         return try read(databaseURL.path, status)
     }
 
@@ -222,8 +233,8 @@ extension MeetingStore {
         databaseURL.resolvingSymlinksInPath().path + suffix
     }
 
-    private static func hasWALFile(for databaseURL: URL) -> Bool {
-        FileManager.default.fileExists(atPath: companionPath("-wal", for: databaseURL))
+    private static func hasCompanion(_ suffix: String, for databaseURL: URL) -> Bool {
+        FileManager.default.fileExists(atPath: companionPath(suffix, for: databaseURL))
     }
 
     /// SQLite cannot open a WAL database read-only without its `-wal`, except as immutable. That
@@ -232,14 +243,44 @@ extension MeetingStore {
         databaseURL.absoluteString + "?immutable=1"
     }
 
-    /// A writable connection creates `-wal` and `-shm` on its first read, and Apple's SQLite keeps
-    /// them after it closes.
-    private static func recreateWALFiles(for databaseURL: URL, busyTimeout: TimeInterval) throws {
-        let writer = try DatabaseQueue(
-            path: databaseURL.path,
-            configuration: databaseConfiguration(busyTimeout: busyTimeout))
-        defer { try? writer.close() }
-        _ = try writer.read { try $0.tableExists("grdb_migrations") }
+    /// A process whose files were deleted keeps writing to them unseen. A second `-wal` or `-shm`
+    /// would then split the library in two, so create them only while nobody else has it open.
+    private static func recreateCompanions(for databaseURL: URL) throws {
+        let isAlone = withExclusiveLock(on: databaseURL) {
+            // Both may start empty. They get the library's mode and owner, as when SQLite makes them.
+            var library = stat()
+            guard stat(databaseURL.path, &library) == 0 else { return }
+            // `-wal` goes last: whoever finds it also finds `-shm`.
+            for suffix in ["-shm", "-wal"] {
+                let path = companionPath(suffix, for: databaseURL)
+                let file = Darwin.open(path, O_CREAT | O_EXCL | O_CLOEXEC, library.st_mode & 0o666)
+                guard file >= 0 else { continue }
+                _ = fchown(file, library.st_uid, library.st_gid)
+                close(file)
+            }
+        }
+        let hasBoth = ["-shm", "-wal"].allSatisfy { hasCompanion($0, for: databaseURL) }
+        guard isAlone || hasBoth else {
+            throw MeetingStoreOpenError.needsReopen(isAppLibrary: isDefaultDatabase(databaseURL))
+        }
+    }
+
+    /// Runs `body` only if no connection, in any process, has the library open. A WAL connection
+    /// keeps SQLite's shared lock on the main file until it closes. Never waits or reads the file.
+    static func withExclusiveLock(on databaseURL: URL, _ body: () -> Void) -> Bool {
+        var connection: OpaquePointer?
+        var file: UnsafeMutablePointer<sqlite3_file>?
+        defer { sqlite3_close(connection) }
+        guard sqlite3_open_v2(databaseURL.path, &connection, SQLITE_OPEN_READWRITE, nil) == SQLITE_OK,
+              sqlite3_file_control(connection, "main", SQLITE_FCNTL_FILE_POINTER, &file) == SQLITE_OK,
+              let file, let methods = file.pointee.pMethods?.pointee,
+              let lock = methods.xLock, let unlock = methods.xUnlock
+        else { return false }
+        defer { _ = unlock(file, SQLITE_LOCK_NONE) }
+        guard lock(file, SQLITE_LOCK_SHARED) == SQLITE_OK, lock(file, SQLITE_LOCK_EXCLUSIVE) == SQLITE_OK
+        else { return false }
+        body()
+        return true
     }
 
     /// Directory beside a database file where automatic pre-migration backups live.
@@ -506,7 +547,7 @@ private extension MeetingStore {
         sourceConfiguration.readonly = true
         sourceConfiguration.busyMode = .timeout(5)
         let source = try DatabaseQueue(
-            path: hasWALFile(for: stagedSourceURL)
+            path: hasCompanion("-wal", for: stagedSourceURL)
                 ? stagedSourceURL.path
                 : immutablePath(for: stagedSourceURL),
             configuration: sourceConfiguration)
