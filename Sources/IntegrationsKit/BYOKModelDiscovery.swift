@@ -87,7 +87,7 @@ public enum BYOKModelDiscovery {
         guard DataEgressDestination(url: validated).scope == .localDevice else { return models }
         // A local Ollama also lists the cloud models that the gateway refuses.
         guard let local = try await LoopbackModelGuard(session: effectiveSession)
-            .localModels(among: models, behind: validated)
+            .localModels(among: models, behind: request)
         else { throw BYOKModelDiscoveryError.invalidPayload }
         return local
     }

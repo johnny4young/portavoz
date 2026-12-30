@@ -13,6 +13,14 @@ public enum OllamaModelLocality {
         return tag == "cloud" || tag.hasSuffix("-cloud")
     }
 
+    /// Whether Ollama would resolve this reference without the name that its list
+    /// shows: a manifest digest of 12 or more digits, or a name with a URL scheme.
+    public static func bypassesModelList(_ name: String) -> Bool {
+        let name = normalized(name)
+        return name.contains("://")
+            || name.wholeMatch(of: #/((mlx(runner)?|ggml|llama[._-]?cpp):)?(sha256[:-])?[0-9a-f]{12,64}/#) != nil
+    }
+
     /// The metadata also covers a cloud model that was copied under another name.
     static func isRemote(name: String, remoteHost: String?, remoteModel: String?) -> Bool {
         [remoteHost, remoteModel].contains { $0?.isEmpty == false } || isCloudName(name)

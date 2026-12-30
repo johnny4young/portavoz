@@ -337,11 +337,13 @@ final class BYOKReasoningCodecTests: XCTestCase {
 
     func testBYOKModelDiscoveryOffersNothingWhenALoopbackListCannotBeRead() async throws {
         let models = #"{"data":[{"id":"my-alias:latest"}]}"#
-        do {
-            let listed = try await discoverLoopbackModels(models, port: 11435) { (500, "{}") }
-            XCTFail("offered unverified models: \(listed)")
-        } catch {
-            XCTAssertEqual(error as? BYOKModelDiscoveryError, .invalidPayload)
+        for status in [401, 500] {
+            do {
+                let listed = try await discoverLoopbackModels(models, port: 11435) { (status, "{}") }
+                XCTFail("offered unverified models: \(listed)")
+            } catch {
+                XCTAssertEqual(error as? BYOKModelDiscoveryError, .invalidPayload)
+            }
         }
         do {
             let listed = try await discoverLoopbackModels(models, port: 11435) { throw URLError(.timedOut) }
@@ -366,7 +368,7 @@ final class BYOKReasoningCodecTests: XCTestCase {
         BYOKMockURLProtocol.handler = { request in
             var answer = (status: 200, body: models)
             if request.url?.path == "/api/tags" {
-                XCTAssertNil(request.value(forHTTPHeaderField: "Authorization"))
+                XCTAssertEqual(request.value(forHTTPHeaderField: "Authorization"), "Bearer sk-local")
                 answer = try tags()
             }
             let response = HTTPURLResponse(

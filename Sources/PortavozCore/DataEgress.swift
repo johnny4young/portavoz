@@ -342,7 +342,7 @@ extension DataEgressGatewayError: LocalizedError {
         case .cloudModel(let model):
             "“\(model)” runs on Ollama’s servers, not on this Mac, so nothing was sent. Choose a local model."
         case .unverifiedLocalModel(let model):
-            "The local server did not confirm that “\(model)” runs on this Mac, so nothing was sent. Try again, and update Ollama if you use it."
+            "The local server did not confirm that “\(model)” runs on this Mac, so nothing was sent."
         case .invalidMetadata, .nonHTTPResponse, .responseTooLarge:
             nil
         }

@@ -25494,7 +25494,13 @@ Turbo/Compact than as a silent default replacement.
 
 **Rationale:** The privacy receipt has to describe where the text went, not which address took it. One check at the gateway costs a small local request per call and cannot be forgotten by a new feature.
 
-**Update (Dec 2026):** Point 3 read every failed lookup outside Ollama's port as a server without the list, so Ollama on another port (`OLLAMA_HOST`) that timed out or returned an error was trusted. Only an answer that says the list is missing counts now: a 4xx or 501 status, or a JSON object without `models`. A timeout, a lost connection, a redirect, any other status or an unreadable list refuses on every port. This needs no memory of which ports served Ollama, so it also holds for the first request after launch and for the CLI. The cost is that a local server that cannot answer a small request within ten seconds is refused too. BYOK model discovery applies the same check, so it also hides a renamed cloud model. A proxy that hides `/api/tags` in front of Ollama with a 4xx still looks like a server without the list.
+**Update (Dec 2026):** Point 3 read every failed lookup outside Ollama's port as a server without the list, so Ollama on another port (`OLLAMA_HOST`) that timed out or returned an error was trusted.
+- Only an answer that says the list is missing counts now: status 404, 405 or 501, or a JSON object without `models`. A timeout, a lost connection, a redirect, any other status or an unreadable list refuses on every port. This needs no memory of which ports served Ollama, so it also holds for the first request after launch and for the CLI.
+- The lookup goes next to the endpoint's `/v1` path and carries the request's own key, which the same server receives anyway. Redirects stay blocked.
+- A model given by manifest digest or with a URL scheme is refused on loopback, because Ollama resolves both without the name that the list shows.
+- BYOK model discovery applies the same lookup, so it also hides a renamed cloud model.
+- **Cost:** a local server that cannot answer a small request within ten seconds is refused, and so is one that answers unknown paths with its web page. Open WebUI does the latter, and it can forward to remote providers.
+- **Not covered:** a proxy in front of Ollama that answers 404 for the list, or serves it away from its `/v1` path, looks like a server without the list.
 
 ## D740 — Public builds require a Developer ID G2 certificate that the profile authorizes (Dec 2026)
 

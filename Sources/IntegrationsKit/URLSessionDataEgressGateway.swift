@@ -31,7 +31,7 @@ public struct URLSessionDataEgressGateway: DataEgressGateway {
         metadata: DataEgressRequest
     ) async throws -> DataEgressResponse {
         try Self.validate(networkRequest, metadata: metadata)
-        try await LoopbackModelGuard(session: session).verify(metadata)
+        try await LoopbackModelGuard(session: session).verify(networkRequest, metadata: metadata)
         try await receiptRecorder.recordDataEgressEvent(DataEgressEvent(
             id: makeEventID(),
             request: metadata,

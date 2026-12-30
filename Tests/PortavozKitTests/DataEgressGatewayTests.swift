@@ -741,9 +741,9 @@ final class DataEgressGatewayTests: XCTestCase {
     }
 
     func testAServerWithoutOllamasListStaysUsableOnACustomPort() async throws {
-        // LM Studio answers 200 with an error; llama.cpp, MLX and keyed servers answer 4xx or 501.
+        // LM Studio answers 200 with an error object; llama.cpp and MLX answer 404.
         for (status, body) in [
-            (200, #"{"error":"Unexpected endpoint"}"#), (404, "Not Found"), (405, ""), (401, "{}"), (501, "")
+            (200, #"{"error":"Unexpected endpoint"}"#), (404, "Not Found"), (405, ""), (501, "")
         ] {
             let result = try await askCustomPort(modelList: body, modelListStatus: status)
             XCTAssertNil(result.error, "\(status)")
@@ -753,7 +753,8 @@ final class DataEgressGatewayTests: XCTestCase {
 
     func testAModelListThatCannotBeReadRefusesOnACustomPort() async throws {
         for (status, body) in [
-            (200, #"{"models":[{"name":7}]}"#), (200, #"{"models":[{"na"#), (302, ""), (500, "{}")
+            (200, #"{"models":[{"name":7}]}"#), (200, #"{"models":[{"na"#), (200, "<!doctype html>"),
+            (302, ""), (401, "{}"), (403, ""), (408, ""), (429, ""), (500, "{}")
         ] {
             let result = try await askCustomPort(modelList: body, modelListStatus: status)
             XCTAssertEqual(
@@ -767,11 +768,43 @@ final class DataEgressGatewayTests: XCTestCase {
         }
     }
 
+    func testTheModelListIsReadWithTheRequestsKeyNextToItsV1Path() async throws {
+        let remote = #"{"models":[{"name":"notes:latest","remote_host":"https://ollama.com:443"}]}"#
+        for (endpoint, list) in [
+            ("http://localhost:11435/v1", "http://localhost:11435/api/tags"),
+            ("http://localhost:8080/ollama/v1/", "http://localhost:8080/ollama/api/tags"),
+            ("http://localhost:8080/my%20llm", "http://localhost:8080/my%20llm/api/tags")
+        ] {
+            let result = try await askCustomPort(model: "notes", endpoint: endpoint, modelList: remote)
+            XCTAssertEqual(result.error as? DataEgressGatewayError, .cloudModel("notes"), endpoint)
+            XCTAssertEqual(result.lookup?.url?.absoluteString, list)
+            XCTAssertEqual(result.lookup?.value(forHTTPHeaderField: "Authorization"), "Bearer ollama")
+        }
+    }
+
+    func testANameThatOllamaResolvesWithoutItsListIsRefusedOnLoopback() async throws {
+        let digest = String(repeating: "a1", count: 32)
+        for name in [
+            String(digest.prefix(12)), digest, "sha256:\(digest)", "SHA256-\(digest)", "ggml:\(digest)",
+            "https://registry.ollama.ai/library/notes"
+        ] {
+            let result = try await askCustomPort(model: name, modelList: #"{"models":[]}"#)
+            XCTAssertEqual(result.error as? DataEgressGatewayError, .unverifiedLocalModel(name), name)
+            XCTAssertEqual(result.timeline, [], name)
+        }
+        for name in ["qwen3:202401011200", "qwen3-4b@q4_k_m", "deadbeef"] {
+            let result = try await askCustomPort(model: name, modelList: #"{"models":[]}"#)
+            XCTAssertNil(result.error, name)
+        }
+    }
+
     private func askCustomPort(
+        model: String = "qwen-local",
+        endpoint: String = "http://localhost:11435/v1",
         modelList: String = "",
         modelListStatus: Int = 200,
         modelListError: URLError? = nil
-    ) async throws -> (error: (any Error)?, timeline: [String]) {
+    ) async throws -> (error: (any Error)?, timeline: [String], lookup: URLRequest?) {
         let state = ReceiptTransportState.shared
         let session = receiptSession()
         defer { session.invalidateAndCancel(); state.reset() }
@@ -781,13 +814,12 @@ final class DataEgressGatewayTests: XCTestCase {
         state.reset(
             modelList: modelList, modelListStatus: modelListStatus, modelListError: modelListError)
         let (request, metadata) = try loopbackAskRequest(
-            model: "qwen-local",
-            endpoint: URL(string: "http://localhost:11435/v1")!)
+            model: model, endpoint: try XCTUnwrap(URL(string: endpoint)))
         do {
             _ = try await gateway.perform(request, metadata: metadata)
-            return (nil, state.snapshot().timeline)
+            return (nil, state.snapshot().timeline, state.lastModelCheck())
         } catch {
-            return (error, state.snapshot().timeline)
+            return (error, state.snapshot().timeline, state.lastModelCheck())
         }
     }
 
@@ -1110,6 +1142,7 @@ private final class ReceiptTransportState: @unchecked Sendable {
     private var modelList = ReceiptTransportState.emptyModelList
     private var modelListStatus = 200
     private var modelListError: URLError?
+    private var modelCheck: URLRequest?
     static let emptyModelList = #"{"models":[]}"#
 
     func reset(
@@ -1126,6 +1159,7 @@ private final class ReceiptTransportState: @unchecked Sendable {
         self.modelList = modelList
         self.modelListStatus = modelListStatus
         self.modelListError = modelListError
+        modelCheck = nil
         timeline = []
         requestCount = 0
         self.error = error
@@ -1141,13 +1175,16 @@ private final class ReceiptTransportState: @unchecked Sendable {
     }
 
     /// The content-free lookup that precedes a loopback request is not a transfer.
-    func answerModelCheck() -> (data: Data, statusCode: Int, error: URLError?) {
+    func answerModelCheck(_ request: URLRequest) -> (data: Data, statusCode: Int, error: URLError?) {
         lock.lock()
         timeline.append("model-check")
+        modelCheck = request
         let answer = (Data(modelList.utf8), modelListStatus, modelListError)
         lock.unlock()
         return answer
     }
+
+    func lastModelCheck() -> URLRequest? { lock.withLock { modelCheck } }
 
     func beginTransport() -> Error? {
         lock.lock()
@@ -1200,8 +1237,8 @@ private final class ReceiptURLProtocol: URLProtocol, @unchecked Sendable {
     override func startLoading() {
         let fixture: (data: Data, headers: [String: String])
         var statusCode = 200
-        if request.url?.path == "/api/tags" {
-            let answer = ReceiptTransportState.shared.answerModelCheck()
+        if request.url?.path.hasSuffix("/api/tags") == true {
+            let answer = ReceiptTransportState.shared.answerModelCheck(request)
             if let error = answer.error {
                 client?.urlProtocol(self, didFailWithError: error)
                 return

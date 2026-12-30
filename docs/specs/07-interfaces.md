@@ -281,10 +281,12 @@ loopback chat request for a `cloud` or `-cloud` tag, then reads that server's
 `/api/tags` before each request and refuses a model listed with `remote_host` or
 `remote_model`, which also covers a renamed copy. Both checks run before the
 receipt and the transport, and the lookup carries no meeting material. On port
-11434 the list has to answer. On another port a 4xx or 501 status, or a JSON
+11434 the list has to answer. On another port status 404, 405 or 501, or a JSON
 object without `models`, means a server without the list (LM Studio, llama.cpp,
 MLX) and is allowed; a timeout, a transport error, a redirect, another status or
-an unreadable list refuses. The rule covers summaries, enhanced notes, Ask,
+an unreadable list refuses. The lookup goes next to the endpoint's `/v1` path
+with the request's own key, and a model given by digest or with a URL scheme is
+refused before it. The rule covers summaries, enhanced notes, Ask,
 Apuntador, speaker naming, a BYOK endpoint that points at localhost, and CLI
 `summarize --byok`. `BYOKModelDiscovery` uses the same lookup for a loopback
 endpoint: it leaves out the cloud models and offers none when the lookup fails.
