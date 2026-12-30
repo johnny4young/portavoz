@@ -80,51 +80,73 @@ public enum CalendarEventMatchPolicy {
         at now: Date,
         window: Window
     ) -> [Value] {
-        let timed = candidates.filter { event in
+        let timed = timed(candidates)
+        guard let winner = winner(in: timed, at: now, window: window) else { return [] }
+        return timed
+            .filter { sharesSlot($0, winner) }
+            .sorted { $0.identifier < $1.identifier }
+            .map(\.value)
+    }
+
+    /// Values in other slots the recording could belong to as well: every other
+    /// ongoing event, and any that overlaps the winner and would match by itself.
+    public static func rivalValues<Value>(
+        in candidates: [Candidate<Value>],
+        at now: Date,
+        window: Window
+    ) -> [Value] {
+        let timed = timed(candidates)
+        guard let winner = winner(in: timed, at: now, window: window) else { return [] }
+        return timed.filter { event in
+            guard !sharesSlot(event, winner) else { return false }
+            if event.startDate <= now && now < event.endDate { return true }
+            return event.startDate < winner.endDate && winner.startDate < event.endDate
+                && self.winner(in: [event], at: now, window: window) != nil
+        }.map(\.value)
+    }
+
+    private static func timed<Value>(_ candidates: [Candidate<Value>]) -> [Candidate<Value>] {
+        candidates.filter { event in
             !event.isAllDay
                 && !event.isDeclinedByUser
                 && event.endDate > event.startDate
                 && event.endDate.timeIntervalSince(event.startDate) < allDayDurationFloor
         }
+    }
+
+    private static func sharesSlot<Value>(_ one: Candidate<Value>, _ other: Candidate<Value>) -> Bool {
+        one.startDate == other.startDate && one.endDate == other.endDate
+    }
+
+    private static func winner<Value>(
+        in timed: [Candidate<Value>],
+        at now: Date,
+        window: Window
+    ) -> Candidate<Value>? {
         let upcoming = timed
             .filter { $0.startDate > now && $0.startDate.timeIntervalSince(now) <= window.leadGrace }
             .min { precedes($0, $1, byStart: { $0 < $1 }) }
 
-        let winner: Candidate<Value>?
         if let current = timed
             .filter({ $0.startDate <= now && now < $0.endDate })
             .min(by: { precedes($0, $1, byStart: { $0 > $1 }) }) {
             if let upcoming,
                current.endDate.timeIntervalSince(now) <= window.handoffGrace,
                upcoming.startDate.timeIntervalSince(now) <= window.handoffGrace {
-                winner = upcoming
-            } else {
-                winner = current
+                return upcoming
             }
-        } else {
-            let ended = window.trailGrace > 0
-                ? timed
-                    .filter { $0.endDate <= now && now.timeIntervalSince($0.endDate) <= window.trailGrace }
-                    .min { lhs, rhs in
-                        if lhs.endDate != rhs.endDate { return lhs.endDate > rhs.endDate }
-                        return precedes(lhs, rhs, byStart: { $0 > $1 })
-                    }
-                : nil
-            switch (upcoming, ended) {
-            case let (next?, last?):
-                winner = next.startDate.timeIntervalSince(now) <= now.timeIntervalSince(last.endDate)
-                    ? next : last
-            case let (next?, nil): winner = next
-            case let (nil, last?): winner = last
-            case (nil, nil): winner = nil
-            }
+            return current
         }
-
-        guard let winner else { return [] }
-        return timed
-            .filter { $0.startDate == winner.startDate && $0.endDate == winner.endDate }
-            .sorted { $0.identifier < $1.identifier }
-            .map(\.value)
+        let ended = window.trailGrace > 0
+            ? timed
+                .filter { $0.endDate <= now && now.timeIntervalSince($0.endDate) <= window.trailGrace }
+                .min { lhs, rhs in
+                    if lhs.endDate != rhs.endDate { return lhs.endDate > rhs.endDate }
+                    return precedes(lhs, rhs, byStart: { $0 > $1 })
+                }
+            : nil
+        guard let upcoming, let ended else { return upcoming ?? ended }
+        return upcoming.startDate.timeIntervalSince(now) <= now.timeIntervalSince(ended.endDate) ? upcoming : ended
     }
 
     /// Start order supplied by the caller; identical starts prefer the later

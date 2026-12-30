@@ -22,9 +22,10 @@ public struct UpcomingEvent:
     /// The user declined this occurrence. Read live from the calendar and
     /// never stored with a brief.
     public let isDeclinedByUser: Bool
-    /// The calendar shows guests that `attendees` cannot name, or its synced
-    /// copies disagree about them. Read live, like `isDeclinedByUser`.
-    public let mayHaveMoreGuests: Bool
+    /// False when `attendees` may not be exactly who joined: someone has no name
+    /// or declined, copies disagree, the event was cancelled or moved away.
+    /// Read live, like `isDeclinedByUser`.
+    public let guestsAreCertain: Bool
 
     public init(
         id: String,
@@ -35,7 +36,7 @@ public struct UpcomingEvent:
         platform: MeetingPlatform? = nil,
         recurrence: EventRecurrence? = nil,
         isDeclinedByUser: Bool = false,
-        mayHaveMoreGuests: Bool = false
+        guestsAreCertain: Bool = true
     ) {
         self.id = id
         self.title = title
@@ -45,7 +46,14 @@ public struct UpcomingEvent:
         self.platform = platform
         self.recurrence = recurrence
         self.isDeclinedByUser = isDeclinedByUser
-        self.mayHaveMoreGuests = mayHaveMoreGuests
+        self.guestsAreCertain = guestsAreCertain
+    }
+
+    public func withGuests(_ attendees: [String], areCertain: Bool) -> UpcomingEvent {
+        UpcomingEvent(
+            id: id, title: title, startDate: startDate, attendees: attendees, endDate: endDate,
+            platform: platform, recurrence: recurrence, isDeclinedByUser: isDeclinedByUser,
+            guestsAreCertain: areCertain)
     }
 
     private enum CodingKeys: String, CodingKey {

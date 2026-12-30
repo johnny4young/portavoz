@@ -304,12 +304,19 @@ Field request: remember a participant's voice across meetings to autosuggest the
   eligible attendee (not the owner, not taken, case/diacritic-deduplicated),
   the workflow returns it as a calendar-candidate suggestion without invoking a
   model. Overlapping bookings never take the shortcut: their merged attendees
-  go to the model and the normal verification. The pass after capture applies
-  that name only when `mayHaveMoreGuests` is false. It is true when a guest has
-  no usable name (an address, a mailing list) or when an entry that could be
-  another copy of the event (same start with the same title, invite or guests,
-  directly or through a third copy, declined ones included) shows someone else.
-  The name then stays a suggestion.
+  go to the model and the normal verification. Only a
+  certain guest list skips the model or is applied by the pass after capture
+  (`SuggestMeetingSpeakerNames.namesOnlyWhoJoined`). Otherwise the transcript
+  is asked first and the invitee stays a suggestion when it answers nothing.
+  `guestsAreCertain` is false when a guest declined, delegated or has no usable
+  name (an address, a mailing list, a repeated name), the organizer is missing
+  from the list, the event was cancelled, or an entry that could be another
+  copy (same start with the same title, invite or guests, directly or through a
+  third copy, declined ones included) shows someone else. An unlinked meeting
+  also counts `CalendarEventMatchPolicy.rivalValues`: other ongoing events, and
+  those that overlap the matched one and would match alone, not declined and
+  with other guests. A guest dropped for resembling the owner without being an
+  exact match, or for matching a glossary term, is a doubt too.
 - **Defense in depth:** `NameSuggestionFilter` also verifies the concrete
   Foundation Models output before the app adapter maps it into the application
   contract. The model has fabricated names with fabricated evidence, so neither
@@ -321,7 +328,8 @@ Field request: remember a participant's voice across meetings to autosuggest the
   booking no longer hides a one-to-one; a link that cannot be read gives none.
   `event(matching:near:)` finds the occurrence of the linked event nearest the
   recording start within 12 hours, and a series without one there resolves to
-  nothing. `linkedEvent(_:in:near:)` adds the guests of that occurrence's synced
+  nothing; a one-off event moved further away keeps its title, but its guests are not
+  certain. `linkedEvent(_:in:near:)` adds the guests of that occurrence's synced
   copies, leaving out a declined same-title one, and the naming pass hands the link it read to the store, which refuses
   calendar names once it changed. Without a link, or once the event is gone, names come only from the one calendar slot that
   `CalendarEventMatchPolicy.attendeeLookup` matches at the recording start

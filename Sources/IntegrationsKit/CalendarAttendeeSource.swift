@@ -164,7 +164,14 @@ public struct CalendarAttendeeSource: Sendable {
               let moved = Self.upcoming(from: event)
         else { return nil }
         let copies = Self.copies(in: store, near: moved.startDate)
-        return Self.linkedEvent(identifier, in: copies, near: moved.startDate) ?? moved
+        return Self.movedEvent(moved, in: copies)
+    }
+
+    /// A linked event that now sits on another day: it keeps its title and
+    /// guests, but they may have changed since the meeting was recorded.
+    static func movedEvent(_ event: UpcomingEvent, in copies: [Copy]) -> UpcomingEvent {
+        let current = linkedEvent(event.id, in: copies, near: event.startDate) ?? event
+        return current.withGuests(current.attendees, areCertain: false)
     }
 
     /// Timed events within 12 hours of `date` that the user has not declined,
@@ -218,25 +225,21 @@ public struct CalendarAttendeeSource: Sendable {
                 copies.filter { !$0.event.isDeclinedByUser && sharesSlot($0.event, linked.event) }.map(identity(of:)))
             guests = groups.count == 1 ? groups[0] : []
         }
-        let event = linked.event
-        return UpcomingEvent(
-            id: event.id, title: event.title, startDate: event.startDate, attendees: guests,
-            endDate: event.endDate, platform: event.platform, recurrence: event.recurrence,
-            isDeclinedByUser: event.isDeclinedByUser,
-            mayHaveMoreGuests: showsOthers(than: guests, [linked], in: copies))
+        return linked.event.withGuests(guests, areCertain: confirms(guests, [linked], in: copies))
     }
 
-    /// True when `matched`, or any entry that could be another copy of it, shows
-    /// a guest outside `names`. Copies chain: two can be tied only through a third.
-    static func showsOthers(than names: [String], _ matched: [Copy], in copies: [Copy]) -> Bool {
+    /// False when `matched`, or any entry that could be another copy of it, is
+    /// uncertain or shows a guest outside `names`. Copies chain: two can be tied
+    /// only through a third.
+    static func confirms(_ names: [String], _ matched: [Copy], in copies: [Copy]) -> Bool {
         var related = matched
         var rest = copies
         while let index = rest.firstIndex(where: { copy in related.contains { mayBeCopies($0, copy) } }) {
             related.append(rest.remove(at: index))
         }
         let known = Set(names.map { $0.lowercased() })
-        return related.contains { copy in
-            copy.event.mayHaveMoreGuests || copy.event.attendees.contains { !known.contains($0.lowercased()) }
+        return related.allSatisfy { copy in
+            copy.event.guestsAreCertain && copy.event.attendees.allSatisfy { known.contains($0.lowercased()) }
         }
     }
 
@@ -258,7 +261,7 @@ public struct CalendarAttendeeSource: Sendable {
               let identifier = event.eventIdentifier,
               UpcomingEvent.isValidIdentity(identifier)
         else { return nil }
-        let guests = guests(among: event.attendees ?? [])
+        let guests = guests(among: event.attendees ?? [], organizer: event.organizer, status: event.status)
         return UpcomingEvent(
             id: identifier,
             title: event.title ?? "Meeting",
@@ -269,23 +272,33 @@ public struct CalendarAttendeeSource: Sendable {
                 in: [event.url?.absoluteString, event.location, event.notes]),
             recurrence: event.recurrenceRules?.first.flatMap(recurrence),
             isDeclinedByUser: isDeclinedByUser(event),
-            mayHaveMoreGuests: guests.hasUnnamed)
+            guestsAreCertain: guests.areCertain)
     }
 
-    /// The people invited besides the user. A mailing list, or a guest known only
-    /// by address, has no usable name but still means more people may join.
-    static func guests(among participants: [some CalendarParticipant]) -> (names: [String], hasUnnamed: Bool) {
+    /// The people invited besides the user. They are not certain when the event
+    /// was cancelled, someone in it declined or has no usable name (an address, a
+    /// mailing list), or its organizer is missing from the list.
+    static func guests<Participant: CalendarParticipant>(
+        among participants: [Participant], organizer: Participant?, status: EKEventStatus
+    ) -> (names: [String], areCertain: Bool) {
+        func key(_ participant: Participant) -> String? { participant.name?.lowercased() }
         var names: [String] = []
-        var hasUnnamed = false
-        for participant in participants
-        where !participant.isCurrentUser && ![.room, .resource].contains(participant.participantType) {
-            guard participant.participantType == .person, let name = participant.name, !name.contains("@") else {
-                hasUnnamed = true
+        var areCertain = status != .canceled
+        if let organizer, !organizer.isCurrentUser {
+            areCertain = areCertain && participants.contains { key($0) != nil && key($0) == key(organizer) }
+        }
+        for guest in participants where !guest.isCurrentUser && ![.room, .resource].contains(guest.participantType) {
+            if [.declined, .delegated].contains(guest.participantStatus) { areCertain = false }
+            guard guest.participantType == .person, let name = guest.name, !name.contains("@"),
+                  !names.contains(where: { $0.lowercased() == name.lowercased() })
+            else {
+                // Two guests with one name are two people, or one invited twice.
+                areCertain = false
                 continue
             }
-            if !names.contains(where: { $0.lowercased() == name.lowercased() }) { names.append(name) }
+            names.append(name)
         }
-        return (names, hasUnnamed)
+        return (names, areCertain)
     }
 
     static func isDeclinedByUser(_ event: EKEvent) -> Bool {
@@ -309,6 +322,7 @@ public struct CalendarAttendeeSource: Sendable {
 protocol CalendarParticipant {
     var isCurrentUser: Bool { get }
     var participantType: EKParticipantType { get }
+    var participantStatus: EKParticipantStatus { get }
     var name: String? { get }
 }
 

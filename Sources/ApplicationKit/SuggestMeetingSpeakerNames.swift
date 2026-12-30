@@ -44,13 +44,13 @@ public struct MeetingNameProposal: Equatable, Sendable {
 /// per event, so policy can tell a single 1:1 from overlapping bookings.
 public struct MeetingNameCandidates: Equatable, Sendable {
     public let events: [[String]]
-    /// Someone beyond `events` may be invited: a single name is then only a
-    /// suggestion, never a one-to-one to apply.
-    public let mayHaveMoreGuests: Bool
+    /// False when `events` may not be exactly who joined: a single name is then
+    /// only a suggestion, never a one-to-one to apply.
+    public let guestsAreCertain: Bool
 
-    public init(events: [[String]], mayHaveMoreGuests: Bool = false) {
+    public init(events: [[String]], guestsAreCertain: Bool = true) {
         self.events = events
-        self.mayHaveMoreGuests = mayHaveMoreGuests
+        self.guestsAreCertain = guestsAreCertain
     }
 
     /// Every attendee once across all matched events, first occurrence first.
@@ -87,17 +87,21 @@ public struct SuggestMeetingSpeakerNamesRequest: Sendable {
     /// Normalized names/aliases of `.organization` and `.product` glossary entries
     /// that must never be proposed as human speaker names.
     public let excludedEntityNames: Set<String>
+    /// Names already refused in this meeting; never suggested again.
+    public let declinedNames: [String]
 
     public init(
         meetingID: MeetingID,
         ownerName: String? = nil,
         allowsModel: Bool = true,
-        excludedEntityNames: Set<String> = []
+        excludedEntityNames: Set<String> = [],
+        declinedNames: [String] = []
     ) {
         self.meetingID = meetingID
         self.ownerName = ownerName
         self.allowsModel = allowsModel
         self.excludedEntityNames = excludedEntityNames
+        self.declinedNames = declinedNames
     }
 }
 
@@ -142,34 +146,54 @@ public struct SuggestMeetingSpeakerNames: ApplicationUseCase {
         let matched = await candidates.candidates(for: detail.meeting.id, around: detail.meeting.startedAt)
         let attendeeCandidates = matched.names
         let takenNames = detail.speakers.compactMap(\.displayName)
+        func allowed(_ suggestions: [MeetingNameSuggestion]) -> [MeetingNameSuggestion] {
+            suggestions.filter { !SpeakerNameProposalPolicy.isDeclined($0.name, in: request.declinedNames) }
+        }
         // Overlapping bookings can't say which invitee joined, so only a
         // single matched event may skip the model.
-        if matched.events.count == 1,
-           let oneOnOne = Self.deterministicOneOnOneSuggestion(
+        let oneOnOne = matched.events.count != 1 ? [] : allowed([Self.deterministicOneOnOneSuggestion(
             unnamedLabels: unnamedLabels,
             attendeeCandidates: matched.events[0],
             ownerName: request.ownerName,
             takenNames: takenNames,
-            excludedEntityNames: request.excludedEntityNames) {
-            return [oneOnOne]
+            excludedEntityNames: request.excludedEntityNames)].compactMap(\.self))
+        // With any doubt the transcript is asked first, and the invitee stands in.
+        if !oneOnOne.isEmpty, Self.namesOnlyWhoJoined(
+            matched, ownerName: request.ownerName, excludedEntityNames: request.excludedEntityNames) {
+            return oneOnOne
         }
         // Only the model's reading leaves out voices without a line.
         let activeSpeakers = detail.activeSpeakers
         let activeUnnamed = Self.unnamedLabels(activeSpeakers)
-        guard request.allowsModel, !activeUnnamed.isEmpty else { return [] }
+        guard request.allowsModel, !activeUnnamed.isEmpty else { return oneOnOne }
         let segments = try detail.transcriptGenerationMaterial().segments
         let proposals = try await proposer.proposeNames(
             segments: segments,
             speakers: activeSpeakers,
             attendeeCandidates: attendeeCandidates)
-        return Self.verified(
+        let verified = allowed(Self.verified(
             proposals,
             transcriptLines: segments.map(\.text),
             unnamedLabels: activeUnnamed,
             attendeeCandidates: attendeeCandidates,
             ownerName: request.ownerName,
             takenNames: takenNames,
-            excludedEntityNames: request.excludedEntityNames)
+            excludedEntityNames: request.excludedEntityNames))
+        return verified.isEmpty ? oneOnOne : verified
+    }
+
+    /// The one test for applying a calendar name without a tap: the guest list is
+    /// certain, and the one-to-one rule skips nobody in it on a guess. A guest who
+    /// only resembles the owner, or matches a glossary term, may be another person.
+    static func namesOnlyWhoJoined(
+        _ matched: MeetingNameCandidates, ownerName: String?, excludedEntityNames: Set<String>
+    ) -> Bool {
+        let owner = ownerName.flatMap(PersonAliasNormalizer.displayName).map(nameKey)
+        return matched.guestsAreCertain && matched.names.allSatisfy { raw in
+            guard let name = PersonAliasNormalizer.displayName(raw) else { return false }
+            return nameKey(name) == owner
+                || !isOwnerAddressed(name, owner: ownerName) && !isExcludedEntity(name, excluded: excludedEntityNames)
+        }
     }
 
     private static func unnamedLabels(_ speakers: [Speaker]) -> Set<String> {

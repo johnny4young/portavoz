@@ -78,7 +78,7 @@ extension MeetingDetailCoordinator {
     }
 
     func dismissVoiceSuggestion(_ speakerLabel: String) {
-        model.dismissVoiceSuggestion(speakerLabel: speakerLabel)
+        Task { await model.dismissVoiceSuggestion(speakerLabel: speakerLabel) }
     }
 
     func mergeVoices(_ action: MergeMeetingVoicesAction) {

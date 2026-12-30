@@ -3,8 +3,9 @@ import Foundation
 import PortavozCore
 
 extension MeetingDetailModel {
-    func dismissVoiceSuggestion(speakerLabel: String) {
-        mutateSpeakerNames { $0.dismissVoice(label: speakerLabel) }
+    func dismissVoiceSuggestion(speakerLabel: String) async {
+        let speakers = state.readModel?.speakers ?? []
+        await decline(mutateSpeakerNames { $0.dismissVoice(label: speakerLabel, speakers: speakers) })
     }
 
     func acceptNameSuggestion(_ original: Speaker, name: String) async -> Effect {
@@ -54,7 +55,7 @@ extension MeetingDetailModel {
         do {
             let loaded = try await client.meetingDetailNameSuggestions(meetingID)
             mutateSpeakerNames { names in
-                names.suggestions = loaded
+                names.suggestions = loaded.filter { !names.rejected.contains($0.name, for: $0.label) }
                 names.reconcileSources()
             }
             if state.calendarLink.edits != linkEdits { await replaceCalendarNameSuggestions() }
@@ -124,9 +125,11 @@ extension MeetingDetailModel {
 
     func dismissNameSuggestion(label: String) async {
         let speakers = state.readModel?.speakers ?? []
-        guard let rejected = mutateSpeakerNames({ $0.dismissSuggestion(label: label, speakers: speakers) }) else {
-            return
-        }
+        await decline(mutateSpeakerNames { $0.dismissSuggestion(label: label, speakers: speakers) })
+    }
+
+    private func decline(_ rejected: SpeakerNameProposal?) async {
+        guard let rejected else { return }
         do {
             try await client.declineMeetingDetailSpeakerNameProposal(rejected)
         } catch {

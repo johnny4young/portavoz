@@ -208,8 +208,8 @@ final class CalendarEventMatchPolicyTests: XCTestCase {
     }
 
     func testCopiesThatDisagreeLeaveTheGuestListOpen() {
-        func isOpen(_ copies: CalendarAttendeeSource.Copy...) -> Bool? {
-            CalendarAttendeeSource.linkedEvent("linked", in: copies, near: base)?.mayHaveMoreGuests
+        func isOpen(_ copies: CalendarAttendeeSource.Copy...) -> Bool {
+            CalendarAttendeeSource.linkedEvent("linked", in: copies, near: base)?.guestsAreCertain == false
         }
         let linked = copy("linked", ["Ana"], invite: "1")
         XCTAssertEqual(isOpen(linked, copy("b", ["ANA"], invite: "2"), copy("c", [], invite: "3")), false)
@@ -223,37 +223,84 @@ final class CalendarEventMatchPolicyTests: XCTestCase {
             true, "tied to the linked copy only through a third one")
     }
 
-    func testAnUnlinkedMeetingReadsItsOtherCopiesBeforeItCountsAsAOneToOne() {
-        func matched(_ copies: CalendarAttendeeSource.Copy...) -> CalendarAttendeeSource.MatchedGuests {
-            CalendarAttendeeSource.matchedGuests([copies[0]], among: copies)
-        }
-        let one = copy("a", ["Ana"], invite: "1")
-        let longer: CalendarAttendeeSource.Copy = (UpcomingEvent(
-            id: "b", title: "1:1", startDate: base, attendees: ["Ana", "Luis"],
-            endDate: base.addingTimeInterval(3_600)), "1")
-        XCTAssertEqual(matched(one), .init(events: [["Ana"]], mayHaveMoreGuests: false))
-        XCTAssertEqual(matched(one, longer), .init(events: [["Ana"]], mayHaveMoreGuests: true))
+    private func matched(
+        atMinute minute: Double = 0, _ events: (from: Double, to: Double, copy: CalendarAttendeeSource.Copy)...
+    ) -> CalendarAttendeeSource.MatchedGuests {
+        CalendarAttendeeSource.matchedGuests(
+            in: events.map { from, to, copy in
+                let event = UpcomingEvent(
+                    id: copy.event.id, title: copy.event.title, startDate: base.addingTimeInterval(from * 60),
+                    attendees: copy.event.attendees, endDate: base.addingTimeInterval(to * 60),
+                    isDeclinedByUser: copy.event.isDeclinedByUser)
+                return Policy.Candidate(
+                    identifier: event.id, startDate: event.startDate, endDate: event.endDate,
+                    isDeclinedByUser: event.isDeclinedByUser, value: (event, copy.externalID))
+            },
+            at: base.addingTimeInterval(minute * 60), window: Policy.attendeeLookup)
     }
 
-    func testAGuestWithoutANameStillCounts() {
+    func testAnUnlinkedMeetingIsCertainOnlyWithoutAnotherMeetingWithGuests() {
+        let ana = copy("ana", ["Ana"], invite: "1")
+        let group = copy("group", ["Luis", "Carla"], invite: "2", title: "Planning")
+        XCTAssertEqual(matched((0, 60, ana)), .init(events: [["Ana"]], areCertain: true))
+        for minute in [-5.0, 0, 20] {
+            XCTAssertEqual(
+                matched(atMinute: minute, (0, 30, group), (0, 60, ana)),
+                .init(events: [["Ana"]], areCertain: false), "same start, another end, at \(minute)")
+        }
+        XCTAssertFalse(matched(atMinute: 20, (0, 60, group), (15, 45, ana)).areCertain, "both are ongoing")
+        XCTAssertFalse(matched(atMinute: 65, (0, 60, group), (30, 60, ana)).areCertain, "both just ended")
+        XCTAssertFalse(matched((0, 30, copy("b", ["Ana", "Luis"], invite: "1")), (0, 60, ana)).areCertain)
+
+        let declined = copy("group", ["Luis", "Carla"], invite: "2", title: "Planning", declined: true)
+        XCTAssertTrue(matched((0, 30, declined), (0, 60, ana)).areCertain)
+        XCTAssertTrue(matched((0, 30, copy("focus", [], title: "Focus")), (0, 60, ana)).areCertain)
+        XCTAssertTrue(matched((-30, 0, group), (0, 30, ana)).areCertain, "the meeting before it has ended")
+        XCTAssertTrue(matched((0, 30, ana), (30, 60, group)).areCertain, "the next one has not started")
+    }
+
+    func testALinkSettlesWhichOverlappingEventItIs() {
+        let copies = [copy("linked", ["Ana"], invite: "1"), copy("group", ["Luis"], invite: "2", title: "Planning")]
+        XCTAssertEqual(CalendarAttendeeSource.linkedEvent("linked", in: copies, near: base)?.guestsAreCertain, true)
+    }
+
+    func testALinkedEventMovedToAnotherDayOnlySuggests() {
+        let moved = copy("linked", ["Ana"], invite: "1")
+        let event = CalendarAttendeeSource.movedEvent(moved.event, in: [moved])
+        XCTAssertEqual(event.title, "1:1")
+        XCTAssertEqual(event.attendees, ["Ana"])
+        XCTAssertFalse(event.guestsAreCertain)
+        XCTAssertFalse(CalendarAttendeeSource.movedEvent(moved.event, in: []).guestsAreCertain)
+    }
+
+    func testOnlyAConfirmedAndCompleteGuestListIsCertain() {
         struct Participant: CalendarParticipant {
             var name: String?
             var isCurrentUser = false
             var participantType = EKParticipantType.person
+            var participantStatus = EKParticipantStatus.accepted
         }
         let ana = Participant(name: "Ana"), user = Participant(name: "user@example.com", isCurrentUser: true)
-        let alone = CalendarAttendeeSource.guests(
-            among: [ana, user, Participant(name: "Room 4", participantType: .room)])
-        XCTAssertEqual(alone.names, ["Ana"])
-        XCTAssertFalse(alone.hasUnnamed)
-        for guest in [
-            Participant(name: "luis@example.com"), Participant(name: nil),
-            Participant(name: "Design team", participantType: .group),
-        ] {
-            let group = CalendarAttendeeSource.guests(among: [ana, user, guest])
-            XCTAssertEqual(group.names, ["Ana"])
-            XCTAssertTrue(group.hasUnnamed)
+        func guests(
+            _ others: Participant..., organizer: Participant? = nil, status: EKEventStatus = .confirmed
+        ) -> (names: [String], areCertain: Bool) {
+            CalendarAttendeeSource.guests(among: [user] + others, organizer: organizer, status: status)
         }
+        let certain = [
+            guests(ana), guests(ana, organizer: user), guests(ana, organizer: ana), guests(ana, status: .none),
+            guests(ana, Participant(name: "Room 4", participantType: .room)),
+        ]
+        let uncertain = [
+            guests(ana, Participant(name: "luis@example.com")), guests(ana, Participant(name: nil)),
+            guests(ana, Participant(name: "Design team", participantType: .group)), guests(ana, ana),
+            guests(ana, status: .canceled), guests(ana, organizer: Participant(name: "Luis")),
+            guests(ana, organizer: Participant(name: nil)),
+            guests(Participant(name: "Ana", participantStatus: .declined)),
+            guests(Participant(name: "Ana", participantStatus: .delegated)),
+        ]
+        XCTAssertEqual(certain.map(\.areCertain), certain.map { _ in true })
+        XCTAssertEqual(uncertain.map(\.areCertain), uncertain.map { _ in false })
+        XCTAssertEqual((certain + uncertain).map(\.names), (certain + uncertain).map { _ in ["Ana"] })
     }
 
     func testThePickerListsASyncedMeetingOnce() {

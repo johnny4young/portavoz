@@ -73,9 +73,16 @@ struct MeetingDetailSpeakerNames {
             source: .calendar, evidence: suggestion.name, state: .suggested, createdAt: Date())
     }
 
-    mutating func dismissVoice(label: String) {
-        for match in voice.offered where match.speakerLabel == label { rejected.reject(match.name, for: label) }
+    /// Returns what the store must decline, or a later naming pass applies the match.
+    mutating func dismissVoice(label: String, speakers: [Speaker]) -> SpeakerNameProposal? {
+        guard let match = voice.offered.first(where: { $0.speakerLabel == label }) else { return nil }
         voice.remove(label)
+        rejected.reject(match.name, for: label)
+        return speakers.first { $0.label == label && !$0.isMe }.map {
+            SpeakerNameProposal(
+                meetingID: $0.meetingID, speakerID: $0.id, speakerLabel: label, name: match.name,
+                source: .voice, evidence: nil, state: .suggested, createdAt: Date())
+        }
     }
 
     /// Retires the Undo; an undone name is not offered again while the meeting is open.

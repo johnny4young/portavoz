@@ -856,7 +856,7 @@ final class MeetingDetailModelTests: XCTestCase {
         client.updates = [.core(fixture.unnamedCore)]
         await model.observe()
         await model.send(.loadVoiceSuggestions)
-        model.dismissVoiceSuggestion(speakerLabel: "S1")
+        await model.dismissVoiceSuggestion(speakerLabel: "S1")
 
         client.updates = [.core(MeetingReviewCore(
             meeting: fixture.meeting,
@@ -935,7 +935,7 @@ final class MeetingDetailModelTests: XCTestCase {
         await model.send(.loadMetadataSuggestions)
 
         await model.dismissNameSuggestion(label: "S1")
-        model.dismissVoiceSuggestion(speakerLabel: "S2")
+        await model.dismissVoiceSuggestion(speakerLabel: "S2")
         model.dismissSuggestedTitle()
         model.dismissSuggestedRecipe()
         model.dismissThinSummarySuggestion(version: 4)

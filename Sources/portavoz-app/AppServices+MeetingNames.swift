@@ -25,16 +25,15 @@ extension AppServices {
         let proposer = makeMeetingSpeakerNameProposer(meetingID: meetingID)
         // Same owner identity the Apuntador uses: mentions of that name are
         // people addressing the owner, never another speaker's identity.
-        let suggestions = try await SuggestMeetingSpeakerNames(
+        return try await SuggestMeetingSpeakerNames(
             library: .local(store: store),
             candidates: calendarNameCandidates(promptsForAccess: true),
             proposer: proposer)
             .execute(.init(
                 meetingID: meetingID,
                 ownerName: RecordingController.companionOwnerName(),
-                excludedEntityNames: LearnedVocabularyStore.excludedSpeakerNames()))
-        let declined = (try? await store.declinedSpeakerNames(for: meetingID)) ?? []
-        return suggestions.filter { !SpeakerNameProposalPolicy.isDeclined($0.name, in: declined) }
+                excludedEntityNames: LearnedVocabularyStore.excludedSpeakerNames(),
+                declinedNames: (try? await store.declinedSpeakerNames(for: meetingID)) ?? []))
     }
 
     /// The no-model calendar 1:1 rule only, for a meeting opened without
@@ -43,7 +42,7 @@ extension AppServices {
         _ meetingID: MeetingID
     ) async throws -> [MeetingNameSuggestion] {
         guard !usesTemporaryMeetingStore || CalendarLinkUITestFixture.isEnabled else { return [] }
-        let suggestions = try await SuggestMeetingSpeakerNames(
+        return try await SuggestMeetingSpeakerNames(
             library: .local(store: store),
             candidates: automaticNameCandidates,
             proposer: NoModelSpeakerNameProposer())
@@ -51,9 +50,8 @@ extension AppServices {
                 meetingID: meetingID,
                 ownerName: RecordingController.companionOwnerName(),
                 allowsModel: false,
-                excludedEntityNames: LearnedVocabularyStore.excludedSpeakerNames()))
-        let declined = (try? await store.declinedSpeakerNames(for: meetingID)) ?? []
-        return suggestions.filter { !SpeakerNameProposalPolicy.isDeclined($0.name, in: declined) }
+                excludedEntityNames: LearnedVocabularyStore.excludedSpeakerNames(),
+                declinedNames: (try? await store.declinedSpeakerNames(for: meetingID)) ?? []))
     }
 
     /// The post-capture pass that names speakers before the summary. Disposable
@@ -176,7 +174,7 @@ struct AppCalendarMeetingNameCandidates: MeetingNameCandidateProviding {
     }
     var attendeesByEvent: @Sendable (Date) async -> MeetingNameCandidates = {
         let guests = await CalendarAttendeeSource().attendeesByEvent(around: $0)
-        return MeetingNameCandidates(events: guests.events, mayHaveMoreGuests: guests.mayHaveMoreGuests)
+        return MeetingNameCandidates(events: guests.events, guestsAreCertain: guests.areCertain)
     }
 
     func candidates(for meetingID: MeetingID, around date: Date) async -> MeetingNameCandidates {
@@ -185,7 +183,7 @@ struct AppCalendarMeetingNameCandidates: MeetingNameCandidateProviding {
             if let id = try await linkedEventID(meetingID), let event = linkedEvent(id, date) {
                 return MeetingNameCandidates(
                     events: event.attendees.isEmpty ? [] : [event.attendees],
-                    mayHaveMoreGuests: event.mayHaveMoreGuests)
+                    guestsAreCertain: event.guestsAreCertain)
             }
             return await attendeesByEvent(date)
         } catch {

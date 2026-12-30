@@ -98,6 +98,24 @@ final class NameSpeakersBeforeSummaryTests: XCTestCase {
         }
     }
 
+    func testAGuestSkippedOnAGuessLeavesTheOtherOneAsASuggestion() async throws {
+        for (why, guests, expected) in [
+            ("shares the owner's first name", ["John Smith", "Ana"], nil),
+            ("matches a glossary term", ["Portavoz", "Ana"], nil),
+            ("is the owner", ["johnny young", "Ana"], "Ana"),
+        ] as [(String, [String], String?)] {
+            let fixture = try await NamingFixture.make(remote: [nil])
+            _ = await fixture.naming(
+                events: [guests], proposer: ProposerFake(), owner: "Johnny Young", excluded: ["portavoz"])
+                .execute(fixture.meeting.id)
+            let name = try await fixture.name(of: "S1")
+            let stored = try await fixture.store.speakerNameProposals(for: fixture.meeting.id)
+            XCTAssertEqual(name, expected, why)
+            XCTAssertEqual(stored.map(\.name), ["Ana"], why)
+            XCTAssertEqual(stored.map(\.state), [expected == nil ? .suggested : .applied], why)
+        }
+    }
+
     func testANameTheUserSetIsNeverOverwritten() async throws {
         let fixture = try await NamingFixture.make(remote: ["Carla"])
 

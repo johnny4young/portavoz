@@ -76,11 +76,11 @@ final class CalendarLinkCandidatesTests: XCTestCase {
 
     func testAGroupSyncedToThreeCalendarsNeverNamesAGuestByItself() async throws {
         func copy(
-            _ id: String, _ guests: [String], _ invite: String, hidden: Bool = false
+            _ id: String, _ guests: [String], _ invite: String, certain: Bool = true
         ) -> CalendarAttendeeSource.Copy {
             (UpcomingEvent(
                 id: id, title: "Sync", startDate: Self.start, attendees: guests,
-                endDate: Self.start.addingTimeInterval(1_800), mayHaveMoreGuests: hidden), invite)
+                endDate: Self.start.addingTimeInterval(1_800), guestsAreCertain: certain), invite)
         }
         let agreeing = try await names(fromLinkedCopies: [
             copy("linked", ["Ana"], "1"), copy("b", ["ana"], "2"), copy("c", [], "3"),
@@ -94,7 +94,7 @@ final class CalendarLinkCandidatesTests: XCTestCase {
         XCTAssertEqual(disagreeing.offered, ["Ana"])
 
         let partial = try await names(fromLinkedCopies: [
-            copy("linked", ["Ana"], "1"), copy("b", [], "2", hidden: true), copy("c", ["Ana"], "3"),
+            copy("linked", ["Ana"], "1"), copy("b", [], "2", certain: false), copy("c", ["Ana"], "3"),
         ])
         XCTAssertNil(partial.applied, "one copy shows a guest without a name")
         XCTAssertEqual(partial.offered, ["Ana"])
@@ -276,7 +276,11 @@ final class MeetingDetailCalendarLinkTests: XCTestCase {
                 await model.dismissNameSuggestion(label: "S1")
             case .voiceChip:
                 XCTAssertEqual(model.state.voiceSuggestions.map(\.name), ["Ana"])
-                model.dismissVoiceSuggestion(speakerLabel: "S1")
+                await model.dismissVoiceSuggestion(speakerLabel: "S1")
+                XCTAssertEqual(client.declinedProposals.map(\.name), ["Ana"], "a later pass must not apply it")
+                XCTAssertEqual(client.declinedProposals.map(\.speakerID), [fixture.speaker.id])
+                await model.send(.loadNameSuggestions)
+                XCTAssertTrue(model.state.nameSuggestions.isEmpty, "asking again does not bring it back")
             case .undoneVoiceName:
                 _ = await model.send(.undoAutomaticName(fixture.speaker.id))
                 client.speakerNameProposalsResult = []

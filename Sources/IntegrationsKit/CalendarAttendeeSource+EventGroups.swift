@@ -10,7 +10,7 @@ extension CalendarAttendeeSource {
         around date: Date,
         window: CalendarEventMatchPolicy.Window = CalendarEventMatchPolicy.attendeeLookup
     ) async -> MatchedGuests {
-        guard await Self.requestAccess() else { return MatchedGuests(events: [], mayHaveMoreGuests: false) }
+        guard await Self.requestAccess() else { return MatchedGuests(events: [], areCertain: false) }
         let store = EKEventStore()
         // Reach back a full default duration so an event without an end that
         // started earlier still reaches the policy as ongoing; a minute past
@@ -31,25 +31,29 @@ extension CalendarAttendeeSource {
                     value: copy)
             }
         }
-        return Self.matchedGuests(
-            CalendarEventMatchPolicy.matchingValues(in: candidates, at: date, window: window),
-            among: candidates.map(\.value))
+        return Self.matchedGuests(in: candidates, at: date, window: window)
     }
 
-    /// Guests per distinct meeting among the `matched` entries. `copies` are all
-    /// the entries around them, where another copy may show who is missing.
-    static func matchedGuests(_ matched: [Copy], among copies: [Copy]) -> MatchedGuests {
+    /// Guests per distinct meeting in the slot that matches `date`. The other
+    /// entries only decide whether those guests are certain.
+    static func matchedGuests(
+        in candidates: [CalendarEventMatchPolicy.Candidate<Copy>],
+        at date: Date,
+        window: CalendarEventMatchPolicy.Window
+    ) -> MatchedGuests {
+        let matched = CalendarEventMatchPolicy.matchingValues(in: candidates, at: date, window: window)
+        let rivals = CalendarEventMatchPolicy.rivalValues(in: candidates, at: date, window: window)
         let events = CalendarAttendeeGroups.distinct(matched.map(identity(of:)))
         return MatchedGuests(
             events: events,
-            mayHaveMoreGuests: showsOthers(than: events.flatMap(\.self), matched, in: copies))
+            areCertain: confirms(events.flatMap(\.self), matched + rivals, in: candidates.map(\.value)))
     }
 
     public struct MatchedGuests: Equatable, Sendable {
         /// Named attendees per distinct meeting.
         public let events: [[String]]
-        /// Someone beyond `events` may be invited, so one name is no one-to-one.
-        public let mayHaveMoreGuests: Bool
+        /// False when someone else may have joined, so one name is no one-to-one.
+        public let areCertain: Bool
     }
 }
 
