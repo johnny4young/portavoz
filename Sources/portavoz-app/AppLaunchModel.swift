@@ -196,6 +196,9 @@ final class AppLaunchModel {
         // storage alone would not isolate their resource use.
         guard !runsIsolatedBenchmark else { return }
 
+        Task(priority: .utility) { [store = services.store] in
+            _ = await store.checkpointWALForErasureIfPossible()
+        }
         services.latchVoiceAutoNamingPreference()
         services.purgeExpiredVoices()
         services.startResourcePressureMonitoring()

@@ -36,6 +36,7 @@ public protocol SearchQueryHistoryStoring: Sendable {
     @discardableResult
     func setSearchQueryPersistenceEnabled(
         _ enabled: Bool,
+        clearExisting: Bool,
         at timestamp: Date
     ) async throws -> SearchQueryHistorySettingsState
 }
@@ -112,9 +113,13 @@ public struct ManageSearchQueryHistory: Sendable {
 
     @discardableResult
     public func setPersistenceEnabled(
-        _ enabled: Bool
+        _ enabled: Bool,
+        clearExisting: Bool = false
     ) async throws -> SearchQueryHistorySettingsState {
-        try await store.setSearchQueryPersistenceEnabled(enabled, at: now())
+        try await store.setSearchQueryPersistenceEnabled(
+            enabled,
+            clearExisting: clearExisting,
+            at: now())
     }
 
     private func clampedLimit(_ limit: Int?) -> Int {
