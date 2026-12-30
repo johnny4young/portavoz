@@ -118,66 +118,6 @@ final class MeetingStoreLaunchRecoveryTests: XCTestCase {
         }
     }
 
-    func testReadOnlyRecoveryCopySucceedsOnSidecarlessWALSourceWithoutTouchingSource() async throws {
-        let workspace = try temporaryDirectory()
-        defer { try? FileManager.default.removeItem(at: workspace) }
-        let sourceURL = workspace.appendingPathComponent("sidecarless.sqlite")
-        let destinationRoot = try temporaryDirectory(in: workspace, name: "exports")
-        let meeting = Meeting(
-            title: "Sidecarless WAL recovery meeting",
-            startedAt: Date(timeIntervalSince1970: 1_790_000_200))
-        let source = try MeetingStore(databaseURL: sourceURL)
-        try await source.save(meeting)
-        _ = await source.checkpoint()
-        try source.database.close()
-
-        let manager = FileManager.default
-        try? manager.removeItem(atPath: sourceURL.path + "-wal")
-        try? manager.removeItem(atPath: sourceURL.path + "-shm")
-        XCTAssertFalse(manager.fileExists(atPath: sourceURL.path + "-wal"))
-        XCTAssertFalse(manager.fileExists(atPath: sourceURL.path + "-shm"))
-        let sourceBefore = try sourceArtifacts(at: sourceURL)
-
-        let copy = try await MeetingStore.makeReadOnlyRecoveryCopy(
-            of: sourceURL,
-            in: destinationRoot,
-            at: Date(timeIntervalSince1970: 1_790_000_300))
-
-        XCTAssertEqual(try sourceArtifacts(at: sourceURL), sourceBefore)
-        XCTAssertFalse(manager.fileExists(atPath: sourceURL.path + "-wal"))
-        XCTAssertFalse(manager.fileExists(atPath: sourceURL.path + "-shm"))
-
-        let recovered = try MeetingStore(databaseURL: copy.appendingPathComponent("portavoz.sqlite"))
-        let recoveredIDs = try await recovered.meetings().map(\.id)
-        XCTAssertEqual(recoveredIDs, [meeting.id])
-        try recovered.database.close()
-    }
-
-    func testReadOnlyRecoveryCopyPublishesSingleSelfContainedDatabaseWithoutSidecars() async throws {
-        let workspace = try temporaryDirectory()
-        defer { try? FileManager.default.removeItem(at: workspace) }
-        let sourceURL = workspace.appendingPathComponent("wal-source.sqlite")
-        let destinationRoot = try temporaryDirectory(in: workspace, name: "exports")
-        let source = try MeetingStore(databaseURL: sourceURL)
-        try await source.save(Meeting(title: "Self-contained recovery", startedAt: Date()))
-        try source.database.close()
-
-        let copy = try await MeetingStore.makeReadOnlyRecoveryCopy(
-            of: sourceURL,
-            in: destinationRoot,
-            at: Date(timeIntervalSince1970: 1_790_000_400))
-
-        let entries = try FileManager.default.contentsOfDirectory(
-            at: copy,
-            includingPropertiesForKeys: nil,
-            options: [])
-        XCTAssertEqual(
-            entries.map(\.lastPathComponent),
-            ["portavoz.sqlite"],
-            "Recovery directory must contain only the single self-contained database without orphaned sidecars")
-        XCTAssertEqual(try permissions(of: copy.appendingPathComponent("portavoz.sqlite")), 0o600)
-    }
-
     private func temporaryDirectory(
         in root: URL = FileManager.default.temporaryDirectory,
         name: String = "PortavozLaunchRecovery-\(UUID().uuidString)"

@@ -6,21 +6,23 @@
 
 ## Screenshots
 
-<!-- Before and after, seed data only: `scripts/pr-evidence.sh [--publish] <PR> <run-id>`. "None: no visible change" if so. -->
+<!-- Before and after, seed data only, no PNGs in the branch: `scripts/pr-evidence.sh [--publish] <PR> <run-id>`. "None: no visible change" if so. -->
 
 ## Gates
 
+<!-- Same-repo PR CI runs Linux gates (hygiene, lint, scope, gate); fork PRs also run macOS build-and-test. Run Swift/UI checks locally before merge. -->
+
 | Gate | Result |
 |---|---|
-| Strict tests | |
+| `make check-pr` / strict tests | |
 | Lint and hygiene | |
-| UI | <!-- run, and deferred to nightly --> |
+| UI (`make test-ui-changed-fast`) | <!-- run and deferred to nightly, or "N/A: no UI change" --> |
 | Review | |
 | Hosted CI | |
 
 ## How to test
 
-<!-- Step by step: disposable launch, the real flow, edge cases, language switch, exact commands. -->
+<!-- Step by step: disposable launch (`-use-temp-store -seed-demo`), edge cases, language switch, exact commands. -->
 
 ## Risk and rollback
 
@@ -32,16 +34,13 @@
 
 ## Checklist
 
-- [ ] `scripts/run-swift-tests.sh -Xswiftc -warnings-as-errors` passes locally.
+- [ ] `scripts/run-swift-tests.sh -Xswiftc -warnings-as-errors` (default traits; part of `make check-pr`) passes locally.
 - [ ] `swiftlint lint --strict --no-cache` and `scripts/check-repository-hygiene.sh` pass.
 - [ ] Conventional Commit title (`feat:`, `fix:`, `docs:`…).
 - [ ] No audio/transcripts/summaries leave the device without an explicit, visible opt-in.
-- [ ] No code ported from GPL projects (patterns are fine, code is not).
+- [ ] No code ported from GPL/AGPL projects (patterns are fine, code is not).
 - [ ] Tracked docs updated where behavior changed (`docs/` — architecture, spec, GAPS, or DECISIONS as applicable).
 - [ ] `CHANGELOG.md` entry added if this is user-visible (short, catchy, end-user language).
-- [ ] `make install` run if this changes the app UI (so local install matches the change).
-- [ ] UI changes include stable accessibility identifiers and the selectors from
-      `make test-ui-changed UI_BASE=origin/main`; the full English UI suite was run
-      only when the change needs the release gate.
-- [ ] No local plans, ticket files, result bundles, generated projects, ad-hoc
-      screenshots, private tracker keys, or agent-session names are tracked.
+- [ ] `make install` run if this changes the app UI (maintainers; it needs the signing identity).
+- [ ] UI changes include stable `accessibilityIdentifier`s, updated `Localizable.xcstrings` entries, Before/After screenshots, and selectors from `make test-ui-changed-fast UI_BASE=origin/main`.
+- [ ] No local plans, ticket files, result bundles, generated projects, ad-hoc screenshots, private tracker keys, or agent-session names are tracked.

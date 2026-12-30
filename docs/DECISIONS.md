@@ -25494,17 +25494,14 @@ Turbo/Compact than as a silent default replacement.
 
 **Rationale:** The privacy receipt has to describe where the text went, not which address took it. One check at the gateway costs a small local request per call and cannot be forgotten by a new feature.
 
-## D738 — Persistent WAL sidecars, writer `secure_delete`, `?immutable=1` inspection, and launch WAL checkpoint (Dec 2026)
+## D740 — Public builds require a Developer ID G2 certificate that the profile authorizes (Dec 2026)
 
-**Extends D672.**
-
-**Context:** On Apple's system `libsqlite3`, a WAL-mode `DatabasePool` left default `secure_delete = FAST` (which skips overwriting freed ordinary table pages on permanent deletes) and `journal_size_limit = 32768` (leaving up to 32 KB of deleted frames in `-wal`), and did not explicitly enable `SQLITE_FCNTL_PERSIST_WAL`. Opening a WAL file read-only without `-wal`/`-shm` sidecars (such as a copied or restored `.sqlite` file) failed with raw `SQLITE_CANTOPEN` in read-only CLI/MCP commands, pre-migration schema guards, pre-migration backups, and launch recovery copies. In addition, abrupt app termination skips Swift `deinit`, allowing deleted text trapped in `-wal` by a concurrent reader to survive across relaunches.
+**Context:** Apple's original Developer ID authority expires on February 1, 2027, and the pinned release certificate comes from it. The release scripts only checked that an identity was set, so a wrong certificate surfaced after the full build, and a profile that does not list the certificate surfaced only when the notarized app failed to launch.
 
 **Decision:**
-1. Configure `PRAGMA secure_delete = ON` on writer connections (`!database.configuration.readonly`), and on disk-backed writers also enable `SQLITE_FCNTL_PERSIST_WAL = 1` and `PRAGMA journal_size_limit = 0` so mode-`0600` sidecars persist across clean close with `-wal` truncated to zero bytes.
-2. When read-only schema inspection, pre-migration backup, or launch recovery copy hits `SQLITE_CANTOPEN` on a readable file whose `-wal`/`-shm` sidecars are missing and `-wal` is absent or empty, retry with `file://<percent-encoded-path>?immutable=1` without writing a byte. Never use `?immutable=1` when a non-empty `-wal` exists, and never map unreadable (`EACCES`) files to `.needsReopen`. Newer schemas are still refused first as `MeetingStoreOpenError.schemaNewerThanApp`; read-only CLI/MCP opens on sidecarless WAL stores report `MeetingStoreOpenError.needsReopen` (`kind: .storageUnavailable`, `authority: "sqlite"`, `numericCode: SQLITE_CANTOPEN`), while writer opens recreate the `0600` sidecars cleanly.
-3. Add `MeetingStore.checkpoint()` running `SQLITE_CHECKPOINT_TRUNCATE` with a short per-attempt `busy_timeout` (`200 ms`, restored in `defer`) and bounded retries sleeping outside the writer queue (`3` attempts, `250 ms` apart), and trigger it once off `@MainActor` from `AppLaunchModel.activateReadyServicesIfNeeded()` right after post-recovery work and before `configureInitialSummaryProviderIfNeeded()`.
-4. Document the exact privacy boundary: permanent deletes + launch checkpoint zero freed ordinary table pages and truncate `-wal`, while soft tombstones, unmerged FTS5 shadow-table tombstones, pre-upgrade free pages, and external backups remain outside forensic erasure.
+1. `make-app.sh` runs `scripts/verify_signing_identity.mjs` before compiling whenever a provisioning profile is supplied. Releases and the production-sync qualification build through it, so the check lives there once. `make-dmg.sh --skip-build` compiles nothing and does not repeat it.
+2. The identity must be the SHA-1 of a valid keychain certificate, issued by `Developer ID Certification Authority` `OU=G2` and listed in the profile's `DeveloperCertificates`. Fewer than 30 days of validity only warns.
+3. `PORTAVOZ_ALLOW_LEGACY_SUB_CA=1` accepts the original authority with a warning, for a release before that date. Delete it once the certificate is replaced.
+4. Builds without a profile are local-only and are not checked.
 
-**Rationale:** Explicit `PERSIST_WAL` + `journal_size_limit = 0` keeps read-only CLI/MCP reliable across app quits while minimizing retained WAL bytes; the guarded `?immutable=1` fallback protects backups, recovery copies, and newer-schema refusals on sidecarless files without ever silently skipping uncommitted WAL frames; and a short-timeout retrying launch checkpoint clears leftover WAL data without stalling startup, concurrent writes, or `ValueObservation`s.
-
+**Rationale:** `codesign`, notarization and Gatekeeper accept the expiring certificate until its last day, and none of them compares the signer with the profile. The check covers only what they do not.

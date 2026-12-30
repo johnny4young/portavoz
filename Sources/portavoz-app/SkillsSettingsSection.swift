@@ -199,7 +199,7 @@ struct SkillsSettingsSection: View {
             if skill.definition.confirmationPolicy == .explicitPerProposal {
                 Label(
                     "Approval required every time",
-                    systemImage: "person.crop.circle.badge.checkmark")
+                    systemImage: PVSymbol.person)
                     .foregroundStyle(.ink3)
                     .accessibilityIdentifier(
                         "settings-skill-\(skill.id)-confirmation")

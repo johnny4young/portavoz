@@ -440,19 +440,11 @@ OS asset or claiming recognition quality.
 
 The macOS composition root is two-stage. On ordinary launches, `AppLaunchModel`
 opens and migrates the authoritative `MeetingStore` (a WAL-mode `DatabasePool`
-with a 5-second `busyTimeout`, zero `mmap_size`, writer `PRAGMA secure_delete = ON`,
-`SQLITE_FCNTL_PERSIST_WAL = 1`, `PRAGMA journal_size_limit = 0`, and a lazy
-pressure-evictable `Float16` + exact `Float32` semantic rerank cache) off `@MainActor` before
+with a 5-second `busyTimeout`, zero `mmap_size`, and a lazy pressure-evictable
+`Float16` + exact `Float32` semantic rerank cache) off `@MainActor` before
 composing `AppServices`; `AppServices` binds that authority before installing
 telemetry or constructing any other runtime, model, sensitive-storage,
-scheduler, sync, recovery, or global-input owner. Once post-recovery startup
-work finishes, `AppLaunchModel` fires one detached, non-blocking truncating WAL
-checkpoint (`MeetingStore.checkpoint()`) before the MLX launch probe so erased
-data trapped in `-wal` across an abrupt quit is cleared without blocking launch
-or concurrent writers. Read-only CLI and MCP opens inspect sidecarless WAL files
-via `?immutable=1` without touching disk, reject newer schemas first, and report
-`MeetingStoreOpenError.needsReopen` so a single writer open recreates the `0600`
-sidecars cleanly. Cold-launch `.portavoz` files
+scheduler, sync, recovery, or global-input owner. Cold-launch `.portavoz` files
 and Spotlight activities arriving during `.opening` wait in process-local
 delegate slots and replay once services activate. The root then publishes either one
 complete service graph or a focused database-unavailable state. Normal windows,

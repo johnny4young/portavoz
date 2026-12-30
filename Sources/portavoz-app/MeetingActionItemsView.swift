@@ -72,7 +72,7 @@ struct MeetingActionItemsView: View {
                             .accessibilityIdentifier("summary-todo-owner-\(item.id.uuidString)")
                     }
                     if let dueLabel {
-                        Label(dueLabel, systemImage: "calendar")
+                        Label(dueLabel, systemImage: PVSymbol.today)
                             .lineLimit(1)
                             .pvNeutralChip()
                             .help(item.deadlineText ?? dueLabel)

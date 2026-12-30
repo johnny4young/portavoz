@@ -283,7 +283,7 @@ extension AskTopicMemoryView {
             Text(decision.occurredAt.formatted(date: .abbreviated, time: .shortened))
                 .font(.caption2)
                 .foregroundStyle(.ink3)
-            Divider()
+            PVDivider()
             Text("Sources")
                 .font(.caption.weight(.semibold))
                 .foregroundStyle(.ink3)
@@ -325,7 +325,7 @@ extension AskTopicMemoryView {
             Text(discussion.occurredAt.formatted(date: .abbreviated, time: .shortened))
                 .font(.caption2)
                 .foregroundStyle(.ink3)
-            Divider()
+            PVDivider()
             Button {
                 onOpenCitation(discussion.citation)
             } label: {

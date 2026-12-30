@@ -1,6 +1,5 @@
 import Foundation
 import GRDB
-import SQLite3
 
 /// Typed errors thrown when opening a file-backed `MeetingStore` fails a
 /// schema compatibility or pre-migration safety guard.
@@ -8,7 +7,6 @@ public enum MeetingStoreOpenError: Error, LocalizedError, Equatable, Sendable {
     case schemaNewerThanApp
     case schemaNeedsMigration
     case databaseNotFound
-    case needsReopen
     case insufficientDiskSpaceForPreMigrationBackup(requiredBytes: UInt64, availableBytes: UInt64)
 
     public var errorDescription: String? {
@@ -19,8 +17,6 @@ public enum MeetingStoreOpenError: Error, LocalizedError, Equatable, Sendable {
             "This library needs to be migrated by the Portavoz app before read-only access."
         case .databaseNotFound:
             "No Portavoz library exists at that location yet. Open Portavoz first to create it."
-        case .needsReopen:
-            "Open Portavoz once so the CLI and MCP can read this library."
         case .insufficientDiskSpaceForPreMigrationBackup:
             "Not enough free disk space to back up the library before migrating."
         }
@@ -81,11 +77,6 @@ extension MeetingStore {
                     kind: .storageUnavailable,
                     authority: "portavoz-storage",
                     numericCode: Int(ENOENT))
-            case .needsReopen:
-                return MeetingStoreOpenFailureEvidence(
-                    kind: .storageUnavailable,
-                    authority: "sqlite",
-                    numericCode: Int(ResultCode.SQLITE_CANTOPEN.rawValue))
             case .insufficientDiskSpaceForPreMigrationBackup:
                 return MeetingStoreOpenFailureEvidence(
                     kind: .storageUnavailable,
@@ -108,101 +99,6 @@ extension MeetingStore {
             numericCode: Int(databaseError.extendedResultCode.rawValue))
     }
 
-    /// Moves the write-ahead log into the database and truncates it, so erased
-    /// text no longer sits in `-wal`. Uses a short per-attempt busy timeout
-    /// with retries outside the writer queue to avoid stalling concurrent writes.
-    @discardableResult
-    public func checkpoint(
-        maxAttempts: Int = 3,
-        attemptBusyTimeoutMilliseconds: Int = 200,
-        retryDelay: Duration = .milliseconds(250)
-    ) async -> Bool {
-        guard !isReadOnly else { return false }
-        let attempts = max(1, maxAttempts)
-        let restoreMilliseconds = busyTimeoutMilliseconds
-        let checkpointTimeout = min(restoreMilliseconds, max(0, attemptBusyTimeoutMilliseconds))
-        for attempt in 0..<attempts {
-            guard !Task.isCancelled else { return false }
-            let outcome = await runCheckpointAttempt(
-                timeoutMilliseconds: checkpointTimeout,
-                restoreMilliseconds: restoreMilliseconds)
-            switch outcome {
-            case .cleared: return true
-            case .notWAL, .failed: return false
-            case .busy:
-                if attempt + 1 < attempts {
-                    try? await Task.sleep(for: retryDelay)
-                    if Task.isCancelled { return false }
-                }
-            }
-        }
-        return false
-    }
-
-    static func canonicalDatabaseURL(for url: URL) -> URL {
-        url.standardizedFileURL.resolvingSymlinksInPath()
-    }
-
-    static func hasWALSidecars(at url: URL) -> Bool {
-        let canonical = canonicalDatabaseURL(for: url)
-        let manager = FileManager.default
-        return manager.fileExists(atPath: canonical.path + "-wal")
-            && manager.fileExists(atPath: canonical.path + "-shm")
-    }
-
-    static func hasNonEmptyWAL(at url: URL) -> Bool {
-        let canonical = canonicalDatabaseURL(for: url)
-        return fileSizeBytes(at: URL(fileURLWithPath: canonical.path + "-wal"), manager: .default) > 0
-    }
-
-    static func canUseImmutableFallback(at url: URL, error: any Error) -> Bool {
-        guard let databaseError = error as? DatabaseError,
-              databaseError.resultCode == .SQLITE_CANTOPEN
-        else { return false }
-        let canonical = canonicalDatabaseURL(for: url)
-        return !hasWALSidecars(at: canonical)
-            && !hasNonEmptyWAL(at: canonical)
-            && FileManager.default.isReadableFile(atPath: canonical.path)
-    }
-
-    static func immutableReadOnlyURI(for url: URL) -> String {
-        canonicalDatabaseURL(for: url).absoluteString + "?immutable=1"
-    }
-
-    static func withReadOnlyInspectionQueue<T>(
-        at databaseURL: URL,
-        busyTimeout: TimeInterval,
-        _ body: (DatabaseQueue, _ usedImmutableFallback: Bool) throws -> T
-    ) throws -> T {
-        func run(path: String, usedImmutableFallback: Bool) throws -> T {
-            let queue = try DatabaseQueue(
-                path: path,
-                configuration: Self.databaseConfiguration(busyTimeout: busyTimeout, readonly: true))
-            do {
-                let result = try body(queue, usedImmutableFallback)
-                try queue.close()
-                return result
-            } catch {
-                try? queue.close()
-                throw error
-            }
-        }
-
-        do {
-            return try run(path: databaseURL.path, usedImmutableFallback: false)
-        } catch where Self.canUseImmutableFallback(at: databaseURL, error: error) {
-            return try run(
-                path: Self.immutableReadOnlyURI(for: databaseURL),
-                usedImmutableFallback: true)
-        }
-    }
-
-    private struct SchemaInspectionStatus {
-        let superseded: Bool
-        let completed: Bool
-        let appliedCount: Int
-    }
-
     /// Inspects an existing database file through a strictly read-only
     /// connection so a newer-version file is rejected without modifying a byte,
     /// and backs up any database with pending migrations before writing.
@@ -214,47 +110,37 @@ extension MeetingStore {
         busyTimeout: TimeInterval,
         availableSpaceProvider: ((URL) -> UInt64?)?
     ) throws -> Bool {
-        let inspection: (status: SchemaInspectionStatus, usedImmutableFallback: Bool)
+        let inspector = try DatabaseQueue(
+            path: databaseURL.path,
+            configuration: Self.databaseConfiguration(busyTimeout: busyTimeout, readonly: true))
+        let status: (superseded: Bool, completed: Bool, appliedCount: Int)
         do {
-            inspection = try Self.withReadOnlyInspectionQueue(
-                at: databaseURL,
-                busyTimeout: busyTimeout
-            ) { inspector, usedImmutableFallback in
-                let status = try inspector.read { db in
-                    SchemaInspectionStatus(
-                        superseded: try migrator.hasBeenSuperseded(db),
-                        completed: try migrator.hasCompletedMigrations(db),
-                        appliedCount: try migrator.appliedMigrations(db).count)
-                }
-                return (status, usedImmutableFallback)
+            status = try inspector.read { db in
+                let superseded = try migrator.hasBeenSuperseded(db)
+                let completed = try migrator.hasCompletedMigrations(db)
+                let appliedCount = try migrator.appliedMigrations(db).count
+                return (superseded, completed, appliedCount)
             }
-        } catch let error as DatabaseError
-            where mode == .readOnly
-            && error.resultCode == .SQLITE_CANTOPEN
-            && !Self.hasWALSidecars(at: databaseURL)
-            && Self.hasNonEmptyWAL(at: databaseURL)
-            && FileManager.default.isReadableFile(
-                atPath: Self.canonicalDatabaseURL(for: databaseURL).path) {
-            throw MeetingStoreOpenError.needsReopen
+            try inspector.close()
+        } catch {
+            try? inspector.close()
+            throw error
         }
 
-        if inspection.status.superseded {
+        if status.superseded {
             throw MeetingStoreOpenError.schemaNewerThanApp
         }
         switch mode {
         case .readOnly:
-            if inspection.usedImmutableFallback {
-                throw MeetingStoreOpenError.needsReopen
-            }
-            if !inspection.status.completed {
+            if !status.completed {
                 throw MeetingStoreOpenError.schemaNeedsMigration
             }
             return false
         case .readWrite(let backupBeforeMigration, let maxPreMigrationBackups):
-            if backupBeforeMigration, !inspection.status.completed, inspection.status.appliedCount > 0 {
+            if backupBeforeMigration, !status.completed, status.appliedCount > 0 {
                 try Self.createPreMigrationBackup(
                     of: databaseURL,
-                    fromVersion: inspection.status.appliedCount,
+                    fromVersion: status.appliedCount,
                     maxBackups: maxPreMigrationBackups,
                     availableSpaceProvider: availableSpaceProvider)
                 return true
@@ -283,10 +169,9 @@ extension MeetingStore {
     ) throws -> URL {
         _ = maxBackups
         let manager = FileManager.default
-        let canonicalURL = canonicalDatabaseURL(for: databaseURL)
         let parentDir = databaseURL.deletingLastPathComponent()
-        let dbBytes = fileSizeBytes(at: canonicalURL, manager: manager)
-        let walBytes = fileSizeBytes(at: URL(fileURLWithPath: canonicalURL.path + "-wal"), manager: manager)
+        let dbBytes = fileSizeBytes(at: databaseURL, manager: manager)
+        let walBytes = fileSizeBytes(at: URL(fileURLWithPath: databaseURL.path + "-wal"), manager: manager)
         // Reserve room for both the backup copy and SQLite migration headroom.
         let requiredBytes = requiredBackupBytes(dbBytes: dbBytes, walBytes: walBytes)
         let availableBytes = availableSpaceProvider?(parentDir)
@@ -311,21 +196,36 @@ extension MeetingStore {
         let name = "portavoz-v\(paddedVersion)-\(stamp)-\(UUID().uuidString.prefix(8)).sqlite"
         let stageURL = backupRoot.appendingPathComponent(".\(name).partial")
         let finalURL = backupRoot.appendingPathComponent(name)
-        defer { Self.removeDatabaseFiles(at: stageURL, manager: manager) }
+        defer { try? manager.removeItem(at: stageURL) }
 
-        try Self.withReadOnlyInspectionQueue(
-            at: databaseURL,
-            busyTimeout: defaultBusyTimeout
-        ) { source, _ in
-            Self.removeDatabaseFiles(at: stageURL, manager: manager)
-            guard manager.createFile(
-                atPath: stageURL.path,
-                contents: nil,
-                attributes: [.posixPermissions: 0o600])
-            else {
-                throw MeetingStoreRecoveryCopyError.destinationUnavailable
+        guard manager.createFile(
+            atPath: stageURL.path,
+            contents: nil,
+            attributes: [.posixPermissions: 0o600])
+        else {
+            throw MeetingStoreRecoveryCopyError.destinationUnavailable
+        }
+
+        let source = try DatabaseQueue(
+            path: databaseURL.path,
+            configuration: Self.databaseConfiguration(
+                busyTimeout: defaultBusyTimeout,
+                readonly: true))
+        let destination = try DatabaseQueue(path: stageURL.path)
+        do {
+            try source.backup(to: destination, pagesPerStep: 256)
+            let check = try destination.read { db in
+                try String.fetchOne(db, sql: "PRAGMA quick_check(1)")
             }
-            try Self.backupAndVerify(from: source, to: stageURL, singleResultQuickCheck: true)
+            guard check?.lowercased() == "ok" else {
+                throw MeetingStoreRecoveryCopyError.integrityCheckFailed
+            }
+            try source.close()
+            try destination.close()
+        } catch {
+            try? source.close()
+            try? destination.close()
+            throw error
         }
         try manager.setAttributes([.posixPermissions: 0o600], ofItemAtPath: stageURL.path)
         try manager.moveItem(at: stageURL, to: finalURL)
@@ -382,7 +282,7 @@ extension MeetingStore {
             includingPropertiesForKeys: [.contentModificationDateKey],
             options: []
         ) else { return }
-        for url in allURLs where Self.isPartialPreMigrationArtifact(url) {
+        for url in allURLs where url.lastPathComponent.hasPrefix(".") && url.pathExtension == "partial" {
             try? manager.removeItem(at: url)
         }
         let backups = allURLs
@@ -497,7 +397,6 @@ private extension MeetingStore {
         try manager.setAttributes(
             [.posixPermissions: 0o600],
             ofItemAtPath: stagedDatabaseURL.path)
-        Self.restrictDatabaseFilePermissions(at: stagedDatabaseURL)
         try removePrivateSourceSnapshot(
             at: stagedSourceURL,
             manager: manager)
@@ -513,107 +412,26 @@ private extension MeetingStore {
         var sourceConfiguration = Configuration()
         sourceConfiguration.readonly = true
         sourceConfiguration.busyMode = .timeout(5)
+        let source = try DatabaseQueue(
+            path: stagedSourceURL.path,
+            configuration: sourceConfiguration)
+        let destination = try DatabaseQueue(path: stagedDatabaseURL.path)
 
-        func attemptBackup(from sourcePath: String) throws {
-            Self.removeDatabaseFiles(at: stagedDatabaseURL, manager: .default)
-            let source = try DatabaseQueue(
-                path: sourcePath,
-                configuration: sourceConfiguration)
-            do {
-                try Self.backupAndVerify(from: source, to: stagedDatabaseURL, singleResultQuickCheck: false)
-                try source.close()
-            } catch {
-                try? source.close()
-                throw error
-            }
-        }
-
-        do {
-            try attemptBackup(from: stagedSourceURL.path)
-        } catch where Self.canUseImmutableFallback(at: stagedSourceURL, error: error) {
-            try attemptBackup(from: Self.immutableReadOnlyURI(for: stagedSourceURL))
-        }
-    }
-
-    enum CheckpointAttemptOutcome: Sendable {
-        case cleared, busy, notWAL, failed
-    }
-
-    func runCheckpointAttempt(
-        timeoutMilliseconds: Int,
-        restoreMilliseconds: Int
-    ) async -> CheckpointAttemptOutcome {
-        do {
-            return try await database.writeWithoutTransaction { db in
-                // Use SQLite's C API directly so restoring busy_timeout in defer
-                // still runs even after GRDB flags the connection cancelled.
-                sqlite3_busy_timeout(db.sqliteConnection, CInt(clamping: timeoutMilliseconds))
-                defer {
-                    sqlite3_busy_timeout(db.sqliteConnection, CInt(clamping: restoreMilliseconds))
-                }
-                let result = try db.checkpoint(.truncate)
-                if result.walFrameCount < 0 { return .notWAL }
-                return result.walFrameCount == 0 ? .cleared : .busy
-            }
-        } catch let error as DatabaseError
-            where error.resultCode == .SQLITE_BUSY || error.resultCode == .SQLITE_LOCKED {
-            return .busy
-        } catch {
-            return .failed
-        }
-    }
-
-    static func backupAndVerify(
-        from source: DatabaseQueue,
-        to destinationURL: URL,
-        singleResultQuickCheck: Bool
-    ) throws {
-        let destination = try DatabaseQueue(path: destinationURL.path)
         do {
             try source.backup(to: destination, pagesPerStep: 256)
-            // Switch the copy out of WAL before verification so the backup is a
-            // self-contained single file with no orphaned -wal/-shm sidecars.
-            let journalMode = try destination.writeWithoutTransaction { db in
-                try String.fetchOne(db, sql: "PRAGMA journal_mode = DELETE")
+            let integrity = try destination.read { database in
+                try String.fetchAll(database, sql: "PRAGMA quick_check")
             }
-            guard journalMode?.lowercased() == "delete" else {
+            guard integrity == ["ok"] else {
                 throw MeetingStoreRecoveryCopyError.integrityCheckFailed
             }
-            let passed = try destination.read { db -> Bool in
-                if singleResultQuickCheck {
-                    return try String.fetchOne(db, sql: "PRAGMA quick_check(1)")?.lowercased() == "ok"
-                }
-                return try String.fetchAll(db, sql: "PRAGMA quick_check") == ["ok"]
-            }
-            guard passed else {
-                throw MeetingStoreRecoveryCopyError.integrityCheckFailed
-            }
+            try source.close()
             try destination.close()
-            Self.removeDatabaseSidecars(at: destinationURL, manager: .default)
         } catch {
+            try? source.close()
             try? destination.close()
             throw error
         }
-    }
-
-    static func removeDatabaseSidecars(at url: URL, manager: FileManager) {
-        for suffix in ["-wal", "-shm", "-journal"] {
-            try? manager.removeItem(atPath: url.path + suffix)
-        }
-    }
-
-    static func removeDatabaseFiles(at url: URL, manager: FileManager) {
-        try? manager.removeItem(at: url)
-        removeDatabaseSidecars(at: url, manager: manager)
-    }
-
-    static func isPartialPreMigrationArtifact(_ url: URL) -> Bool {
-        let name = url.lastPathComponent
-        guard name.hasPrefix(".") else { return false }
-        return name.hasSuffix(".partial")
-            || name.hasSuffix(".partial-wal")
-            || name.hasSuffix(".partial-shm")
-            || name.hasSuffix(".partial-journal")
     }
 
     static func availableRecoveryDirectory(

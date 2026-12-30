@@ -182,7 +182,7 @@ struct MeetingExecutiveBriefView: View {
                             .pvNeutralChip()
                     }
                     if let due {
-                        Label(due, systemImage: "calendar")
+                        Label(due, systemImage: PVSymbol.today)
                             .lineLimit(1)
                             .pvNeutralChip()
                             .help(item.deadlineText ?? due)

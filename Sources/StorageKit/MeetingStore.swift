@@ -1,7 +1,7 @@
 import Foundation
 import GRDB
 import PortavozCore
-import SQLite3
+import Synchronization
 
 public enum StorageError: Error, LocalizedError {
     /// D4: the database never stores invalid paths or escapes the audio root.
@@ -270,9 +270,9 @@ public final class MeetingStore: Sendable {
     /// Internal (not `private`) so the extension files above can reach it;
     /// still never exposed publicly.
     let database: any DatabaseWriter
-    let isReadOnly: Bool
-    let busyTimeoutMilliseconds: Int
     let semanticVectorCache: SemanticVectorPackCache
+    /// Set while rows erased on purpose may still sit in `-wal`.
+    let erasureWALCheckpointPending = Mutex(false)
 
     /// The platform Application Support container under `Portavoz/portavoz.sqlite`.
     public static var defaultDatabaseURL: URL {
@@ -310,12 +310,11 @@ public final class MeetingStore: Sendable {
         availableSpaceProvider: ((URL) -> UInt64?)? = nil
     ) throws {
         let manager = FileManager.default
-        let canonicalURL = Self.canonicalDatabaseURL(for: databaseURL)
-        let existingSize = (try? manager.attributesOfItem(atPath: canonicalURL.path)[.size] as? NSNumber)?
+        let existingSize = (try? manager.attributesOfItem(atPath: databaseURL.path)[.size] as? NSNumber)?
             .uint64Value ?? 0
-        let walSize = (try? manager.attributesOfItem(atPath: canonicalURL.path + "-wal")[.size] as? NSNumber)?
+        let walSize = (try? manager.attributesOfItem(atPath: databaseURL.path + "-wal")[.size] as? NSNumber)?
             .uint64Value ?? 0
-        let hasExistingDatabase = manager.fileExists(atPath: canonicalURL.path)
+        let hasExistingDatabase = manager.fileExists(atPath: databaseURL.path)
             && (existingSize > 0 || walSize > 0)
 
         var createdBackup = false
@@ -341,22 +340,15 @@ public final class MeetingStore: Sendable {
             }
         }
 
-        let isReadOnly = mode == .readOnly
-        self.isReadOnly = isReadOnly
-        self.busyTimeoutMilliseconds = max(0, Int((busyTimeout * 1_000).rounded()))
         self.semanticVectorCache = SemanticVectorPackCache()
-        defer {
-            if !isReadOnly {
-                Self.restrictDatabaseFilePermissions(at: databaseURL)
-            }
-        }
-        let pool = try Self.openDatabasePool(
-            at: databaseURL,
-            busyTimeout: busyTimeout,
-            isReadOnly: isReadOnly)
+        let isReadOnly = mode == .readOnly
+        let pool = try DatabasePool(
+            path: databaseURL.path,
+            configuration: Self.databaseConfiguration(
+                busyTimeout: busyTimeout,
+                readonly: isReadOnly))
         self.database = pool
         if case .readWrite(_, let maxPreMigrationBackups) = mode {
-            Self.restrictDatabaseFilePermissions(at: databaseURL)
             // Re-check inside a write barrier to close any TOCTOU gap with a newer app.
             let superseded = try pool.barrierWriteWithoutTransaction { db in
                 try migrator.hasBeenSuperseded(db)
@@ -365,20 +357,20 @@ public final class MeetingStore: Sendable {
                 throw MeetingStoreOpenError.schemaNewerThanApp
             }
             try migrator.migrate(pool)
+            Self.restrictDatabaseFilePermissions(at: databaseURL)
             if createdBackup {
                 Self.prunePreMigrationBackups(for: databaseURL, keeping: maxPreMigrationBackups)
             }
         }
     }
 
-    static func restrictDatabaseFilePermissions(at databaseURL: URL) {
+    private static func restrictDatabaseFilePermissions(at databaseURL: URL) {
         let fileManager = FileManager.default
-        let canonicalPath = Self.canonicalDatabaseURL(for: databaseURL).path
         let paths = [
-            canonicalPath,
-            canonicalPath + "-wal",
-            canonicalPath + "-shm",
-            canonicalPath + "-journal"
+            databaseURL.path,
+            databaseURL.path + "-wal",
+            databaseURL.path + "-shm",
+            databaseURL.path + "-journal"
         ]
         for path in paths where fileManager.fileExists(atPath: path) {
             try? fileManager.setAttributes([.posixPermissions: 0o600], ofItemAtPath: path)
@@ -402,14 +394,29 @@ public final class MeetingStore: Sendable {
 
     private init(preMigratedDatabase: any DatabaseWriter) {
         self.database = preMigratedDatabase
-        self.isReadOnly = false
-        self.busyTimeoutMilliseconds = max(0, Int((Self.defaultBusyTimeout * 1_000).rounded()))
         self.semanticVectorCache = SemanticVectorPackCache()
     }
 
     /// Releases the transient packed semantic vector cache without touching SQLite rows.
     public func releaseSemanticSearchCache() {
         semanticVectorCache.clear()
+    }
+
+    static func databaseConfiguration(
+        busyTimeout: TimeInterval,
+        readonly: Bool = false
+    ) -> Configuration {
+        var configuration = Configuration()
+        configuration.readonly = readonly
+        configuration.busyMode = busyTimeout > 0 ? .timeout(busyTimeout) : .immediateError
+        let busyMilliseconds = max(0, Int((busyTimeout * 1_000).rounded()))
+        configuration.prepareDatabase { database in
+            try database.execute(sql: "PRAGMA busy_timeout = \(busyMilliseconds)")
+            if !database.configuration.readonly {
+                try database.execute(sql: "PRAGMA secure_delete = ON")
+            }
+        }
+        return configuration
     }
 
     /// One lazily migrated empty in-memory database per process, copied into
@@ -481,20 +488,29 @@ public final class MeetingStore: Sendable {
     public func save(_ segments: [TranscriptSegment]) async throws {
         try await database.write { db in
             let now = Date()
-            for segment in segments {
-                let existing = try SegmentRecord.fetchOne(db, key: segment.id.uuidString)
-                var record = SegmentRecord(
-                    segment, createdAt: existing?.createdAt ?? now, updatedAt: now)
-                record.deletedAt = existing?.deletedAt
-                record.generationRunID = existing?.generationRunID
-                // Text unchanged → the stored embedding stays valid.
-                if existing?.text == segment.text {
-                    record.embedding = existing?.embedding
-                    record.embeddingFingerprint = existing?.embeddingFingerprint
+            for start in stride(from: 0, to: segments.count, by: 500) {
+                let chunk = segments[start..<min(start + 500, segments.count)]
+                var stored: [String: SegmentRecord] = [:]
+                for record in try SegmentRecord.fetchAll(db, keys: chunk.map(\.id.uuidString)) {
+                    stored[record.id] = record
                 }
-                try record.save(db)
-                try Self.syncSegmentWordsOnDirectSave(
-                    segment, saved: record, existing: existing, in: db)
+                for segment in chunk {
+                    let existing = stored[segment.id.uuidString]
+                    var record = SegmentRecord(
+                        segment, createdAt: existing?.createdAt ?? now, updatedAt: now)
+                    record.deletedAt = existing?.deletedAt
+                    record.generationRunID = existing?.generationRunID
+                    // Text unchanged → the stored embedding stays valid.
+                    if existing?.text == segment.text {
+                        record.embedding = existing?.embedding
+                        record.embeddingFingerprint = existing?.embeddingFingerprint
+                    }
+                    try record.save(db)
+                    try Self.syncSegmentWordsOnDirectSave(
+                        segment, saved: record, existing: existing, in: db)
+                    // A repeated ID in one call updates the row just written.
+                    stored[record.id] = record
+                }
             }
         }
     }
@@ -665,11 +681,11 @@ public final class MeetingStore: Sendable {
     /// the audio folder on disk is the caller's job (paths are app-side).
     public func purge(_ id: MeetingID) async throws {
         let key = id.rawValue.uuidString
-        try await database.write { db in
+        let purged = try await database.write { db -> Bool in
             guard
                 let record = try MeetingRecord.fetchOne(db, key: key),
                 record.deletedAt != nil
-            else { return }
+            else { return false }
             // `transcriptCorrection.supersedesCorrectionID` is a self-reference
             // with RESTRICT, which SQLite checks per row. Editing one line twice
             // builds such a chain, and the meeting cascade would then delete the
@@ -686,6 +702,10 @@ public final class MeetingStore: Sendable {
             // No foreign key reaches this table, and an import keeps its vocabulary there.
             try db.execute(sql: "DELETE FROM outboxEvent WHERE aggregateID = ?", arguments: [key])
             try db.execute(sql: "DELETE FROM meeting WHERE id = ?", arguments: [key])
+            return db.changesCount > 0
+        }
+        if purged {
+            _ = await checkpointWALForErasureIfPossible()
         }
     }
 
@@ -722,64 +742,7 @@ public final class MeetingStore: Sendable {
                 arguments: [Date(), Date(), id.uuidString])
         }
     }
-}
 
-extension MeetingStore {
-    static func openDatabasePool(
-        at databaseURL: URL,
-        busyTimeout: TimeInterval,
-        isReadOnly: Bool
-    ) throws -> DatabasePool {
-        do {
-            return try DatabasePool(
-                path: databaseURL.path,
-                configuration: Self.databaseConfiguration(
-                    busyTimeout: busyTimeout,
-                    readonly: isReadOnly,
-                    persistWAL: !isReadOnly))
-        } catch let error as DatabaseError
-            where isReadOnly
-            && error.resultCode == .SQLITE_CANTOPEN
-            && !Self.hasWALSidecars(at: databaseURL)
-            && FileManager.default.isReadableFile(
-                atPath: Self.canonicalDatabaseURL(for: databaseURL).path) {
-            throw MeetingStoreOpenError.needsReopen
-        }
-    }
-
-    static func databaseConfiguration(
-        busyTimeout: TimeInterval,
-        readonly: Bool = false,
-        persistWAL: Bool = false
-    ) -> Configuration {
-        var configuration = Configuration()
-        configuration.readonly = readonly
-        configuration.busyMode = busyTimeout > 0 ? .timeout(busyTimeout) : .immediateError
-        let busyMilliseconds = max(0, Int((busyTimeout * 1_000).rounded()))
-        configuration.prepareDatabase { database in
-            try database.execute(sql: "PRAGMA busy_timeout = \(busyMilliseconds)")
-            // DatabasePool runs prepareDatabase on readers too; keep write-only
-            // privacy and persistent-WAL settings on writer connections only.
-            if !database.configuration.readonly {
-                try database.execute(sql: "PRAGMA secure_delete = ON")
-                if persistWAL {
-                    var flag: CInt = 1
-                    let code = withUnsafeMutablePointer(to: &flag) { pointer in
-                        sqlite3_file_control(
-                            database.sqliteConnection,
-                            nil,
-                            SQLITE_FCNTL_PERSIST_WAL,
-                            pointer)
-                    }
-                    guard code == SQLITE_OK else {
-                        throw DatabaseError(resultCode: ResultCode(rawValue: code))
-                    }
-                    try database.execute(sql: "PRAGMA journal_size_limit = 0")
-                }
-            }
-        }
-        return configuration
-    }
 }
 
 enum StoredAudioPath {

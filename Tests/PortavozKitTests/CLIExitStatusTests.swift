@@ -6,7 +6,7 @@ import Foundation
 import NaturalLanguage
 @testable import PortavozCLIKit
 import PortavozCore
-@testable import StorageKit
+import StorageKit
 import XCTest
 
 /// Every case passes a temporary `--db` so no test opens the real library.
@@ -436,30 +436,6 @@ final class CLIExitStatusTests: XCTestCase {
         }
         XCTAssertEqual(missingRun.status, 1)
         XCTAssertFalse(FileManager.default.fileExists(atPath: missingPath))
-    }
-
-    func testSidecarlessWALDatabaseEmitsNeedsReopenGuidanceOnStderr() async throws {
-        let sidecarlessURL = directory.appendingPathComponent("sidecarless.sqlite")
-        let store = try MeetingStore(databaseURL: sidecarlessURL)
-        try await store.save(Meeting(title: "Needs reopen CLI test", startedAt: Date()))
-        _ = await store.checkpoint()
-        try store.database.close()
-
-        let manager = FileManager.default
-        try? manager.removeItem(atPath: sidecarlessURL.path + "-wal")
-        try? manager.removeItem(atPath: sidecarlessURL.path + "-shm")
-
-        let mcpRun = await capture {
-            await PortavozCLI.dispatch(arguments: ["mcp", "--db", sidecarlessURL.path])
-        }
-        XCTAssertEqual(mcpRun.status, 1)
-        XCTAssertTrue(mcpRun.stderr.contains("Open Portavoz once"), mcpRun.stderr)
-
-        let listRun = await capture {
-            await PortavozCLI.dispatch(arguments: ["meetings", "list", "--db", sidecarlessURL.path])
-        }
-        XCTAssertEqual(listRun.status, 1)
-        XCTAssertTrue(listRun.stderr.contains("Open Portavoz once"), listRun.stderr)
     }
 
     private struct Run {
