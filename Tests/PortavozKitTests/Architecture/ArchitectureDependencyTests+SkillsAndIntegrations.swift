@@ -1463,7 +1463,8 @@ final class ArchitectureSkillsAndIntegrationsTests: ArchitectureDependencyTestCa
             of: "Sources/IntelligenceKit/CompanionGenerationProvenance.swift")
         // Live detection split into its own extension file (D138); the BYOK
         // wiring pins apply to the pair.
-        let recording = try Self.recordingControllerContents()
+        let recording = try Self.contents(
+            of: "Sources/portavoz-app/RecordingController.swift")
             + Self.contents(
                 of: "Sources/portavoz-app/RecordingController+CompanionDetection.swift")
         let refresh = try Self.contents(of: "Sources/portavoz-app/CompanionRefresh.swift")

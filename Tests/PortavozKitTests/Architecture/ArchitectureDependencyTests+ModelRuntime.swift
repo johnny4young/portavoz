@@ -241,7 +241,8 @@ extension ArchitectureDependencyTests {
             of: "Sources/portavoz-app/AppServices+ResourceGovernor.swift")
         let services = try Self.contents(
             of: "Sources/portavoz-app/AppServices.swift")
-        let recording = try Self.recordingControllerContents()
+        let recording = try Self.contents(
+            of: "Sources/portavoz-app/RecordingController.swift")
         let whisper = try Self.contents(
             of: "Sources/portavoz-app/AppServices+WhisperModels.swift")
         let mlx = try Self.contents(
@@ -410,7 +411,8 @@ extension ArchitectureDependencyTests {
             of: "Sources/portavoz-app/AppServices+LocalVoiceIdentity.swift")
         let voiceMemory = try Self.contents(
             of: "Sources/portavoz-app/AppServices+MeetingVoiceMemory.swift")
-        let recording = try Self.recordingControllerContents()
+        let recording = try Self.contents(
+            of: "Sources/portavoz-app/RecordingController.swift")
 
         XCTAssertTrue(capability.contains(
             "public struct PyannoteDiarizationRuntime: Sendable"))

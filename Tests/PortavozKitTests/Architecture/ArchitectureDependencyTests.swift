@@ -158,14 +158,6 @@ extension ArchitectureDependencyTestCase {
         ].map(contents(of:)).joined()
     }
 
-    static func recordingControllerContents() throws -> String {
-        try [
-            "Sources/portavoz-app/RecordingController.swift",
-            "Sources/portavoz-app/RecordingController+LiveCapture.swift",
-            "Sources/portavoz-app/RecordingController+LiveSummary.swift",
-        ].map(contents(of:)).joined()
-    }
-
     static func contents(of relativePath: String) throws -> String {
         try ArchitectureSourceCache.shared.contents(of: relativePath, under: repoRoot)
     }

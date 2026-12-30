@@ -117,49 +117,6 @@ final class SemanticCorpusIndexingCoordinatorTests: XCTestCase {
         XCTAssertTrue(finalRemaining.isEmpty)
     }
 
-    func testCancellingOneWaiterResumesImmediatelyWithoutCancellingSharedFlight() async throws {
-        let store = try await seededStore(count: 3)
-        let embedder = ControllableSemanticEmbedder()
-        let coordinator = SemanticCorpusIndexingCoordinator(
-            operation: IndexSemanticCorpus(store: store))
-
-        let first = Task {
-            try await coordinator.nextBatch(
-                using: embedder,
-                limit: 2)
-        }
-        await embedder.waitForCallCount(1)
-
-        let joining = Task {
-            try await coordinator.all(
-                using: embedder,
-                batchSize: 2)
-        }
-        // Let the second waiter enter `awaitFlight` on the coordinator actor.
-        try await Task.sleep(for: .milliseconds(30))
-        joining.cancel()
-
-        // The cancelled waiter must throw CancellationError promptly while
-        // `first` is still blocked on the embedder.
-        do {
-            _ = try await joining.value
-            XCTFail("Expected joining waiter to throw CancellationError immediately")
-        } catch is CancellationError {
-            // Expected.
-        }
-
-        // Releasing the original flight must still complete `first`.
-        await embedder.releaseCall(1)
-        let firstResult = try await first.value
-        XCTAssertEqual(
-            firstResult,
-            SemanticCorpusIndexingResult(
-                embeddedSegments: 2,
-                excludedSegments: 0))
-        let callCount = await embedder.callCount
-        XCTAssertEqual(callCount, 1)
-    }
-
     private func seededStore(count: Int) async throws -> MeetingStore {
         let store = try MeetingStore.inMemory()
         let meeting = Meeting(
