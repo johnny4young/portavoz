@@ -1,12 +1,7 @@
 import Foundation
 import XCTest
 
-final class CommitmentSourceLinkArchitectureTests: XCTestCase {
-    private static let repoRoot = URL(fileURLWithPath: #filePath)
-        .deletingLastPathComponent()
-        .deletingLastPathComponent()
-        .deletingLastPathComponent()
-
+final class CommitmentSourceLinkArchitectureTests: ArchitectureDependencyTestCase {
     func testCrossMeetingCommitmentLinksRequireExplicitConfirmation() throws {
         let core = try Self.contents(
             of: "Sources/PortavozCore/CommitmentContinuity.swift")
@@ -245,11 +240,5 @@ final class CommitmentSourceLinkArchitectureTests: XCTestCase {
         XCTAssertTrue(decisions.contains("## D255"))
         XCTAssertTrue(decisions.contains(
             "Require an explicit private calibration review before product evaluation"))
-    }
-
-    private static func contents(of relativePath: String) throws -> String {
-        try String(
-            contentsOf: repoRoot.appendingPathComponent(relativePath),
-            encoding: .utf8)
     }
 }

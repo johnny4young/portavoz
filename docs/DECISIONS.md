@@ -25505,3 +25505,15 @@ Turbo/Compact than as a silent default replacement.
 4. **Explicit partial-failure reporting and Settings controls:** `deletePreMigrationBackups` counts every managed file whose removal fails (and reports a failure when an existing `pre-migration/` directory cannot be read). Manual purge surfaces `AudioImportQueueError.preMigrationBackupsRemain`; automatic trash expiry records the failure on `DatabaseBackupsModel`. Settings › Data & privacy exposes a `Database backups` section (through `ManagePreMigrationBackups` in ApplicationKit) showing backup count, size, dates, leftover/unreadable states, and a confirmed **Delete backups** action.
 
 **Rationale:** Older-schema backups cannot safely run current purge SQL or triggers, and silently retaining permanently deleted transcripts contradicts the user-facing trash contract. Bounded 14-day retention plus purge-time removal and a visible Settings control keep update safety without turning `pre-migration/` into an unbounded shadow archive.
+
+## D740 — Public builds require a Developer ID G2 certificate that the profile authorizes (Dec 2026)
+
+**Context:** Apple's original Developer ID authority expires on February 1, 2027, and the pinned release certificate comes from it. The release scripts only checked that an identity was set, so a wrong certificate surfaced after the full build, and a profile that does not list the certificate surfaced only when the notarized app failed to launch.
+
+**Decision:**
+1. `make-app.sh` runs `scripts/verify_signing_identity.mjs` before compiling whenever a provisioning profile is supplied. Releases and the production-sync qualification build through it, so the check lives there once. `make-dmg.sh --skip-build` compiles nothing and does not repeat it.
+2. The identity must be the SHA-1 of a valid keychain certificate, issued by `Developer ID Certification Authority` `OU=G2` and listed in the profile's `DeveloperCertificates`. Fewer than 30 days of validity only warns.
+3. `PORTAVOZ_ALLOW_LEGACY_SUB_CA=1` accepts the original authority with a warning, for a release before that date. Delete it once the certificate is replaced.
+4. Builds without a profile are local-only and are not checked.
+
+**Rationale:** `codesign`, notarization and Gatekeeper accept the expiring certificate until its last day, and none of them compares the signer with the profile. The check covers only what they do not.

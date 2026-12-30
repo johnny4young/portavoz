@@ -482,7 +482,7 @@ extension LocalAskMeetingRetrieval {
         }
     }
 
-    private static func meetingID(
+    public static func meetingID(
         for source: AskSourceScope
     ) throws -> MeetingID? {
         switch source {

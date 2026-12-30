@@ -145,6 +145,10 @@ catchy entry for every user-visible change — feature name + what it gives you.
 - **⚙️ Settings, seven panes and a window you can resize** — voice and Apuntador live with Intelligence, sync and background activity with Your data; every automation shows its switch and when it last ran.
 - **🎯 Plainer words, one icon per idea, warnings unlike errors** — "sources" instead of "evidence", "activity" instead of "receipts", one privacy line instead of five, a single icon for each concept, and an orange circle for "keep an eye on it" versus a red triangle for "stopped".
 
+## December 29, 2026
+
+- **🧹 Search history clears cleanly on disk** — clearing your recent searches now wipes their text from your library file too, and turning history off asks whether to keep or clear the ones you saved.
+
 ## December 25, 2026
 
 - **🧹 Database backups expire & clear on permanent delete** — pre-update database backups now expire automatically after 14 days, clear when you permanently delete a meeting (or after 30-day trash expiry), and can be inspected or deleted anytime in Settings › Data & privacy.
