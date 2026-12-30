@@ -60,6 +60,58 @@ final class MeetingSpeakerNamingUITests: PortavozUITestCase {
     }
 
     @MainActor
+    func testCalendarLinkPickerLinksChangesUnlinksAndRefreshesCandidates() throws {
+        let app = try launchOnSeededMeeting("-seed-unnamed-speaker", "-seed-calendar-link")
+        defer { finishUITestApplication(app) }
+
+        let link = app.control(withIdentifier: "detail-calendar-link")
+        let event = { (index: Int) in app.control(withIdentifier: "detail-calendar-event-\(index)") }
+        let suggestion = app.control(withIdentifier: "detail-name-suggestion-S1")
+        XCTAssertTrue(link.waitForExistenceFast(timeout: 10))
+        attachScreenshot(of: app, named: "pr-calendar-link-unlinked")
+        let unlinkedLabel = renderedText(of: link)
+        XCTAssertFalse(suggestion.exists, "overlapping events cannot say who joined")
+
+        link.click()
+        XCTAssertTrue(event(0).waitForExistenceFast(timeout: 5))
+        XCTAssertTrue(
+            waitForUITestCondition(timeout: 5) { event(1).exists && event(1).isHittable },
+            "every nearby event fits without scrolling")
+        XCTAssertFalse(app.control(withIdentifier: "detail-calendar-unlink").exists)
+        attachScreenshot(of: app, named: "pr-calendar-link-picker")
+        event(0).click()
+        XCTAssertTrue(waitForUITestCondition(timeout: 10) {
+            renderedText(of: link).contains("Design sync with Elena")
+        })
+        XCTAssertTrue(suggestion.waitForExistenceFast(timeout: 5), "the linked one-to-one names its guest")
+        attachScreenshot(of: app, named: "pr-calendar-link-linked")
+
+        // The name sheet lists the linked event's guest first.
+        let speaker = app.control(withIdentifier: "cast-speaker-S1")
+        XCTAssertTrue(speaker.waitForHittable(timeout: 5))
+        speaker.click()
+        let firstCandidate = app.control(withIdentifier: "speaker-name-candidate-0")
+        XCTAssertTrue(firstCandidate.waitForExistenceFast(timeout: 5))
+        XCTAssertTrue(renderedText(of: firstCandidate).contains("Elena Vargas"))
+        app.buttons["speaker-rename-cancel"].click()
+        XCTAssertTrue(app.textFields["speaker-name-field"].waitForDisappearance(timeout: 5))
+
+        link.click()
+        XCTAssertTrue(event(1).waitForExistenceFast(timeout: 5))
+        event(1).click()
+        XCTAssertTrue(waitForUITestCondition(timeout: 5) {
+            renderedText(of: link).contains("Architecture review")
+        })
+        XCTAssertTrue(suggestion.waitForDisappearance(timeout: 5), "the old event's guest is no longer offered")
+
+        link.click()
+        let unlink = app.control(withIdentifier: "detail-calendar-unlink")
+        XCTAssertTrue(unlink.waitForExistenceFast(timeout: 5))
+        unlink.click()
+        XCTAssertTrue(waitForUITestCondition(timeout: 5) { renderedText(of: link) == unlinkedLabel })
+    }
+
+    @MainActor
     private func launchOnSeededMeeting(_ arguments: String...) throws -> XCUIApplication {
         let app = try XCUIApplication.portavoz(seedDemo: true)
         app.launchArguments += arguments

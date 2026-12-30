@@ -13,7 +13,7 @@ extension AppServices {
             title: "Rollout budget kickoff", startedAt: start,
             endedAt: start.addingTimeInterval(30 * 60), language: "en")
         try? await store.save(meeting)
-        try? await store.linkCalendarEvent(Self.fixtureBriefEvent.id, to: meeting.id)
+        try? await store.setCalendarEventID(Self.fixtureBriefEvent.id, for: meeting.id)
         let me = Speaker(meetingID: meeting.id, label: "Me", isMe: true)
         let ana = Speaker(meetingID: meeting.id, label: "S1", displayName: "Ana")
         try? await store.save([me, ana])

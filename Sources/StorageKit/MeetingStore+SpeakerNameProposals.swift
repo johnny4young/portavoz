@@ -8,6 +8,8 @@ public enum AutomaticSpeakerNameWrite: Sendable {
     case applied(Speaker)
     /// The user already undid or dismissed this name in this meeting.
     case declined
+    /// The meeting was linked to another calendar event after the name was read.
+    case relinked
     /// The rename was refused; nothing was written.
     case refused(SpeakerRenameWrite)
 }
@@ -54,7 +56,11 @@ extension MeetingStore {
 
     /// Names an unnamed speaker and records its Undo in one transaction, unless
     /// the name was declined in this meeting or the speaker changed meanwhile.
-    public func applyAutomaticSpeakerName(_ proposal: SpeakerNameProposal) async throws -> AutomaticSpeakerNameWrite {
+    /// A calendar name also needs the meeting still linked to `linkedEventID`,
+    /// the link its invitees were read with.
+    public func applyAutomaticSpeakerName(
+        _ proposal: SpeakerNameProposal, linkedEventID: String? = nil
+    ) async throws -> AutomaticSpeakerNameWrite {
         guard proposal.state == .applied, proposal.source != .transcript,
               let nameKey = PersonAliasNormalizer.normalize(proposal.name),
               nameKey.unicodeScalars.count <= 200
@@ -64,6 +70,8 @@ extension MeetingStore {
         }
         return try await database.write { db in
             if try Self.isDeclined(nameKey, in: proposal.meetingID, db: db) { return .declined }
+            if proposal.source == .calendar,
+               try Self.calendarEventID(for: proposal.meetingID, in: db) != linkedEventID { return .relinked }
             // A name the speaker already carries is the user's, never an Undo.
             if let record = try SpeakerRecord.fetchOne(db, key: proposal.speakerID.rawValue.uuidString),
                record.displayName.flatMap(PersonAliasNormalizer.displayName) != nil {
@@ -106,9 +114,12 @@ extension MeetingStore {
 
     /// Replaces a meeting's pending suggestions. A speaker's applied name and
     /// any name declined in the meeting are never displaced or offered again.
+    /// Calendar names are left out once the meeting is no longer linked to
+    /// `linkedEventID`, the link their invitees were read with.
     public func replaceSpeakerNameSuggestions(
         _ suggestions: [SpeakerNameProposal],
-        for meetingID: MeetingID
+        for meetingID: MeetingID,
+        linkedEventID: String? = nil
     ) async throws {
         guard suggestions.allSatisfy({ $0.state == .suggested && $0.meetingID == meetingID }) else {
             throw StorageError.invalidPersistedValue(
@@ -127,7 +138,8 @@ extension MeetingStore {
                 db,
                 sql: "SELECT speakerID FROM speakerNameProposal WHERE meetingID = ?",
                 arguments: [meetingKey]))
-            for suggestion in suggestions {
+            let relinked = try Self.calendarEventID(for: meetingID, in: db) != linkedEventID
+            for suggestion in suggestions where !(relinked && suggestion.source == .calendar) {
                 let speakerKey = suggestion.speakerID.rawValue.uuidString
                 guard liveSpeakers.contains(speakerKey), !held.contains(speakerKey),
                       suggestion.name.unicodeScalars.count <= 200,
@@ -140,15 +152,16 @@ extension MeetingStore {
         }
     }
 
-    /// Dismisses a speaker's proposal and declines its name for the meeting.
-    public func declineSpeakerNameProposal(
-        meetingID: MeetingID,
-        speakerID: SpeakerID,
-        at timestamp: Date = Date()
-    ) async throws {
+    /// Declines a dismissed name for the meeting and removes the speaker's row for
+    /// it. A name offered without a stored row is declined too.
+    public func declineSpeakerNameProposal(_ proposal: SpeakerNameProposal, at timestamp: Date = Date()) async throws {
+        let (meetingID, speakerID) = (proposal.meetingID, proposal.speakerID)
         try await database.write { db in
-            guard let proposal = try Self.proposal(meetingID: meetingID, speakerID: speakerID, db: db) else { return }
-            try Self.deleteProposal(meetingID: meetingID, speakerID: speakerID, db: db)
+            let stored = try Self.proposal(meetingID: meetingID, speakerID: speakerID, db: db)
+            if let stored,
+               PersonAliasNormalizer.normalize(stored.name) == PersonAliasNormalizer.normalize(proposal.name) {
+                try Self.deleteProposal(meetingID: meetingID, speakerID: speakerID, db: db)
+            }
             try Self.decline(proposal, at: timestamp, db: db)
         }
     }
@@ -260,6 +273,15 @@ extension MeetingStore {
         try db.execute(
             sql: "DELETE FROM speakerNameProposal WHERE meetingID = ? AND speakerID = ?",
             arguments: [meetingID.rawValue.uuidString, speakerID.rawValue.uuidString])
+    }
+
+    /// Applied names stay: they keep their own Undo.
+    static func deleteCalendarSuggestions(of meetingKey: String, in db: Database) throws {
+        try db.execute(
+            sql: "DELETE FROM speakerNameProposal WHERE meetingID = ? AND state = ? AND source = ?",
+            arguments: [
+                meetingKey, SpeakerNameProposalState.suggested.rawValue, SpeakerNameSource.calendar.rawValue
+            ])
     }
 
     static func upsert(_ proposal: SpeakerNameProposal, in db: Database) throws {

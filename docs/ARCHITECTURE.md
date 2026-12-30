@@ -523,7 +523,7 @@ The implemented application workflows include:
   recording-root inspection and update with ordered progress, and remembered-
   voice listing/deletion through a projection that excludes embeddings;
 - speaker-name suggestion from one coherent meeting projection, optional
-  calendar candidates, an injected untrusted proposer, and application-owned
+  calendar candidates (the linked event's alone when the meeting has one), an injected untrusted proposer, and application-owned
   whole-token verification against currently unnamed remote speakers with
   typed transcript or calendar-candidate evidence;
 - optional Meeting Detail title, structure, and chapter-label suggestion with

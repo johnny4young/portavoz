@@ -3,8 +3,9 @@ import Foundation
 import PortavozCore
 
 extension MeetingDetailModel {
-    func dismissVoiceSuggestion(speakerLabel: String) {
-        mutateSpeakerNames { $0.voice.dismiss(speakerLabel) }
+    func dismissVoiceSuggestion(speakerLabel: String) async {
+        let speakers = state.readModel?.speakers ?? []
+        await decline(mutateSpeakerNames { $0.dismissVoice(label: speakerLabel, speakers: speakers) })
     }
 
     func acceptNameSuggestion(_ original: Speaker, name: String) async -> Effect {
@@ -50,12 +51,14 @@ extension MeetingDetailModel {
             return true
         }) else { return nil }
         defer { mutateSpeakerNames { $0.isSuggesting = false } }
+        let linkEdits = state.calendarLink.edits
         do {
             let loaded = try await client.meetingDetailNameSuggestions(meetingID)
             mutateSpeakerNames { names in
-                names.suggestions = loaded
+                names.suggestions = loaded.filter { !names.rejected.contains($0.name, for: $0.label) }
                 names.reconcileSources()
             }
+            if state.calendarLink.edits != linkEdits { await replaceCalendarNameSuggestions() }
             guard !state.nameSuggestions.isEmpty || !state.voiceSuggestions.isEmpty else {
                 return .operationFailed(L10n.text(
                     "No verified name suggestions were found — you can rename the pills manually."))
@@ -77,14 +80,58 @@ extension MeetingDetailModel {
         await loadVoiceMergeSuggestions()
     }
 
-    func dismissNameSuggestion(label: String) async {
-        let speakers = state.readModel?.speakers ?? []
-        guard let stored = mutateSpeakerNames({ $0.dismissSuggestion(label: label, speakers: speakers) }) else {
+    /// Drops the chips the previous calendar link gave before asking the new one.
+    func replaceCalendarNameSuggestions() async {
+        mutateSpeakerNames { $0.dropCalendarSuggestions() }
+        await offerCalendarName()
+    }
+
+    /// A merge may have adopted the other part's calendar link and changed the
+    /// stored suggestions, so nothing read before it counts.
+    func reloadCalendarNamesAfterMerge() async {
+        mutateCalendarLink { $0.dropEarlierReads() }
+        await loadCalendarLink()
+        mutateSpeakerNames { $0.dropCalendarSuggestions() }
+        await loadSpeakerNameProposals()
+        await offerCalendarName()
+    }
+
+    /// `undone` just lost its name, which the open projection may still show.
+    private func offerCalendarName(undone: SpeakerID? = nil) async {
+        guard MeetingDetailSpeakerNames.offersCalendarNames(state.readModel?.meeting.lifecycleState) else {
+            mutateSpeakerNames { $0.proposals.oweDeterministicPass() }
             return
         }
+        guard let found = try? await readWithCurrentCalendarLink({
+                  try await client.meetingDetailDeterministicNameSuggestions(meetingID)
+              }),
+              var speakers = state.readModel?.speakers
+        else { return }
+        if let index = speakers.firstIndex(where: { $0.id == undone }) { speakers[index].displayName = nil }
+        mutateSpeakerNames { $0.merge(found, speakers: speakers) }
+    }
+
+    /// Reads again when the calendar link changed meanwhile, so what an old
+    /// link gave never shows.
+    private func readWithCurrentCalendarLink<Value: Sendable>(
+        _ read: @MainActor () async throws -> Value
+    ) async throws -> Value {
+        while true {
+            let edits = state.calendarLink.edits
+            let value = try await read()
+            if state.calendarLink.edits == edits { return value }
+        }
+    }
+
+    func dismissNameSuggestion(label: String) async {
+        let speakers = state.readModel?.speakers ?? []
+        await decline(mutateSpeakerNames { $0.dismissSuggestion(label: label, speakers: speakers) })
+    }
+
+    private func decline(_ rejected: SpeakerNameProposal?) async {
+        guard let rejected else { return }
         do {
-            try await client.declineMeetingDetailSpeakerNameProposal(
-                meetingID: meetingID, speakerID: stored.speakerID)
+            try await client.declineMeetingDetailSpeakerNameProposal(rejected)
         } catch {
             recordLastActionError(L10n.text("Could not dismiss this suggestion."))
         }
@@ -119,6 +166,7 @@ extension MeetingDetailModel {
             ? L10n.text("The label is back, but the summary still shows the old name.")
             : nil)
         client.requestMeetingDetailSearchReindex()
+        if applied.source == .calendar { await offerCalendarName(undone: speakerID) }
         return .automaticNameResolved(applied.source, undone: true)
     }
 
@@ -135,18 +183,20 @@ private extension MeetingDetailModel {
         let loaded = (try? await client.meetingDetailVoiceSuggestions(meetingID)) ?? []
         let speakers = state.readModel?.speakers ?? []
         mutateSpeakerNames { names in
-            names.voice.receive(loaded, speakers: speakers)
+            names.voice.receive(loaded, speakers: speakers, rejected: names.rejected)
             names.reconcileSources()
         }
     }
 
-    /// Stored names and suggestions show without a tap. A ready meeting with
+    /// Stored names and suggestions show without a tap. A settled meeting with
     /// none for its unnamed voices gets the no-model calendar rule once, as a chip.
     func loadSpeakerNameProposals() async {
         guard let detail = state.readModel else { return }
         let stored: [SpeakerNameProposal]
         do {
-            stored = try await client.meetingDetailSpeakerNameProposals(meetingID)
+            stored = try await readWithCurrentCalendarLink {
+                try await client.meetingDetailSpeakerNameProposals(meetingID)
+            }
         } catch {
             // Presentation only: the chips stay as they were until a later read succeeds.
             return
@@ -156,12 +206,15 @@ private extension MeetingDetailModel {
                 stored, speakers: detail.speakers,
                 offersUndo: MeetingDetailSpeakerNames.offersUndo(detail.meeting.lifecycleState))
         }
-        guard detail.meeting.lifecycleState == .ready,
+        guard MeetingDetailSpeakerNames.offersCalendarNames(detail.meeting.lifecycleState),
               mutateSpeakerNames({ $0.proposals.beginDeterministicPass(stored: stored, speakers: detail.speakers) })
         else { return }
         // Runs to completion once claimed, matching evaluateVoiceSuggestions().
         await Task {
+            let linkEdits = state.calendarLink.edits
             let found = (try? await client.meetingDetailDeterministicNameSuggestions(meetingID)) ?? []
+            // Linking an event meanwhile already asked again.
+            guard state.calendarLink.edits == linkEdits else { return }
             let currentSpeakers = state.readModel?.speakers ?? detail.speakers
             mutateSpeakerNames { $0.merge(found, speakers: currentSpeakers) }
         }.value

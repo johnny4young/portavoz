@@ -121,10 +121,7 @@ protocol MeetingDetailModelClient: AnyObject {
     func resolveMeetingDetailAutomaticSpeakerName(
         _ request: ResolveAutomaticSpeakerNameRequest
     ) async throws -> SpeakerRenameSummaryOutcome
-    func declineMeetingDetailSpeakerNameProposal(
-        meetingID: MeetingID,
-        speakerID: SpeakerID
-    ) async throws
+    func declineMeetingDetailSpeakerNameProposal(_ proposal: SpeakerNameProposal) async throws
     func removeMeetingDetailSpeakerNameProposal(
         meetingID: MeetingID,
         speakerID: SpeakerID
@@ -133,6 +130,10 @@ protocol MeetingDetailModelClient: AnyObject {
         _ meetingID: MeetingID
     ) async throws -> [MeetingVoiceMergeSuggestion]
     func mergeMeetingDetailVoices(_ request: MergeMeetingVoicesRequest) async throws -> Int
+    func meetingDetailCalendarLink(_ meetingID: MeetingID, near date: Date) async throws -> MeetingDetailCalendarLink
+    /// nil when the calendar may not be read.
+    func meetingDetailCalendarEvents(near date: Date, linkedID: String?) async -> [UpcomingEvent]?
+    func linkMeetingDetailCalendarEvent(_ eventID: String?, to meetingID: MeetingID) async throws
     func meetingDetailMetadataSuggestions(
         _ request: SuggestMeetingReviewMetadataRequest
     ) async throws -> MeetingReviewMetadataSuggestions
@@ -179,6 +180,16 @@ extension MeetingDetailModelClient {
     ) async throws -> [MeetingVoiceMergeSuggestion] { [] }
 
     func mergeMeetingDetailVoices(_ request: MergeMeetingVoicesRequest) async throws -> Int { 0 }
+
+    func meetingDetailCalendarLink(
+        _ meetingID: MeetingID, near date: Date
+    ) async throws -> MeetingDetailCalendarLink {
+        MeetingDetailCalendarLink()
+    }
+
+    func meetingDetailCalendarEvents(near date: Date, linkedID: String?) async -> [UpcomingEvent]? { nil }
+
+    func linkMeetingDetailCalendarEvent(_ eventID: String?, to meetingID: MeetingID) async throws {}
 
     func acquireMeetingAudioPlaybackLease(
         relativeAudioDirectory: String

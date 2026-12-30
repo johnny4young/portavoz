@@ -35,6 +35,7 @@ extension MeetingDetailModel {
             client.requestMeetingDetailMemoryGraphReindex()
             if result.targetMeetingID == meetingID {
                 await reloadPlayback()
+                await reloadCalendarNamesAfterMerge()
                 // A third part of the same event may be waiting.
                 await loadMergeCandidate()
             }
