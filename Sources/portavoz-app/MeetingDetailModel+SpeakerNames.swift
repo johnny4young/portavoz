@@ -70,9 +70,7 @@ extension MeetingDetailModel {
     }
 
     func loadVoiceSuggestions() async {
-        async let calendarLink: Void = loadCalendarLink()
         await loadSpeakerNameProposals()
-        await calendarLink
         if let speakers = state.readModel?.speakers,
            mutateSpeakerNames({ $0.voice.begin(speakers: speakers) }) {
             // Speakers just marked evaluated must finish even when a newer revision cancels the caller.
@@ -113,12 +111,11 @@ extension MeetingDetailModel {
 
     func dismissNameSuggestion(label: String) async {
         let speakers = state.readModel?.speakers ?? []
-        guard let stored = mutateSpeakerNames({ $0.dismissSuggestion(label: label, speakers: speakers) }) else {
+        guard let rejected = mutateSpeakerNames({ $0.dismissSuggestion(label: label, speakers: speakers) }) else {
             return
         }
         do {
-            try await client.declineMeetingDetailSpeakerNameProposal(
-                meetingID: meetingID, speakerID: stored.speakerID)
+            try await client.declineMeetingDetailSpeakerNameProposal(rejected)
         } catch {
             recordLastActionError(L10n.text("Could not dismiss this suggestion."))
         }

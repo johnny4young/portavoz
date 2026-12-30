@@ -1455,7 +1455,7 @@ final class MeetingDetailModelClientFake: MeetingDetailModelClient {
     var resolveAutomaticNameError: (any Error)?
     var resolveAutomaticNameHold: (@MainActor () async -> Void)?
     var resolveAutomaticNameOutcome: SpeakerRenameSummaryOutcome = .unchanged
-    var declinedProposals: [SpeakerID] = []
+    var declinedProposals: [SpeakerNameProposal] = []
     var removedProposals: [SpeakerID] = []
     var voiceMergeSuggestionsResult: [MeetingVoiceMergeSuggestion] = []
     var voiceMergeCancellationsRemaining = 0
@@ -1737,8 +1737,8 @@ final class MeetingDetailModelClientFake: MeetingDetailModelClient {
         return resolveAutomaticNameOutcome
     }
 
-    func declineMeetingDetailSpeakerNameProposal(meetingID: MeetingID, speakerID: SpeakerID) throws {
-        declinedProposals.append(speakerID)
+    func declineMeetingDetailSpeakerNameProposal(_ proposal: SpeakerNameProposal) throws {
+        declinedProposals.append(proposal)
     }
 
     func removeMeetingDetailSpeakerNameProposal(meetingID: MeetingID, speakerID: SpeakerID) throws {
@@ -1773,7 +1773,8 @@ final class MeetingDetailModelClientFake: MeetingDetailModelClient {
 
     func meetingDetailMetadataSuggestions(
         _ request: SuggestMeetingReviewMetadataRequest
-    ) throws -> MeetingReviewMetadataSuggestions {
+    ) async throws -> MeetingReviewMetadataSuggestions {
+        await calendar.beforeMetadata?()
         calls.append(.loadMetadataSuggestions(
             suggestTitle: request.suggestMeetingTitle,
             suggestRecipe: request.suggestRecipe,

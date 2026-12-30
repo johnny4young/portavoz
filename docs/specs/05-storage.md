@@ -1290,6 +1290,8 @@ sources for occurrences that start after the meeting ended, and the meeting's
 same link writes nothing. `applyAutomaticSpeakerName` and
 `replaceSpeakerNameSuggestions` take the link a calendar name was read with and
 leave that name out when the stored link differs.
+`declineSpeakerNameProposal(_:at:)` declines a dismissed name even when it was
+offered without a stored row, and removes only the speaker's row for that name.
 `installCapturedSnapshot(_:enqueue:at:)` is the D38/D43 Unit of Work for the
 first durable post-capture projection and optional initial jobs; it accepts
 only an untouched `recording` shell with the exact pending reservation set and

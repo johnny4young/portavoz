@@ -60,8 +60,9 @@ extension MeetingDetailModel {
 
     /// Links the meeting to `event`, or unlinks it with nil, and offers the
     /// names the new link gives. A name already applied keeps its own Undo.
+    /// Picking the event already linked changes nothing.
     func linkCalendarEvent(_ event: UpcomingEvent?) async -> Effect? {
-        guard !state.calendarLink.isUpdating else { return nil }
+        guard !state.calendarLink.isUpdating, event?.id != state.calendarLink.link.eventID else { return nil }
         mutateCalendarLink { $0.isUpdating = true }
         defer { mutateCalendarLink { $0.isUpdating = false } }
         do {

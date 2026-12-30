@@ -186,7 +186,7 @@ struct MeetingMergeRecordsTests {
         try await store.replaceSpeakerNameSuggestions([proposal(speakers[0], "Marta")], for: earlier.id)
         try await store.replaceSpeakerNameSuggestions(
             [proposal(speakers[1], "Marta"), proposal(speakers[2], "Pablo")], for: later.id)
-        try await store.declineSpeakerNameProposal(meetingID: later.id, speakerID: speakers[1].id, at: Self.base)
+        try await store.declineSpeakerNameProposal(proposal(speakers[1], "Marta"), at: Self.base)
 
         try await store.commitMerge(earlier, later, at: Self.mergedAt)
 

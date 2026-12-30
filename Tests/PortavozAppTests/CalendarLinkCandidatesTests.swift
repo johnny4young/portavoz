@@ -54,6 +54,7 @@ struct MeetingDetailCalendarFake {
     var beforeNameSuggestions: (@MainActor () async -> Void)?
     var beforeStoredNames: (@MainActor () async -> Void)?
     var beforeCalendarNames: (@MainActor () async -> Void)?
+    var beforeMetadata: (@MainActor () async -> Void)?
 }
 
 extension MeetingDetailModelClientFake {
@@ -91,7 +92,7 @@ final class MeetingDetailCalendarLinkTests: XCTestCase {
         client.deterministicNameSuggestionsResult = [suggestion("Carlos")]
         let model = MeetingDetailModel(meetingID: fixture.meeting.id, client: client)
         await model.observe()
-        await model.send(.loadVoiceSuggestions)
+        await MeetingDetailCoordinator.loadPresentationSuggestions(into: model)
         return model
     }
 
@@ -174,6 +175,8 @@ final class MeetingDetailCalendarLinkTests: XCTestCase {
         let client = MeetingDetailModelClientFake(updates: [.core(fixture.unnamedCore)])
         let model = await openModel(client)
         await model.dismissNameSuggestion(label: "S1")
+        XCTAssertEqual(client.declinedProposals.map(\.name), ["Carlos"], "the rejection outlives the open meeting")
+        XCTAssertEqual(client.declinedProposals.map(\.speakerID), [fixture.speaker.id])
         _ = await model.linkCalendarEvent(nil)
         XCTAssertTrue(model.state.nameSuggestions.isEmpty, "the same guest was already rejected")
 
@@ -214,6 +217,39 @@ final class MeetingDetailCalendarLinkTests: XCTestCase {
         await model.send(.loadNameSuggestions)
 
         XCTAssertTrue(model.state.nameSuggestions.isEmpty, "the first event's guest does not come back")
+    }
+
+    func testPickingTheLinkedEventAgainKeepsItsSuggestions() async {
+        let client = MeetingDetailModelClientFake(updates: [.core(fixture.unnamedCore)])
+        let model = await openModel(client)
+        client.deterministicNameSuggestionsResult = []
+        _ = await model.linkCalendarEvent(
+            UpcomingEvent(id: "old", title: "Old", startDate: .distantPast, attendees: []))
+        XCTAssertEqual(model.state.nameSuggestions.map(\.name), ["Carlos"])
+        XCTAssertTrue(client.calendar.linkedEvents.isEmpty)
+    }
+
+    func testTheLinkShowsWhileTheMetadataSuggestionsAreStillWritten() async {
+        let client = MeetingDetailModelClientFake(updates: [
+            .core(fixture.unnamedCore), .summary(fixture.summary), .companionCards([]),
+            .privacyReceipt(fixture.receipt), .processingJobs([]), .notes(MeetingReviewNotes()),
+            .commitmentReviewStates([]), .translations([]),
+        ])
+        client.calendar.link = MeetingDetailCalendarLink(eventID: "old", title: "Old", canLink: true)
+        let model = MeetingDetailModel(meetingID: fixture.meeting.id, client: client)
+        await model.observe()
+        var metadataReads = 0
+        var shown: String?
+        client.calendar.beforeMetadata = {
+            metadataReads += 1
+            for _ in 0..<1_000 where shown == nil {
+                try? await Task.sleep(for: .milliseconds(1))
+                shown = model.state.calendarLink.link.title
+            }
+        }
+        await MeetingDetailCoordinator.loadPresentationSuggestions(into: model)
+        XCTAssertEqual(metadataReads, 1)
+        XCTAssertEqual(shown, "Old")
     }
 
     func testAFailedLinkReadKeepsTheLinkShown() async {

@@ -203,7 +203,7 @@ public struct CalendarAttendeeSource: Sendable {
 
     /// The linked copy nearest `date` with the guests of its synced copies: a
     /// calendar can omit them. A same-title copy without a shared invite lends
-    /// its guests only when no other meeting could claim the slot.
+    /// its guests only when no other meeting could claim the slot and it was not declined.
     public static func linkedEvent(_ identifier: String, in copies: [Copy], near date: Date) -> UpcomingEvent? {
         guard let linked = copies.filter({ $0.event.id == identifier })
             .min(by: { isNearer($0.event, than: $1.event, to: date) })
@@ -213,7 +213,7 @@ public struct CalendarAttendeeSource: Sendable {
         var guests = CalendarAttendeeGroups.distinct([own] + sameInvite)
         if guests.isEmpty {
             guests = CalendarAttendeeGroups.distinct(
-                copies.filter { sharesSlot($0.event, linked.event) }.map(identity(of:)))
+                copies.filter { !$0.event.isDeclinedByUser && sharesSlot($0.event, linked.event) }.map(identity(of:)))
         }
         guard guests.count == 1 else { return linked.event }
         let event = linked.event

@@ -93,11 +93,8 @@ extension AppServices: MeetingDetailModelClient {
         ).execute(request)
     }
 
-    func declineMeetingDetailSpeakerNameProposal(
-        meetingID: MeetingID,
-        speakerID: SpeakerID
-    ) async throws {
-        try await store.declineSpeakerNameProposal(meetingID: meetingID, speakerID: speakerID)
+    func declineMeetingDetailSpeakerNameProposal(_ proposal: SpeakerNameProposal) async throws {
+        try await store.declineSpeakerNameProposal(proposal)
     }
 
     func removeMeetingDetailSpeakerNameProposal(

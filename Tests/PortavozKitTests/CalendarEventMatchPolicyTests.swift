@@ -168,11 +168,11 @@ final class CalendarEventMatchPolicyTests: XCTestCase {
 
     private func copy(
         _ id: String, _ guests: [String], invite: String? = nil, title: String = "1:1",
-        platform: MeetingPlatform? = nil
+        platform: MeetingPlatform? = nil, declined: Bool = false
     ) -> CalendarAttendeeSource.Copy {
         (UpcomingEvent(
             id: id, title: title, startDate: base, attendees: guests,
-            endDate: base.addingTimeInterval(1_800), platform: platform), invite)
+            endDate: base.addingTimeInterval(1_800), platform: platform, isDeclinedByUser: declined), invite)
     }
 
     func testALinkedCopyWithoutGuestsTakesThoseOfItsSyncedCopies() {
@@ -198,6 +198,8 @@ final class CalendarEventMatchPolicyTests: XCTestCase {
         XCTAssertEqual(
             guests(copy("linked", []), copy("a", ["Ana"], invite: "1"), copy("b", ["Luis"], invite: "2")), [],
             "two meetings could claim the slot")
+        XCTAssertEqual(guests(copy("linked", []), copy("other", ["Ana"], declined: true)), [])
+        XCTAssertEqual(guests(copy("linked", ["Ana"], declined: true)), ["Ana"], "the linked copy itself still counts")
         XCTAssertEqual(
             guests(copy("a", ["Ana"], invite: "1"), copy("linked", [], invite: "2"), copy("b", ["Luis"], invite: "2")),
             ["Luis"])

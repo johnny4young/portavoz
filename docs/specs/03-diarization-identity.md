@@ -317,7 +317,7 @@ Field request: remember a participant's voice across meetings to autosuggest the
   `event(matching:near:)` finds the occurrence of the linked event nearest the
   recording start within 12 hours, and a series without one there resolves to
   nothing. `linkedEvent(_:in:near:)` adds the guests of that occurrence's synced
-  copies, and the naming pass hands the link it read to the store, which refuses
+  copies, leaving out a declined same-title one, and the naming pass hands the link it read to the store, which refuses
   calendar names once it changed. Without a link, or once the event is gone, names come only from the one calendar slot that
   `CalendarEventMatchPolicy.attendeeLookup` matches at the recording start
   (15 min early, 10 min overrun, 5 min back-to-back handoff; spec 06), so an

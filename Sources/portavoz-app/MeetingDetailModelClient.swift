@@ -121,10 +121,7 @@ protocol MeetingDetailModelClient: AnyObject {
     func resolveMeetingDetailAutomaticSpeakerName(
         _ request: ResolveAutomaticSpeakerNameRequest
     ) async throws -> SpeakerRenameSummaryOutcome
-    func declineMeetingDetailSpeakerNameProposal(
-        meetingID: MeetingID,
-        speakerID: SpeakerID
-    ) async throws
+    func declineMeetingDetailSpeakerNameProposal(_ proposal: SpeakerNameProposal) async throws
     func removeMeetingDetailSpeakerNameProposal(
         meetingID: MeetingID,
         speakerID: SpeakerID

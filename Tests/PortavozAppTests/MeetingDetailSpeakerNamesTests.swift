@@ -91,7 +91,7 @@ final class MeetingDetailSpeakerNamesTests: XCTestCase {
         await model.dismissNameSuggestion(label: "S1")
         await model.send(.loadVoiceSuggestions)
         XCTAssertTrue(model.state.nameSuggestions.isEmpty, "a dismissed suggestion stays away")
-        XCTAssertEqual(client.declinedProposals, [fixture.speaker.id])
+        XCTAssertEqual(client.declinedProposals.map(\.speakerID), [fixture.speaker.id])
     }
 
     func testAnOlderMeetingGetsTheNoModelPassOnceAsAChip() async {
@@ -212,7 +212,7 @@ final class MeetingDetailSpeakerNamesTests: XCTestCase {
 
         await model.dismissNameSuggestion(label: "S1")
 
-        XCTAssertEqual(client.declinedProposals, [fixture.speaker.id])
+        XCTAssertEqual(client.declinedProposals.map(\.speakerID), [fixture.speaker.id])
     }
 
     func testTransientKeepErrorPreservesUndoAndManualEditsPruneStaleChips() async {

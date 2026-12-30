@@ -152,15 +152,16 @@ extension MeetingStore {
         }
     }
 
-    /// Dismisses a speaker's proposal and declines its name for the meeting.
-    public func declineSpeakerNameProposal(
-        meetingID: MeetingID,
-        speakerID: SpeakerID,
-        at timestamp: Date = Date()
-    ) async throws {
+    /// Declines a dismissed name for the meeting and removes the speaker's row for
+    /// it. A name offered without a stored row is declined too.
+    public func declineSpeakerNameProposal(_ proposal: SpeakerNameProposal, at timestamp: Date = Date()) async throws {
+        let (meetingID, speakerID) = (proposal.meetingID, proposal.speakerID)
         try await database.write { db in
-            guard let proposal = try Self.proposal(meetingID: meetingID, speakerID: speakerID, db: db) else { return }
-            try Self.deleteProposal(meetingID: meetingID, speakerID: speakerID, db: db)
+            let stored = try Self.proposal(meetingID: meetingID, speakerID: speakerID, db: db)
+            if let stored,
+               PersonAliasNormalizer.normalize(stored.name) == PersonAliasNormalizer.normalize(proposal.name) {
+                try Self.deleteProposal(meetingID: meetingID, speakerID: speakerID, db: db)
+            }
             try Self.decline(proposal, at: timestamp, db: db)
         }
     }

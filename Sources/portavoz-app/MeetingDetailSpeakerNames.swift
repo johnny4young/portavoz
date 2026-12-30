@@ -1,4 +1,5 @@
 import ApplicationKit
+import Foundation
 import PortavozCore
 
 /// Naming state of one open meeting: name and voice chips, the proposals
@@ -51,8 +52,9 @@ struct MeetingDetailSpeakerNames {
         suggestions.removeAll { voiceLabels.contains($0.label) }
     }
 
-    /// Returns the stored row behind the chip, which must be declined too:
-    /// the live speaker's row for that name, never a re-diarized one's.
+    /// Returns what the store must decline: the live speaker's row for that name,
+    /// never a re-diarized one's, or the invitee of a calendar chip, which has no
+    /// row but which a later naming pass could apply.
     mutating func dismissSuggestion(label: String, speakers: [Speaker]) -> SpeakerNameProposal? {
         let suggestion = suggestions.first { $0.label == label }
         suggestions.removeAll { $0.label == label }
@@ -61,10 +63,13 @@ struct MeetingDetailSpeakerNames {
         } else {
             proposals.dismiss(label)
         }
-        guard let name = suggestion?.name,
-              let speaker = speakers.first(where: { $0.label == label && !$0.isMe })
+        guard let suggestion, let speaker = speakers.first(where: { $0.label == label && !$0.isMe })
         else { return nil }
-        return proposals.stored(for: speaker.id, name: name)
+        if let stored = proposals.stored(for: speaker.id, name: suggestion.name) { return stored }
+        guard suggestion.isFromCalendar else { return nil }
+        return SpeakerNameProposal(
+            meetingID: speaker.meetingID, speakerID: speaker.id, speakerLabel: label, name: suggestion.name,
+            source: .calendar, evidence: suggestion.name, state: .suggested, createdAt: Date())
     }
 
     /// Retires the Undo; an undone name is not offered again while the meeting is
