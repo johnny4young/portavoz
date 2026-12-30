@@ -160,7 +160,6 @@ struct LibraryView: View {
             TextField("Title", text: Binding(
                 get: { state.rename?.title ?? "" },
                 set: { perform(.renameTitleChanged($0)) }))
-                .accessibilityIdentifier("library-rename-field")
             Button("Save") {
                 // Capture before alert dismissal sends cancel.
                 if let rename = state.rename {

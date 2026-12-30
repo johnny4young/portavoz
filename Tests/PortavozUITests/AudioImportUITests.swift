@@ -221,7 +221,13 @@ final class AudioImportUITests: PortavozUITestCase {
         app.menuItems["library-meeting-rename-\(id)"].click()
         let cancelRename = app.buttons["library-rename-cancel"]
         XCTAssertTrue(cancelRename.waitForExistenceFast(timeout: 5))
-        XCTAssertTrue(app.textFields["library-rename-field"].exists)
+        // The alert drops a text field's identifier, so find the field inside the prompt.
+        let prompt = app.descendants(matching: .any)
+            .matching(NSPredicate(
+                format: "elementType == %lu OR elementType == %lu",
+                XCUIElement.ElementType.sheet.rawValue, XCUIElement.ElementType.dialog.rawValue))
+            .containing(.button, identifier: "library-rename-cancel")
+        XCTAssertEqual(prompt.textFields.count, 1)
         XCTAssertTrue(app.buttons["library-rename-save"].exists)
         cancelRename.click()
         XCTAssertTrue(cancelRename.waitForDisappearance(timeout: 3))
