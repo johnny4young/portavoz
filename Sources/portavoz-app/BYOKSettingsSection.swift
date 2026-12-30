@@ -184,11 +184,7 @@ struct BYOKSettingsSection: View {
         Task { @MainActor in
             do {
                 try await secrets.set(value, for: .byokAPIKey)
-                if let savedHost {
-                    UserDefaults.standard.set(savedHost, forKey: BYOKSettings.apiKeyEndpointHostKey)
-                } else {
-                    UserDefaults.standard.removeObject(forKey: BYOKSettings.apiKeyEndpointHostKey)
-                }
+                BYOKSettings.storedKeyChanged(host: savedHost)
                 key = ""
                 hasStoredKey = true
                 message = L10n.text("Key saved.")
@@ -204,7 +200,7 @@ struct BYOKSettingsSection: View {
                 message = failure
                 return
             }
-            UserDefaults.standard.removeObject(forKey: BYOKSettings.apiKeyEndpointHostKey)
+            BYOKSettings.storedKeyChanged(host: nil)
             hasStoredKey = false
             isEnabled = false
             message = L10n.text(

@@ -2621,42 +2621,43 @@ rejection, and an architecture test prevents Apuntador, provenance, or app
 composition from restoring a direct network call.
 
 Both Apuntador paths cap an answer at `CompanionBYOKClient.standardAnswerMaxTokens`
-(400). Providers count hidden reasoning against that cap, so requests that use
-`max_completion_tokens` get `reasoningAnswerMaxTokens` (2,000) instead. A model
-that accepts `max_tokens` but stops at the cap with no visible answer is asked
-once more with the larger cap, if at least half of the time limit is left. A
-server that refuses the larger cap (HTTP 400, 402, 413 or 422) on the first
-request is asked once more with the standard one. No model names are matched.
+(400). Providers count hidden reasoning against that cap, so a question that stops
+at it with no visible answer is asked once more with `reasoningAnswerMaxTokens`
+(2,000), if at least half of the time limit is left. No model names are matched.
 
-What is remembered for the endpoint and model until the app quits comes only from
-a completed request that proves it:
+`OpenAICompatibleRequestVariantCache` keeps two separate facts per endpoint and
+model until the app quits or the saved API key changes, each learned only from a
+completed request (a 2xx chat completion, with or without an answer):
 
-| Last response of a question | Remembered |
-| --- | --- |
-| Visible answer | Its dialect and cap; clears the run-out count |
-| Out of tokens, no visible answer | Its dialect and cap; adds one run-out if the cap was the larger one |
-| Error that names `max_completion_tokens` as too large | That dialect with the standard cap |
-| Anything else (timeout, cancel, lost connection, 402, 429, 5xx, other 4xx, unreadable body) | Nothing |
+- **Dialect:** the token field, and whether temperature is omitted. When the server
+  rejects one, the question is asked again in the other dialect with the standard
+  cap. Summaries and speaker naming share this fact, but a request without a token
+  field proves only the temperature part.
+- **Larger cap:** once the server completes a request with it, later questions start
+  with it. If the server then refuses it (HTTP 400, 402, 413 or 422), the same
+  question falls back to the standard cap.
 
-After three run-outs in a row the larger cap pauses: questions send one request
-with the standard cap until one gets an answer. When learning the dialect took the
-first request and the larger cap is refused in the second, that question falls
-back on-device.
+Three larger-cap requests in a row that run out of tokens or time pause that cap for
+10 minutes. After that it is tried again, and one more failure pauses it at once; a
+larger-cap request that completes without running out clears the count. Cancelled
+questions, refusals, 429, 5xx and lost connections change nothing and report their
+own error.
 
-One question sends at most two requests to the provider: the fallback does not
-ask again when the Apple Intelligence pass already did. Both requests share one
-60-second limit, enforced as total time because some providers keep the
-connection busy while the model thinks. Before sending a question again,
-Apuntador checks that BYOK is still enabled with the same endpoint and model, and
-that its key is still saved.
+One question sends at most two requests to the provider, or three while it learns
+the dialect; the fallback does not ask again when the Apple Intelligence pass already
+did. All of them share one 60-second limit, enforced as total time because some
+providers keep the connection busy while the model thinks. Before sending a question
+again, Apuntador checks that BYOK is still enabled with the same endpoint and model,
+and that its key is still saved.
 
 The codec reports `IntelligenceError.reasoningBudgetExhausted` when
 `finish_reason` or `done_reason` is `length` and no visible answer remains after
-removing reasoning. A partial visible answer is still returned. Only when that
-happens with the larger cap do the BYOK settings show one dismissible notice
+removing reasoning. A partial visible answer is still returned. Only when the larger
+cap itself runs out do the BYOK settings show one dismissible notice
 (`settings-byok-reasoning-notice`), which can appear again only after the endpoint
-or model changes; an answer for a configuration the user already left is ignored.
-Every other failure falls back without it.
+or model changes. There is no notice when the larger cap was not sent (too little
+time left, or paused), was refused or timed out, or when the user already left that
+configuration; the question then falls back on-device without it.
 
 ### Summary egress enforcement (D68)
 

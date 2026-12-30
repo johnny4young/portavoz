@@ -147,7 +147,7 @@ catchy entry for every user-visible change — feature name + what it gives you.
 
 ## December 29, 2026
 
-- **🧠 Reasoning models answer in Apuntador** — your own reasoning model gets more room to think before it answers, and Settings tells you once when it still runs out.
+- **🧠 Reasoning models answer in Apuntador** — when your own model runs out of tokens before answering, Apuntador asks again with more room, and Settings tells you once if that runs out too.
 - **🎧 Late calls join the recording** — when Portavoz is capturing your meeting apps directly, Zoom or a browser or chat call that starts after Record now joins within seconds, and its name appears on screen. Dia, Vivaldi, Opera and Comet are now recognized.
 - **🔲 Clearer dividers with Increase Contrast** — section dividers on Today, onboarding, the command palette, Ask, audio imports and the menu bar grow stronger when macOS Increase Contrast is on.
 - **🌐 Complete Spanish copy & keyboard-ready voice strips** — recovery, automatic local rules, and the Ask meeting picker now stay translated in Spanish, voice turn strips work under keyboard navigation (Return/Space), and the Mirror card drops its footer tagline.

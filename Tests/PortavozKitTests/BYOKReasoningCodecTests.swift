@@ -172,17 +172,18 @@ final class BYOKReasoningCodecTests: XCTestCase {
         XCTAssertEqual(bodies[0]["temperature"] as? Double, 0.3)
 
         XCTAssertNil(bodies[1]["max_tokens"])
-        XCTAssertEqual(bodies[1]["max_completion_tokens"] as? Int, CompanionBYOKClient.reasoningAnswerMaxTokens)
+        XCTAssertEqual(bodies[1]["max_completion_tokens"] as? Int, CompanionBYOKClient.standardAnswerMaxTokens)
         XCTAssertNil(bodies[1]["temperature"])
 
-        // Cached variant avoids a second 400 round-trip and keeps the reasoning budget.
+        // Cached variant avoids a second 400 round-trip.
         XCTAssertNil(bodies[2]["max_tokens"])
-        XCTAssertEqual(bodies[2]["max_completion_tokens"] as? Int, CompanionBYOKClient.reasoningAnswerMaxTokens)
+        XCTAssertEqual(bodies[2]["max_completion_tokens"] as? Int, CompanionBYOKClient.standardAnswerMaxTokens)
         XCTAssertNil(bodies[2]["temperature"])
     }
 
     private static let exhausted =
         #"{"choices":[{"message":{"content":"","reasoning_content":"thinking"},"finish_reason":"length"}]}"#
+    private static let rejected = #"{"error":{"code":"unsupported_parameter","param":"max_tokens"}}"#
     private static let answered = #"{"choices":[{"message":{"content":"Use let."},"finish_reason":"stop"}]}"#
 
     func testCompanionRetriesOnceWithTheReasoningBudgetAndCachesIt() async throws {
@@ -237,78 +238,161 @@ final class BYOKReasoningCodecTests: XCTestCase {
         XCTAssertEqual(notices, 0)
     }
 
-    func testThreeRunOutsInARowPauseTheLargerCapUntilAnAnswer() async throws {
+    func testThreeFailuresInARowPauseTheLargerCapForTenMinutes() async throws {
         let ranOut = (200, Self.exhausted)
         let answered = (200, Self.answered)
+        let clock = ManualClock()
         let probe = try CompanionBudgetProbe([
-            ranOut, ranOut, ranOut, answered, // the answer clears two run-outs
+            ranOut, ranOut, answered, // an answer at the larger cap clears the first failure
             ranOut, ranOut, ranOut, // three in a row
-            ranOut, answered, // paused: one request each
-            ranOut, answered // resumed
-        ])
+            ranOut, answered, answered, // paused: one standard request each
+            ranOut, answered, // ten minutes later one failure pauses again
+            answered, ranOut, ranOut, answered // an answer ends the count
+        ], now: { clock.now })
+        func ask(_ count: Int) async { for _ in 0..<count { _ = try? await probe.ask() } }
 
-        for _ in 0..<9 { _ = try? await probe.ask() }
+        await ask(7)
+        clock.advance(by: .seconds(599))
+        await ask(1)
+        clock.advance(by: .seconds(1))
+        await ask(2)
+        clock.advance(by: .seconds(600))
+        await ask(4)
 
         let caps = try await probe.requestedCaps()
         XCTAssertEqual(caps.map { $0.replacingOccurrences(of: "max_tokens=", with: "") }, [
-            "400", "2000", "2000", "2000",
+            "400", "2000", "2000",
             "2000", "2000", "2000",
-            "400", "400",
-            "400", "2000"
+            "400", "400", "400",
+            "2000", "400",
+            "2000", "2000", "2000", "2000"
         ])
         let notices = await probe.notices.value
-        XCTAssertEqual(notices, 5, "the paused question never sent the larger cap")
+        XCTAssertEqual(notices, 7, "the paused question never sent the larger cap")
+    }
+
+    func testCancellingAQuestionNeverCountsAgainstTheLargerCap() async throws {
+        let ranOut = (200, Self.exhausted)
+        let answered = (200, Self.answered)
+        let probe = try CompanionBudgetProbe(
+            [ranOut, answered, ranOut, answered, ranOut, answered, ranOut, answered],
+            delays: [0, 600, 0, 600, 0, 600, 0, 0])
+
+        for question in 1...3 {
+            let task = Task { try await probe.ask() }
+            await probe.gateway.waitForRequests(question * 2)
+            task.cancel()
+            do {
+                _ = try await task.value
+                XCTFail("a cancelled question must not be answered")
+            } catch {
+                XCTAssertTrue(error is CancellationError, "\(error)")
+            }
+        }
+        let answer = try await probe.ask()
+
+        XCTAssertEqual(answer, "Use let.")
+        let caps = try await probe.requestedCaps().suffix(2)
+        XCTAssertEqual(Array(caps), ["max_tokens=400", "max_tokens=2000"])
+        let notices = await probe.notices.value
+        XCTAssertEqual(notices, 0)
+    }
+
+    func testAnOverlappingStandardAnswerDoesNotForgetTheLargerCap() async throws {
+        let probe = try CompanionBudgetProbe(
+            [(200, Self.answered), (200, Self.exhausted), (200, Self.answered), (200, Self.answered)],
+            holdsFirstReply: true)
+
+        let slow = Task { try await probe.ask() }
+        await probe.gateway.waitForRequests(1)
+        _ = try await probe.ask()
+        await probe.gateway.releaseFirstReply()
+        _ = try await slow.value
+        _ = try await probe.ask()
+
+        let caps = try await probe.requestedCaps()
+        XCTAssertEqual(caps, ["max_tokens=400", "max_tokens=400", "max_tokens=2000", "max_tokens=2000"])
+    }
+
+    func testSummariesShareOnlyWhatTheyProvedWithApuntador() async throws {
+        let onlyTemperature = #"{"error":{"code":"unsupported_value","param":"temperature"}}"#
+        let rows: [(name: String, maxTokens: Int?, error: String, retry: String, expected: String)] = [
+            ("no token field", nil, onlyTemperature, Self.answered, "max_tokens=400"),
+            ("token field", 800, Self.rejected, Self.answered, "max_completion_tokens=400"),
+            ("not a completion", 800, Self.rejected, #"{"error":{"code":"overloaded"}}"#, "max_tokens=400")
+        ]
+        for row in rows {
+            let probe = try CompanionBudgetProbe([(400, row.error), (200, row.retry), (200, Self.answered)])
+            _ = try? await probe.summaryClient.completeSummary(
+                system: "sys", user: "transcript", meetingID: MeetingID(), maxTokens: row.maxTokens)
+
+            _ = try await probe.ask()
+
+            let sent = await probe.gateway.recordedBodyData()
+            let last = try XCTUnwrap(sent.last)
+            XCTAssertEqual(try ScriptedBYOKGateway.requestedCap(last), row.expected, row.name)
+            let body = try XCTUnwrap(JSONSerialization.jsonObject(with: last) as? [String: Any])
+            XCTAssertEqual(body["temperature"] == nil, row.retry == Self.answered, row.name)
+        }
+    }
+
+    func testASavedKeyForgetsWhatTheOldKeyProved() async throws {
+        let defaults = makeIsolatedDefaults().defaults
+        let probe = try CompanionBudgetProbe([(200, Self.exhausted), (200, Self.answered), (200, Self.answered)])
+        _ = try await probe.ask()
+
+        BYOKSettings.storedKeyChanged(host: "api.example.com", in: defaults, cache: probe.cache)
+        _ = try await probe.ask()
+
+        XCTAssertEqual(defaults.string(forKey: BYOKSettings.apiKeyEndpointHostKey), "api.example.com")
+        let caps = try await probe.requestedCaps()
+        XCTAssertEqual(caps, ["max_tokens=400", "max_tokens=2000", "max_tokens=400"])
+        BYOKSettings.storedKeyChanged(host: nil, in: defaults, cache: probe.cache)
+        XCTAssertNil(defaults.object(forKey: BYOKSettings.apiKeyEndpointHostKey))
     }
 
     func testARejectedDialectIsNotRemembered() async throws {
-        let rejected = #"{"error":{"code":"unsupported_parameter","param":"max_tokens"}}"#
         let alsoRejected = #"{"error":{"code":"unsupported_parameter","param":"max_completion_tokens"}}"#
-        let probe = try CompanionBudgetProbe([(400, rejected), (400, alsoRejected), (200, Self.answered)])
+        let probe = try CompanionBudgetProbe([(400, Self.rejected), (400, alsoRejected), (200, Self.answered)])
 
         _ = await probe.failure()
         let answer = try await probe.ask()
 
         XCTAssertEqual(answer, "Use let.")
         let caps = try await probe.requestedCaps()
-        XCTAssertEqual(caps, ["max_tokens=400", "max_completion_tokens=2000", "max_tokens=400"])
+        XCTAssertEqual(caps, ["max_tokens=400", "max_completion_tokens=400", "max_tokens=400"])
     }
 
-    /// Repeats each outcome of the larger request three times and reads what was remembered
-    /// from the requests of a fourth question.
+    /// Repeats each outcome of one request three times and reads what was remembered from the
+    /// requests of a fourth question.
     func testOnlyACompletedRequestChangesWhatIsRemembered() async throws {
         typealias Row = (name: String, reply: (Int, String), fourth: [String], notices: Int)
-        let retried = ["max_tokens=400", "max_tokens=2000"]
-        let undecided: [(Int, String)] = [400, 401, 402, 403, 408, 413, 422, 429, 503].map { ($0, "{}") } + [
-            (URLError.timedOut.rawValue, ""), (URLError.cancelled.rawValue, ""),
-            (URLError.networkConnectionLost.rawValue, ""),
+        let ignored: [(Int, String)] = [400, 401, 402, 403, 408, 413, 422, 429, 503].map { ($0, "{}") } + [
+            (URLError.cancelled.rawValue, ""), (URLError.networkConnectionLost.rawValue, ""),
             (200, "<html>"), (200, #"{"error":{"code":"overloaded"}}"#)
         ]
-        let largerCap: [Row] = [
-            ("answer", (200, Self.answered), ["max_tokens=2000"], 0),
-            ("ran out", (200, Self.exhausted), ["max_tokens=400"], 3)
-        ] + undecided.map { ("\($0)", $0, retried, 0) }
+        let timedOut = (URLError.timedOut.rawValue, "")
+        func largerCap(_ field: String) -> [Row] {
+            [
+                ("answer", (200, Self.answered), ["\(field)=2000"], 0),
+                ("ran out", (200, Self.exhausted), ["\(field)=400"], 3),
+                ("timed out", timedOut, ["\(field)=400"], 0)
+            ] + ignored.map { ("\($0)", $0, ["\(field)=400", "\(field)=2000"], 0) }
+        }
+        let dialect: [Row] = [("answer", (200, Self.answered), ["max_completion_tokens=400"], 0)]
+            + (ignored + [timedOut]).map { ("\($0)", $0, ["max_tokens=400", "max_completion_tokens=400"], 0) }
 
-        let relearned = ["max_tokens=400", "max_completion_tokens=2000"]
-        let tooLarge = #"{"error":{"message":"max_completion_tokens is too large: 2000","code":"invalid_value"}}"#
-        let unsupported = #"{"error":{"message":"max_completion_tokens is not supported, use at most 1 field"}}"#
-        let newDialect: [Row] = [
-            ("answer", (200, Self.answered), ["max_completion_tokens=2000"], 0),
-            ("ran out", (200, Self.exhausted), ["max_completion_tokens=400"], 3),
-            ("cap named as too large", (400, tooLarge), ["max_completion_tokens=400"], 0),
-            ("dialect rejected", (400, unsupported), relearned, 0)
-        ] + undecided.map { ("\($0)", $0, relearned, 0) }
-
-        let rejected = #"{"error":{"code":"unsupported_parameter","param":"max_tokens"}}"#
-        for (first, larger, rows) in [
-            ((200, Self.exhausted), "max_tokens=2000", largerCap),
-            ((400, rejected), "max_completion_tokens=2000", newDialect)
+        let ranOut = (200, Self.exhausted)
+        let rejected = (400, Self.rejected)
+        for (known, request, rows) in [
+            (["max_tokens=400": ranOut], "max_tokens=2000", largerCap("max_tokens")),
+            (["max_tokens=400": rejected, "max_completion_tokens=400": ranOut],
+             "max_completion_tokens=2000", largerCap("max_completion_tokens")),
+            (["max_tokens=400": rejected], "max_completion_tokens=400", dialect)
         ] {
             for row in rows {
-                let label = "\(larger) \(row.name)"
-                let probe = try CompanionBudgetProbe(provider: [
-                    "max_tokens=400": first, larger: row.reply,
-                    "max_completion_tokens=400": (200, Self.answered)
-                ])
+                let label = "\(request) \(row.name)"
+                let probe = try CompanionBudgetProbe(provider: known.merging([request: row.reply]) { $1 })
                 for question in 0..<3 {
                     let error = await probe.failure()
                     if question == 0, row.notices == 0 {
@@ -326,34 +410,55 @@ final class BYOKReasoningCodecTests: XCTestCase {
     }
 
     func testAServerThatRefusesTheLargerCompletionCapStillAnswers() async throws {
-        let tooLarge = #"{"error":{"message":"max_completion_tokens is too large: 2000","code":"invalid_value"}}"#
-        let known = try CompanionBudgetProbe(
-            [(400, tooLarge), (200, Self.answered), (200, Self.answered)],
-            variant: .reasoningCompatible)
-        for _ in 0..<2 {
-            let answer = try await known.ask()
-            XCTAssertEqual(answer, "Use let.")
+        for status in [400, 402, 413, 422] {
+            // origin/main answered here, so the larger cap must never replace the standard one.
+            let unknown = try CompanionBudgetProbe(provider: [
+                "max_tokens=400": (400, Self.rejected),
+                "max_completion_tokens=400": (200, Self.answered),
+                "max_completion_tokens=2000": (status, "{}")
+            ])
+            // The larger cap worked once and is refused later in the session.
+            let known = try CompanionBudgetProbe(
+                [(200, Self.exhausted), (200, Self.answered), (status, "{}"), (200, Self.answered)],
+                variant: .reasoningCompatible)
+            for probe in [unknown, known] {
+                for _ in 0..<2 {
+                    let answer = try? await probe.ask()
+                    XCTAssertEqual(answer, "Use let.", "\(status)")
+                }
+                let notices = await probe.notices.value
+                XCTAssertEqual(notices, 0, "\(status)")
+            }
+            let unknownCaps = try await unknown.requestedCaps()
+            XCTAssertEqual(
+                unknownCaps,
+                ["max_tokens=400", "max_completion_tokens=400", "max_completion_tokens=400"], "\(status)")
+            let knownCaps = try await known.requestedCaps()
+            XCTAssertEqual(knownCaps, [
+                "max_completion_tokens=400", "max_completion_tokens=2000",
+                "max_completion_tokens=2000", "max_completion_tokens=400"
+            ], "\(status)")
         }
-        let knownCaps = try await known.requestedCaps()
-        XCTAssertEqual(
-            knownCaps,
-            ["max_completion_tokens=2000", "max_completion_tokens=400", "max_completion_tokens=400"])
+    }
 
-        // Learning the dialect takes the second request, so the next question gets the answer.
-        let unsupported = #"{"error":{"code":"unsupported_parameter","param":"max_tokens"}}"#
-        let unknown = try CompanionBudgetProbe([
-            (400, unsupported), (400, tooLarge), (200, Self.answered)
-        ])
-        let first = try? await unknown.ask()
-        XCTAssertNil(first)
-        let answer = try await unknown.ask()
-        XCTAssertEqual(answer, "Use let.")
-        let caps = try await unknown.requestedCaps()
-        XCTAssertEqual(caps, [
-            "max_tokens=400", "max_completion_tokens=2000", "max_completion_tokens=400"
-        ])
-        let notices = await unknown.notices.value
-        XCTAssertEqual(notices, 0)
+    func testAnUnknownDialectAllowsAThirdRequestWithinTheSameLimit() async throws {
+        let learning = ["max_tokens=400", "max_completion_tokens=400"]
+        for (delays, expected) in [
+            ([0, 0, 0], learning + ["max_completion_tokens=2000"]),
+            ([1.3, 1.3, 0], learning) // less than half of the limit is left
+        ] as [([TimeInterval], [String])] {
+            let probe = try CompanionBudgetProbe(
+                [(400, Self.rejected), (200, Self.exhausted), (200, Self.answered)],
+                delays: delays,
+                requestTimeout: 5)
+
+            _ = try? await probe.ask()
+
+            let caps = try await probe.requestedCaps()
+            XCTAssertEqual(caps, expected)
+            let notices = await probe.notices.value
+            XCTAssertEqual(notices, 0)
+        }
     }
 
     func testASlowFirstAnswerDoesNotDecideAgainstTheLargerCap() async throws {
@@ -393,8 +498,7 @@ final class BYOKReasoningCodecTests: XCTestCase {
     }
 
     func testNothingIsSentAgainAfterTheUserLeavesTheConfiguration() async throws {
-        let rejected = #"{"error":{"code":"unsupported_parameter","param":"max_tokens"}}"#
-        for first in [(200, Self.exhausted), (400, rejected)] {
+        for first in [(200, Self.exhausted), (400, Self.rejected)] {
             let probe = try CompanionBudgetProbe([first, (200, Self.answered)], isCurrent: false)
 
             do {
@@ -685,14 +789,18 @@ private actor ScriptedBYOKGateway: DataEgressGateway {
     /// Fixed replies by requested cap, used instead of `responses`.
     private let provider: [String: DataEgressResponse]
     private var requests: [URLRequest] = []
+    private var holdsFirstReply: Bool
+    private var firstReply: CheckedContinuation<Void, Never>?
 
     init(
         responses: [DataEgressResponse],
         delays: [TimeInterval] = [],
+        holdsFirstReply: Bool = false,
         provider: [String: DataEgressResponse] = [:]
     ) {
         self.responses = responses
         self.delays = delays
+        self.holdsFirstReply = holdsFirstReply
         self.provider = provider
     }
 
@@ -717,12 +825,36 @@ private actor ScriptedBYOKGateway: DataEgressGateway {
             return DataEgressResponse(data: Data(), statusCode: 500)
         }
         let response = responses.removeFirst()
+        if holdsFirstReply {
+            holdsFirstReply = false
+            await withCheckedContinuation { firstReply = $0 }
+        }
         if !delays.isEmpty { try await Task.sleep(for: .seconds(delays.removeFirst())) }
         return response
     }
 
+    func waitForRequests(_ count: Int) async {
+        while requests.count < count { await Task.yield() }
+    }
+
+    func releaseFirstReply() {
+        firstReply?.resume()
+        firstReply = nil
+    }
+
     func recordedBodyData() -> [Data] {
         requests.compactMap(\.httpBody)
+    }
+}
+
+private final class ManualClock: @unchecked Sendable {
+    private let lock = NSLock()
+    private var instant = ContinuousClock.now
+
+    var now: ContinuousClock.Instant { lock.withLock { instant } }
+
+    func advance(by duration: Duration) {
+        lock.withLock { instant += duration }
     }
 }
 
@@ -749,8 +881,10 @@ private struct KnowledgeQuestionDetector: LiveQuestionDetecting {
 /// One Apuntador client over scripted responses, with its own variant cache.
 private struct CompanionBudgetProbe {
     let notices = ExhaustionCounter()
-    private let gateway: ScriptedBYOKGateway
+    let gateway: ScriptedBYOKGateway
+    let cache: OpenAICompatibleRequestVariantCache
     let client: CompanionBYOKClient
+    let summaryClient: OpenAICompatibleSummaryClient
 
     init(
         _ responses: [(status: Int, body: String)] = [],
@@ -758,14 +892,17 @@ private struct CompanionBudgetProbe {
         delays: [TimeInterval] = [],
         requestTimeout: TimeInterval = CompanionBYOKClient.defaultRequestTimeout,
         isCurrent: Bool = true,
-        variant: OpenAICompatibleRequestVariant = .standard
+        variant: OpenAICompatibleRequestVariant = .standard,
+        holdsFirstReply: Bool = false,
+        now: @escaping @Sendable () -> ContinuousClock.Instant = { .now }
     ) throws {
         let endpoint = try XCTUnwrap(URL(string: "https://api.example.com/v1"))
-        let cache = OpenAICompatibleRequestVariantCache()
+        cache = OpenAICompatibleRequestVariantCache(now: now)
         cache.remember(variant, for: endpoint, model: "any-model")
         gateway = ScriptedBYOKGateway(
             responses: responses.map { DataEgressResponse(data: Data($0.body.utf8), statusCode: $0.status) },
             delays: delays,
+            holdsFirstReply: holdsFirstReply,
             provider: provider.mapValues { DataEgressResponse(data: Data($0.1.utf8), statusCode: $0.0) })
         client = CompanionBYOKClient(
             endpoint: endpoint,
@@ -777,6 +914,12 @@ private struct CompanionBudgetProbe {
         ).observing(
             isCurrent: { isCurrent },
             reasoningBudgetExhausted: { [notices] in await notices.increment() })
+        summaryClient = OpenAICompatibleSummaryClient(
+            endpoint: endpoint,
+            model: "any-model",
+            apiKey: "sk-test",
+            gateway: gateway,
+            variantCache: cache)
     }
 
     func ask() async throws -> String {
