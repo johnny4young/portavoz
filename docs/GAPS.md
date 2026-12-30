@@ -346,23 +346,24 @@ can be missing there too.
 ### Per-app capture joined after Start awaits field evidence
 
 Later processes of the apps selected at Start and call apps that open or start a
-call after it join the per-app tap, but Start still fails when none of the open
-meeting apps has reached Core Audio yet. The aggregate device uses
+call after it join the per-app tap, but Start still fails when none of the apps
+it selected has reached Core Audio yet (Dia, Vivaldi, Opera and Comet are not
+selected until they do). The aggregate device uses
 `kAudioAggregateDeviceTapAutoStartKey`, whose documentation says the device
 waits for the first tapped audio; a recording that starts in silence must prove
 on real hardware that `system.caf` still lines up with `microphone.caf` and
-that the silence notice appears. The same check is pending for a call app opened
-after Start over Bluetooth, and for calls in Dia, Vivaldi, Opera and Comet: each
+that the silence notice appears. The same check is pending for a call that starts
+after Record over Bluetooth, and for calls in Dia, Vivaldi, Opera and Comet: each
 join rebuilds the tap and leaves a short gap that is padded with silence.
 
-### Late browser and chat calls join a few seconds in
+### Late calls join a few seconds in
 
-A browser or chat app joins an active per-app tap after two 3 s polls see it
-record and play together, plus the 0.5 s wait, so up to about 6.5 s of the call
-can be missing. A call that never opens the microphone, such as a listen-only
-webinar in a browser opened after Start, never joins. Two sounds that overlap
-for that long, such as a voice search while the same browser plays media, still
-count as a call, and an app that joined stays until Stop.
+An app joins an active per-app tap after two 3 s polls hear it in a call, plus
+the 0.5 s wait, so up to about 6.5 s of the call can be missing. A browser or
+chat call that never opens the microphone, such as a listen-only webinar in a
+browser opened after Start, never joins. Sounds that last that long can still
+count as a call: media or repeated notifications in a meeting app, or a voice
+search while the same browser plays media. An app that joined stays until Stop.
 
 ### Upstream FluidAudio 0.18.7 matched public evidence and remaining field gates
 

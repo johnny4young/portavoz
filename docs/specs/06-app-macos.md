@@ -2049,17 +2049,20 @@ so the same owner lookup tells Dia from Arc; with any other owner, or none, they
 count as Arc.
 
 After Start, `MeetingAppDetector.updated` decides which apps join an active
-per-app tap. A meeting-first app joins when it opens, or when one of its helpers
-plays or records; an idle helper alone does not count. A browser or messaging
-app joins only once it has recorded and played together for two polls, as a call
-does; a voice note or a voice search records without playing. An app that joined
-stays until Stop, even after its call ends: its later notifications, voice notes
-and media also reach "Them", and **Capture all system audio** does not exclude
-it. `LiveTapSelection` holds that growing selection, and
+per-app tap: those that two polls in a row hear in a call. A meeting-first app
+counts while it records or plays, since a muted one may only play; one that
+merely opens never joins, so it does not rebuild a live tap. A browser or
+messaging app counts only while it records and plays together; a voice note or a
+voice search records without playing. An app that joined stays until Stop, even
+after its call ends: its later notifications, voice notes and media also reach
+"Them". **Capture all system audio** keeps an admitted messaging app only if it
+is recording or playing at that moment. `LiveTapSelection` holds that growing selection, and
 `RecordingTappedAppsModel` shows each new name in the stage and in the capture
 note, which returns if the user had dismissed it.
 
-When nothing qualifies at Start, the recording falls back to
+At Start, Dia, Vivaldi, Opera and Comet qualify only once one of their processes
+is registered with Core Audio, because a per-app tap of an app with none fails
+to start. When nothing qualifies at Start, the recording falls back to
 the global tap, built with `ProcessTapSource(globalExcludingProcessIDs:)` so the
 chat apps left out, and every Core Audio process of theirs known at Start (idle
 helpers included), stay excluded. Running-app lookups compare bundle IDs
