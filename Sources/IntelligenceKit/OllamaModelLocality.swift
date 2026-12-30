@@ -19,20 +19,42 @@ public enum OllamaModelLocality {
     }
 
     /// Whether an `/api/tags` answer lists `model` as remote. `nil` means that
-    /// the answer is not an Ollama model list. A model the list lacks is not
-    /// remote: Ollama answers with its own "not found".
+    /// the answer is not an Ollama model list. For a model the list lacks, see
+    /// `isListed(_:inTags:)`.
     public static func isListedAsRemote(_ model: String, inTags data: Data) -> Bool? {
+        localModels(among: [model], inTags: data).map(\.isEmpty)
+    }
+
+    /// `models` without the ones that an `/api/tags` answer lists as remote, or
+    /// `nil` when the answer is not an Ollama model list.
+    public static func localModels(among models: [String], inTags data: Data) -> [String]? {
+        guard let entries = entries(inTags: data) else { return nil }
+        let remote = entries.filter { entry in
+            isRemote(
+                name: entry.name ?? entry.model ?? "",
+                remoteHost: entry.remoteHost,
+                remoteModel: entry.remoteModel)
+        }
+        let remoteNames = Set(remote.flatMap(\.names))
+        return models.filter { !remoteNames.contains(canonical($0)) }
+    }
+
+    /// Whether an `/api/tags` answer has `model`, under any name Ollama accepts for it.
+    public static func isListed(_ model: String, inTags data: Data) -> Bool {
+        entries(inTags: data)?.contains { $0.names.contains(canonical(model)) } == true
+    }
+
+    /// `qwen3:8b` for `qwen3:8b:local`, or `nil` without that suffix. Ollama reads it
+    /// as "only on this Mac" and never lists it.
+    public static func withoutLocalSuffix(_ name: String) -> String? {
+        let name = normalized(name)
+        return name.hasSuffix(":local") ? String(name.dropLast(":local".count)) : nil
+    }
+
+    private static func entries(inTags data: Data) -> [Entry]? {
         let decoder = JSONDecoder()
         decoder.keyDecodingStrategy = .convertFromSnakeCase
-        guard let tags = try? decoder.decode(Tags.self, from: data) else { return nil }
-        let wanted = canonical(model)
-        return tags.models.contains { entry in
-            [entry.name, entry.model].contains { $0.map(canonical) == wanted }
-                && isRemote(
-                    name: entry.name ?? entry.model ?? "",
-                    remoteHost: entry.remoteHost,
-                    remoteModel: entry.remoteModel)
-        }
+        return try? decoder.decode(Tags.self, from: data).models
     }
 
     // Only the identity and location fields, so another server's list with
@@ -45,6 +67,8 @@ public enum OllamaModelLocality {
         let model: String?
         let remoteHost: String?
         let remoteModel: String?
+
+        var names: [String] { [name, model].compactMap { $0 }.map(canonical) }
     }
 
     private static func normalized(_ name: String) -> String {
