@@ -138,8 +138,10 @@ extension AppServices: MeetingDetailModelClient {
         try await makeVoiceMerger().execute(request)
     }
 
-    func meetingDetailCalendarLink(_ meetingID: MeetingID, near date: Date) async -> MeetingDetailCalendarLink {
-        let eventID = try? await store.calendarEventID(for: meetingID)
+    func meetingDetailCalendarLink(
+        _ meetingID: MeetingID, near date: Date
+    ) async throws -> MeetingDetailCalendarLink {
+        let eventID = try await store.calendarEventID(for: meetingID)
         if CalendarLinkUITestFixture.isEnabled {
             let title = CalendarLinkUITestFixture.events(near: date).first { $0.id == eventID }?.title
             return MeetingDetailCalendarLink(eventID: eventID, title: title, canLink: true)
@@ -153,11 +155,11 @@ extension AppServices: MeetingDetailModelClient {
             canLink: CalendarAttendeeSource.hasAccess || CalendarAttendeeSource.accessUndetermined)
     }
 
-    func meetingDetailCalendarEvents(near date: Date) async -> [UpcomingEvent]? {
+    func meetingDetailCalendarEvents(near date: Date, linkedID: String?) async -> [UpcomingEvent]? {
         if CalendarLinkUITestFixture.isEnabled { return CalendarLinkUITestFixture.events(near: date) }
         guard !usesTemporaryMeetingStore, await CalendarAttendeeSource.requestAccess() else { return nil }
         return await Task.detached(priority: .userInitiated) {
-            CalendarAttendeeSource().events(near: date)
+            CalendarAttendeeSource().events(near: date, linkedID: linkedID)
         }.value
     }
 

@@ -66,18 +66,20 @@ extension MeetingStore {
 
     /// The calendar event a live meeting is linked to on this Mac.
     public func calendarEventID(for meetingID: MeetingID) async throws -> String? {
-        try await database.read { db in
-            try String.fetchOne(
-                db,
-                sql: "SELECT calendarEventID FROM meeting WHERE id = ? AND deletedAt IS NULL",
-                arguments: [meetingID.rawValue.uuidString])
-        }
+        try await database.read { try Self.calendarEventID(for: meetingID, in: $0) }
+    }
+
+    static func calendarEventID(for meetingID: MeetingID, in db: Database) throws -> String? {
+        try String.fetchOne(
+            db,
+            sql: "SELECT calendarEventID FROM meeting WHERE id = ? AND deletedAt IS NULL",
+            arguments: [meetingID.rawValue.uuidString])
     }
 
     /// Links a live meeting to a calendar event, or unlinks it with nil, and
-    /// forgets in the same transaction what the old link had chosen: the brief
-    /// sources this meeting answers, the new event's sources for occurrences
-    /// after it, and names suggested from the old event's invitees.
+    /// forgets in the same transaction what the old link had chosen: this
+    /// meeting as the old event's brief source, the new event's sources for
+    /// occurrences after it, and names suggested from the old event's invitees.
     public func setCalendarEventID(_ eventID: String?, for meetingID: MeetingID) async throws {
         if let eventID, !UpcomingEvent.isValidIdentity(eventID) {
             throw StorageError.invalidPersistedValue(
@@ -90,15 +92,16 @@ extension MeetingStore {
                 sql: "SELECT calendarEventID FROM meeting WHERE id = ? AND deletedAt IS NULL",
                 arguments: [key])
             else { throw StorageError.meetingNotFound(meetingID) }
-            guard stored["calendarEventID"] as String? != eventID else { return }
+            let oldEventID: String? = stored["calendarEventID"]
+            guard oldEventID != eventID else { return }
             try db.execute(sql: "UPDATE meeting SET calendarEventID = ? WHERE id = ?", arguments: [eventID, key])
             // Foreign keys are on at runtime, so the brief lines cascade.
             try db.execute(
                 sql: """
-                    DELETE FROM meetingBriefSource WHERE sourceMeetingID = ?
+                    DELETE FROM meetingBriefSource WHERE (sourceMeetingID = ? AND eventID = ?)
                     OR (eventID = ? AND eventStartAt >= (SELECT endedAt FROM meeting WHERE id = ?))
                     """,
-                arguments: [key, eventID, key])
+                arguments: [key, oldEventID, eventID, key])
             try db.execute(
                 sql: "DELETE FROM speakerNameProposal WHERE meetingID = ? AND state = ? AND source = ?",
                 arguments: [

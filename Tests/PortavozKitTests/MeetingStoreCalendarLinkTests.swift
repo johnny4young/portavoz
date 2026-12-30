@@ -66,6 +66,7 @@ final class MeetingStoreCalendarLinkTests: XCTestCase {
         try await recordBrief("event-new", daysLater: 0, source: older)
         try await recordBrief("event-new", daysLater: 7, source: older)
         try await recordBrief("event-other", daysLater: 7, source: older)
+        try await recordBrief("event-related", daysLater: 7, source: relinked)
 
         try await store.setCalendarEventID("event-old", for: relinked.id)
         let untouched = try await briefSource("event-old", daysLater: 7)
@@ -80,6 +81,8 @@ final class MeetingStoreCalendarLinkTests: XCTestCase {
         XCTAssertEqual(ownOccurrence, older.id, "the meeting is not the source of its own occurrence")
         XCTAssertNil(nextOccurrence, "the relinked meeting is now the previous occurrence")
         XCTAssertEqual(otherEvent, older.id)
+        let related = try await briefSource("event-related", daysLater: 7)
+        XCTAssertEqual(related, relinked.id, "a source chosen by relevance does not depend on the link")
     }
 
     func testStartingARecordingKeepsTheBriefOfItsEvent() async throws {
@@ -119,5 +122,11 @@ final class MeetingStoreCalendarLinkTests: XCTestCase {
 
         let left = try await store.speakerNameProposals(for: meeting.id)
         XCTAssertEqual(Set(left.map(\.name)), ["Ana", "Nadia"], "an applied name keeps its Undo")
+
+        try await store.replaceSpeakerNameSuggestions(
+            [proposal(1, "Carlos", .calendar, .suggested), proposal(2, "Nadia", .transcript, .suggested)],
+            for: meeting.id, linkedEventID: "event-1")
+        let late = try await store.speakerNameProposals(for: meeting.id)
+        XCTAssertEqual(Set(late.map(\.name)), ["Ana", "Nadia"], "names read with the old link arrive too late")
     }
 }

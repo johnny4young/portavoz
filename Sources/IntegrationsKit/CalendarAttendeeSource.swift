@@ -66,53 +66,63 @@ public struct CalendarAttendeeSource: Sendable {
         let raw = store.events(matching: predicate)
             .filter { !$0.isAllDay && $0.endDate > now && $0.calendar.type != .birthday }
             .sorted { $0.startDate < $1.startDate }
-            .compactMap { event in
-                Self.upcoming(from: event).map { (event: $0, externalID: event.calendarItemExternalIdentifier) }
-            }
+            .compactMap(Self.copy(of:))
         return Self.deduplicate(raw)
     }
+
+    /// One calendar's entry for an occurrence, with its cross-calendar invite ID.
+    public typealias Copy = (event: UpcomingEvent, externalID: String?)
 
     /// Drops what the user declined, then keeps one copy of an occurrence synced
     /// to several calendars: meeting link, then more attendees, then smallest id.
     /// Declined copies go first, or one with a link would hide the accepted copy.
-    public static func deduplicate(
-        _ copies: [(event: UpcomingEvent, externalID: String?)]
-    ) -> [UpcomingEvent] {
+    public static func deduplicate(_ copies: [Copy]) -> [UpcomingEvent] {
+        occurrences(of: copies).map(\.best)
+    }
+
+    private static func occurrences(of copies: [Copy]) -> [Occurrence] {
         var occurrences: [Occurrence] = []
         for copy in copies where !copy.event.isDeclinedByUser {
-            let identity = CalendarAttendeeGroups.Event(
-                externalID: copy.externalID,
-                start: copy.event.startDate,
-                end: copy.event.endDate ?? copy.event.startDate,
-                names: copy.event.attendees)
+            let identity = Self.identity(of: copy)
             if let index = occurrences.firstIndex(where: { $0.includes(copy.event, as: identity) }) {
                 occurrences[index].copies.append(identity)
+                occurrences[index].ids.insert(copy.event.id)
                 if prefers(copy.event, over: occurrences[index].best) { occurrences[index].best = copy.event }
             } else {
-                occurrences.append(Occurrence(best: copy.event, copies: [identity]))
+                occurrences.append(Occurrence(best: copy.event, copies: [identity], ids: [copy.event.id]))
             }
         }
-        return occurrences.map(\.best)
+        return occurrences
     }
 
     private struct Occurrence {
         var best: UpcomingEvent
         var copies: [CalendarAttendeeGroups.Event]
+        var ids: Set<String>
 
         /// A synced copy can lack names (a feed that omits guests, or guests known
         /// only by address), so an empty list never sets two copies apart.
         func includes(_ event: UpcomingEvent, as identity: CalendarAttendeeGroups.Event) -> Bool {
-            guard Self.title(event) == Self.title(best),
-                  event.startDate == best.startDate, event.endDate == best.endDate
-            else { return false }
+            guard CalendarAttendeeSource.sharesSlot(event, best) else { return false }
             return identity.names.isEmpty
                 || copies.allSatisfy(\.names.isEmpty)
                 || copies.contains { $0.isSameMeeting(as: identity) }
         }
+    }
 
-        private static func title(_ event: UpcomingEvent) -> String {
+    private static func identity(of copy: Copy) -> CalendarAttendeeGroups.Event {
+        CalendarAttendeeGroups.Event(
+            externalID: copy.externalID,
+            start: copy.event.startDate,
+            end: copy.event.endDate ?? copy.event.startDate,
+            names: copy.event.attendees)
+    }
+
+    private static func sharesSlot(_ one: UpcomingEvent, _ other: UpcomingEvent) -> Bool {
+        func title(_ event: UpcomingEvent) -> String {
             event.title.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         }
+        return title(one) == title(other) && one.startDate == other.startDate && one.endDate == other.endDate
     }
 
     private static func prefers(_ candidate: UpcomingEvent, over existing: UpcomingEvent) -> Bool {
@@ -146,38 +156,76 @@ public struct CalendarAttendeeSource: Sendable {
     public func event(matching identifier: String, near date: Date) -> UpcomingEvent? {
         guard Self.hasAccess, UpcomingEvent.isValidIdentity(identifier) else { return nil }
         let store = EKEventStore()
-        if let nearby = Self.nearestOccurrences(Self.events(in: store, near: date), to: date)
-            .first(where: { $0.id == identifier }) {
+        if let nearby = Self.linkedEvent(identifier, in: Self.copies(in: store, near: date), near: date) {
             return nearby
         }
-        guard let event = store.event(withIdentifier: identifier), !event.hasRecurrenceRules else { return nil }
-        return Self.upcoming(from: event)
+        guard let event = store.event(withIdentifier: identifier), !event.hasRecurrenceRules,
+              let moved = Self.upcoming(from: event)
+        else { return nil }
+        let copies = Self.copies(in: store, near: moved.startDate)
+        return Self.linkedEvent(identifier, in: copies, near: moved.startDate) ?? moved
     }
 
     /// Timed events within 12 hours of `date` that the user has not declined,
-    /// nearest first.
-    public func events(near date: Date) -> [UpcomingEvent] {
+    /// one per meeting, nearest first. `linkedID` picks the copy already linked.
+    public func events(near date: Date, linkedID: String? = nil) -> [UpcomingEvent] {
         guard Self.hasAccess else { return [] }
-        return Self.nearestOccurrences(
-            Self.events(in: EKEventStore(), near: date).filter { !$0.isDeclinedByUser }, to: date)
+        return Self.pickerEvents(Self.copies(in: EKEventStore(), near: date), near: date, linkedID: linkedID)
     }
 
-    private static func events(in store: EKEventStore, near date: Date) -> [UpcomingEvent] {
+    private static func copies(in store: EKEventStore, near date: Date) -> [Copy] {
         let reach: TimeInterval = 12 * 3_600
         let predicate = store.predicateForEvents(
             withStart: date.addingTimeInterval(-reach), end: date.addingTimeInterval(reach), calendars: nil)
-        return store.events(matching: predicate).filter { !$0.isAllDay }.compactMap(upcoming(from:))
+        return store.events(matching: predicate).filter { !$0.isAllDay }.compactMap(copy(of:))
     }
 
-    /// One occurrence per identifier, nearest `date` first.
-    public static func nearestOccurrences(_ events: [UpcomingEvent], to date: Date) -> [UpcomingEvent] {
+    private static func copy(of event: EKEvent) -> Copy? {
+        upcoming(from: event).map { ($0, event.calendarItemExternalIdentifier) }
+    }
+
+    /// One row per meeting and per identifier, nearest `date` first. The linked
+    /// copy stands for its meeting, so the picker can mark it.
+    public static func pickerEvents(
+        _ copies: [Copy], near date: Date, linkedID: String? = nil
+    ) -> [UpcomingEvent] {
         var seen = Set<String>()
-        return events
-            .sorted {
-                (abs($0.startDate.timeIntervalSince(date)), $0.startDate, $0.id)
-                    < (abs($1.startDate.timeIntervalSince(date)), $1.startDate, $1.id)
+        return occurrences(of: copies)
+            .map { occurrence in
+                guard let linkedID, occurrence.ids.contains(linkedID) else { return occurrence.best }
+                return copies.first {
+                    $0.event.id == linkedID && $0.event.startDate == occurrence.best.startDate
+                }?.event ?? occurrence.best
             }
+            .sorted { isNearer($0, than: $1, to: date) }
             .filter { seen.insert($0.id).inserted }
+    }
+
+    /// The linked copy nearest `date` with the guests of its synced copies: a
+    /// calendar can omit them. A same-title copy without a shared invite lends
+    /// its guests only when no other meeting could claim the slot.
+    public static func linkedEvent(_ identifier: String, in copies: [Copy], near date: Date) -> UpcomingEvent? {
+        guard let linked = copies.filter({ $0.event.id == identifier })
+            .min(by: { isNearer($0.event, than: $1.event, to: date) })
+        else { return nil }
+        let own = identity(of: linked)
+        let sameInvite = copies.map(identity(of:)).filter { $0.start == own.start && $0.isSameMeeting(as: own) }
+        var guests = CalendarAttendeeGroups.distinct([own] + sameInvite)
+        if guests.isEmpty {
+            guests = CalendarAttendeeGroups.distinct(
+                copies.filter { sharesSlot($0.event, linked.event) }.map(identity(of:)))
+        }
+        guard guests.count == 1 else { return linked.event }
+        let event = linked.event
+        return UpcomingEvent(
+            id: event.id, title: event.title, startDate: event.startDate, attendees: guests[0],
+            endDate: event.endDate, platform: event.platform, recurrence: event.recurrence,
+            isDeclinedByUser: event.isDeclinedByUser)
+    }
+
+    private static func isNearer(_ one: UpcomingEvent, than other: UpcomingEvent, to date: Date) -> Bool {
+        (abs(one.startDate.timeIntervalSince(date)), one.startDate, one.id)
+            < (abs(other.startDate.timeIntervalSince(date)), other.startDate, other.id)
     }
 
     private static func upcoming(from event: EKEvent?) -> UpcomingEvent? {

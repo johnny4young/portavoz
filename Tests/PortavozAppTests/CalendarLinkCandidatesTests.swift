@@ -49,13 +49,25 @@ final class CalendarLinkCandidatesTests: XCTestCase {
 struct MeetingDetailCalendarFake {
     var link = MeetingDetailCalendarLink()
     var error: (any Error)?
+    var readError: (any Error)?
     var linkedEvents: [String?] = []
     var beforeNameSuggestions: (@MainActor () async -> Void)?
+    var beforeStoredNames: (@MainActor () async -> Void)?
+    var beforeCalendarNames: (@MainActor () async -> Void)?
 }
 
 extension MeetingDetailModelClientFake {
-    func meetingDetailCalendarLink(_ meetingID: MeetingID, near date: Date) async -> MeetingDetailCalendarLink {
-        calendar.link
+    func meetingDetailCalendarLink(
+        _ meetingID: MeetingID, near date: Date
+    ) async throws -> MeetingDetailCalendarLink {
+        if let error = calendar.readError { throw error }
+        return calendar.link
+    }
+
+    func meetingDetailSpeakerNameProposals(_ meetingID: MeetingID) async throws -> [SpeakerNameProposal] {
+        let stored = speakerNameProposalsResult
+        await calendar.beforeStoredNames?()
+        return stored
     }
 
     func linkMeetingDetailCalendarEvent(_ eventID: String?, to meetingID: MeetingID) async throws {
@@ -127,6 +139,89 @@ final class MeetingDetailCalendarLinkTests: XCTestCase {
         await model.send(.loadNameSuggestions)
 
         XCTAssertEqual(model.state.nameSuggestions.map(\.name), ["Elena"])
+    }
+
+    func testRejectingTheOldEventsGuestStillOffersTheNewOne() async {
+        for undoesFirst in [true, false] {
+            let client = MeetingDetailModelClientFake(updates: [.core(fixture.core)])
+            client.speakerNameProposalsResult = [fixture.proposal(name: "Ana", source: .calendar, state: .applied)]
+            let model = await openModel(client)
+            client.deterministicNameSuggestionsResult = [suggestion("Ana")]
+            XCTAssertEqual(model.state.automaticNames.map(\.name), ["Ana"])
+            let undo = {
+                _ = await model.send(.undoAutomaticName(self.fixture.speaker.id))
+                client.speakerNameProposalsResult = []
+            }
+            let link = {
+                client.deterministicNameSuggestionsResult = [self.suggestion("Elena")]
+                _ = await model.linkCalendarEvent(self.review)
+            }
+            if undoesFirst {
+                await undo()
+                XCTAssertTrue(model.state.nameSuggestions.isEmpty, "the undone name is not offered again")
+                client.updates = [.core(fixture.unnamedCore)]
+                await model.observe()
+                await link()
+            } else {
+                await link()
+                await undo()
+            }
+            XCTAssertEqual(model.state.nameSuggestions.map(\.name), ["Elena"], "undo first: \(undoesFirst)")
+        }
+    }
+
+    func testADismissedGuestStaysAwayAfterALinkChangeAndTheNextOneIsOffered() async {
+        let client = MeetingDetailModelClientFake(updates: [.core(fixture.unnamedCore)])
+        let model = await openModel(client)
+        await model.dismissNameSuggestion(label: "S1")
+        _ = await model.linkCalendarEvent(nil)
+        XCTAssertTrue(model.state.nameSuggestions.isEmpty, "the same guest was already rejected")
+
+        client.deterministicNameSuggestionsResult = [suggestion("Elena")]
+        _ = await model.linkCalendarEvent(review)
+        XCTAssertEqual(model.state.nameSuggestions.map(\.name), ["Elena"])
+    }
+
+    func testStoredNamesReadBeforeALinkChangeDoNotComeBackAfterIt() async {
+        let client = MeetingDetailModelClientFake(updates: [.core(fixture.unnamedCore)])
+        let model = await openModel(client)
+        client.deterministicNameSuggestionsResult = []
+        client.speakerNameProposalsResult = [fixture.proposal(name: "Carlos", source: .calendar, state: .suggested)]
+        client.calendar.beforeStoredNames = {
+            client.calendar.beforeStoredNames = nil
+            _ = await model.linkCalendarEvent(self.review)
+            client.speakerNameProposalsResult = []
+        }
+
+        await model.send(.loadVoiceSuggestions)
+
+        XCTAssertTrue(model.state.nameSuggestions.isEmpty, "the new event has nobody to offer")
+    }
+
+    func testCalendarNamesReadBeforeASecondLinkChangeAreReadAgain() async {
+        let client = MeetingDetailModelClientFake(updates: [.core(fixture.unnamedCore)])
+        let model = await openModel(client)
+        client.nameSuggestionsResult = []
+        client.calendar.beforeNameSuggestions = {
+            _ = await model.linkCalendarEvent(self.review)
+            client.calendar.beforeCalendarNames = {
+                client.calendar.beforeCalendarNames = nil
+                client.deterministicNameSuggestionsResult = []
+                _ = await model.linkCalendarEvent(nil)
+            }
+        }
+
+        await model.send(.loadNameSuggestions)
+
+        XCTAssertTrue(model.state.nameSuggestions.isEmpty, "the first event's guest does not come back")
+    }
+
+    func testAFailedLinkReadKeepsTheLinkShown() async {
+        let client = MeetingDetailModelClientFake(updates: [.core(fixture.unnamedCore)])
+        let model = await openModel(client)
+        client.calendar.readError = CancellationError()
+        await model.loadCalendarLink()
+        XCTAssertEqual(model.state.calendarLink.link.eventID, "old")
     }
 
     func testAReadThatBeganBeforeAnEditIsDropped() async {

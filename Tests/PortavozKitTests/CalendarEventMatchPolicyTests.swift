@@ -155,14 +155,62 @@ final class CalendarEventMatchPolicyTests: XCTestCase {
             UpcomingEvent(
                 id: id, title: id, startDate: base.addingTimeInterval(hours * 3_600), attendees: [guest])
         }
-        let nearest = CalendarAttendeeSource.nearestOccurrences(
-            [
-                occurrence("standup", hours: -8, guest: "Morning"),
-                occurrence("review", hours: 1, guest: "Ana"),
-                occurrence("standup", hours: 0.1, guest: "Evening"),
-            ],
-            to: base)
-        XCTAssertEqual(nearest.map(\.id), ["standup", "review"])
-        XCTAssertEqual(nearest.first?.attendees, ["Evening"])
+        let copies: [CalendarAttendeeSource.Copy] = [
+            occurrence("standup", hours: -8, guest: "Morning"),
+            occurrence("review", hours: 1, guest: "Ana"),
+            occurrence("standup", hours: 0.1, guest: "Evening"),
+        ].map { ($0, "invite-" + $0.id) }
+        XCTAssertEqual(CalendarAttendeeSource.pickerEvents(copies, near: base).map(\.id), ["standup", "review"])
+        let linked = CalendarAttendeeSource.linkedEvent("standup", in: copies, near: base)
+        XCTAssertEqual(linked?.attendees, ["Evening"], "another day's guests share the invite, not the slot")
+        XCTAssertNil(CalendarAttendeeSource.linkedEvent("gone", in: copies, near: base))
+    }
+
+    private func copy(
+        _ id: String, _ guests: [String], invite: String? = nil, title: String = "1:1",
+        platform: MeetingPlatform? = nil
+    ) -> CalendarAttendeeSource.Copy {
+        (UpcomingEvent(
+            id: id, title: title, startDate: base, attendees: guests,
+            endDate: base.addingTimeInterval(1_800), platform: platform), invite)
+    }
+
+    func testALinkedCopyWithoutGuestsTakesThoseOfItsSyncedCopies() {
+        func guests(_ copies: CalendarAttendeeSource.Copy...) -> [String]? {
+            CalendarAttendeeSource.linkedEvent("linked", in: copies, near: base)?.attendees
+        }
+        let bare = copy("linked", [], platform: .googleMeet)
+        XCTAssertEqual(guests(bare, copy("other", ["Ana"])), ["Ana"])
+        XCTAssertEqual(
+            guests(copy("linked", [], invite: "1", title: "Busy"), copy("other", ["Ana"], invite: "1")), ["Ana"])
+        XCTAssertEqual(
+            guests(copy("linked", ["Ana"], invite: "1"), copy("other", ["Ana", "Luis"], invite: "1")),
+            ["Ana", "Luis"], "a copy that omits a guest does not make a one-to-one")
+        XCTAssertEqual(guests(bare, copy("other", [])), [])
+    }
+
+    func testALinkedCopyNeverTakesTheGuestsOfAnotherMeeting() {
+        func guests(_ copies: CalendarAttendeeSource.Copy...) -> [String]? {
+            CalendarAttendeeSource.linkedEvent("linked", in: copies, near: base)?.attendees
+        }
+        XCTAssertEqual(guests(copy("linked", []), copy("other", ["Ana"], title: "Review")), [])
+        XCTAssertEqual(guests(copy("linked", ["Ana"], invite: "1"), copy("other", ["Luis"], invite: "2")), ["Ana"])
+        XCTAssertEqual(
+            guests(copy("linked", []), copy("a", ["Ana"], invite: "1"), copy("b", ["Luis"], invite: "2")), [],
+            "two meetings could claim the slot")
+        XCTAssertEqual(
+            guests(copy("a", ["Ana"], invite: "1"), copy("linked", [], invite: "2"), copy("b", ["Luis"], invite: "2")),
+            ["Luis"])
+    }
+
+    func testThePickerListsASyncedMeetingOnce() {
+        let copies = [
+            copy("guests", ["Ana"]), copy("link", [], platform: .googleMeet),
+            copy("review", ["Luis"], title: "Review"),
+        ]
+        XCTAssertEqual(CalendarAttendeeSource.pickerEvents(copies, near: base).map(\.id), ["link", "review"])
+        XCTAssertEqual(
+            CalendarAttendeeSource.pickerEvents(copies, near: base, linkedID: "guests").map(\.id),
+            ["guests", "review"], "the linked copy stands for its meeting, so its row is marked")
     }
 }

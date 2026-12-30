@@ -254,8 +254,10 @@ private extension NameSpeakersBeforeSummary {
     ) async {
         let unnamed = Self.unnamedRemote(detail.speakers)
         guard unnamed.count == 1, let speaker = unnamed.first else { return }
+        let linkedEventID: String?
         let matched: MeetingNameCandidates
         do {
+            linkedEventID = try await proposals.calendarEventID(for: detail.meeting.id)
             let candidates = candidates
             matched = try await bounded(budget.deterministic) {
                 await candidates.candidates(for: detail.meeting.id, around: detail.meeting.startedAt)
@@ -277,7 +279,7 @@ private extension NameSpeakersBeforeSummary {
             return
         }
         await apply(suggestion.name, to: speaker, source: .calendar, evidence: suggestion.name,
-                    pass: pass, report: &report)
+                    linkedEventID: linkedEventID, pass: pass, report: &report)
     }
 
     /// With automatic voice naming off, a clear match still outranks the
@@ -315,8 +317,10 @@ private extension NameSpeakersBeforeSummary {
             return
         }
         let suggester = SuggestMeetingSpeakerNames(library: library, candidates: candidates, proposer: proposer)
+        let linkedEventID: String?
         let suggestions: [MeetingNameSuggestion]
         do {
+            linkedEventID = try await proposals.calendarEventID(for: meetingID)
             suggestions = try await bounded(budget.model) {
                 try await suggester.execute(.init(
                     meetingID: meetingID,
@@ -340,7 +344,7 @@ private extension NameSpeakersBeforeSummary {
                 name: suggestion.name, source: source, evidence: evidence,
                 state: .suggested, createdAt: timestamp)
         }
-        await replaceSuggestions(stored, meetingID: meetingID, report: &report)
+        await replaceSuggestions(stored, meetingID: meetingID, linkedEventID: linkedEventID, report: &report)
     }
 
     func apply(
@@ -348,6 +352,7 @@ private extension NameSpeakersBeforeSummary {
         to speaker: Speaker,
         source: SpeakerNameSource,
         evidence: String?,
+        linkedEventID: String? = nil,
         pass: Pass,
         report: inout AutomaticSpeakerNamingReport
     ) async {
@@ -366,9 +371,9 @@ private extension NameSpeakersBeforeSummary {
         do {
             // Compare-and-swap on an unnamed label, written with its Undo: a name
             // the user set is never overwritten, and no name lands without its chip.
-            switch try await proposals.applyAutomaticSpeakerName(proposal) {
+            switch try await proposals.applyAutomaticSpeakerName(proposal, linkedEventID: linkedEventID) {
             case .applied: report.applied.append(proposal)
-            case .declined, .refused: report.skips.append(.refused(stage))
+            case .declined, .relinked, .refused: report.skips.append(.refused(stage))
             }
         } catch {
             report.skips.append(.failed(stage))
@@ -392,10 +397,12 @@ private extension NameSpeakersBeforeSummary {
     func replaceSuggestions(
         _ suggestions: [SpeakerNameProposal],
         meetingID: MeetingID,
+        linkedEventID: String? = nil,
         report: inout AutomaticSpeakerNamingReport
     ) async {
         do {
-            try await proposals.replaceSpeakerNameSuggestions(suggestions, for: meetingID)
+            try await proposals.replaceSpeakerNameSuggestions(
+                suggestions, for: meetingID, linkedEventID: linkedEventID)
             report.suggestedCount = suggestions.count
         } catch {
             report.skips.append(.failed(.record))

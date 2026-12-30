@@ -1721,13 +1721,11 @@ final class MeetingDetailModelClientFake: MeetingDetailModelClient {
         return voiceSuggestionsResult
     }
 
-    func meetingDetailDeterministicNameSuggestions(_ meetingID: MeetingID) throws -> [MeetingNameSuggestion] {
+    func meetingDetailDeterministicNameSuggestions(_ meetingID: MeetingID) async throws -> [MeetingNameSuggestion] {
         deterministicNameSuggestionReads += 1
-        return deterministicNameSuggestionsResult
-    }
-
-    func meetingDetailSpeakerNameProposals(_ meetingID: MeetingID) throws -> [SpeakerNameProposal] {
-        speakerNameProposalsResult
+        let found = deterministicNameSuggestionsResult
+        await calendar.beforeCalendarNames?()
+        return found
     }
 
     func resolveMeetingDetailAutomaticSpeakerName(

@@ -7,7 +7,10 @@ import StorageKit
 public protocol SpeakerNameProposalStore: Sendable {
     func speakerNameProposals(for meetingID: MeetingID) async throws -> [SpeakerNameProposal]
     func declinedSpeakerNames(for meetingID: MeetingID) async throws -> [String]
-    func applyAutomaticSpeakerName(_ proposal: SpeakerNameProposal) async throws -> AutomaticSpeakerNameWrite
+    func calendarEventID(for meetingID: MeetingID) async throws -> String?
+    func applyAutomaticSpeakerName(
+        _ proposal: SpeakerNameProposal, linkedEventID: String?
+    ) async throws -> AutomaticSpeakerNameWrite
     func undoAutomaticSpeakerName(
         meetingID: MeetingID,
         speakerID: SpeakerID,
@@ -16,7 +19,8 @@ public protocol SpeakerNameProposalStore: Sendable {
     ) async throws -> AutomaticSpeakerNameUndo
     func replaceSpeakerNameSuggestions(
         _ suggestions: [SpeakerNameProposal],
-        for meetingID: MeetingID
+        for meetingID: MeetingID,
+        linkedEventID: String?
     ) async throws
     func declineSpeakerNameProposal(meetingID: MeetingID, speakerID: SpeakerID, at timestamp: Date) async throws
     func removeSpeakerNameProposal(meetingID: MeetingID, speakerID: SpeakerID) async throws

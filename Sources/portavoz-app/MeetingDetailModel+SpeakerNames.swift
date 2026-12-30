@@ -84,11 +84,31 @@ extension MeetingDetailModel {
     /// Drops the chips the previous calendar link gave before asking the new one.
     func replaceCalendarNameSuggestions() async {
         mutateSpeakerNames { $0.dropCalendarSuggestions() }
+        await offerCalendarName()
+    }
+
+    /// `undone` just lost its name, which the open projection may still show.
+    private func offerCalendarName(undone: SpeakerID? = nil) async {
         guard state.readModel?.meeting.lifecycleState == .ready,
-              let found = try? await client.meetingDetailDeterministicNameSuggestions(meetingID),
-              let speakers = state.readModel?.speakers
+              let found = try? await readWithCurrentCalendarLink({
+                  try await client.meetingDetailDeterministicNameSuggestions(meetingID)
+              }),
+              var speakers = state.readModel?.speakers
         else { return }
+        if let index = speakers.firstIndex(where: { $0.id == undone }) { speakers[index].displayName = nil }
         mutateSpeakerNames { $0.merge(found, speakers: speakers) }
+    }
+
+    /// Reads again when the calendar link changed meanwhile, so what an old
+    /// link gave never shows.
+    private func readWithCurrentCalendarLink<Value: Sendable>(
+        _ read: @MainActor () async throws -> Value
+    ) async throws -> Value {
+        while true {
+            let edits = state.calendarLink.edits
+            let value = try await read()
+            if state.calendarLink.edits == edits { return value }
+        }
     }
 
     func dismissNameSuggestion(label: String) async {
@@ -133,6 +153,7 @@ extension MeetingDetailModel {
             ? L10n.text("The label is back, but the summary still shows the old name.")
             : nil)
         client.requestMeetingDetailSearchReindex()
+        if applied.source == .calendar { await offerCalendarName(undone: speakerID) }
         return .automaticNameResolved(applied.source, undone: true)
     }
 
@@ -160,7 +181,9 @@ private extension MeetingDetailModel {
         guard let detail = state.readModel else { return }
         let stored: [SpeakerNameProposal]
         do {
-            stored = try await client.meetingDetailSpeakerNameProposals(meetingID)
+            stored = try await readWithCurrentCalendarLink {
+                try await client.meetingDetailSpeakerNameProposals(meetingID)
+            }
         } catch {
             // Presentation only: the chips stay as they were until a later read succeeds.
             return

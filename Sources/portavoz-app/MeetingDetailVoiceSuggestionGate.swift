@@ -67,6 +67,9 @@ struct MeetingDetailVoiceSuggestions {
 struct MeetingDetailNameProposals {
     private(set) var stored: [SpeakerNameProposal] = []
     private var dismissed: Set<String> = []
+    /// Calendar names rejected per label. The label opens again when the
+    /// calendar link changes; the name itself stays rejected.
+    private var rejectedInvitees: [String: Set<String>] = [:]
     private var ranDeterministicPass = false
 
     mutating func receive(_ proposals: [SpeakerNameProposal]) {
@@ -83,14 +86,31 @@ struct MeetingDetailNameProposals {
 
     mutating func dismiss(_ label: String) {
         dismissed.insert(label)
+        rejectedInvitees[label] = nil
+    }
+
+    mutating func rejectInvitee(_ name: String, for label: String) {
+        guard let key = PersonAliasNormalizer.normalize(name) else { return }
+        rejectedInvitees[label, default: []].insert(key)
+    }
+
+    mutating func dismissInvitee(_ name: String, for label: String) {
+        dismissed.insert(label)
+        rejectInvitee(name, for: label)
+    }
+
+    mutating func calendarLinkChanged() {
+        dismissed.subtract(rejectedInvitees.keys)
     }
 
     mutating func remove(speakerID: SpeakerID) {
         stored.removeAll { $0.speakerID == speakerID }
     }
 
-    func isDismissed(_ label: String) -> Bool {
-        dismissed.contains(label)
+    func isDismissed(_ suggestion: MeetingNameSuggestion) -> Bool {
+        dismissed.contains(suggestion.label)
+            || PersonAliasNormalizer.normalize(suggestion.name)
+                .map { rejectedInvitees[suggestion.label]?.contains($0) == true } == true
     }
 
     /// True once per open meeting, when unnamed voices have no stored proposal:

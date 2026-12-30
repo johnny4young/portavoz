@@ -25512,10 +25512,10 @@ Turbo/Compact than as a silent default replacement.
 
 **Decision:**
 1. Meeting Detail can link a meeting to a nearby event, change the link or remove it. The link stays local to the Mac, as in D683.
-2. A linked event answers alone for every naming path, including the D694 pass before the summary. Without a link, or once the event is gone, the events around the start answer as before. If the link cannot be read, the calendar names nobody.
+2. A linked event answers alone for every naming path, including the D694 pass before the summary. Without a link, or once the event is gone, the events around the start answer as before. If the link cannot be read, the calendar names nobody. A linked copy takes the guests of the same invite in other calendars, or of a same-title copy in its slot when only one meeting could own it. A pass that read the old link writes no calendar name after a change.
 3. Occurrences of a series share an identifier, so the link resolves to the one nearest the recording start, within 12 hours. A series with none there counts as gone.
-4. Linking renames nobody. It replaces the pending calendar suggestions, and a name applied automatically before keeps its own Undo.
-5. The storage call that changes the link clears the brief sources it affects. A trigger would also fire when a recording starts, and clear the brief of the event being recorded.
+4. Linking renames nobody. It replaces the pending calendar suggestions, and a name applied automatically before keeps its own Undo. A calendar name the person rejected stays rejected, but its speaker can be offered the new event's guest.
+5. The storage call that changes the link clears the brief sources of the old and new events. A meeting that another event's brief uses stays its source. A trigger would also fire when a recording starts, and clear the brief of the event being recorded.
 6. Saved people and remembered voices are not added to the naming prompt. A proposed name must already appear in the transcript or among the invitees (D107), so the prompt would carry other people's names and gain nothing. They stay in the name sheet (D699).
 
 **Rationale:** The person knows which event a call was. The link replaces a guess by time, and every name it produces can still be refused or undone.

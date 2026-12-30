@@ -40,11 +40,12 @@ struct MeetingDetailCalendarLinkState: Equatable {
 }
 
 extension MeetingDetailModel {
-    /// Never asks for calendar access.
+    /// Never asks for calendar access. A read that fails or is cancelled keeps
+    /// the link already shown.
     func loadCalendarLink() async {
         guard let startedAt = state.readModel?.meeting.startedAt else { return }
         let edits = state.calendarLink.edits
-        let link = await client.meetingDetailCalendarLink(meetingID, near: startedAt)
+        guard let link = try? await client.meetingDetailCalendarLink(meetingID, near: startedAt) else { return }
         mutateCalendarLink { $0.receive(link, readAt: edits) }
     }
 
@@ -52,7 +53,8 @@ extension MeetingDetailModel {
     func loadNearbyCalendarEvents() async {
         guard let startedAt = state.readModel?.meeting.startedAt else { return }
         mutateCalendarLink { $0.beginNearbyEvents() }
-        let events = await client.meetingDetailCalendarEvents(near: startedAt)
+        let events = await client.meetingDetailCalendarEvents(
+            near: startedAt, linkedID: state.calendarLink.link.eventID)
         mutateCalendarLink { $0.receiveNearbyEvents(events) }
     }
 
@@ -72,6 +74,7 @@ extension MeetingDetailModel {
             return .operationFailed(message)
         }
         mutateCalendarLink { $0.linked(to: event) }
+        mutateSpeakerNames { $0.proposals.calendarLinkChanged() }
         recordLastActionError(nil)
         await replaceCalendarNameSuggestions()
         return nil

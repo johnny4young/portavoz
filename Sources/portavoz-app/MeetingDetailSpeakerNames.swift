@@ -29,7 +29,7 @@ struct MeetingDetailSpeakerNames {
     mutating func merge(_ incoming: [MeetingNameSuggestion], speakers: [Speaker]) {
         let unnamed = Set(speakers.filter { !$0.isMe && $0.displayName == nil }.map(\.label))
         for suggestion in incoming where unnamed.contains(suggestion.label)
-            && !proposals.isDismissed(suggestion.label)
+            && !proposals.isDismissed(suggestion)
             && !suggestions.contains(where: { $0.label == suggestion.label }) {
             suggestions.append(suggestion)
         }
@@ -38,9 +38,7 @@ struct MeetingDetailSpeakerNames {
 
     /// Transcript-backed chips do not depend on the calendar and stay.
     mutating func dropCalendarSuggestions() {
-        suggestions.removeAll {
-            if case .calendarCandidate = $0.evidence { true } else { false }
-        }
+        suggestions.removeAll(where: \.isFromCalendar)
     }
 
     /// Voice evidence outranks a text proposal for the same speaker: the
@@ -56,19 +54,30 @@ struct MeetingDetailSpeakerNames {
     /// Returns the stored row behind the chip, which must be declined too:
     /// the live speaker's row for that name, never a re-diarized one's.
     mutating func dismissSuggestion(label: String, speakers: [Speaker]) -> SpeakerNameProposal? {
-        let name = suggestions.first { $0.label == label }?.name
+        let suggestion = suggestions.first { $0.label == label }
         suggestions.removeAll { $0.label == label }
-        proposals.dismiss(label)
-        guard let name, let speaker = speakers.first(where: { $0.label == label && !$0.isMe }) else { return nil }
+        if let suggestion, suggestion.isFromCalendar {
+            proposals.dismissInvitee(suggestion.name, for: label)
+        } else {
+            proposals.dismiss(label)
+        }
+        guard let name = suggestion?.name,
+              let speaker = speakers.first(where: { $0.label == label && !$0.isMe })
+        else { return nil }
         return proposals.stored(for: speaker.id, name: name)
     }
 
-    /// Retires the Undo; an undone name is not offered again while the meeting is open.
+    /// Retires the Undo; an undone name is not offered again while the meeting is
+    /// open. After a calendar name the label stays open for another event's guest.
     mutating func resolve(_ applied: SpeakerNameProposal, undone: Bool) {
         automatic.removeAll { $0.speakerID == applied.speakerID }
         guard undone else { return }
         voice.dismiss(applied.speakerLabel)
-        proposals.dismiss(applied.speakerLabel)
+        if applied.source == .calendar {
+            proposals.rejectInvitee(applied.name, for: applied.speakerLabel)
+        } else {
+            proposals.dismiss(applied.speakerLabel)
+        }
     }
 
     /// Clears pending chips and stored proposal tracking after an explicit rename.
@@ -105,5 +114,11 @@ struct MeetingDetailSpeakerNames {
             if action == .keep { return L10n.text("Could not keep this name.") }
             return L10n.text("Could not undo this name.")
         }
+    }
+}
+
+private extension MeetingNameSuggestion {
+    var isFromCalendar: Bool {
+        if case .calendarCandidate = evidence { true } else { false }
     }
 }
