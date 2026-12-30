@@ -44,6 +44,18 @@ final class DatabaseBackupsModelTests: XCTestCase {
         XCTAssertFalse(model.removalFailed)
     }
 
+    func testAnExpiredBackupThatStaysIsShownAndNotRetriedOnEveryRefresh() async {
+        let store = StubBackupStore(listings: [[backup], [backup]], expirySucceeds: false)
+        let model = DatabaseBackupsModel(store: store)
+
+        await model.refresh()
+        await model.refresh()
+
+        XCTAssertTrue(model.removalFailed)
+        let attempts = await store.expiryAttempts
+        XCTAssertEqual(attempts, 1)
+    }
+
     func testPurgesSayWhenABackupCouldNotBeRemoved() async throws {
         let root = FileManager.default.temporaryDirectory
             .appendingPathComponent("portavoz-db-backups-\(UUID().uuidString)", isDirectory: true)
@@ -57,8 +69,9 @@ final class DatabaseBackupsModelTests: XCTestCase {
         let services = try AppServices(
             arguments: ["-use-temp-store"],
             environment: ["PORTAVOZ_UI_TEST_DATABASE_PATH": databaseURL.path])
+        let stamp = MeetingStore.preMigrationBackupStampFormatter().string(from: Date())
         try Data("backup".utf8).write(
-            to: folder.appendingPathComponent("portavoz-v0074-2026-12-24T000000-AAAAAAAA.sqlite"))
+            to: folder.appendingPathComponent("portavoz-v0074-\(stamp)-AAAAAAAA.sqlite"))
         try FileManager.default.setAttributes([.posixPermissions: 0o500], ofItemAtPath: folder.path)
         let manual = Meeting(title: "Manual", startedAt: Date())
         let expired = Meeting(title: "Expired", startedAt: Date())
@@ -92,16 +105,20 @@ final class DatabaseBackupsModelTests: XCTestCase {
 private actor StubBackupStore: PreMigrationBackupStore {
     private var listings: [[PreMigrationBackup]?]
     private let deletionSucceeds: Bool
+    private let expirySucceeds: Bool
+    private(set) var expiryAttempts = 0
     private var firstListing: (started: XCTestExpectation, gate: AsyncStream<Void>)?
 
     /// A `nil` listing is a folder that cannot be read.
     init(
         listings: [[PreMigrationBackup]?],
         deletionSucceeds: Bool = true,
+        expirySucceeds: Bool = true,
         firstListing: (started: XCTestExpectation, gate: AsyncStream<Void>)? = nil
     ) {
         self.listings = listings
         self.deletionSucceeds = deletionSucceeds
+        self.expirySucceeds = expirySucceeds
         self.firstListing = firstListing
     }
 
@@ -117,4 +134,9 @@ private actor StubBackupStore: PreMigrationBackupStore {
     }
 
     func deletePreMigrationBackups() async -> Bool { deletionSucceeds }
+
+    func deleteExpiredPreMigrationBackups() async -> Bool {
+        expiryAttempts += 1
+        return expirySucceeds
+    }
 }

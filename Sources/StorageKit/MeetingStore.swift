@@ -360,7 +360,7 @@ public final class MeetingStore: Sendable {
             Self.restrictDatabaseFilePermissions(at: databaseURL)
             if backupBeforeMigration {
                 Self.prunePreMigrationBackups(
-                    for: databaseURL, keeping: maxPreMigrationBackups, created: createdBackup)
+                    for: databaseURL, of: pool, keeping: maxPreMigrationBackups, created: createdBackup)
             }
         }
     }

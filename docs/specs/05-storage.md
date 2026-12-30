@@ -211,7 +211,16 @@ open, `MeetingStore` writes a quick-checked online copy to
 open in that mode, it removes copies older than 14 days, even the last one, and
 then the oldest beyond `maxPreMigrationBackups` (5). The copy created by the
 same open is exempt, and a failed migration or a `.readOnly` open removes
-nothing. A copy dated in the future is re-dated to now so that it still expires.
+nothing. `deleteExpiredPreMigrationBackups()` applies the age rule again when the
+app becomes active and when Settings lists the copies; after a failure the app
+does not repeat it until the next launch or a user deletion. Age comes from the
+UTC stamp in the name. A copy stamped in the future uses its modification date
+instead, which is reset to now so that it still expires.
+
+Every automatic or purge deletion first runs `quick_check` on the live database,
+and removes nothing when it fails. The check runs only when a file is about to be
+deleted and reads the whole database: 0.85 s for 345 MB and 3.3 s for 1.4 GB on
+an Apple silicon Mac. The confirmed deletion in Settings skips it.
 
 A copy is one `.sqlite` file plus any `-wal`/`-shm`/`-journal` sidecar. A hidden
 `.partial` stage, or sidecars without their file, count as an interrupted copy:
@@ -219,9 +228,9 @@ they are listed and deleted like any other, and expire after 24 hours because
 another process may still be writing them. Links, folders and any other file name
 are ignored.
 
-`preMigrationBackups()` lists the copies and throws when the folder or a copy cannot be
-read. `deletePreMigrationBackups()` returns whether listing the folder again finds
-none. Text erased by other means than a meeting purge, such as cleared search
+`preMigrationBackups()` lists the copies and throws when the folder cannot be read;
+a copy that cannot be inspected is listed without a size. `deletePreMigrationBackups()`
+removes what it can and returns whether listing the folder again finds none. Text erased by other means than a meeting purge, such as cleared search
 history, stays in the copies until they expire.
 
 ### Schema (`v1`–`v74` migrations registered in `Sources/StorageKit/Schema.swift`)

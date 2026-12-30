@@ -83,8 +83,8 @@ final class PreMigrationBackupTests: XCTestCase {
         let created = try file(name(id: "AAAAAAAA"), age: 60 * day)
         try file(name(id: "BBBBBBBB"), age: 0)
 
-        MeetingStore.prunePreMigrationBackups(
-            for: databaseURL, keeping: 1, created: folder.appendingPathComponent(created))
+        try MeetingStore.prunePreMigrationBackups(
+            for: databaseURL, of: DatabaseQueue(), keeping: 1, created: folder.appendingPathComponent(created))
 
         XCTAssertEqual(try names(), [created])
     }
@@ -92,12 +92,62 @@ final class PreMigrationBackupTests: XCTestCase {
     func testABackupDatedInTheFutureStartsItsAgeOver() throws {
         let future = try file(name(id: "AAAAAAAA"), age: -3_650 * day)
 
-        MeetingStore.prunePreMigrationBackups(for: databaseURL, keeping: 5, created: nil)
+        try prune()
         XCTAssertEqual(try names(), [future])
 
-        MeetingStore.prunePreMigrationBackups(
-            for: databaseURL, keeping: 5, created: nil, now: Date().addingTimeInterval(15 * day))
+        try prune(now: Date().addingTimeInterval(15 * day))
         XCTAssertEqual(try names(), [])
+    }
+
+    func testALaunchWithTheClockSetBackDoesNotAgeTheBackups() throws {
+        let backups = try [file(name(id: "AAAAAAAA"), age: 3_600), file(name(id: "BBBBBBBB"), age: 5 * day)]
+
+        try prune(now: Date().addingTimeInterval(-60 * day))
+        try prune()
+        XCTAssertEqual(try names(), Set(backups))
+
+        try prune(now: Date().addingTimeInterval(10 * day))
+        XCTAssertEqual(try names(), [backups[0]])
+    }
+
+    func testADamagedDatabaseKeepsItsBackupsUntilTheUserDeletesThem() async throws {
+        let trashed = [Meeting(title: "One", startedAt: Date()), Meeting(title: "Two", startedAt: Date())]
+        do {
+            let store = try MeetingStore(databaseURL: databaseURL)
+            for meeting in trashed {
+                try await store.save(meeting)
+                try await store.delete(meeting.id)
+            }
+            try damageAPageNoLaunchReads(in: store)
+        }
+        let backups = Set(try [file(name(id: "AAAAAAAA"), age: 20 * day), file(name(id: "BBBBBBBB"), age: 0)])
+
+        let store = try MeetingStore(databaseURL: databaseURL)
+        XCTAssertEqual(try names(), backups)
+        let expired = await store.deleteExpiredPreMigrationBackups()
+        XCTAssertFalse(expired)
+
+        let result = try await PurgeMeeting(store: store, audioFiles: NoAudioFiles())(
+            PurgeMeetingRequest(meetingID: trashed[0].id))
+        XCTAssertFalse(result.backupRemovalSucceeded)
+        let left = try await store.meetings(includeDeleted: true)
+        XCTAssertEqual(left.map(\.id), [trashed[1].id])
+        XCTAssertEqual(try names(), backups)
+
+        let confirmed = await store.deletePreMigrationBackups()
+        XCTAssertTrue(confirmed)
+        XCTAssertEqual(try names(), [])
+    }
+
+    func testAnAppThatStaysOpenAlsoRemovesExpiredBackups() async throws {
+        let store = try MeetingStore(databaseURL: databaseURL)
+        try file(name(id: "AAAAAAAA"), age: 15 * day)
+        let recent = try file(name(id: "BBBBBBBB"), age: 13 * day)
+
+        let removed = await store.deleteExpiredPreMigrationBackups()
+
+        XCTAssertTrue(removed)
+        XCTAssertEqual(try names(), [recent])
     }
 
     func testAnInterruptedCopyIsRemovedOnceNoProcessCanBeWritingIt() throws {
@@ -107,7 +157,7 @@ final class PreMigrationBackupTests: XCTestCase {
         try file("." + name(id: "BBBBBBBB") + ".partial-shm", age: 2 * day)
         let active = try file("." + name(id: "CCCCCCCC") + ".partial", age: 60)
 
-        MeetingStore.prunePreMigrationBackups(for: databaseURL, keeping: 1, created: nil)
+        try prune()
 
         XCTAssertEqual(try names(), [active])
     }
@@ -156,17 +206,26 @@ final class PreMigrationBackupTests: XCTestCase {
         XCTAssertEqual(try names(), [])
     }
 
-    func testABackupThatCannotBeInspectedIsNotSkipped() async throws {
+    func testOneStubbornBackupDoesNotKeepTheOthers() async throws {
         let store = try MeetingStore(databaseURL: databaseURL)
-        let backup = folder.appendingPathComponent(try file(name(id: "AAAAAAAA"), age: 0))
+        try file(name(id: "AAAAAAAA"), age: 0)
+        let unreadable = try file(name(id: "BBBBBBBB"), age: 0)
         // The folder still lists this file; only reading its attributes fails.
         let chmod = try Process.run(
-            URL(fileURLWithPath: "/bin/chmod"), arguments: ["+a", "everyone deny readattr", backup.path])
+            URL(fileURLWithPath: "/bin/chmod"),
+            arguments: ["+a", "everyone deny readattr", folder.appendingPathComponent(unreadable).path])
         chmod.waitUntilExit()
         XCTAssertEqual(chmod.terminationStatus, 0)
+        let locked = folder.appendingPathComponent(try file(name(id: "CCCCCCCC"), age: 0))
+        try FileManager.default.setAttributes([.immutable: true], ofItemAtPath: locked.path)
+        defer { try? FileManager.default.setAttributes([.immutable: false], ofItemAtPath: locked.path) }
+        let listed = try await store.preMigrationBackups()
+        XCTAssertEqual(Set(listed.map(\.id)), try names())
 
-        await assertBackupsCannotBeChecked(in: store, "backup without readable attributes")
-        XCTAssertEqual(try names(), [backup.lastPathComponent])
+        let removed = await store.deletePreMigrationBackups()
+
+        XCTAssertFalse(removed)
+        XCTAssertEqual(try names(), [locked.lastPathComponent])
     }
 
     func testAFolderMovedElsewhereBehindALinkIsStillUsedAndCleared() async throws {
@@ -198,17 +257,42 @@ final class PreMigrationBackupTests: XCTestCase {
         } catch {}
     }
 
+    private let stamp = "2026-12-01T120000"
+
     private func name(id: String) -> String {
-        "portavoz-v0074-2026-12-01T120000-\(id).sqlite"
+        "portavoz-v0074-\(stamp)-\(id).sqlite"
     }
 
+    /// Dates the file, and the time stamp in its name, `age` seconds ago.
     @discardableResult
     private func file(_ name: String, age: TimeInterval, contents: String = "backup") throws -> String {
+        let date = Date().addingTimeInterval(-age)
+        let name = name.replacingOccurrences(
+            of: stamp, with: MeetingStore.preMigrationBackupStampFormatter().string(from: date))
         let url = folder.appendingPathComponent(name)
         try Data(contents.utf8).write(to: url)
-        try FileManager.default.setAttributes(
-            [.modificationDate: Date().addingTimeInterval(-age)], ofItemAtPath: url.path)
+        try FileManager.default.setAttributes([.modificationDate: date], ofItemAtPath: url.path)
         return name
+    }
+
+    private func prune(now: Date = Date()) throws {
+        try MeetingStore.prunePreMigrationBackups(for: databaseURL, of: DatabaseQueue(), now: now)
+    }
+
+    /// Damages a table that neither a launch nor a purge touches, then closes the store.
+    private func damageAPageNoLaunchReads(in store: MeetingStore) throws {
+        let offset = try store.database.writeWithoutTransaction { db -> Int in
+            _ = try db.checkpoint(.truncate)
+            let page = try Int.fetchOne(
+                db, sql: "SELECT rootpage FROM sqlite_master WHERE type = 'table' AND name = 'searchQueryHistory'")
+            let size = try Int.fetchOne(db, sql: "PRAGMA page_size")
+            return try (XCTUnwrap(page) - 1) * XCTUnwrap(size)
+        }
+        try store.database.close()
+        let file = try FileHandle(forWritingTo: databaseURL)
+        try file.seek(toOffset: UInt64(offset))
+        try file.write(contentsOf: Data(repeating: 0xFF, count: 512))
+        try file.close()
     }
 
     private func names() throws -> Set<String> {

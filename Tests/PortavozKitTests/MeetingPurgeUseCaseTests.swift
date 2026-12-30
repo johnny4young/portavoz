@@ -44,7 +44,8 @@ final class MeetingPurgeUseCaseTests: XCTestCase {
         let untouched = try await expire([locked, broken])
         XCTAssertTrue(untouched.succeeded)
         XCTAssertEqual(untouched.removals, 0)
-        let remaining = try await expire([purged, locked, broken])
+        let another = MeetingPurgeCandidate(meetingID: MeetingID(), audioDirectory: nil, deletedAt: now)
+        let remaining = try await expire([purged, locked, broken, another])
         XCTAssertFalse(remaining.succeeded)
         XCTAssertEqual(remaining.removals, 1)
     }
@@ -169,7 +170,7 @@ private actor MeetingPurgeStoreSpy: MeetingPurgeStore {
         candidates
     }
 
-    func deletePreMigrationBackups() async -> Bool {
+    func deletePreMigrationBackupsIfDatabaseIsSound() async -> Bool {
         await trace?.record(.backups)
         return !backupsRemain
     }

@@ -18,32 +18,40 @@ extension MeetingStore {
         }.value
     }
 
-    /// Returns whether no copy is left, checked by listing the folder again.
+    /// Deletes every copy, as the user confirmed. Returns whether none is left.
     public func deletePreMigrationBackups() async -> Bool {
+        await deletePreMigrationBackups(requiringSoundDatabase: false)
+    }
+
+    /// Keeps every copy when this database is damaged: one of them may be the only good version.
+    public func deletePreMigrationBackupsIfDatabaseIsSound() async -> Bool {
+        await deletePreMigrationBackups(requiringSoundDatabase: true)
+    }
+
+    /// The launch rule for an app that stays open. Returns whether no expired copy is left.
+    public func deleteExpiredPreMigrationBackups() async -> Bool {
         guard let databaseURL = onDiskURL else { return true }
-        return await Task.detached(priority: .utility) {
-            do {
-                try Self.managedPreMigrationBackups(for: databaseURL).forEach(Self.remove)
-                return try Self.managedPreMigrationBackups(for: databaseURL).isEmpty
-            } catch {
-                return false
-            }
+        return await Task.detached(priority: .utility) { [database] in
+            Self.prunePreMigrationBackups(for: databaseURL, of: database)
         }.value
     }
 
     /// Runs only after the library opened with its migrations applied. `created` is
     /// this launch's own copy, which no clock or limit may remove.
+    @discardableResult
     static func prunePreMigrationBackups(
         for databaseURL: URL,
-        keeping limit: Int,
-        created: URL?,
+        of database: any DatabaseReader,
+        keeping limit: Int = .max,
+        created: URL? = nil,
         now: Date = Date()
-    ) {
-        guard var backups = try? managedPreMigrationBackups(for: databaseURL) else { return }
+    ) -> Bool {
+        guard var backups = try? managedPreMigrationBackups(for: databaseURL, now: now) else { return false }
         backups.removeAll { $0.name == created?.lastPathComponent }
         var kept = created == nil ? 0 : 1
+        var stale: [ManagedBackup] = []
         for backup in backups {
-            // Dated by a clock that has since moved back: start its age over, or it never expires.
+            // Named by a clock that ran ahead: count its age from now, or it never expires.
             if backup.date > now {
                 for file in backup.files {
                     try? FileManager.default.setAttributes([.modificationDate: now], ofItemAtPath: file.path)
@@ -51,11 +59,17 @@ extension MeetingStore {
             }
             let maxAge = backup.isComplete ? preMigrationBackupMaxAge : incompletePreMigrationBackupMaxAge
             if now.timeIntervalSince(backup.date) > maxAge || (backup.isComplete && kept >= max(1, limit)) {
-                remove(backup)
+                stale.append(backup)
             } else if backup.isComplete {
                 kept += 1
             }
         }
+        return remove(stale, ifSound: database)
+    }
+
+    /// Reads the whole file, about 2.5 seconds per gigabyte on an Apple silicon Mac.
+    static func isSound(_ db: Database) throws -> Bool {
+        try String.fetchOne(db, sql: "PRAGMA quick_check(1)")?.lowercased() == "ok"
     }
 }
 
@@ -74,9 +88,22 @@ private extension MeetingStore {
         (database as? DatabasePool).map { URL(fileURLWithPath: $0.path) }
     }
 
+    func deletePreMigrationBackups(requiringSoundDatabase: Bool) async -> Bool {
+        guard let databaseURL = onDiskURL else { return true }
+        return await Task.detached(priority: .utility) { [database] in
+            do {
+                let backups = try Self.managedPreMigrationBackups(for: databaseURL)
+                guard Self.remove(backups, ifSound: requiringSoundDatabase ? database : nil) else { return false }
+                return try Self.managedPreMigrationBackups(for: databaseURL).isEmpty
+            } catch {
+                return false
+            }
+        }.value
+    }
+
     /// Matches only the exact names `createPreMigrationBackup` writes, so nothing
     /// else a person keeps in the folder is ever listed or removed.
-    static func managedPreMigrationBackups(for databaseURL: URL) throws -> [ManagedBackup] {
+    static func managedPreMigrationBackups(for databaseURL: URL, now: Date = Date()) throws -> [ManagedBackup] {
         let directory = preMigrationBackupDirectory(for: databaseURL)
         let names: [String]
         do {
@@ -87,18 +114,27 @@ private extension MeetingStore {
             return []
         }
         let pattern =
-            /(\.?)portavoz-v\d{4,}-\d{4}-\d\d-\d\dT[\d\-]+Z?-[\dA-Fa-f]{8}\.sqlite(\.partial)?(-wal|-shm|-journal)?/
+            /(\.?)portavoz-v\d{4,}-(\d{4}-\d\d-\d\dT\d{6})-[\dA-Fa-f]{8}\.sqlite(\.partial)?(-wal|-shm|-journal)?/
+        let formatter = preMigrationBackupStampFormatter()
         var filesByBackup: [String: [(url: URL, date: Date, byteCount: Int64)]] = [:]
         for name in names {
             guard let match = name.wholeMatch(of: pattern),
-                  match.1.isEmpty == (match.2 == nil) else { continue }
+                  match.1.isEmpty == (match.3 == nil),
+                  let stamp = formatter.date(from: String(match.2)) else { continue }
             let url = directory.appendingPathComponent(name)
-            // A link or a folder is never ours.
-            guard let attributes = try entryAttributes(at: url),
-                  attributes[.type] as? FileAttributeType == .typeRegular else { continue }
-            filesByBackup[String(name.dropLast(match.3?.count ?? 0)), default: []].append((
+            let attributes: [FileAttributeKey: Any]
+            do {
+                guard let found = try entryAttributes(at: url) else { continue }
+                attributes = found
+            } catch {
+                attributes = [:]
+            }
+            // A link or a folder is never ours. A file that cannot be inspected may be.
+            guard attributes.isEmpty || attributes[.type] as? FileAttributeType == .typeRegular else { continue }
+            // The name keeps the creation date whatever later clocks do to the file.
+            filesByBackup[String(name.dropLast(match.4?.count ?? 0)), default: []].append((
                 url,
-                attributes[.modificationDate] as? Date ?? Date(),
+                stamp <= now ? stamp : attributes[.modificationDate] as? Date ?? stamp,
                 (attributes[.size] as? NSNumber)?.int64Value ?? 0))
         }
         return filesByBackup.map { name, files in
@@ -106,7 +142,7 @@ private extension MeetingStore {
             return ManagedBackup(
                 name: name,
                 isComplete: main != nil && !name.hasPrefix("."),
-                date: main?.date ?? files.map(\.date).max() ?? Date(),
+                date: main?.date ?? files.map(\.date).max() ?? now,
                 byteCount: files.reduce(0) { $0 + $1.byteCount },
                 files: files.map(\.url))
         }.sorted { ($0.date, $0.name) > ($1.date, $1.name) }
@@ -121,8 +157,13 @@ private extension MeetingStore {
         }
     }
 
-    /// `unlink` rather than `removeItem`, which would empty a folder put in the file's place.
-    static func remove(_ backup: ManagedBackup) {
-        for file in backup.files { unlink(file.path) }
+    /// Removes what it can and returns whether all of it went. With a `database`, checks
+    /// first that it is sound, and only when there is something to remove.
+    static func remove(_ backups: [ManagedBackup], ifSound database: (any DatabaseReader)?) -> Bool {
+        guard !backups.isEmpty else { return true }
+        if let database, (try? database.read(isSound)) != true { return false }
+        // `unlink` rather than `removeItem`, which would empty a folder put in the file's place.
+        let failures = backups.flatMap(\.files).filter { unlink($0.path) != 0 && errno != ENOENT }
+        return failures.isEmpty
     }
 }

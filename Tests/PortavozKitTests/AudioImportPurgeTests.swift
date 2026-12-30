@@ -153,7 +153,7 @@ private struct RenewedTrashStore: MeetingPurgeStore {
     let store: MeetingStore
     let meetingID: MeetingID
     func purge(_ id: MeetingID) async throws { try await store.purge(id) }
-    func deletePreMigrationBackups() async -> Bool { await store.deletePreMigrationBackups() }
+    func deletePreMigrationBackupsIfDatabaseIsSound() async -> Bool { true }
     func meetingPurgeCandidate(_ id: MeetingID) async throws -> MeetingPurgeCandidate? {
         try await store.meetingPurgeCandidate(id)
     }

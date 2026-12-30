@@ -189,9 +189,7 @@ extension MeetingStore {
             attributes: [.posixPermissions: 0o700])
         try manager.setAttributes([.posixPermissions: 0o700], ofItemAtPath: backupRoot.path)
 
-        let formatter = ISO8601DateFormatter()
-        formatter.formatOptions = [.withFullDate, .withTime, .withDashSeparatorInDate]
-        let stamp = formatter.string(from: timestamp).replacingOccurrences(of: ":", with: "-")
+        let stamp = preMigrationBackupStampFormatter().string(from: timestamp)
         let paddedVersion = String(format: "%04d", max(0, appliedCount))
         let name = "portavoz-v\(paddedVersion)-\(stamp)-\(UUID().uuidString.prefix(8)).sqlite"
         let stageURL = backupRoot.appendingPathComponent(".\(name).partial")
@@ -214,10 +212,7 @@ extension MeetingStore {
         let destination = try DatabaseQueue(path: stageURL.path)
         do {
             try source.backup(to: destination, pagesPerStep: 256)
-            let check = try destination.read { db in
-                try String.fetchOne(db, sql: "PRAGMA quick_check(1)")
-            }
-            guard check?.lowercased() == "ok" else {
+            guard try destination.read(isSound) else {
                 throw MeetingStoreRecoveryCopyError.integrityCheckFailed
             }
             try source.close()
@@ -231,6 +226,13 @@ extension MeetingStore {
         try manager.moveItem(at: stageURL, to: finalURL)
         try manager.setAttributes([.posixPermissions: 0o600], ofItemAtPath: finalURL.path)
         return finalURL
+    }
+
+    /// UTC, such as `2026-12-30T003308`.
+    static func preMigrationBackupStampFormatter() -> ISO8601DateFormatter {
+        let formatter = ISO8601DateFormatter()
+        formatter.formatOptions = [.withFullDate, .withTime, .withDashSeparatorInDate]
+        return formatter
     }
 
     /// SQLite keeps `-wal` and `-shm` after the last close on Apple platforms.

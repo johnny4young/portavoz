@@ -28,8 +28,8 @@ public protocol MeetingPurgeStore: Sendable {
     func purge(_ id: MeetingID) async throws
     func meetingPurgeCandidates() async throws -> [MeetingPurgeCandidate]
     func meetingPurgeCandidate(_ id: MeetingID) async throws -> MeetingPurgeCandidate?
-    /// Returns whether no copy is left.
-    func deletePreMigrationBackups() async -> Bool
+    /// Returns whether no copy is left; a damaged database keeps them all.
+    func deletePreMigrationBackupsIfDatabaseIsSound() async -> Bool
 }
 
 extension MeetingStore: MeetingPurgeStore {
@@ -100,13 +100,19 @@ public struct PurgeMeeting: ApplicationUseCase {
     }
 
     public func execute(_ request: PurgeMeetingRequest) async throws -> PurgeMeetingResult {
-        if let acquisition {
-            return try await acquisition.withAcquisitionAccess { try await purge(request) }
-        }
-        return try await purge(request)
+        try await execute(request, deletingBackups: true)
     }
 
-    private func purge(_ request: PurgeMeetingRequest) async throws -> PurgeMeetingResult {
+    func execute(_ request: PurgeMeetingRequest, deletingBackups: Bool) async throws -> PurgeMeetingResult {
+        if let acquisition {
+            return try await acquisition.withAcquisitionAccess {
+                try await purge(request, deletingBackups: deletingBackups)
+            }
+        }
+        return try await purge(request, deletingBackups: deletingBackups)
+    }
+
+    private func purge(_ request: PurgeMeetingRequest, deletingBackups: Bool) async throws -> PurgeMeetingResult {
         guard let candidate = try await store.meetingPurgeCandidate(request.meetingID),
               request.deletedBefore.map({ candidate.deletedAt < $0 }) ?? true else {
             return PurgeMeetingResult(audioRemovalSucceeded: true, backupRemovalSucceeded: true)
@@ -122,7 +128,8 @@ public struct PurgeMeeting: ApplicationUseCase {
         try await store.purge(request.meetingID)
         return PurgeMeetingResult(
             audioRemovalSucceeded: true,
-            backupRemovalSucceeded: await store.deletePreMigrationBackups())
+            backupRemovalSucceeded: deletingBackups
+                ? await store.deletePreMigrationBackupsIfDatabaseIsSound() : false)
     }
 }
 
@@ -145,7 +152,9 @@ public struct PurgeExpiredTrash: ApplicationUseCase {
         var backupRemovalSucceeded = true
         for candidate in expired {
             let request = PurgeMeetingRequest(meetingID: candidate.meetingID, deletedBefore: cutoff)
-            if let result = try? await purgeMeeting.execute(request), !result.backupRemovalSucceeded {
+            // After one refusal, the rest would only repeat the same whole-file check.
+            if let result = try? await purgeMeeting.execute(request, deletingBackups: backupRemovalSucceeded),
+               !result.backupRemovalSucceeded {
                 backupRemovalSucceeded = false
             }
         }

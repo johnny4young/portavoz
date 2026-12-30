@@ -18,11 +18,12 @@ extension AppServices {
             forName: NSApplication.didBecomeActiveNotification,
             object: nil,
             queue: .main
-        ) { [weak monitor, weak store] _ in
+        ) { [weak self, weak monitor, weak store] _ in
             guard let monitor else { return }
             Task(priority: .utility) {
                 _ = await monitor.refreshIfExternalChangeDetected()
                 _ = await store?.retryPendingErasureWALCheckpointIfNeeded()
+                await self?.databaseBackups.refresh()
             }
         }
         externalDatabaseForegroundObserver = ExternalDatabaseObserverToken(observer: observer)

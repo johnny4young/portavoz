@@ -1310,18 +1310,18 @@ final class SettingsUITests: PortavozUITestCase {
         let backupDir = storageDir.appendingPathComponent("pre-migration", isDirectory: true)
         try FileManager.default.createDirectory(at: backupDir, withIntermediateDirectories: true)
 
-        let recentBackup = backupDir.appendingPathComponent(
-            "portavoz-v0074-2026-12-23T12-00-00Z-11111111.sqlite")
-        let expiredBackup = backupDir.appendingPathComponent(
-            "portavoz-v0070-2026-12-01T12-00-00Z-22222222.sqlite")
-        try Data(repeating: 0x2A, count: 65_536).write(to: recentBackup)
-        try Data(repeating: 0x2B, count: 65_536).write(to: expiredBackup)
-        try FileManager.default.setAttributes(
-            [.modificationDate: Date().addingTimeInterval(-2 * 86_400)],
-            ofItemAtPath: recentBackup.path)
-        try FileManager.default.setAttributes(
-            [.modificationDate: Date().addingTimeInterval(-20 * 86_400)],
-            ofItemAtPath: expiredBackup.path)
+        // Portavoz dates a backup by the UTC stamp in its name.
+        let stamp = ISO8601DateFormatter()
+        stamp.formatOptions = [.withFullDate, .withTime, .withDashSeparatorInDate]
+        func seedBackup(daysOld: Double, id: String) throws -> URL {
+            let date = Date().addingTimeInterval(-daysOld * 86_400)
+            let url = backupDir.appendingPathComponent(
+                "portavoz-v0074-\(stamp.string(from: date))-\(id).sqlite")
+            try Data(repeating: 0x2A, count: 65_536).write(to: url)
+            return url
+        }
+        let recentBackup = try seedBackup(daysOld: 2, id: "11111111")
+        let expiredBackup = try seedBackup(daysOld: 20, id: "22222222")
 
         let app = try XCUIApplication.portavoz(openSettings: true)
         app.launchEnvironment["PORTAVOZ_UI_TEST_DATABASE_PATH"] = dbURL.path
