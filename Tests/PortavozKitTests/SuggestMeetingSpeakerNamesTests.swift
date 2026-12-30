@@ -264,7 +264,58 @@ final class SuggestMeetingSpeakerNamesTests: XCTestCase {
             "without an owner name the owner's own invite entry keeps the event ambiguous")
     }
 
-    private static func oneOnOneDetail() -> MeetingLibraryDetail {
+    func testTheTranscriptIsAskedWhenTheOnlyInviteeIsRefusedOrUncertain() async throws {
+        let detail = Self.oneOnOneDetail(line: "Hola, soy Nadia.")
+        func suggest(
+            certain: Bool = true, declined: [String] = [], model: String?, allowsModel: Bool = true
+        ) async throws -> (names: [String], calls: Int) {
+            let proposer = SpeakerNameProposer(proposals: model.map { [.init(label: "S1", name: $0)] } ?? [])
+            let suggestions = try await SuggestMeetingSpeakerNames(
+                library: QueryMeetingLibrary(reader: SpeakerNameLibraryReader(detail: detail)),
+                candidates: SpeakerNameCandidates(events: [["Ana"]], guestsAreCertain: certain),
+                proposer: proposer)
+                .execute(.init(meetingID: detail.meeting.id, allowsModel: allowsModel, declinedNames: declined))
+            return (suggestions.map(\.name), await proposer.calls.count)
+        }
+        let certain = try await suggest(model: "Nadia")
+        XCTAssertEqual(certain.names, ["Ana"])
+        XCTAssertEqual(certain.calls, 0)
+        for (certain, declined) in [(true, ["ANA"]), (false, [])] {
+            let said = try await suggest(certain: certain, declined: declined, model: "Nadia")
+            XCTAssertEqual(said.names, ["Nadia"])
+            XCTAssertEqual(said.calls, 1)
+        }
+        let silent = try await suggest(certain: false, model: nil)
+        XCTAssertEqual(silent.names, ["Ana"], "the invitee is still worth a suggestion")
+        let withoutModel = try await suggest(certain: false, model: "Nadia", allowsModel: false)
+        XCTAssertEqual(withoutModel.names, ["Ana"])
+        let refusedAgain = try await suggest(declined: ["Ana"], model: "Ana")
+        XCTAssertEqual(refusedAgain.names, [])
+    }
+
+    func testAModelThatCannotAnswerLeavesTheUncertainInvitee() async throws {
+        struct Deferred: PostCaptureDeferrableError { var postCaptureRetryDelay: TimeInterval? { 60 } }
+        let detail = Self.oneOnOneDetail()
+        func suggest(throwing error: any Error, declined: [String] = []) async throws -> [String] {
+            try await SuggestMeetingSpeakerNames(
+                library: QueryMeetingLibrary(reader: SpeakerNameLibraryReader(detail: detail)),
+                candidates: SpeakerNameCandidates(events: [["Ana"]], guestsAreCertain: false),
+                proposer: SpeakerNameProposer(proposals: [], error: error))
+                .execute(.init(meetingID: detail.meeting.id, declinedNames: declined)).map(\.name)
+        }
+        let standIn = try await suggest(throwing: SpeakerNameTestError.generation)
+        XCTAssertEqual(standIn, ["Ana"])
+        for (error, declined) in [
+            (SpeakerNameTestError.generation, ["Ana"]), (CancellationError(), []), (Deferred(), []),
+        ] as [(any Error, [String])] {
+            do {
+                let names = try await suggest(throwing: error, declined: declined)
+                XCTFail("\(error) must reach the caller, not \(names)")
+            } catch {}
+        }
+    }
+
+    private static func oneOnOneDetail(line: String = "Sounds good, let's share screen.") -> MeetingLibraryDetail {
         let meeting = Meeting(title: "1:1", startedAt: Date(timeIntervalSince1970: 1_760_000_000))
         let me = Speaker(meetingID: meeting.id, label: "Me", isMe: true)
         let s1 = Speaker(meetingID: meeting.id, label: "S1")
@@ -276,7 +327,7 @@ final class SuggestMeetingSpeakerNamesTests: XCTestCase {
                     meetingID: meeting.id,
                     speakerID: s1.id,
                     channel: .system,
-                    text: "Sounds good, let's share screen.",
+                    text: line,
                     startTime: 0,
                     endTime: 4,
                     isFinal: true)
@@ -365,20 +416,23 @@ private actor SpeakerNameLibraryReader: MeetingLibraryQueryReading {
 
 private actor SpeakerNameCandidates: MeetingNameCandidateProviding {
     let events: [[String]]
+    let guestsAreCertain: Bool
     private(set) var requestedDates: [Date] = []
 
     /// One matched calendar event carrying `names`.
     init(names: [String]) {
         self.events = [names]
+        guestsAreCertain = true
     }
 
-    init(events: [[String]]) {
+    init(events: [[String]], guestsAreCertain: Bool = true) {
         self.events = events
+        self.guestsAreCertain = guestsAreCertain
     }
 
-    func candidates(around date: Date) async -> MeetingNameCandidates {
+    func candidates(for meetingID: MeetingID, around date: Date) async -> MeetingNameCandidates {
         requestedDates.append(date)
-        return MeetingNameCandidates(events: events)
+        return MeetingNameCandidates(events: events, guestsAreCertain: guestsAreCertain)
     }
 }
 
@@ -390,12 +444,12 @@ private actor SpeakerNameProposer: MeetingSpeakerNameProposing {
     }
 
     let proposals: [MeetingNameProposal]
-    let error: SpeakerNameTestError?
+    let error: (any Error)?
     private(set) var calls: [Call] = []
 
     init(
         proposals: [MeetingNameProposal],
-        error: SpeakerNameTestError? = nil
+        error: (any Error)? = nil
     ) {
         self.proposals = proposals
         self.error = error

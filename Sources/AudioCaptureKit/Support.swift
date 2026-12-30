@@ -19,6 +19,10 @@ enum AudioRouteTransitionTiming {
     /// hardware route settle before constructing its replacement graph.
     static let settleDelay: TimeInterval = 0.15
 
+    /// An app that opens mid-recording registers several processes in a row;
+    /// waiting for them costs one gap instead of one each.
+    static let processJoinSettleDelay: TimeInterval = 0.5
+
     /// Keeps the capture stream alive while a transient route has no usable
     /// input/output yet, without spinning on the graph queue.
     static let retryDelay: TimeInterval = 0.5

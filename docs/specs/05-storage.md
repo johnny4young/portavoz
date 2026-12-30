@@ -1276,14 +1276,25 @@ idempotently. Neither case reads or copies the user's real library.
 
 Recording durability APIs are `beginRecording(_:assets:calendarEventID:)`
 (atomic shell plus reservations, and the calendar event a recording was started
-from when its identifier is valid; `linkCalendarEvent(_:to:)` sets it on a live
-meeting outside a recording), `audioAssets(for:)` (strict, live-rooted read), and
+from when its identifier is valid), `audioAssets(for:)` (strict, live-rooted read), and
 `discardUnstartedRecording(_:)` (D37-guarded no-data rollback).
 `MeetingStore` implements `StartRecordingStore` by adapting same-day sequence
 counting, `beginRecording`, guarded discard, and canonical
 `capture.start.failed` needs-attention marking. ApplicationKit sees no GRDB
 record or transaction detail; a real adapter test proves shell and all selected
 assets exist before the runtime source-start callback (D49).
+`calendarEventID(for:)` and `setCalendarEventID(_:for:)` read, change or, with
+nil, clear a live meeting's link afterwards (D741). A change also deletes, in
+the same transaction, the old event's brief sources that point to the meeting, the new event's
+sources for occurrences that start after the meeting ended, and the meeting's
+`suggested` names from the calendar; `applied` ones keep their Undo. Setting the
+same link writes nothing. A merge whose target takes the source's link deletes
+the target's suggestions the same way, and one that keeps another link leaves
+the source's behind. `applyAutomaticSpeakerName` and
+`replaceSpeakerNameSuggestions` take the link a calendar name was read with and
+leave that name out when the stored link differs.
+`declineSpeakerNameProposal(_:at:)` declines a dismissed name even when it was
+offered without a stored row, and removes only the speaker's row for that name.
 `installCapturedSnapshot(_:enqueue:at:)` is the D38/D43 Unit of Work for the
 first durable post-capture projection and optional initial jobs; it accepts
 only an untouched `recording` shell with the exact pending reservation set and

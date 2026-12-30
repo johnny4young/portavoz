@@ -65,13 +65,18 @@ struct MeetingDetailNotesSection: View {
     private var enhancementMenu: some View {
         Menu {
             Button("Tidy up in Spanish") { actions.enhance(.spanish, nil) }
+                .accessibilityIdentifier("detail-enhance-notes-spanish")
             Button("Tidy up in English") { actions.enhance(.english, nil) }
+                .accessibilityIdentifier("detail-enhance-notes-english")
             if let alternate = values.alternateEngine {
                 Divider()
                 Menu(alternate.label) {
                     Button("Español") { actions.enhance(.spanish, alternate.engine) }
+                        .accessibilityIdentifier("detail-enhance-notes-alternate-spanish")
                     Button("English") { actions.enhance(.english, alternate.engine) }
+                        .accessibilityIdentifier("detail-enhance-notes-alternate-english")
                 }
+                .accessibilityIdentifier("detail-enhance-notes-alternate-menu")
             }
         } label: {
             Label("Tidy up", systemImage: PVSymbol.generate)

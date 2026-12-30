@@ -53,6 +53,7 @@ struct TrashSection: View {
             Button("Delete permanently", role: .destructive) {
                 onPurge(entry)
             }
+            .accessibilityIdentifier("trash-purge-\(entry.meeting.id.rawValue.uuidString)")
         }
     }
 }

@@ -117,7 +117,7 @@ private actor FixedCalendar: MeetingNameCandidateProviding {
 
     init(names: [String]) { self.names = names }
 
-    func candidates(around date: Date) async -> MeetingNameCandidates {
+    func candidates(for meetingID: MeetingID, around date: Date) async -> MeetingNameCandidates {
         askedAround.append(date)
         return MeetingNameCandidates(events: [names])
     }

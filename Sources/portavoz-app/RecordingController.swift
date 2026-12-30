@@ -186,10 +186,11 @@ final class RecordingController {
     private(set) var systemAudioClipping = false
     /// The remote side went quiet after being heard; asking, then stopping.
     private(set) var callEnd: CallEndDetector.State = .listening
+    @ObservationIgnored private let tappedApps = RecordingTappedAppsModel()
     /// Non-empty when this recording taps meeting apps by process (Bluetooth
     /// output) instead of the global device output — the AirPods-HFP workaround.
     /// Names the apps being captured for the on-screen note.
-    private(set) var tappedMeetingApps: [String] = []
+    var tappedMeetingApps: [String] { tappedApps.apps }
     /// Audio capture is already active, but this meeting started before the
     /// verified live model was ready. Stop will recover the complete transcript
     /// from finalized audio through the durable worker.
@@ -412,7 +413,7 @@ final class RecordingController {
         resetCaptureHealthAndDiskSpace()
         liveTurns = []
         liveSpeakerLabels = [:]
-        tappedMeetingApps = []
+        tappedApps.apply([])
         liveTranscriptState = .idle
         translationSource = nil
         translationDownloadApproved = false
@@ -435,7 +436,7 @@ final class RecordingController {
             startedAt = reservation.meeting.startedAt
             recordingShell = reservation.meeting
             reservedAssets = reservation.assets
-            tappedMeetingApps = commit.tappedMeetingApps
+            tappedApps.apply(commit.tappedMeetingApps, session: commit.session)
             captureFacts.apply(
                 microphone: commit.microphone, language: commit.transcriptLanguage, session: commit.session)
             session = commit.session
@@ -1281,7 +1282,7 @@ extension RecordingController {
     /// chat apps outside a call, and keeps recording.
     func switchSystemCaptureToGlobal() {
         guard let activeSession = session, !tappedMeetingApps.isEmpty else { return }
-        tappedMeetingApps = []
+        tappedApps.apply([])
         systemAudioMissing = false
         levelRelay?.resetSystemAudioMissing()
         Task {

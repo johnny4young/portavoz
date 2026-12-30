@@ -7,7 +7,10 @@ import StorageKit
 public protocol SpeakerNameProposalStore: Sendable {
     func speakerNameProposals(for meetingID: MeetingID) async throws -> [SpeakerNameProposal]
     func declinedSpeakerNames(for meetingID: MeetingID) async throws -> [String]
-    func applyAutomaticSpeakerName(_ proposal: SpeakerNameProposal) async throws -> AutomaticSpeakerNameWrite
+    func calendarEventID(for meetingID: MeetingID) async throws -> String?
+    func applyAutomaticSpeakerName(
+        _ proposal: SpeakerNameProposal, linkedEventID: String?
+    ) async throws -> AutomaticSpeakerNameWrite
     func undoAutomaticSpeakerName(
         meetingID: MeetingID,
         speakerID: SpeakerID,
@@ -16,9 +19,10 @@ public protocol SpeakerNameProposalStore: Sendable {
     ) async throws -> AutomaticSpeakerNameUndo
     func replaceSpeakerNameSuggestions(
         _ suggestions: [SpeakerNameProposal],
-        for meetingID: MeetingID
+        for meetingID: MeetingID,
+        linkedEventID: String?
     ) async throws
-    func declineSpeakerNameProposal(meetingID: MeetingID, speakerID: SpeakerID, at timestamp: Date) async throws
+    func declineSpeakerNameProposal(_ proposal: SpeakerNameProposal, at timestamp: Date) async throws
     func removeSpeakerNameProposal(meetingID: MeetingID, speakerID: SpeakerID) async throws
     func pendingSpeakerNamingRevision(for meetingID: MeetingID) async throws -> Int?
     func completeSpeakerNaming(meetingID: MeetingID, transcriptRevision: Int) async throws
@@ -233,7 +237,7 @@ public struct ResolveAutomaticSpeakerName: ApplicationUseCase {
     ) async -> [String] {
         var names = detail.speakers.filter { $0.id != applied.speakerID }.compactMap(\.displayName)
         if let candidates {
-            names += await candidates.candidates(around: detail.meeting.startedAt).names
+            names += await candidates.candidates(for: detail.meeting.id, around: detail.meeting.startedAt).names
         }
         if let owner = await ownerName() {
             names.append(owner)

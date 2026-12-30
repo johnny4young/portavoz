@@ -479,6 +479,23 @@ final class LibraryUITests: PortavozUITestCase {
         XCTAssertTrue(silenceRecord.waitForExistenceFast(timeout: 15))
         silenceRecord.click()
 
+        // The fixture's second app joins on mute, and the remote side goes silent on unmute.
+        let tapNote = silenceApp.control(withIdentifier: "recording-app-tap")
+        XCTAssertTrue(tapNote.waitForExistenceFast(timeout: 10))
+        silenceApp.buttons["recording-app-tap-dismiss"].click()
+        XCTAssertTrue(tapNote.waitForDisappearance(timeout: 3))
+        let mute = silenceApp.buttons["recording-mute-mic"]
+        XCTAssertTrue(mute.waitForHittable(timeout: 5))
+        mute.click()
+        XCTAssertTrue(
+            tapNote.waitForExistenceFast(timeout: 5),
+            "an app that joins must show the dismissed note again")
+        XCTAssertTrue(renderedText(of: tapNote).contains("Zoom, Vivaldi"), renderedText(of: tapNote))
+        let stageDetail = silenceApp.control(withIdentifier: "recording-stage-detail")
+        XCTAssertTrue(renderedText(of: stageDetail).hasPrefix("Zoom, Vivaldi"), renderedText(of: stageDetail))
+        attachScreenshot(of: silenceApp, named: "pr-capture-late-app")
+        mute.click()
+
         let missingNotice = silenceApp.control(withIdentifier: "recording-system-audio-missing")
         XCTAssertTrue(
             missingNotice.waitForExistenceFast(timeout: 10),
@@ -490,6 +507,7 @@ final class LibraryUITests: PortavozUITestCase {
         attachScreenshot(of: silenceApp, named: "pr-capture-global-fallback")
         fallbackButton.click()
         XCTAssertFalse(missingNotice.waitForExistenceFast(timeout: 2))
+        XCTAssertFalse(renderedText(of: stageDetail).contains("Vivaldi"), "global capture names no app")
 
         let diskFullApp = try XCUIApplication.portavoz()
         diskFullApp.launchArguments.append("-simulate-disk-full")

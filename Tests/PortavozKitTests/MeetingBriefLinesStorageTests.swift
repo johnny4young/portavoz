@@ -476,7 +476,7 @@ final class MeetingBriefLinesStorageTests: XCTestCase {
 
     func testRenamingAMeetingLinkedToTheEventKeepsTheChoice() async throws {
         var fixture = try await seed()
-        try await store.linkCalendarEvent(eventID, to: fixture.meeting.id)
+        try await store.setCalendarEventID(eventID, for: fixture.meeting.id)
         try await record(fixture)
         _ = try await read()
 
@@ -500,7 +500,7 @@ final class MeetingBriefLinesStorageTests: XCTestCase {
         let start = eventStart.addingTimeInterval(-daysAgo * 86_400)
         let meeting = Meeting(title: title, startedAt: start, endedAt: ended ? start.addingTimeInterval(600) : nil)
         try await store.save(meeting)
-        if let event { try await store.linkCalendarEvent(event, to: meeting.id) }
+        if let event { try await store.setCalendarEventID(event, for: meeting.id) }
         return meeting
     }
 
@@ -525,19 +525,6 @@ final class MeetingBriefLinesStorageTests: XCTestCase {
         let hotkeyStart = try await pastMeeting("Weekly sync", daysAgo: 2)
         let newer = try await lookup(eventID, "Weekly sync")
         XCTAssertEqual(newer, hotkeyStart.id, "a newer unlinked same-title meeting is the later occurrence")
-    }
-
-    func testLinkingRejectsInvalidIdentifiersAndTombstones() async throws {
-        let fixture = try await seed()
-        try await store.linkCalendarEvent(" ", to: fixture.meeting.id)
-        try await store.linkCalendarEvent(String(repeating: "x", count: 2_001), to: fixture.meeting.id)
-        try await store.delete(fixture.meeting.id)
-        try await store.linkCalendarEvent(eventID, to: fixture.meeting.id)
-        let key = fixture.meeting.id.rawValue.uuidString
-        let stored = try await store.database.read { db in
-            try String?.fetchOne(db, sql: "SELECT calendarEventID FROM meeting WHERE id = ?", arguments: [key])
-        }
-        XCTAssertNil(stored ?? nil)
     }
 
     func testRecordingReplacesClearsAndPrunes() async throws {

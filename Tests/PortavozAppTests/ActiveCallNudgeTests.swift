@@ -1,5 +1,8 @@
+import ApplicationKit
 import AudioCaptureKit
+import DiarizationKit
 import Foundation
+import os
 import PortavozCore
 import XCTest
 
@@ -109,6 +112,122 @@ final class ActiveCallNudgeTests: XCTestCase {
         XCTAssertEqual(
             MeetingAppDetector.canonicalBundleID(for: "com.tdesktop.Telegram.helper"),
             "com.tdesktop.Telegram")
+    }
+
+    func testCatalogRecognizesChromiumBrowsersAndTheirHelpers() {
+        let browsers = [
+            "company.thebrowser.dia": "Dia", "com.vivaldi.Vivaldi": "Vivaldi",
+            "com.operasoftware.Opera": "Opera", "ai.perplexity.comet": "Comet"
+        ]
+        for (bundleID, name) in browsers {
+            XCTAssertEqual(MeetingAppDetector.kind(of: bundleID), .browser, bundleID)
+            XCTAssertEqual(MeetingAppDetector.catalog[bundleID]?.name, name)
+            XCTAssertEqual(MeetingAppDetector.canonicalBundleID(for: bundleID + ".helper"), bundleID)
+        }
+    }
+
+    func testASilentNewlyRecognizedBrowserKeepsGlobalCaptureAtStart() {
+        for bundleID in [
+            "company.thebrowser.dia", "com.vivaldi.Vivaldi", "com.operasoftware.Opera", "ai.perplexity.comet"
+        ] {
+            let app = MeetingAppDetector.App(pid: 10, name: "Browser", bundleID: bundleID)
+            let silent = MeetingAppDetector.tapSelection(running: [app], audioProcesses: [])
+            XCTAssertEqual(silent.processIDs, [], "a per-app tap of \(bundleID) could not start")
+            XCTAssertEqual(silent.excludedProcessIDs, [], bundleID)
+
+            let registered = MeetingAppDetector.tapSelection(
+                running: [app], audioProcesses: [Self.process(11, bundleID + ".helper")])
+            XCTAssertEqual(registered.processIDs, [10, 11], bundleID)
+        }
+    }
+
+    func testAnAppJoinsAfterStartOnlyWhenTwoPollsHearACall() {
+        let zoom = "us.zoom.xos", chat = "net.whatsapp.WhatsApp", browser = "com.vivaldi.Vivaldi"
+        typealias Poll = (second: Int, input: Bool, output: Bool)
+        let cases: [(name: String, app: String, polls: [Poll], joins: Bool)] = [
+            ("Zoom call", zoom, [(0, true, true), (3, true, true)], true),
+            ("muted Zoom call", zoom, [(0, false, true), (3, false, true)], true),
+            ("Zoom opened", zoom, [(0, false, false), (3, false, false)], false),
+            ("Zoom notification", zoom, [(0, false, true), (3, false, false)], false),
+            ("chat call", chat, [(0, true, true), (3, true, true)], true),
+            ("voice note, then playback", chat, [(0, true, false), (3, true, false), (6, false, true)], false),
+            ("chat call seen once", chat, [(0, true, true), (3, false, true), (6, true, true)], false),
+            ("two process-list changes", chat, [(0, true, true), (0, true, true)], false),
+            ("browser call", browser, [(0, true, true), (3, true, true)], true),
+            ("browser video", browser, [(0, false, true), (3, false, true)], false),
+            ("unrecognized app", "com.spotify.client", [(0, true, true), (3, true, true)], false)
+        ]
+        for (name, app, polls, joins) in cases {
+            let live = MeetingAppDetector.LiveTapSelection(Self.tapping("com.apple.Safari", named: "Safari"))
+            let start = ContinuousClock.now
+            var processIDs: [pid_t] = []
+            for poll in polls {
+                processIDs = live.update(with: [
+                    Self.process(61, "com.apple.Safari"),
+                    // The microphone and the speaker can belong to different processes of one app.
+                    Self.process(70, app, input: poll.input),
+                    Self.process(71, app + ".helper", output: poll.output)
+                ], now: start + .seconds(poll.second))
+            }
+            XCTAssertEqual(processIDs, joins ? [61, 70, 71] : [61], name)
+        }
+    }
+
+    func testAJoinedAppStaysWithItsHelpersAndIsNamedOnce() {
+        let start = Self.tapping("com.microsoft.teams", named: "Microsoft Teams (work)")
+        let joined = MeetingAppDetector.updated(start, with: [
+            Self.process(10, "com.microsoft.teams2"),
+            Self.process(20, "us.zoom.xos"),
+            Self.process(30, "ai.perplexity.comet.helper")
+        ], calls: ["com.microsoft.teams2", "us.zoom.xos", "ai.perplexity.comet"])
+        XCTAssertEqual(joined.appNames, ["Microsoft Teams (work)", "Comet", "Zoom"])
+
+        let muted = MeetingAppDetector.updated(joined, with: [
+            Self.process(31, "ai.perplexity.comet.helper.renderer", output: true)
+        ], calls: [])
+        XCTAssertEqual(muted.processIDs, [31])
+        XCTAssertEqual(muted.tappedBundleIDs, joined.tappedBundleIDs)
+        XCTAssertEqual(muted.appNames, joined.appNames)
+    }
+
+    func testLiveTapSelectionReportsTheAppsNowAndOnceForEachJoin() {
+        let live = MeetingAppDetector.LiveTapSelection(Self.tapping("com.apple.Safari", named: "Safari"))
+        let reports = OSAllocatedUnfairLock<[[String]]>(initialState: [])
+        live.setHandler { names in reports.withLock { $0.append(names) } }
+
+        let snapshot = [Self.process(61, "com.apple.Safari"), Self.process(70, "us.zoom.xos", output: true)]
+        let start = ContinuousClock.now
+        for second in [0, 3, 6] { _ = live.update(with: snapshot, now: start + .seconds(second)) }
+
+        XCTAssertEqual(reports.withLock { $0 }, [["Safari"], ["Safari", "Zoom"]])
+        XCTAssertEqual(live.tappedBundleIDs, ["com.apple.Safari", "us.zoom.xos"])
+    }
+
+    func testGlobalCaptureKeepsAnAdmittedChatAppOnlyWhileItsCallPlays() {
+        let whatsApp = "net.whatsapp.WhatsApp"
+        let apps = [
+            MeetingAppDetector.App(pid: 20, name: "WhatsApp", bundleID: whatsApp),
+            MeetingAppDetector.App(pid: 30, name: "Signal", bundleID: "org.whispersystems.signal-desktop")
+        ]
+        let mutedCall = MeetingAppDetector.tapSelection(
+            running: apps, audioProcesses: [Self.process(21, whatsApp + ".helper", output: true)],
+            admitted: [whatsApp])
+        XCTAssertEqual(mutedCall.excludedProcessIDs, [30])
+
+        let endedCall = MeetingAppDetector.tapSelection(
+            running: apps, audioProcesses: [Self.process(21, whatsApp + ".helper")], admitted: [whatsApp])
+        XCTAssertEqual(endedCall.excludedProcessIDs, [20, 21, 30])
+    }
+
+    private static func tapping(_ bundleID: String, named name: String) -> MeetingAppDetector.TapSelection {
+        MeetingAppDetector.TapSelection(
+            processIDs: [60], appNames: [name], excludedProcessIDs: [], tappedBundleIDs: [bundleID])
+    }
+
+    private static func process(
+        _ pid: pid_t, _ bundleID: String, input: Bool = false, output: Bool = false
+    ) -> ActiveAudioProcess {
+        ActiveAudioProcess(pid: pid, bundleID: bundleID, isRunningInput: input, isRunningOutput: output)
     }
 
     func testTapSelectionLeavesMessagingAppsOutUntilTheyUseTheMicrophone() {
@@ -428,5 +547,40 @@ final class ActiveCallNudgeControllerTests: XCTestCase {
         XCTAssertEqual(
             controller.poll(enabled: true, isRecording: false, canOffer: true, at: at(63))?.bundleID,
             "us.zoom.xos")
+    }
+}
+
+@MainActor
+final class RecordingTappedAppsModelTests: XCTestCase {
+    private actor StubSession: StartRecordingSession {
+        private let handler = OSAllocatedUnfairLock<(@Sendable ([String]) -> Void)?>(initialState: nil)
+
+        func stop() async -> StopRecordingCapture { StopRecordingCapture(publishedFiles: [:]) }
+        func voiceprint() async -> Voiceprint? { nil }
+        func cancelVoiceprintRead() async {}
+        nonisolated func setMicrophoneMuted(_ value: Bool) {}
+        nonisolated func setTappedMeetingAppsHandler(_ handler: @escaping @Sendable ([String]) -> Void) {
+            self.handler.withLock { $0 = handler }
+        }
+        nonisolated func report(_ names: [String]) { handler.withLock { $0 }?(names) }
+    }
+
+    func testAJoinedAppIsShownUntilTheCaptureIsReplaced() async {
+        let model = RecordingTappedAppsModel()
+        let session = StubSession()
+        model.apply(["Safari"], session: session)
+        session.report(["Safari", "Zoom"])
+        await drainMainQueue()
+        XCTAssertEqual(model.apps, ["Safari", "Zoom"])
+
+        // Switching to global capture, or the next recording, ignores a late report.
+        model.apply([])
+        session.report(["Safari", "Zoom", "Dia"])
+        await drainMainQueue()
+        XCTAssertEqual(model.apps, [])
+    }
+
+    private func drainMainQueue() async {
+        await withCheckedContinuation { done in DispatchQueue.main.async { done.resume() } }
     }
 }

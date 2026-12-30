@@ -241,13 +241,13 @@ private struct StaticVoiceMatcher: MeetingVoiceMatching {
 
 private struct OneInvitee: MeetingNameCandidateProviding {
     let name: String
-    func candidates(around date: Date) async -> MeetingNameCandidates {
+    func candidates(for meetingID: MeetingID, around date: Date) async -> MeetingNameCandidates {
         MeetingNameCandidates(events: [[name]])
     }
 }
 
 private struct EmptyNameCandidates: MeetingNameCandidateProviding {
-    func candidates(around date: Date) async -> MeetingNameCandidates {
+    func candidates(for meetingID: MeetingID, around date: Date) async -> MeetingNameCandidates {
         _ = date
         return MeetingNameCandidates(events: [])
     }

@@ -1,6 +1,7 @@
 import AppKit
 import AudioCaptureKit
 import Foundation
+import os
 import PortavozCore
 
 /// Finds the running apps most likely to be hosting a meeting, so the
@@ -55,13 +56,23 @@ enum MeetingAppDetector {
         "com.google.Chrome": ("Google Chrome", .browser),
         "com.apple.Safari": ("Safari", .browser),
         "company.thebrowser.Browser": ("Arc", .browser),
+        "company.thebrowser.dia": ("Dia", .browser),
         "com.microsoft.edgemac": ("Microsoft Edge", .browser),
         "com.brave.Browser": ("Brave", .browser),
-        "org.mozilla.firefox": ("Firefox", .browser)
+        "org.mozilla.firefox": ("Firefox", .browser),
+        "com.vivaldi.Vivaldi": ("Vivaldi", .browser),
+        "com.operasoftware.Opera": ("Opera", .browser),
+        "ai.perplexity.comet": ("Comet", .browser)
     ]
 
     /// Bundle ids of every recognized app, in their canonical casing.
     static let bundleIDs = Set(catalog.keys)
+
+    /// Browsers that Start leaves out until one of their processes reaches Core
+    /// Audio: a per-app tap of an app with none fails, and global capture works.
+    private static let tappedOnceRegistered: Set<String> = [
+        "company.thebrowser.dia", "com.vivaldi.Vivaldi", "com.operasoftware.Opera", "ai.perplexity.comet"
+    ]
 
     /// Dedicated (non-browser) call apps, preferred over browsers when both are active.
     static let nativeCallBundleIDs = Set(catalog.filter { $0.value.kind != .browser }.keys)
@@ -108,14 +119,19 @@ enum MeetingAppDetector {
     /// messaging-first app only while any of its processes uses the
     /// microphone, so its notifications and voice notes stay out of "Them".
     /// Idle helpers of selected apps join at start so a call joined seconds
-    /// later is not missed.
+    /// later is not missed. An `admitted` chat app stays in while it still plays,
+    /// as a muted call does.
     static func tapSelection(
         running apps: [App],
-        audioProcesses: [ActiveAudioProcess]
+        audioProcesses: [ActiveAudioProcess],
+        admitted: Set<String> = []
     ) -> TapSelection {
+        var registered = Set<String>()
         var inCall = Set<String>()
-        for process in audioProcesses where process.isRunningInput {
-            if let canonical = canonicalBundleID(for: process.bundleID) {
+        for process in audioProcesses {
+            guard let canonical = canonicalBundleID(for: process.bundleID) else { continue }
+            registered.insert(canonical)
+            if process.isRunningInput || (process.isRunningOutput && admitted.contains(canonical)) {
                 inCall.insert(canonical)
             }
         }
@@ -123,7 +139,8 @@ enum MeetingAppDetector {
         var skipped: [App] = []
         for app in apps {
             guard let canonical = catalogBundleID(for: app.bundleID),
-                  let kind = kind(of: canonical)
+                  let kind = kind(of: canonical),
+                  registered.contains(canonical) || !tappedOnceRegistered.contains(canonical)
             else { continue }
             if kind != .messagingFirst || inCall.contains(canonical) {
                 tapped.append(app)
@@ -152,8 +169,89 @@ enum MeetingAppDetector {
             tappedBundleIDs: tappedIDs)
     }
 
+    /// `selection` after a later Core Audio snapshot. Its apps stay in, and the
+    /// apps in `calls` join. An app that merely opens never disturbs a live tap.
+    static func updated(
+        _ selection: TapSelection,
+        with audioProcesses: [ActiveAudioProcess],
+        calls: Set<String>
+    ) -> TapSelection {
+        let owned = audioProcesses.compactMap { process in
+            canonicalBundleID(for: process.bundleID).map { (process: process, owner: $0) }
+        }
+        let joined = calls.subtracting(selection.tappedBundleIDs)
+        let tapped = selection.tappedBundleIDs.union(joined)
+        let names = { (ids: Set<String>) in Set(ids.compactMap { catalog[$0]?.name }) }
+        return TapSelection(
+            processIDs: owned.filter { tapped.contains($0.owner) }.map(\.process.pid).sorted(),
+            appNames: selection.appNames
+                + names(joined).subtracting(names(selection.tappedBundleIDs)).sorted(),
+            excludedProcessIDs: selection.excludedProcessIDs,
+            tappedBundleIDs: tapped)
+    }
+
+    /// The apps whose audio looks like a call in this snapshot. A meeting app
+    /// records or plays, since a muted one may only play. A browser or chat app
+    /// does both, because a voice note or a voice search only records.
+    static func appsInCall(in audioProcesses: [ActiveAudioProcess]) -> Set<String> {
+        let owners = { (processes: [ActiveAudioProcess]) in
+            Set(processes.compactMap { canonicalBundleID(for: $0.bundleID) })
+        }
+        let recording = owners(audioProcesses.filter(\.isRunningInput))
+        let playing = owners(audioProcesses.filter(\.isRunningOutput))
+        return recording.union(playing).filter {
+            kind(of: $0) == .meetingFirst || (recording.contains($0) && playing.contains($0))
+        }
+    }
+
+    /// The selection of an active per-app tap, which grows as call apps join.
+    final class LiveTapSelection: Sendable {
+        /// Under one 3 s poll, so a call counts from the second poll that sees it
+        /// but not from two process-list changes in a row.
+        static let callConfirmation: Duration = .seconds(2)
+
+        private let state: OSAllocatedUnfairLock<(
+            selection: TapSelection,
+            callSince: [String: ContinuousClock.Instant],
+            handler: (@Sendable ([String]) -> Void)?
+        )>
+
+        init(_ selection: TapSelection) {
+            state = OSAllocatedUnfairLock(initialState: (selection, [:], nil))
+        }
+
+        var tappedBundleIDs: Set<String> { state.withLock(\.selection.tappedBundleIDs) }
+
+        /// Reports the app names now and whenever one joins. Runs under the
+        /// lock to keep reports in order, so it must not call back into this object.
+        func setHandler(_ handler: @escaping @Sendable ([String]) -> Void) {
+            state.withLock {
+                $0.handler = handler
+                handler($0.selection.appNames)
+            }
+        }
+
+        /// Admits the call apps in the snapshot; returns every process to tap.
+        func update(
+            with audioProcesses: [ActiveAudioProcess],
+            now: ContinuousClock.Instant = .now
+        ) -> [pid_t] {
+            let active = MeetingAppDetector.appsInCall(in: audioProcesses)
+            return state.withLock {
+                let known = $0.callSince
+                $0.callSince = Dictionary(uniqueKeysWithValues: active.map { ($0, known[$0] ?? now) })
+                let calls = $0.callSince.filter { now - $0.value >= Self.callConfirmation }
+                let previousNames = $0.selection.appNames
+                $0.selection = MeetingAppDetector.updated(
+                    $0.selection, with: audioProcesses, calls: Set(calls.keys))
+                if $0.selection.appNames != previousNames { $0.handler?($0.selection.appNames) }
+                return $0.selection.processIDs
+            }
+        }
+    }
+
     /// The selection for the apps running right now.
-    static func currentTapSelection() async -> TapSelection {
+    static func currentTapSelection(admitted: Set<String> = []) async -> TapSelection {
         let apps = running()
         let selfPID = ProcessInfo.processInfo.processIdentifier
         let allowedBundleIDs = Set(apps.map(\.bundleID))
@@ -165,7 +263,7 @@ enum MeetingAppDetector {
                 matchingBundleIDs: allowedBundleIDs,
                 includingIdle: true)
         }.value
-        return tapSelection(running: apps, audioProcesses: audioProcesses)
+        return tapSelection(running: apps, audioProcesses: audioProcesses, admitted: admitted)
     }
 
     /// What a global tap leaves out: chat apps outside a call, and Portavoz.
@@ -174,20 +272,23 @@ enum MeetingAppDetector {
     }
 
     /// The system tap for a selection: per-app when anything qualifies, with
-    /// later processes of the same apps joining it; otherwise global without
-    /// the chat apps that were left out.
-    static func tapSource(for selection: TapSelection) -> ProcessTapSource {
+    /// later processes and call apps joining it; otherwise global without the
+    /// chat apps that were left out, and no live selection.
+    static func tapSource(
+        for selection: TapSelection
+    ) -> (source: ProcessTapSource, live: LiveTapSelection?) {
         guard !selection.processIDs.isEmpty else {
-            return ProcessTapSource(globalExcludingProcessIDs: globalExclusions(for: selection))
+            return (ProcessTapSource(globalExcludingProcessIDs: globalExclusions(for: selection)), nil)
         }
         let selfPID = ProcessInfo.processInfo.processIdentifier
-        let watchedBundleIDs = selection.tappedBundleIDs
-        return ProcessTapSource(processIDs: selection.processIDs) {
-            AudioProcessCatalog.activeAudioProcesses(
+        let live = LiveTapSelection(selection)
+        let source = ProcessTapSource(processIDs: selection.processIDs) {
+            live.update(with: AudioProcessCatalog.activeAudioProcesses(
                 excluding: selfPID,
-                matchingBundleIDs: watchedBundleIDs,
-                includingIdle: true).map(\.pid)
+                matchingBundleIDs: bundleIDs,
+                includingIdle: true))
         }
+        return (source, live)
     }
 
     /// Passive Core Audio snapshot of meeting apps and browsers currently

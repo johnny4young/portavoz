@@ -1000,7 +1000,37 @@
     {
       "path": "Sources/portavoz-app/MeetingDetailActionSection.swift",
       "category": "identifier",
+      "source": ".accessibilityIdentifier(\"detail-export-gist\")",
+      "occurrences": 1
+    },
+    {
+      "path": "Sources/portavoz-app/MeetingDetailActionSection.swift",
+      "category": "identifier",
+      "source": ".accessibilityIdentifier(\"detail-export-markdown\")",
+      "occurrences": 1
+    },
+    {
+      "path": "Sources/portavoz-app/MeetingDetailActionSection.swift",
+      "category": "identifier",
+      "source": ".accessibilityIdentifier(\"detail-export-meeting-bundle\")",
+      "occurrences": 1
+    },
+    {
+      "path": "Sources/portavoz-app/MeetingDetailActionSection.swift",
+      "category": "identifier",
+      "source": ".accessibilityIdentifier(\"detail-export-meeting-bundle-audio\")",
+      "occurrences": 1
+    },
+    {
+      "path": "Sources/portavoz-app/MeetingDetailActionSection.swift",
+      "category": "identifier",
       "source": ".accessibilityIdentifier(\"detail-export-menu\")",
+      "occurrences": 1
+    },
+    {
+      "path": "Sources/portavoz-app/MeetingDetailActionSection.swift",
+      "category": "identifier",
+      "source": ".accessibilityIdentifier(\"detail-export-pdf\")",
       "occurrences": 1
     },
     {
@@ -1032,6 +1062,18 @@
       "category": "identifier",
       "source": ".accessibilityIdentifier(\"detail-refine\")",
       "occurrences": 2
+    },
+    {
+      "path": "Sources/portavoz-app/MeetingDetailActionSection.swift",
+      "category": "identifier",
+      "source": ".accessibilityIdentifier(\"detail-refine-english\")",
+      "occurrences": 1
+    },
+    {
+      "path": "Sources/portavoz-app/MeetingDetailActionSection.swift",
+      "category": "identifier",
+      "source": ".accessibilityIdentifier(\"detail-refine-spanish\")",
+      "occurrences": 1
     },
     {
       "path": "Sources/portavoz-app/MeetingDetailActionSection.swift",
@@ -1235,7 +1277,7 @@
       "path": "Sources/portavoz-app/MeetingDetailCoordinator+Identity.swift",
       "category": "presentation",
       "source": "flow.alert = .failure(message)",
-      "occurrences": 7
+      "occurrences": 8
     },
     {
       "path": "Sources/portavoz-app/MeetingDetailCoordinator+Identity.swift",
@@ -1528,7 +1570,25 @@
     {
       "path": "Sources/portavoz-app/MeetingDetailHeaderSection.swift",
       "category": "control",
+      "source": "Button { actions.calendarLink.link(event) } label: {",
+      "occurrences": 1
+    },
+    {
+      "path": "Sources/portavoz-app/MeetingDetailHeaderSection.swift",
+      "category": "control",
       "source": "Button(\"Rename…\", action: actions.renameMeeting)",
+      "occurrences": 1
+    },
+    {
+      "path": "Sources/portavoz-app/MeetingDetailHeaderSection.swift",
+      "category": "control",
+      "source": "Button(L10n.text(\"Unlink event\"), role: .destructive) { actions.calendarLink.link(nil) }",
+      "occurrences": 1
+    },
+    {
+      "path": "Sources/portavoz-app/MeetingDetailHeaderSection.swift",
+      "category": "control",
+      "source": "Button(action: actions.calendarLink.open) {",
       "occurrences": 1
     },
     {
@@ -1541,6 +1601,30 @@
       "path": "Sources/portavoz-app/MeetingDetailHeaderSection.swift",
       "category": "control",
       "source": "DismissibleSuggestionChip(",
+      "occurrences": 1
+    },
+    {
+      "path": "Sources/portavoz-app/MeetingDetailHeaderSection.swift",
+      "category": "control",
+      "source": "link.eventID == nil ? L10n.text(\"Link event\") : link.title ?? L10n.text(\"Linked event\"),",
+      "occurrences": 1
+    },
+    {
+      "path": "Sources/portavoz-app/MeetingDetailHeaderSection.swift",
+      "category": "identifier",
+      "source": ".accessibilityIdentifier(\"detail-calendar-event-\\(index)\")",
+      "occurrences": 1
+    },
+    {
+      "path": "Sources/portavoz-app/MeetingDetailHeaderSection.swift",
+      "category": "identifier",
+      "source": ".accessibilityIdentifier(\"detail-calendar-link\")",
+      "occurrences": 1
+    },
+    {
+      "path": "Sources/portavoz-app/MeetingDetailHeaderSection.swift",
+      "category": "identifier",
+      "source": ".accessibilityIdentifier(\"detail-calendar-unlink\")",
       "occurrences": 1
     },
     {
@@ -1565,6 +1649,12 @@
       "path": "Sources/portavoz-app/MeetingDetailHeaderSection.swift",
       "category": "identifier",
       "source": ".accessibilityIdentifier(\"detail-title\")",
+      "occurrences": 1
+    },
+    {
+      "path": "Sources/portavoz-app/MeetingDetailHeaderSection.swift",
+      "category": "presentation",
+      "source": ".popover(",
       "occurrences": 1
     },
     {
@@ -1607,6 +1697,36 @@
       "path": "Sources/portavoz-app/MeetingDetailNotesSection.swift",
       "category": "identifier",
       "source": ".accessibilityIdentifier(\"detail-enhance-notes\")",
+      "occurrences": 1
+    },
+    {
+      "path": "Sources/portavoz-app/MeetingDetailNotesSection.swift",
+      "category": "identifier",
+      "source": ".accessibilityIdentifier(\"detail-enhance-notes-alternate-english\")",
+      "occurrences": 1
+    },
+    {
+      "path": "Sources/portavoz-app/MeetingDetailNotesSection.swift",
+      "category": "identifier",
+      "source": ".accessibilityIdentifier(\"detail-enhance-notes-alternate-menu\")",
+      "occurrences": 1
+    },
+    {
+      "path": "Sources/portavoz-app/MeetingDetailNotesSection.swift",
+      "category": "identifier",
+      "source": ".accessibilityIdentifier(\"detail-enhance-notes-alternate-spanish\")",
+      "occurrences": 1
+    },
+    {
+      "path": "Sources/portavoz-app/MeetingDetailNotesSection.swift",
+      "category": "identifier",
+      "source": ".accessibilityIdentifier(\"detail-enhance-notes-english\")",
+      "occurrences": 1
+    },
+    {
+      "path": "Sources/portavoz-app/MeetingDetailNotesSection.swift",
+      "category": "identifier",
+      "source": ".accessibilityIdentifier(\"detail-enhance-notes-spanish\")",
       "occurrences": 1
     },
     {
@@ -2062,13 +2182,13 @@
     {
       "path": "Sources/portavoz-app/MeetingGeneratedDocumentSection.swift",
       "category": "control",
-      "source": "Button(\"English\") {",
+      "source": "Button(\"English\") { actions.regenerate(.english, alternate.engine, nil) }",
       "occurrences": 1
     },
     {
       "path": "Sources/portavoz-app/MeetingGeneratedDocumentSection.swift",
       "category": "control",
-      "source": "Button(\"Español\") {",
+      "source": "Button(\"Español\") { actions.regenerate(.spanish, alternate.engine, nil) }",
       "occurrences": 1
     },
     {
@@ -2080,13 +2200,13 @@
     {
       "path": "Sources/portavoz-app/MeetingGeneratedDocumentSection.swift",
       "category": "control",
-      "source": "Button(\"Regenerate in English\") {",
+      "source": "Button(\"Regenerate in English\") { actions.regenerate(.english, nil, nil) }",
       "occurrences": 1
     },
     {
       "path": "Sources/portavoz-app/MeetingGeneratedDocumentSection.swift",
       "category": "control",
-      "source": "Button(\"Regenerate in Spanish\") {",
+      "source": "Button(\"Regenerate in Spanish\") { actions.regenerate(.spanish, nil, nil) }",
       "occurrences": 1
     },
     {
@@ -2176,7 +2296,37 @@
     {
       "path": "Sources/portavoz-app/MeetingGeneratedDocumentSection.swift",
       "category": "identifier",
+      "source": ".accessibilityIdentifier(\"detail-regenerate-alternate-english\")",
+      "occurrences": 1
+    },
+    {
+      "path": "Sources/portavoz-app/MeetingGeneratedDocumentSection.swift",
+      "category": "identifier",
+      "source": ".accessibilityIdentifier(\"detail-regenerate-alternate-menu\")",
+      "occurrences": 1
+    },
+    {
+      "path": "Sources/portavoz-app/MeetingGeneratedDocumentSection.swift",
+      "category": "identifier",
+      "source": ".accessibilityIdentifier(\"detail-regenerate-alternate-spanish\")",
+      "occurrences": 1
+    },
+    {
+      "path": "Sources/portavoz-app/MeetingGeneratedDocumentSection.swift",
+      "category": "identifier",
+      "source": ".accessibilityIdentifier(\"detail-regenerate-english\")",
+      "occurrences": 1
+    },
+    {
+      "path": "Sources/portavoz-app/MeetingGeneratedDocumentSection.swift",
+      "category": "identifier",
       "source": ".accessibilityIdentifier(\"detail-regenerate-menu\")",
+      "occurrences": 1
+    },
+    {
+      "path": "Sources/portavoz-app/MeetingGeneratedDocumentSection.swift",
+      "category": "identifier",
+      "source": ".accessibilityIdentifier(\"detail-regenerate-spanish\")",
       "occurrences": 1
     },
     {
@@ -2207,6 +2357,12 @@
       "path": "Sources/portavoz-app/MeetingGeneratedDocumentSection.swift",
       "category": "identifier",
       "source": ".accessibilityIdentifier(\"detail-structure-menu\")",
+      "occurrences": 1
+    },
+    {
+      "path": "Sources/portavoz-app/MeetingGeneratedDocumentSection.swift",
+      "category": "identifier",
+      "source": ".accessibilityIdentifier(\"detail-structure-new\")",
       "occurrences": 1
     },
     {
