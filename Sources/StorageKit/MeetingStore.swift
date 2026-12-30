@@ -271,6 +271,8 @@ public final class MeetingStore: Sendable {
     /// still never exposed publicly.
     let database: any DatabaseWriter
     let semanticVectorCache: SemanticVectorPackCache
+    /// The copy this open made before migrating; no clock or limit may remove it while the app runs.
+    let createdPreMigrationBackup: URL?
     /// Set while rows erased on purpose may still sit in `-wal`.
     let erasureWALCheckpointPending = Mutex(false)
 
@@ -317,7 +319,7 @@ public final class MeetingStore: Sendable {
         let hasExistingDatabase = manager.fileExists(atPath: databaseURL.path)
             && (existingSize > 0 || walSize > 0)
 
-        var createdBackup = false
+        var createdBackup: URL?
         if hasExistingDatabase {
             createdBackup = try Self.guardExistingDatabaseSchema(
                 at: databaseURL,
@@ -341,6 +343,7 @@ public final class MeetingStore: Sendable {
         }
 
         self.semanticVectorCache = SemanticVectorPackCache()
+        self.createdPreMigrationBackup = createdBackup
         let isReadOnly = mode == .readOnly
         let pool = try DatabasePool(
             path: databaseURL.path,
@@ -358,20 +361,18 @@ public final class MeetingStore: Sendable {
             }
             try migrator.migrate(pool)
             Self.restrictDatabaseFilePermissions(at: databaseURL)
-            if createdBackup {
-                Self.prunePreMigrationBackups(for: databaseURL, keeping: maxPreMigrationBackups)
+            if let createdBackup {
+                // Making that copy checked every page, so this open does not check the database again.
+                Self.prunePreMigrationBackups(
+                    for: databaseURL, replacedBy: pool, isKnownSound: true,
+                    keeping: maxPreMigrationBackups, created: createdBackup)
             }
         }
     }
 
     private static func restrictDatabaseFilePermissions(at databaseURL: URL) {
         let fileManager = FileManager.default
-        let paths = [
-            databaseURL.path,
-            databaseURL.path + "-wal",
-            databaseURL.path + "-shm",
-            databaseURL.path + "-journal"
-        ]
+        let paths = ["", "-wal", "-shm", "-journal"].map { companionPath($0, for: databaseURL) }
         for path in paths where fileManager.fileExists(atPath: path) {
             try? fileManager.setAttributes([.posixPermissions: 0o600], ofItemAtPath: path)
         }
@@ -395,6 +396,7 @@ public final class MeetingStore: Sendable {
     private init(preMigratedDatabase: any DatabaseWriter) {
         self.database = preMigratedDatabase
         self.semanticVectorCache = SemanticVectorPackCache()
+        self.createdPreMigrationBackup = nil
     }
 
     /// Releases the transient packed semantic vector cache without touching SQLite rows.

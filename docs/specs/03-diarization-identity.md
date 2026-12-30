@@ -299,18 +299,41 @@ Field request: remember a participant's voice across meetings to autosuggest the
   event (`MeetingNameCandidates`, from `CalendarAttendeeSource.attendeesByEvent`;
   events with no named attendee are dropped, and one invite seen in two
   calendars — same external identifier, or same start, end and attendees —
-  counts once). `attendees(around:)` is the flattened, deduplicated result. When exactly one remote speaker
+  counts once). `MeetingNameCandidates.names` is the flattened, deduplicated result. When exactly one remote speaker
   is unnamed and exactly ONE event matched, and that event names exactly one
   eligible attendee (not the owner, not taken, case/diacritic-deduplicated),
   the workflow returns it as a calendar-candidate suggestion without invoking a
   model. Overlapping bookings never take the shortcut: their merged attendees
-  go to the model and the normal verification.
+  go to the model and the normal verification. Only a
+  certain guest list skips the model or is applied by the pass after capture
+  (`SuggestMeetingSpeakerNames.namesOnlyWhoJoined`). Otherwise the transcript
+  is asked first and the invitee stays a suggestion when the model names nobody
+  or fails; cancelled or deferred work still reaches the caller.
+  `guestsAreCertain` is false when a guest declined, delegated or has no usable
+  name (an address, a mailing list, a repeated name), the organizer is missing
+  from the list (matched by mail address, or by name when either has none), the event was cancelled, or an entry that could be another
+  copy (same start with the same title, invite or guests, directly or through a
+  third copy, declined ones included) shows someone else. An unlinked meeting
+  also counts `CalendarEventMatchPolicy.rivalValues`: other ongoing events, and
+  those that overlap the matched one and would match alone, not declined and
+  with other guests. The meeting that a back-to-back handoff leaves behind does
+  not count. A guest dropped for resembling the owner without being an
+  exact match, or for matching a glossary term, is a doubt too.
 - **Defense in depth:** `NameSuggestionFilter` also verifies the concrete
   Foundation Models output before the app adapter maps it into the application
   contract. The model has fabricated names with fabricated evidence, so neither
   layer trusts substring matches or prose evidence alone.
 - `CalendarAttendeeSource` (IntegrationsKit) owns EventKit candidates and the
-  explicit TCC request. It takes names only from the one calendar slot that
+  explicit TCC request. Every naming path, the name sheets included, asks
+  `MeetingNameCandidateProviding.candidates(for:around:)`. A meeting linked to a
+  calendar event (D741) gets that event's invitees alone, so an overlapping
+  booking no longer hides a one-to-one; a link that cannot be read gives none.
+  `event(matching:near:)` finds the occurrence of the linked event nearest the
+  recording start within 12 hours, and a series without one there resolves to
+  nothing; a one-off event moved further away keeps its title, but its guests are not
+  certain. `linkedEvent(_:in:near:)` adds the guests of that occurrence's synced
+  copies, leaving out a declined same-title one, and the naming pass hands the link it read to the store, which refuses
+  calendar names once it changed. Without a link, or once the event is gone, names come only from the one calendar slot that
   `CalendarEventMatchPolicy.attendeeLookup` matches at the recording start
   (15 min early, 10 min overrun, 5 min back-to-back handoff; spec 06), so an
   adjacent meeting never contributes candidates. The route-owned

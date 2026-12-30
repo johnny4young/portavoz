@@ -1,10 +1,10 @@
 {
   "catalog": {
-    "expectedCaseCount": 191
+    "expectedCaseCount": 194
   },
   "fullSuite": {
     "maximumP95Seconds": 30.0,
-    "maximumTestDurationSecondsPerLocale": 2020.0
+    "maximumTestDurationSecondsPerLocale": 2050.0
   },
   "historicalBaseline": {
     "caseCount": 109,
@@ -137,7 +137,10 @@
     "LegacyDictationUITests/testTheDataPaneDeletesLegacyDictationHistory()": 25.0,
     "SettingsUITests/testCategoryNavigationRevealsEachPane()": 24.352,
     "SettingsUITests/testDataPaneExportsARedactedSupportFileAndAReadableBackup()": 40.0,
+    "SettingsUITests/testDataPaneKeepsDatabaseBackupsWhileTheLibraryIsDamaged()": 20.0,
+    "SettingsUITests/testDataPaneShowsAndDeletesPreMigrationDatabaseBackups()": 25.0,
     "SettingsUITests/testDataPaneSearchHistoryToggleAndClear()": 20.0,
+    "SettingsUITests/testIntegrationsShowsBYOKReasoningBudgetNoticeOnceAndDismisses()": 20.0,
     "SettingsUITests/testGeneralPaneSwitchesAndFootnotesReadInBothAppearances()": 20.0,
     "ModelsOnThisMacUITests/testTheDataPaneListsAModelAnotherAppAlsoUses()": 30.0,
     "SettingsUITests/testIntelligencePaneCreatesACustomStructure()": 20.0,
@@ -161,7 +164,6 @@
     "SettingsUITests/testMLXDownloadPausesResumesAndCancelsWhileTheInstalledModelStaysActive()": 25.0,
     "SettingsUITests/testVoicePaneOffersTheMirrorOptIn()": 20.0,
     "SettingsUITests/testIntegrationsFlagsAPlainHTTPRemoteBYOKEndpoint()": 20.0,
-    "SettingsUITests/testIntegrationsShowsBYOKReasoningBudgetNoticeOnceAndDismisses()": 20.0,
     "SkillsSettingsUITests/testAutomaticBriefCancellationFailureRequiresVerifiedReload()": 20.0,
     "SkillsSettingsUITests/testAutomaticBriefRuleRecoversAndKeepsInspectableHistory()": 20.0,
     "SkillsSettingsUITests/testProposedSkillDismissalRetiresTheDurableOfferEverywhere()": 26.036,
@@ -203,6 +205,7 @@
     "MeetingDetailUITests/testVoiceStripsRunUpToTheirRowControls()": 20.0,
     "MeetingSpeakerNamingUITests/testClickingAVoiceNamesItFromKnownNamesAndCatchesATypo()": 25.0,
     "MeetingSpeakerNamingUITests/testVoiceStripPlaysTheTurnYouClick()": 20.0,
+    "MeetingSpeakerNamingUITests/testCalendarLinkPickerLinksChangesUnlinksAndRefreshesCandidates()": 25.0,
     "RecordingStageUITests/testCopyTimelineSoFarCopiesMarkersAndTurnsWithoutInterruptingCapture()": 25.0,
     "RecordingStageUITests/testLiveVoicesLeadWithTheCurrentSpeakerAndFoldTheRest()": 20.0,
     "RecordingStageUITests/testTheFloatingPanelNamesWhoIsSpeakingBesideItsStrip()": 25.0,

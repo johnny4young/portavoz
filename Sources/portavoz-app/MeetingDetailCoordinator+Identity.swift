@@ -78,7 +78,7 @@ extension MeetingDetailCoordinator {
     }
 
     func dismissVoiceSuggestion(_ speakerLabel: String) {
-        model.dismissVoiceSuggestion(speakerLabel: speakerLabel)
+        Task { await model.dismissVoiceSuggestion(speakerLabel: speakerLabel) }
     }
 
     func mergeVoices(_ action: MergeMeetingVoicesAction) {
@@ -91,6 +91,35 @@ extension MeetingDetailCoordinator {
 
     var voiceMergeActions: MeetingVoiceMergeActions {
         MeetingVoiceMergeActions(merge: mergeVoices, dismiss: { self.model.dismissVoiceMerge(speakerLabel: $0) })
+    }
+
+    var calendarLinkValues: MeetingDetailCalendarLinkValues {
+        MeetingDetailCalendarLinkValues(state: model.state.calendarLink, isPresented: flow.isCalendarPickerPresented)
+    }
+
+    var calendarLinkActions: MeetingDetailCalendarLinkActions {
+        MeetingDetailCalendarLinkActions(
+            open: openCalendarPicker,
+            close: { self.flow.isCalendarPickerPresented = false },
+            link: linkCalendarEvent)
+    }
+
+    func openCalendarPicker() {
+        flow.isCalendarPickerPresented = true
+        Task {
+            await model.loadNearbyCalendarEvents()
+            let link = model.state.calendarLink.link
+            if !link.canLink, link.eventID == nil { flow.isCalendarPickerPresented = false }
+        }
+    }
+
+    func linkCalendarEvent(_ event: UpcomingEvent?) {
+        flow.isCalendarPickerPresented = false
+        Task {
+            if case .operationFailed(let message) = await model.linkCalendarEvent(event) {
+                flow.alert = .failure(message)
+            }
+        }
     }
 
     func undoAutomaticName(_ name: SpeakerNameProposal) {

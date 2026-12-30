@@ -147,11 +147,14 @@ catchy entry for every user-visible change — feature name + what it gives you.
 
 ## December 29, 2026
 
+- **🧠 Reasoning models answer in Apuntador** — when your own model runs out of tokens before answering, Apuntador asks again with more room, and Settings tells you once if that runs out too.
+- **📅 Link a meeting to its calendar event** — pick, change or remove the event of any recorded meeting from its header, so a one-to-one gets the right name suggestion even when invites overlapped.
 - **🎧 Late calls join the recording** — when Portavoz is capturing your meeting apps directly, Zoom or a browser or chat call that starts after Record now joins within seconds, and its name appears on screen. Dia, Vivaldi, Opera and Comet are now recognized.
 - **🔲 Clearer dividers with Increase Contrast** — section dividers on Today, onboarding, the command palette, Ask, audio imports and the menu bar grow stronger when macOS Increase Contrast is on.
 - **🌐 Complete Spanish copy & keyboard-ready voice strips** — recovery, automatic local rules, and the Ask meeting picker now stay translated in Spanish, voice turn strips work under keyboard navigation (Return/Space), and the Mirror card drops its footer tagline.
+- **🧳 Deleted meetings leave the backups too** — the copies Portavoz makes before updating your library now go when you permanently delete a meeting, expire after 14 days, and can be seen and deleted in Settings › Data & privacy. A backup that may be your only good copy stays until you delete it.
 - **🧱 Sturdier shared files, web links, and sync** — a damaged `.portavoz` file with impossible times is refused instead of crashing the app, Ask only opens public web addresses, provider addresses can’t carry a password, and turning on sync right at launch no longer quits Portavoz.
-- **🧠 Reasoning models answer in Apuntador** — when your own model runs out of tokens before answering, Apuntador asks again with more room, and Settings tells you once if that runs out too.
+- **🗄️ Restored libraries open again** — Portavoz now opens a library copied or restored without its `-wal` file, unless what is left is damaged, and the CLI and MCP say how to fix the copy. Changes made just before copying may be missing, so quit Portavoz and copy the `.sqlite`, `-wal` and `-shm` files together.
 - **🧹 Search history clears cleanly on disk** — clearing your recent searches now wipes their text from your library file too, and turning history off asks whether to keep or clear the ones you saved.
 - **🛡️ Renamed Ollama cloud models stay out** — listing the models of a local server no longer offers a cloud model saved under another name, and Ollama on a port of your own gets the same check before any meeting text is sent.
 

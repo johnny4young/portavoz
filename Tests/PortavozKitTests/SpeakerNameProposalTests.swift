@@ -28,7 +28,7 @@ final class SpeakerNameProposalTests: XCTestCase {
         let (s2, s3) = (fixture.speakers[1], fixture.speakers[2])
         try await fixture.store.replaceSpeakerNameSuggestions(
             [proposal(s2, "Bruno", .transcript, .suggested)], for: fixture.meetingID)
-        try await fixture.store.declineSpeakerNameProposal(meetingID: fixture.meetingID, speakerID: s2.id)
+        try await fixture.store.declineSpeakerNameProposal(proposal(s2, "Bruno", .transcript, .suggested))
 
         // A later pass first offers S2 someone else, then Bruno again, for any voice.
         try await fixture.store.replaceSpeakerNameSuggestions(
@@ -42,6 +42,23 @@ final class SpeakerNameProposalTests: XCTestCase {
         XCTAssertTrue(stored.isEmpty, "\(stored.map(\.name))")
         let declined = try await fixture.store.declinedSpeakerNames(for: fixture.meetingID)
         XCTAssertEqual(declined, ["Bruno"])
+    }
+
+    func testANameOfferedWithoutARowIsDeclinedAndLeavesTheRowOfAnotherName() async throws {
+        let fixture = try await ProposalFixture.make(summary: nil)
+        let (s2, s3) = (fixture.speakers[1], fixture.speakers[2])
+        try await fixture.store.replaceSpeakerNameSuggestions(
+            [proposal(s2, "Carla", .transcript, .suggested)], for: fixture.meetingID)
+
+        try await fixture.store.declineSpeakerNameProposal(proposal(s2, "Bruno", .calendar, .suggested))
+        try await fixture.store.declineSpeakerNameProposal(proposal(s3, "Diego", .calendar, .suggested))
+
+        let declined = try await fixture.store.declinedSpeakerNames(for: fixture.meetingID)
+        XCTAssertEqual(Set(declined), ["Bruno", "Diego"])
+        let stored = try await fixture.store.speakerNameProposals(for: fixture.meetingID)
+        XCTAssertEqual(stored.map(\.name), ["Carla"])
+        let applied = try await fixture.store.applyAutomaticSpeakerName(proposal(s2, "Bruno", .calendar, .applied))
+        guard case .declined = applied else { return XCTFail("a later naming pass applied it: \(applied)") }
     }
 
     func testAnUndoneNameIsDeclinedForEveryVoiceInTheMeeting() async throws {
@@ -435,7 +452,7 @@ private actor RegenerationFake: SummaryRegenerationQueueing {
 private struct InviteesFake: MeetingNameCandidateProviding {
     let names: [String]
 
-    func candidates(around date: Date) async -> MeetingNameCandidates {
+    func candidates(for meetingID: MeetingID, around date: Date) async -> MeetingNameCandidates {
         MeetingNameCandidates(events: names.isEmpty ? [] : [names])
     }
 }

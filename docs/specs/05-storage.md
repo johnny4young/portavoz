@@ -183,6 +183,8 @@ fingerprint held by the Application observer.
 
 GRDB 7 (`upToNextMajor(from: 7.11.1)`), SQLite through a WAL-backed `DatabasePool` (with a bounded 5-second `busyTimeout`, zero `mmap_size`, and `DatabaseQueue` retained only for `:memory:` and isolated read-only snapshot stages), at `Portavoz/portavoz.sqlite` inside the platform Application Support container (`~/Library/Application Support` on macOS; the app container on iOS). `MeetingStore.defaultDatabaseURL` owns that default, `AppLaunchModel` opens and migrates the store off `@MainActor` before activating services, and the CLI accepts `--db`.
 Concurrent readers (`portavoz-cli`, MCP stdio queries, or in-process projections) read WAL snapshots without blocking `StopRecording` or background job claims; if an external writer holds an exclusive write transaction past `busyTimeout`, explicit failure and preserved accepted-input guarantees still apply.
+SQLite cannot open a WAL database read-only when its `-wal` file is missing, as after copying or restoring the `.sqlite` file alone (a normal close keeps `-wal` and `-shm` on Apple's SQLite). Copy the three files together from a closed library: whatever only the lost `-wal` held is gone, and a copy made while the library was in use can be corrupt, or pass every check and still miss recent changes. When no `-wal` exists beside the resolved file, the schema guard inspects it through an `immutable=1` URI, which creates nothing, and never returns content read that way, because `immutable` takes no locks. A newer schema is refused as `schemaNewerThanApp`, and a file that fails `PRAGMA quick_check` as `damagedWithoutWAL`, which leads the app to the recovery screen; both leave the folder untouched. If `-wal` exists after those reads, another process opened the library and may have written during them, so their result is dropped and the normal read decides. Otherwise a read-only open (CLI, MCP) fails with `MeetingStoreOpenError.needsReopen`, whose text suggests opening the app only for the app's own library, and a writable open recreates both files, then inspects, backs up and migrates as usual. An open that finds both files never pays for any of this.
+A process whose `-wal` or `-shm` was deleted keeps writing to the deleted file, so recreating it would leave two processes with separate logs and lose rows. A missing `-wal` or `-shm` is therefore recreated only under SQLite's exclusive lock on the main file, taken through the VFS without reading and held until both exist: every WAL connection, readers included, keeps the shared lock on that file until it closes, so the lock proves that nobody else has the library open. Two processes starting together can block each other, so an open that cannot take it lets go completely, waits a random 5–30 ms and tries again for up to 400 ms (once, without waiting, on the main thread); if both files exist by then it opens normally. After that the open fails with `needsReopen` and creates nothing. That also applies to a read-only open that finds a `-wal` without its `-shm`, because SQLite would create a second `-shm`; when nobody else has the library open it recreates that file and proceeds. A crash halfway leaves empty files, or only `-shm`, and the next open continues from there.
 Exact semantic search (`MeetingStore.searchSemantic`) keeps normalized `Float32` BLOBs as the sole SQLite authority and accelerates queries without `mmap` via a lazy in-memory `Float16` packed vector index (`SemanticVectorPackCache`, keyed by the `semantic-vector-pack` row of `derivedMaintenanceSource` that v64 triggers advance in every transaction that changes a segment's identity, meeting, vector, or tombstone, a meeting's tombstone or transcript revision, or any correction search table, so every connection and process reads the version of its own snapshot; released on capture or memory pressure) paired with an exact `Float32` dot-product rerank over the shortlisted candidates.
 
 ### Database-open recovery (D319)
@@ -193,7 +195,7 @@ the app shell: content-free typed failure evidence and a recovery copy. The
 copy resolves the source, requires an existing regular SQLite file, and copies
 it plus any committed WAL with filesystem reads into a random hidden directory
 under the user-selected destination. Only that private snapshot is opened with
-GRDB `readonly`; SQLite online backup writes `portavoz.sqlite` beside it. It
+GRDB `readonly` (as `immutable` when the source had no `-wal`); SQLite online backup writes `portavoz.sqlite` beside it. It
 closes both queues, requires `PRAGMA quick_check` to return exactly `ok`, sets
 the stage/database to mode `0700`/`0600`, removes the private input snapshot,
 and renames the stage to a unique visible folder. An existing name is never replaced; corrupt input, unavailable
@@ -201,6 +203,53 @@ source/destination, integrity failure, or publication race removes only the
 hidden stage. A main-file or WAL size/modification change across the private
 copy also fails closed rather than publishing a mixed point in time. The source is never opened through `MeetingStore`, so no
 migration/configuration write can occur, and it is never renamed or deleted.
+
+### Pre-migration backups (D738)
+
+Before pending migrations run on a `.readWrite(backupBeforeMigration: true)`
+open, `MeetingStore` writes a quick-checked online copy to
+`pre-migration/portavoz-vNNNN-<UTC time>-<8 hex>.sqlite` beside the database
+(folder `0700`, file `0600`). After the migrations succeed it removes copies older
+than 14 days, even the last one, and then the oldest beyond
+`maxPreMigrationBackups` (5). A failed migration, or an open without pending
+migrations, removes nothing. The app then calls
+`deleteExpiredPreMigrationBackups()` for the age rule: in the background after
+launch, when it becomes active, and when Settings lists the copies. After a
+failure it does not repeat it until the next launch or a user deletion. The copy
+that the open store created is exempt from both. Age comes from the
+UTC stamp in the name. A copy stamped in the future uses its modification date
+instead, which is reset to now so that it still expires.
+
+No automatic removal, by age, by the limit or after a purge, touches a copy that
+may be the only good version. `mayHoldMeetings(besides:)` opens each finished copy
+read-only and `immutable`, and keeps it when it cannot be read or has a meeting
+that is in neither `meeting` nor `meetingSyncState`, whose rows outlive a purge. A
+new library that replaced a missing file therefore removes no older copy. Then
+`quick_check` must pass on the live database. After a migration, the check that
+validated the new copy counts instead. The check runs only when a file is about to be
+deleted and reads the whole database: 0.85 s for 345 MB and 3.3 s for 1.4 GB on
+an Apple silicon Mac. The confirmed deletion in Settings
+skips both conditions. `checkLibraryHealth()` runs the same check for its
+confirmation: `sound`, `damaged`, or `unchecked` when it could not finish. A busy
+database or a failed read is never `damaged` (`provesDamage`), and makes an
+automatic removal `failed`.
+
+A copy is one `.sqlite` file plus any `-wal`/`-shm`/`-journal` sidecar. A hidden
+`.partial` stage, or sidecars without their file, count as an interrupted copy:
+they are listed and deleted like any other, and expire after 24 hours because
+another process may still be writing them. Links, folders and any other file name
+are ignored.
+
+`preMigrationBackups()` lists the copies and throws when the folder cannot be read;
+a copy that cannot be inspected is listed without a size, and
+`mayHoldOtherMeetings` marks those that only the user deletes. Expiry does not
+report an unreadable folder as a failure. `deletePreMigrationBackups()` removes
+what it can and returns whether listing the folder again finds none. Expiry and
+`deletePreMigrationBackups(afterPurging:)` return a `PreMigrationBackupRemoval`:
+`finished`, `failed`, `keptDamagedLibrary`, or, for a purge, `keptOtherMeetings`
+when a kept copy may hold the purged meeting. Text erased by other means than a
+meeting purge, such as cleared search history, stays in the copies until they
+expire.
 
 ### Schema (`v1`–`v74` migrations registered in `Sources/StorageKit/Schema.swift`)
 
@@ -1275,14 +1324,25 @@ idempotently. Neither case reads or copies the user's real library.
 
 Recording durability APIs are `beginRecording(_:assets:calendarEventID:)`
 (atomic shell plus reservations, and the calendar event a recording was started
-from when its identifier is valid; `linkCalendarEvent(_:to:)` sets it on a live
-meeting outside a recording), `audioAssets(for:)` (strict, live-rooted read), and
+from when its identifier is valid), `audioAssets(for:)` (strict, live-rooted read), and
 `discardUnstartedRecording(_:)` (D37-guarded no-data rollback).
 `MeetingStore` implements `StartRecordingStore` by adapting same-day sequence
 counting, `beginRecording`, guarded discard, and canonical
 `capture.start.failed` needs-attention marking. ApplicationKit sees no GRDB
 record or transaction detail; a real adapter test proves shell and all selected
 assets exist before the runtime source-start callback (D49).
+`calendarEventID(for:)` and `setCalendarEventID(_:for:)` read, change or, with
+nil, clear a live meeting's link afterwards (D741). A change also deletes, in
+the same transaction, the old event's brief sources that point to the meeting, the new event's
+sources for occurrences that start after the meeting ended, and the meeting's
+`suggested` names from the calendar; `applied` ones keep their Undo. Setting the
+same link writes nothing. A merge whose target takes the source's link deletes
+the target's suggestions the same way, and one that keeps another link leaves
+the source's behind. `applyAutomaticSpeakerName` and
+`replaceSpeakerNameSuggestions` take the link a calendar name was read with and
+leave that name out when the stored link differs.
+`declineSpeakerNameProposal(_:at:)` declines a dismissed name even when it was
+offered without a stored row, and removes only the speaker's row for that name.
 `installCapturedSnapshot(_:enqueue:at:)` is the D38/D43 Unit of Work for the
 first durable post-capture projection and optional initial jobs; it accepts
 only an untouched `recording` shell with the exact pending reservation set and
@@ -1788,6 +1848,9 @@ Deletes were ALWAYS tombstones (D4); the trash provides a way back.
 tombstoned, so meeting-scoped detail/search data returns immediately.
 `purge(_:)` hard-deletes every row and REFUSES live meetings; FTS cleans itself
 through GRDB's `synchronize` triggers, while the caller deletes on-disk audio.
+`PurgeMeeting` then releases the audio acquisition lock and deletes the pre-migration backups, for a manual purge and for
+the 30-day expiry alike; it leaves them alone when the audio or the row could not
+be removed, and reports why when a backup that may hold the meeting remains.
 The app exposes a collapsed "Recently deleted" section, one-click restore,
 "Delete permanently", and >30-day launch auto-purge. The delete → restore,
 purge, and cross-library projection-conservation paths are covered by storage

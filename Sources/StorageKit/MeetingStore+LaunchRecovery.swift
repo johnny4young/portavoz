@@ -1,5 +1,6 @@
 import Foundation
 import GRDB
+import SQLite3
 
 /// Typed errors thrown when opening a file-backed `MeetingStore` fails a
 /// schema compatibility or pre-migration safety guard.
@@ -7,6 +8,11 @@ public enum MeetingStoreOpenError: Error, LocalizedError, Equatable, Sendable {
     case schemaNewerThanApp
     case schemaNeedsMigration
     case databaseNotFound
+    /// `-wal` or `-shm` is missing and this open may not recreate it. Only the app's own library
+    /// can be reopened from the app.
+    case needsReopen(isAppLibrary: Bool)
+    /// `-wal` is missing and what is left fails SQLite's check.
+    case damagedWithoutWAL
     case insufficientDiskSpaceForPreMigrationBackup(requiredBytes: UInt64, availableBytes: UInt64)
 
     public var errorDescription: String? {
@@ -17,6 +23,24 @@ public enum MeetingStoreOpenError: Error, LocalizedError, Equatable, Sendable {
             "This library needs to be migrated by the Portavoz app before read-only access."
         case .databaseNotFound:
             "No Portavoz library exists at that location yet. Open Portavoz first to create it."
+        case .needsReopen(isAppLibrary: true):
+            """
+            This library is missing its -wal or -shm file. If you copied it here, quit Portavoz and copy \
+            the .sqlite, -wal and -shm files together. Otherwise, quit everything that uses it and \
+            open Portavoz once; recent changes may be missing.
+            """
+        case .needsReopen(isAppLibrary: false):
+            """
+            This library is missing its -wal or -shm file. Quit Portavoz and copy the .sqlite, -wal and \
+            -shm files together. If this file is all you have, quit everything that uses it, run \
+            /usr/bin/sqlite3 <file> "PRAGMA quick_check" and continue only if it prints ok; recent \
+            changes may be missing.
+            """
+        case .damagedWithoutWAL:
+            """
+            This library is missing its -wal file and is damaged. Quit Portavoz and copy the .sqlite, \
+            -wal and -shm files together.
+            """
         case .insufficientDiskSpaceForPreMigrationBackup:
             "Not enough free disk space to back up the library before migrating."
         }
@@ -77,6 +101,16 @@ extension MeetingStore {
                     kind: .storageUnavailable,
                     authority: "portavoz-storage",
                     numericCode: Int(ENOENT))
+            case .needsReopen:
+                return MeetingStoreOpenFailureEvidence(
+                    kind: .storageUnavailable,
+                    authority: "sqlite",
+                    numericCode: Int(ResultCode.SQLITE_CANTOPEN.rawValue))
+            case .damagedWithoutWAL:
+                return MeetingStoreOpenFailureEvidence(
+                    kind: .damagedOrIncompatible,
+                    authority: "sqlite",
+                    numericCode: Int(ResultCode.SQLITE_CORRUPT.rawValue))
             case .insufficientDiskSpaceForPreMigrationBackup:
                 return MeetingStoreOpenFailureEvidence(
                     kind: .storageUnavailable,
@@ -102,6 +136,7 @@ extension MeetingStore {
     /// Inspects an existing database file through a strictly read-only
     /// connection so a newer-version file is rejected without modifying a byte,
     /// and backs up any database with pending migrations before writing.
+    /// Returns the backup it created, if any.
     @discardableResult
     static func guardExistingDatabaseSchema(
         at databaseURL: URL,
@@ -109,24 +144,9 @@ extension MeetingStore {
         migrator: DatabaseMigrator,
         busyTimeout: TimeInterval,
         availableSpaceProvider: ((URL) -> UInt64?)?
-    ) throws -> Bool {
-        let inspector = try DatabaseQueue(
-            path: databaseURL.path,
-            configuration: Self.databaseConfiguration(busyTimeout: busyTimeout, readonly: true))
-        let status: (superseded: Bool, completed: Bool, appliedCount: Int)
-        do {
-            status = try inspector.read { db in
-                let superseded = try migrator.hasBeenSuperseded(db)
-                let completed = try migrator.hasCompletedMigrations(db)
-                let appliedCount = try migrator.appliedMigrations(db).count
-                return (superseded, completed, appliedCount)
-            }
-            try inspector.close()
-        } catch {
-            try? inspector.close()
-            throw error
-        }
-
+    ) throws -> URL? {
+        let status = try Self.inspectSchema(
+            at: databaseURL, mode: mode, migrator: migrator, busyTimeout: busyTimeout)
         if status.superseded {
             throw MeetingStoreOpenError.schemaNewerThanApp
         }
@@ -135,18 +155,141 @@ extension MeetingStore {
             if !status.completed {
                 throw MeetingStoreOpenError.schemaNeedsMigration
             }
-            return false
+            return nil
         case .readWrite(let backupBeforeMigration, let maxPreMigrationBackups):
             if backupBeforeMigration, !status.completed, status.appliedCount > 0 {
-                try Self.createPreMigrationBackup(
+                return try Self.createPreMigrationBackup(
                     of: databaseURL,
                     fromVersion: status.appliedCount,
                     maxBackups: maxPreMigrationBackups,
                     availableSpaceProvider: availableSpaceProvider)
-                return true
             }
-            return false
+            return nil
         }
+    }
+
+    private typealias SchemaStatus = (superseded: Bool, completed: Bool, appliedCount: Int)
+
+    private static func inspectSchema(
+        at databaseURL: URL,
+        mode: OpenMode,
+        migrator: DatabaseMigrator,
+        busyTimeout: TimeInterval
+    ) throws -> SchemaStatus {
+        func read<T>(_ path: String, _ body: (Database) throws -> T) throws -> T {
+            let inspector = try DatabaseQueue(
+                path: path,
+                configuration: databaseConfiguration(busyTimeout: busyTimeout, readonly: true))
+            defer { try? inspector.close() }
+            return try inspector.read(body)
+        }
+        func status(_ db: Database) throws -> SchemaStatus {
+            (superseded: try migrator.hasBeenSuperseded(db),
+             completed: try migrator.hasCompletedMigrations(db),
+             appliedCount: try migrator.appliedMigrations(db).count)
+        }
+
+        // SQLite creates a missing `-shm` without asking, even for a read-only connection.
+        func readWithWAL() throws -> SchemaStatus {
+            if !hasCompanion("-shm", for: databaseURL) { try recreateCompanions(for: databaseURL) }
+            return try read(databaseURL.path, status)
+        }
+
+        if hasCompanion("-wal", for: databaseURL) { return try readWithWAL() }
+        do {
+            return try read(databaseURL.path, status)
+        } catch let error as DatabaseError where error.resultCode == .SQLITE_CANTOPEN {
+            // Another process may have created `-wal` just after this attempt.
+            if hasCompanion("-wal", for: databaseURL) { return try readWithWAL() }
+        }
+
+        // A copied or restored `.sqlite` alone. A copy made while the library was in use can be
+        // corrupt, and once `-wal` exists nothing checks it again, so check before anyone creates it.
+        let path = immutablePath(for: databaseURL)
+        let unlocked = Result {
+            do {
+                let found = try read(path, status)
+                if found.superseded { return found }
+                guard try read(path, isSound) else { throw MeetingStoreOpenError.damagedWithoutWAL }
+                return found
+            } catch let error as DatabaseError where error.resultCode == .SQLITE_CORRUPT {
+                throw MeetingStoreOpenError.damagedWithoutWAL
+            }
+        }
+        // Those reads take no locks. If another process opened the library meanwhile, they may be torn.
+        if hasCompanion("-wal", for: databaseURL) { return try readWithWAL() }
+        let found = try unlocked.get()
+        if found.superseded { return found }
+        guard mode != .readOnly else {
+            throw MeetingStoreOpenError.needsReopen(isAppLibrary: isDefaultDatabase(databaseURL))
+        }
+        try recreateCompanions(for: databaseURL)
+        return try read(databaseURL.path, status)
+    }
+
+    /// SQLite keeps these files beside the one that a link points to.
+    static func companionPath(_ suffix: String, for databaseURL: URL) -> String {
+        databaseURL.resolvingSymlinksInPath().path + suffix
+    }
+
+    private static func hasCompanion(_ suffix: String, for databaseURL: URL) -> Bool {
+        FileManager.default.fileExists(atPath: companionPath(suffix, for: databaseURL))
+    }
+
+    /// SQLite cannot open a WAL database read-only without its `-wal`, except as immutable. That
+    /// mode ignores `-wal` and takes no locks, so use it only when there is no `-wal`.
+    private static func immutablePath(for databaseURL: URL) -> String {
+        databaseURL.absoluteString + "?immutable=1"
+    }
+
+    /// A process whose files were deleted keeps writing to them unseen. A second `-wal` or `-shm`
+    /// would then split the library in two, so create them only while nobody else has it open.
+    private static func recreateCompanions(for databaseURL: URL) throws {
+        // Two processes starting together can block each other: let go for a random moment and try
+        // again. One that really uses the library outlasts the limit. The main thread never sleeps.
+        let deadline = ContinuousClock.now + (Thread.isMainThread ? .zero : .milliseconds(400))
+        while !createCompanionsIfAlone(for: databaseURL) {
+            guard ContinuousClock.now < deadline else {
+                throw MeetingStoreOpenError.needsReopen(isAppLibrary: isDefaultDatabase(databaseURL))
+            }
+            Thread.sleep(forTimeInterval: .random(in: 0.005...0.03))
+        }
+    }
+
+    /// Returns whether the library can be opened: nobody else had it open, or both files exist now.
+    private static func createCompanionsIfAlone(for databaseURL: URL) -> Bool {
+        let isAlone = withExclusiveLock(on: databaseURL) {
+            // Both may start empty. They get the library's mode and owner, as when SQLite makes them.
+            var library = stat()
+            guard stat(databaseURL.path, &library) == 0 else { return }
+            // `-wal` goes last: whoever finds it also finds `-shm`.
+            for suffix in ["-shm", "-wal"] {
+                let path = companionPath(suffix, for: databaseURL)
+                let file = Darwin.open(path, O_CREAT | O_EXCL | O_CLOEXEC, library.st_mode & 0o666)
+                guard file >= 0 else { continue }
+                _ = fchown(file, library.st_uid, library.st_gid)
+                close(file)
+            }
+        }
+        return isAlone || ["-shm", "-wal"].allSatisfy { hasCompanion($0, for: databaseURL) }
+    }
+
+    /// Runs `body` only if no connection, in any process, has the library open. A WAL connection
+    /// keeps SQLite's shared lock on the main file until it closes. Never waits or reads the file.
+    static func withExclusiveLock(on databaseURL: URL, _ body: () -> Void) -> Bool {
+        var connection: OpaquePointer?
+        var file: UnsafeMutablePointer<sqlite3_file>?
+        defer { sqlite3_close(connection) }
+        guard sqlite3_open_v2(databaseURL.path, &connection, SQLITE_OPEN_READWRITE, nil) == SQLITE_OK,
+              sqlite3_file_control(connection, "main", SQLITE_FCNTL_FILE_POINTER, &file) == SQLITE_OK,
+              let file, let methods = file.pointee.pMethods?.pointee,
+              let lock = methods.xLock, let unlock = methods.xUnlock
+        else { return false }
+        defer { _ = unlock(file, SQLITE_LOCK_NONE) }
+        guard lock(file, SQLITE_LOCK_SHARED) == SQLITE_OK, lock(file, SQLITE_LOCK_EXCLUSIVE) == SQLITE_OK
+        else { return false }
+        body()
+        return true
     }
 
     /// Directory beside a database file where automatic pre-migration backups live.
@@ -189,14 +332,12 @@ extension MeetingStore {
             attributes: [.posixPermissions: 0o700])
         try manager.setAttributes([.posixPermissions: 0o700], ofItemAtPath: backupRoot.path)
 
-        let formatter = ISO8601DateFormatter()
-        formatter.formatOptions = [.withFullDate, .withTime, .withDashSeparatorInDate]
-        let stamp = formatter.string(from: timestamp).replacingOccurrences(of: ":", with: "-")
+        let stamp = preMigrationBackupStampFormatter().string(from: timestamp)
         let paddedVersion = String(format: "%04d", max(0, appliedCount))
         let name = "portavoz-v\(paddedVersion)-\(stamp)-\(UUID().uuidString.prefix(8)).sqlite"
         let stageURL = backupRoot.appendingPathComponent(".\(name).partial")
         let finalURL = backupRoot.appendingPathComponent(name)
-        defer { try? manager.removeItem(at: stageURL) }
+        defer { removeStageAndSidecars(at: stageURL) }
 
         guard manager.createFile(
             atPath: stageURL.path,
@@ -214,10 +355,7 @@ extension MeetingStore {
         let destination = try DatabaseQueue(path: stageURL.path)
         do {
             try source.backup(to: destination, pagesPerStep: 256)
-            let check = try destination.read { db in
-                try String.fetchOne(db, sql: "PRAGMA quick_check(1)")
-            }
-            guard check?.lowercased() == "ok" else {
+            guard try destination.read(isSound) else {
                 throw MeetingStoreRecoveryCopyError.integrityCheckFailed
             }
             try source.close()
@@ -233,13 +371,18 @@ extension MeetingStore {
         return finalURL
     }
 
-    static func prunePreMigrationBackups(
-        for databaseURL: URL,
-        keeping limit: Int
-    ) {
-        let manager = FileManager.default
-        let backupRoot = preMigrationBackupDirectory(for: databaseURL)
-        prunePreMigrationBackups(in: backupRoot, keeping: max(1, limit), manager: manager)
+    /// UTC, such as `2026-12-30T003308`.
+    static func preMigrationBackupStampFormatter() -> ISO8601DateFormatter {
+        let formatter = ISO8601DateFormatter()
+        formatter.formatOptions = [.withFullDate, .withTime, .withDashSeparatorInDate]
+        return formatter
+    }
+
+    /// SQLite keeps `-wal` and `-shm` after the last close on Apple platforms.
+    private static func removeStageAndSidecars(at url: URL) {
+        for suffix in ["", "-wal", "-shm", "-journal"] {
+            try? FileManager.default.removeItem(atPath: url.path + suffix)
+        }
     }
 
     private static func fileSizeBytes(at url: URL, manager: FileManager) -> UInt64 {
@@ -270,35 +413,6 @@ extension MeetingStore {
             return UInt64(regular)
         }
         return nil
-    }
-
-    private static func prunePreMigrationBackups(
-        in directory: URL,
-        keeping limit: Int,
-        manager: FileManager
-    ) {
-        guard let allURLs = try? manager.contentsOfDirectory(
-            at: directory,
-            includingPropertiesForKeys: [.contentModificationDateKey],
-            options: []
-        ) else { return }
-        for url in allURLs where url.lastPathComponent.hasPrefix(".") && url.pathExtension == "partial" {
-            try? manager.removeItem(at: url)
-        }
-        let backups = allURLs
-            .filter { !$0.lastPathComponent.hasPrefix(".") && $0.pathExtension == "sqlite" }
-            .sorted { lhs, rhs in
-                let lDate = (try? lhs.resourceValues(forKeys: [.contentModificationDateKey])
-                    .contentModificationDate) ?? .distantPast
-                let rDate = (try? rhs.resourceValues(forKeys: [.contentModificationDateKey])
-                    .contentModificationDate) ?? .distantPast
-                if lDate != rDate { return lDate > rDate }
-                return lhs.lastPathComponent > rhs.lastPathComponent
-            }
-        guard backups.count > limit else { return }
-        for stale in backups.dropFirst(limit) {
-            try? manager.removeItem(at: stale)
-        }
     }
 
     /// Creates one standalone SQLite snapshot. The failed authority and its
@@ -413,7 +527,9 @@ private extension MeetingStore {
         sourceConfiguration.readonly = true
         sourceConfiguration.busyMode = .timeout(5)
         let source = try DatabaseQueue(
-            path: stagedSourceURL.path,
+            path: hasCompanion("-wal", for: stagedSourceURL)
+                ? stagedSourceURL.path
+                : immutablePath(for: stagedSourceURL),
             configuration: sourceConfiguration)
         let destination = try DatabaseQueue(path: stagedDatabaseURL.path)
 

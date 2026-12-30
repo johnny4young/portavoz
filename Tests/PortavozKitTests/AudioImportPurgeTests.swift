@@ -121,10 +121,24 @@ final class AudioImportPurgeTests: XCTestCase {
         try await fixture.store.delete(input.meetingID)
         let useCase = PurgeExpiredTrash(store: fixture.store, audioFiles: ImportPurgeFiles(root: fixture.root),
                                        acquisition: fixture.files)
-        let count = try await useCase(Date().addingTimeInterval(1))
-        XCTAssertEqual(count, 1)
+        let result = try await useCase(Date().addingTimeInterval(1))
+        XCTAssertEqual(result.attempted, 1)
         XCTAssertFalse(FileManager.default.fileExists(atPath: fixture.root.appendingPathComponent(input.copyDirectory).path))
         XCTAssertTrue(FileManager.default.fileExists(atPath: fixture.source.path))
+    }
+
+    func testBackupsAreRemovedAfterTheAcquisitionLockIsReleased() async throws {
+        let fixture = try ImportQueueFixture()
+        defer { fixture.remove() }
+        let input = try await fixture.admit()
+        try await fixture.store.delete(input.meetingID)
+        let store = LockProbingStore(store: fixture.store, acquisition: fixture.files)
+
+        let result = try await PurgeMeeting(
+            store: store, audioFiles: ImportPurgeFiles(root: fixture.root), acquisition: fixture.files)(
+                PurgeMeetingRequest(meetingID: input.meetingID))
+
+        XCTAssertEqual(result.backupRemoval, .finished, "the backup check must not make other audio work wait")
     }
 
     func testTrashExpiryRechecksTheCutoffAfterRestoreAndDeleteAgain() async throws {
@@ -148,11 +162,28 @@ final class AudioImportPurgeTests: XCTestCase {
     }
 }
 
+/// Reports the backups as removed only when the acquisition lock is free at that point.
+private struct LockProbingStore: MeetingPurgeStore {
+    let store: MeetingStore
+    let acquisition: any AudioImportFiles
+    func purge(_ id: MeetingID) async throws { try await store.purge(id) }
+    func meetingPurgeCandidate(_ id: MeetingID) async throws -> MeetingPurgeCandidate? {
+        try await store.meetingPurgeCandidate(id)
+    }
+    func meetingPurgeCandidates() async throws -> [MeetingPurgeCandidate] {
+        try await store.meetingPurgeCandidates()
+    }
+    func deletePreMigrationBackups(afterPurging id: MeetingID) async -> PreMigrationBackupRemoval {
+        (try? await acquisition.withAcquisitionAccess { .finished }) ?? .failed
+    }
+}
+
 /// A real restore/re-delete interleaving after expiry's snapshot was read.
 private struct RenewedTrashStore: MeetingPurgeStore {
     let store: MeetingStore
     let meetingID: MeetingID
     func purge(_ id: MeetingID) async throws { try await store.purge(id) }
+    func deletePreMigrationBackups(afterPurging id: MeetingID) async -> PreMigrationBackupRemoval { .finished }
     func meetingPurgeCandidate(_ id: MeetingID) async throws -> MeetingPurgeCandidate? {
         try await store.meetingPurgeCandidate(id)
     }

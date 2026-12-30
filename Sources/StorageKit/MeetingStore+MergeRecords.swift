@@ -149,7 +149,23 @@ extension MeetingStore {
             .filter(Column("kind") != ProcessingJobKind.transcriptTranslation.rawValue)
     }
 
+    /// A target without a link takes the source's, and forgets the names it
+    /// suggested before: they came from another event's guests.
+    static func adoptCalendarLink(from sourceKey: String, to targetKey: String, in db: Database) throws {
+        guard let link = try calendarLink(of: sourceKey, in: db), try calendarLink(of: targetKey, in: db) == nil
+        else { return }
+        try db.execute(
+            sql: "UPDATE meeting SET calendarEventID = ? WHERE id = ?", arguments: [link, targetKey])
+        try deleteCalendarSuggestions(of: targetKey, in: db)
+    }
+
+    /// Reads the source too, which the merge has already moved to Recently Deleted.
+    private static func calendarLink(of meetingKey: String, in db: Database) throws -> String? {
+        try String.fetchOne(db, sql: "SELECT calendarEventID FROM meeting WHERE id = ?", arguments: [meetingKey])
+    }
+
     /// Suggested and automatic names keep their Undo, and a declined name stays declined.
+    /// Names suggested from a link the merged meeting does not keep are left behind.
     static func carrySpeakerNaming(
         from sourceID: MeetingID,
         to targetID: MeetingID,
@@ -173,8 +189,10 @@ extension MeetingStore {
         for proposal in try fetchSpeakerNameProposals(meetingID: targetID, in: db) where try isWithdrawn(proposal) {
             try deleteProposal(meetingID: targetID, speakerID: proposal.speakerID, db: db)
         }
+        let sharesLink = try calendarLink(of: keys[0], in: db) == calendarLink(of: keys[1], in: db)
         for proposal in try fetchSpeakerNameProposals(meetingID: sourceID, in: db) where try !isWithdrawn(proposal) {
-            guard let speaker = newSpeakers[proposal.speakerID.rawValue.uuidString],
+            guard sharesLink || proposal.state != .suggested || proposal.source != .calendar,
+                  let speaker = newSpeakers[proposal.speakerID.rawValue.uuidString],
                   let speakerID = UUID(uuidString: speaker.id)
             else { continue }
             try upsert(

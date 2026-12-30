@@ -141,6 +141,7 @@ export const FEATURE_TESTS = Object.freeze({
     testId('MeetingDetailUITests', 'testVoiceStripsRunUpToTheirRowControls'),
     testId('MeetingSpeakerNamingUITests', 'testClickingAVoiceNamesItFromKnownNamesAndCatchesATypo'),
     testId('MeetingSpeakerNamingUITests', 'testVoiceStripPlaysTheTurnYouClick'),
+    testId('MeetingSpeakerNamingUITests', 'testCalendarLinkPickerLinksChangesUnlinksAndRefreshesCandidates'),
   ]),
   'meeting-processing': Object.freeze([
     testId('MeetingDetailUITests', 'testFailedDurableProcessingOffersOneRecoveryAction'),
@@ -225,6 +226,8 @@ export const FEATURE_TESTS = Object.freeze({
   'settings-data': Object.freeze([
     testId('SettingsUITests', 'testSyncPaneKeepsOptInAndExistingLibrarySeparate'),
     testId('SettingsUITests', 'testDataPaneExportsARedactedSupportFileAndAReadableBackup'),
+    testId('SettingsUITests', 'testDataPaneShowsAndDeletesPreMigrationDatabaseBackups'),
+    testId('SettingsUITests', 'testDataPaneKeepsDatabaseBackupsWhileTheLibraryIsDamaged'),
     testId('SettingsUITests', 'testDataPaneSearchHistoryToggleAndClear'),
     testId('SettingsUITests', 'testRecordingsPaneShowsAudioUsageAndCompressesExistingRecordings'),
     testId('SettingsUITests', 'testRecordingsPaneWarnsWhenConfiguredCustomRootIsUnavailable'),

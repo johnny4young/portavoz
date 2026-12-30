@@ -523,7 +523,7 @@ The implemented application workflows include:
   recording-root inspection and update with ordered progress, and remembered-
   voice listing/deletion through a projection that excludes embeddings;
 - speaker-name suggestion from one coherent meeting projection, optional
-  calendar candidates, an injected untrusted proposer, and application-owned
+  calendar candidates (the linked event's alone when the meeting has one), an injected untrusted proposer, and application-owned
   whole-token verification against currently unnamed remote speakers with
   typed transcript or calendar-candidate evidence;
 - optional Meeting Detail title, structure, and chapter-label suggestion with
@@ -1106,6 +1106,7 @@ owners. Adopted read surfaces do not observe a global invalidation counter.
 | Resident menu bar | `MenuBarModel` | menu-bar scene |
 | Private sync | `MeetingSyncModel` | application process |
 | Whole-library backup | `LibraryMarkdownBackupModel` | application process |
+| Pre-migration database backups | `DatabaseBackupsModel` | application process |
 | Skills Settings | policy/activity snapshot + independent proposal snapshot + receipt inspection | one Settings window |
 | Background work status | `BackgroundWorkCenterModel` | application process |
 | Spotlight reconciliation | `SpotlightIndexer` | application process |
