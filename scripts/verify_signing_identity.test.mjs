@@ -53,7 +53,6 @@ const check = (cert, overrides = {}) => checkSigningIdentity({
 test('a G2 certificate that the profile authorizes passes without warnings', () => {
   assert.deepEqual(check(g2).warnings, []);
   assert.deepEqual(check(g2, {identity: g2.sha1.toLowerCase()}).warnings, []);
-  assert.deepEqual(check(g2, {identity: 'Developer ID Application', validIdentities: identities(g2, g2)}).warnings, []);
 });
 
 test('the original Developer ID authority needs the override and still warns', () => {
@@ -70,10 +69,15 @@ test('an expired certificate fails even with the override, and one near expiry w
   assert.deepEqual(check(g2, {now: new Date(g2.validTo - 30 * day)}).warnings, []);
 });
 
-test('missing, ambiguous and empty input fails', () => {
+test('a certificate name is refused, because two certificates can share it', () => {
+  assert.throws(() => check(g2, {
+    identity: 'Developer ID Application: Fixture (TEAMID1234)', validIdentities: identities(g2),
+  }), /pass the SHA-1/);
+});
+
+test('missing and empty input fails', () => {
   assert.throws(() => check(g2, {validIdentities: identities(legacy)}), /no valid code-signing identity/);
   assert.throws(() => check(g2, {validIdentities: ''}), /no valid code-signing identity/);
-  assert.throws(() => check(g2, {identity: 'Developer ID Application'}), /ambiguous/);
   assert.throws(() => check(g2, {certificates: ''}), /not in the keychain/);
   assert.throws(() => check(g2, {profile: ''}));
 });

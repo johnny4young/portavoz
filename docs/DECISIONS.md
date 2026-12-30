@@ -25499,8 +25499,8 @@ Turbo/Compact than as a silent default replacement.
 **Context:** Apple's original Developer ID authority expires on February 1, 2027, and the pinned release certificate comes from it. The release scripts only checked that an identity was set, so a wrong certificate surfaced after the full build, and a profile that does not list the certificate surfaced only when the notarized app failed to launch.
 
 **Decision:**
-1. `make-app.sh` runs `scripts/verify_signing_identity.mjs` before compiling whenever a provisioning profile is supplied. Releases, notarized disk images and the production-sync qualification all build through it, so the check lives there once.
-2. The identity must match exactly one valid keychain certificate, issued by `Developer ID Certification Authority` `OU=G2` and listed in the profile's `DeveloperCertificates`. Fewer than 30 days of validity only warns.
+1. `make-app.sh` runs `scripts/verify_signing_identity.mjs` before compiling whenever a provisioning profile is supplied. Releases and the production-sync qualification build through it, so the check lives there once. `make-dmg.sh --skip-build` compiles nothing and does not repeat it.
+2. The identity must be the SHA-1 of a valid keychain certificate, issued by `Developer ID Certification Authority` `OU=G2` and listed in the profile's `DeveloperCertificates`. Fewer than 30 days of validity only warns.
 3. `PORTAVOZ_ALLOW_LEGACY_SUB_CA=1` accepts the original authority with a warning, for a release before that date. Delete it once the certificate is replaced.
 4. Builds without a profile are local-only and are not checked.
 

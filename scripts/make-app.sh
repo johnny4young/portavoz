@@ -100,8 +100,8 @@ if [[ ! "$BUILD_RELEASE_DATE" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[
   exit 64
 fi
 
-# Ad-hoc by default; export PORTAVOZ_SIGN_IDENTITY="Developer ID Application: …"
-# for a real distribution signature.
+# Ad-hoc by default; export PORTAVOZ_SIGN_IDENTITY for a real signature. With a
+# provisioning profile it has to be the certificate's SHA-1.
 SIGN_ID="${PORTAVOZ_SIGN_IDENTITY:--}"
 PROVISIONING_PROFILE="${PORTAVOZ_PROVISIONING_PROFILE:-}"
 REQUIRE_CLOUDKIT_PROFILE="${PORTAVOZ_REQUIRE_CLOUDKIT_PROFILE:-0}"

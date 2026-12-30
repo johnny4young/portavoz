@@ -357,9 +357,10 @@ node scripts/verify_signing_identity.mjs "$PORTAVOZ_SIGN_IDENTITY" "$PORTAVOZ_PR
 > **GOTCHA — the pinned certificate stops working on February 1, 2027 (D740).**
 > `8C8B5B1453BB7E3CC48D78FE2D4A47AC6EBB9D17` comes from Apple's original
 > Developer ID authority, which [expires that day](https://developer.apple.com/news/?id=w4atic4c).
-> Until it is replaced, the check above and every public build refuse it unless
-> `PORTAVOZ_ALLOW_LEGACY_SUB_CA=1` is exported. Releases already shipped keep
-> working, because their signatures carry a secure timestamp. To replace it:
+> Until it is replaced, the check above and every app build with a provisioning
+> profile refuse it unless `PORTAVOZ_ALLOW_LEGACY_SUB_CA=1` is exported. Releases
+> already shipped keep working, because their signatures carry a secure
+> timestamp. To replace it:
 >
 > 1. In Certificates, Identifiers & Profiles, as the Account Holder, create a
 >    **Developer ID Application** certificate and select **G2 Sub-CA**.

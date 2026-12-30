@@ -19,18 +19,13 @@ const LEGACY_ISSUER = developerIdIssuer('Apple Certification Authority');
 export function checkSigningIdentity({
   identity, validIdentities, certificates, profile, allowLegacy = false, now = new Date(),
 }) {
-  const matches = new Set();
-  for (const [, sha1, name] of validIdentities.matchAll(/^\s*\d+\) ([0-9A-F]{40}) "(.+)"$/gm)) {
-    if (sha1 === identity.toUpperCase() || name.includes(identity)) matches.add(sha1);
-  }
-  if (matches.size === 0) {
-    throw new Error(`no valid code-signing identity matches "${identity}": it is missing, expired, revoked or untrusted`);
-  }
-  if (matches.size > 1) {
-    throw new Error(`"${identity}" is ambiguous; pass one SHA-1: ${[...matches].join(', ')}`);
+  const sha1 = identity.toUpperCase();
+  // A renewal leaves two certificates with one name, and codesign rejects an ambiguous name only after the build.
+  if (!/^[0-9A-F]{40}$/.test(sha1)) throw new Error(`"${identity}" is not a certificate hash; pass the SHA-1`);
+  if (!validIdentities.includes(`) ${sha1} "`)) {
+    throw new Error(`no valid code-signing identity ${sha1}: it is missing, expired, revoked or untrusted`);
   }
 
-  const [sha1] = matches;
   // Hashed before parsing, so an odd certificate elsewhere in the keychain cannot stop a release.
   const der = [...certificates.matchAll(/-----BEGIN CERTIFICATE-----([^-]+)-----END/g)]
     .map(([, body]) => Buffer.from(body, 'base64'))
@@ -63,7 +58,7 @@ export function checkSigningIdentity({
 
 function main([identity, profilePath, ...extra]) {
   if (!identity || !profilePath || extra.length > 0) {
-    console.error('usage: scripts/verify_signing_identity.mjs <identity SHA-1 or name> <provisioning profile>');
+    console.error('usage: scripts/verify_signing_identity.mjs <certificate SHA-1> <provisioning profile>');
     return 64;
   }
   const security = (...args) => execFileSync('security', args, {maxBuffer: 16 * 1024 * 1024});

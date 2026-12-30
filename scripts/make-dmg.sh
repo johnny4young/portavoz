@@ -4,7 +4,7 @@
 #
 #   scripts/make-dmg.sh                         # ad-hoc signed (local testing)
 #   scripts/make-dmg.sh --skip-build            # package existing dist/Portavoz.app
-#   PORTAVOZ_SIGN_IDENTITY="Developer ID Application: …" scripts/make-dmg.sh
+#   PORTAVOZ_SIGN_IDENTITY="<certificate SHA-1>" scripts/make-dmg.sh
 #
 # Notarization (needs the Developer ID + a notarytool keychain profile):
 #   PORTAVOZ_NOTARY_PROFILE=<profile> scripts/make-dmg.sh
