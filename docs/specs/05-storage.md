@@ -1554,8 +1554,10 @@ deleted meeting, no summary or a rewrite that returns nil writes nothing.
 Meeting-bundle import uses the superset
 `saveImportedMeetingBundle(_:at:)` Unit of Work (D51). Before writing it
 validates the relative audio directory; unique speaker/segment/note/card/action
-identities; meeting ownership; cast references; summary/action ownership; and
-current, card-targeted Apuntador evidence over imported segments.
+identities; meeting ownership; cast references; segment, note and card times
+below 1e9 seconds, because clock labels convert them to `Int`; summary/action
+ownership; and current, card-targeted Apuntador evidence over imported segments.
+A remote sync aggregate passes the same time check before it is applied.
 One transaction rejects an existing meeting ID and inserts the meeting, cast,
 transcript, optional summary as immutable version 1 with its action items,
 notes, Apuntador cards, and their evidence. A failure in the final evidence

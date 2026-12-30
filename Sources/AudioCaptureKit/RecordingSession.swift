@@ -77,6 +77,7 @@ public actor RecordingSession {
     private var failures: [AudioChannel: CaptureFailure] = [:]
     private let systemLiveness: SystemCaptureLivenessMonitor
     public private(set) var isRecording = false
+    private var teardown: Task<Summary, Never>?
 
     public init(outputDirectory: URL) {
         self.outputDirectory = outputDirectory
@@ -275,7 +276,19 @@ public actor RecordingSession {
     }
 
     /// Stops all sources, drains pending chunks, and reports what was written.
+    /// Overlapping calls share one teardown and receive the same summary.
     public func stop() async -> Summary {
+        if let teardown { return await teardown.value }
+        let current = Task {
+            let summary = await finishSession()
+            teardown = nil
+            return summary
+        }
+        teardown = current
+        return await current.value
+    }
+
+    private func finishSession() async -> Summary {
         // Claim teardown before suspension. A simultaneous consumer failure
         // must not stop the same producer again while global Stop owns it.
         let retiring = sources
