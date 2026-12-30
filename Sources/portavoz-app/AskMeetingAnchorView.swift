@@ -80,7 +80,7 @@ struct AskMeetingAnchorView: View {
             topicModel.selectMeetingAnchor(meeting.id)
         } label: {
             HStack(spacing: 8) {
-                Image(systemName: "calendar")
+                Image(systemName: PVSymbol.today)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(meeting.title)
                     Text(boundaryText(meeting))

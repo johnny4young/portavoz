@@ -45,7 +45,7 @@ private extension ReminderDraftSheet {
                     verbatim: confirmation?.offer.draft.title ?? ""))
                 .accessibilityIdentifier("reminder-draft-preview-title")
             HStack(spacing: 6) {
-                Image(systemName: "calendar")
+                Image(systemName: PVSymbol.today)
                     .accessibilityHidden(true)
                 if let dueAt = confirmation?.offer.draft.dueAt {
                     Text(dueAt, format: .dateTime

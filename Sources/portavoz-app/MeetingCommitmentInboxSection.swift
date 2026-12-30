@@ -106,7 +106,7 @@ struct MeetingCommitmentInboxSection: View {
             if let owner = candidate.suggestedOwner {
                 Label(
                     L10n.format("Suggested owner: %@", owner.displayName),
-                    systemImage: "person.crop.circle.badge.checkmark")
+                    systemImage: PVSymbol.person)
                     .accessibilityIdentifier(
                         "commitment-\(candidate.id.uuidString)-owner-suggestion")
             } else {

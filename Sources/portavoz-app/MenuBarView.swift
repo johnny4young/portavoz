@@ -449,11 +449,8 @@ private struct MenuBarCaption: View {
 
 private struct MenuBarDivider: View {
     var body: some View {
-        Rectangle()
-            .fill(PVDesign.line)
-            .frame(height: 1)
+        PVDivider()
             .padding(.horizontal, 4)
-            .accessibilityHidden(true)
     }
 }
 
