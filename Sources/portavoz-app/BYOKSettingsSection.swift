@@ -16,6 +16,9 @@ struct BYOKSettingsSection: View {
 
     let secrets: ManageSecrets
     let companionAvailable: Bool
+    var showReasoningBudgetNotice = false
+    var onDismissReasoningBudgetNotice: () -> Void = {}
+    var onResetReasoningBudgetNotice: () -> Void = {}
     var onListModels: ((URL, String?) async throws -> [String])?
 
     @State private var discoveredModels: [String] = []
@@ -99,6 +102,24 @@ struct BYOKSettingsSection: View {
             )
             .disabled(!isReady || !companionAvailable)
             .accessibilityIdentifier("settings-byok-enabled")
+            if showReasoningBudgetNotice {
+                HStack(alignment: .firstTextBaseline, spacing: 10) {
+                    Label(
+                        "Your reasoning model used all its tokens before answering. Try one that reasons less.",
+                        systemImage: PVSymbol.warning
+                    )
+                    .font(.caption)
+                    .foregroundStyle(PVDesign.caution)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("settings-byok-reasoning-notice")
+                    Spacer(minLength: 8)
+                    Button("Dismiss") {
+                        onDismissReasoningBudgetNotice()
+                    }
+                    .controlSize(.small)
+                    .accessibilityIdentifier("settings-byok-reasoning-notice-dismiss")
+                }
+            }
             HStack(spacing: 10) {
                 Text("Sends only the detected question, never audio or meeting text.")
                     .font(.caption)
@@ -118,6 +139,10 @@ struct BYOKSettingsSection: View {
             listModelsTask = nil
             isLoadingModels = false
             discoveredModels = []
+            onResetReasoningBudgetNotice()
+        }
+        .onChange(of: model) { _, _ in
+            onResetReasoningBudgetNotice()
         }
         .onDisappear {
             listModelsTask?.cancel()
@@ -159,11 +184,7 @@ struct BYOKSettingsSection: View {
         Task { @MainActor in
             do {
                 try await secrets.set(value, for: .byokAPIKey)
-                if let savedHost {
-                    UserDefaults.standard.set(savedHost, forKey: BYOKSettings.apiKeyEndpointHostKey)
-                } else {
-                    UserDefaults.standard.removeObject(forKey: BYOKSettings.apiKeyEndpointHostKey)
-                }
+                BYOKSettings.storedKeyChanged(host: savedHost)
                 key = ""
                 hasStoredKey = true
                 message = L10n.text("Key saved.")
@@ -179,7 +200,7 @@ struct BYOKSettingsSection: View {
                 message = failure
                 return
             }
-            UserDefaults.standard.removeObject(forKey: BYOKSettings.apiKeyEndpointHostKey)
+            BYOKSettings.storedKeyChanged(host: nil)
             hasStoredKey = false
             isEnabled = false
             message = L10n.text(

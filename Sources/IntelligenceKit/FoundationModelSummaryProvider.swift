@@ -1,10 +1,12 @@
 import Foundation
 import PortavozCore
 
-public enum IntelligenceError: Error, LocalizedError {
+public enum IntelligenceError: Error, LocalizedError, Equatable {
     /// Apple Intelligence is off, still downloading, or the device can't run it.
     case modelUnavailable(String)
     case providerFailed(String)
+    /// A reasoning model spent the entire token budget on thinking and returned no visible answer.
+    case reasoningBudgetExhausted
 
     public var errorDescription: String? {
         switch self {
@@ -12,6 +14,9 @@ public enum IntelligenceError: Error, LocalizedError {
             return "on-device model unavailable: \(reason)"
         case .providerFailed(let reason):
             return "summary provider failed: \(reason)"
+        case .reasoningBudgetExhausted:
+            return "summary provider failed: the model's reasoning never finished "
+                + "(returned only its reasoning within the token limit, no answer)"
         }
     }
 }

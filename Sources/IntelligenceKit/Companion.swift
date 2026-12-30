@@ -416,7 +416,6 @@ public struct LiveCompanion: Sendable {
                     let answer = try await byok.completeCompanionQuestion(
                         system: Self.knowledgeInstructions,
                         user: question,
-                        maxTokens: 400,
                         context: egressContext ?? CompanionDataEgressContext(
                             meetingID: nil,
                             consentSource: .explicitCompanionClient))

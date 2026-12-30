@@ -23463,6 +23463,22 @@
         }
       }
     },
+    "Your reasoning model used all its tokens before answering. Try one that reasons less.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your reasoning model used all its tokens before answering. Try one that reasons less."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tu modelo de razonamiento agotó los tokens antes de responder. Prueba uno que razone menos."
+          }
+        }
+      }
+    },
     "Your recording has stopped. Save or discard the unsaved change to continue.": {
       "localizations": {
         "en": {

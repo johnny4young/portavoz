@@ -1,10 +1,10 @@
 {
   "catalog": {
-    "expectedCaseCount": 193
+    "expectedCaseCount": 194
   },
   "fullSuite": {
     "maximumP95Seconds": 30.0,
-    "maximumTestDurationSecondsPerLocale": 2040.0
+    "maximumTestDurationSecondsPerLocale": 2050.0
   },
   "historicalBaseline": {
     "caseCount": 109,
@@ -140,6 +140,7 @@
     "SettingsUITests/testDataPaneKeepsDatabaseBackupsWhileTheLibraryIsDamaged()": 20.0,
     "SettingsUITests/testDataPaneShowsAndDeletesPreMigrationDatabaseBackups()": 25.0,
     "SettingsUITests/testDataPaneSearchHistoryToggleAndClear()": 20.0,
+    "SettingsUITests/testIntegrationsShowsBYOKReasoningBudgetNoticeOnceAndDismisses()": 20.0,
     "SettingsUITests/testGeneralPaneSwitchesAndFootnotesReadInBothAppearances()": 20.0,
     "ModelsOnThisMacUITests/testTheDataPaneListsAModelAnotherAppAlsoUses()": 30.0,
     "SettingsUITests/testIntelligencePaneCreatesACustomStructure()": 20.0,

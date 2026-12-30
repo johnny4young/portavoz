@@ -147,6 +147,7 @@ catchy entry for every user-visible change — feature name + what it gives you.
 
 ## December 29, 2026
 
+- **🧠 Reasoning models answer in Apuntador** — when your own model runs out of tokens before answering, Apuntador asks again with more room, and Settings tells you once if that runs out too.
 - **📅 Link a meeting to its calendar event** — pick, change or remove the event of any recorded meeting from its header, so a one-to-one gets the right name suggestion even when invites overlapped.
 - **🎧 Late calls join the recording** — when Portavoz is capturing your meeting apps directly, Zoom or a browser or chat call that starts after Record now joins within seconds, and its name appears on screen. Dia, Vivaldi, Opera and Comet are now recognized.
 - **🔲 Clearer dividers with Increase Contrast** — section dividers on Today, onboarding, the command palette, Ask, audio imports and the menu bar grow stronger when macOS Increase Contrast is on.

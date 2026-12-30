@@ -191,6 +191,7 @@ final class AppServices {
     var dataEgressGateway: URLSessionDataEgressGateway {
         URLSessionDataEgressGateway(receiptRecorder: store)
     }
+    var showBYOKReasoningBudgetNotice = false
     var modelsState: ModelsState = .unknown
     var transcriber: ParakeetEngine?
     @ObservationIgnored var benchLiveWorkObserver: (@Sendable (ParakeetLiveWorkSample) -> Void)?
@@ -326,6 +327,7 @@ final class AppServices {
             environment: environment,
             override: storagePolicy,
             defaults: defaults)
+        showBYOKReasoningBudgetNotice = BYOKSettings.shouldShowReasoningBudgetNotice(in: defaults)
         self.modelMemoryPreferences = modelMemoryPreferences ?? AppModelMemoryPreferences(defaults: defaults)
         self.modelIdleReleaseScheduler = modelIdleReleaseScheduler
         recording = RecordingController(defaults: defaults)

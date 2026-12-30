@@ -2620,6 +2620,45 @@ decode the exact request, validate loopback classification and metadata
 rejection, and an architecture test prevents Apuntador, provenance, or app
 composition from restoring a direct network call.
 
+Both Apuntador paths cap an answer at `CompanionBYOKClient.standardAnswerMaxTokens`
+(400). Providers count hidden reasoning against that cap, so a question that stops
+at it with no visible answer is asked once more with `reasoningAnswerMaxTokens`
+(2,000), if at least half of the time limit is left. No model names are matched.
+
+`OpenAICompatibleRequestVariantCache` keeps two separate facts per endpoint and
+model until the app quits or the saved API key changes, each learned only from a
+completed request (a 2xx chat completion, with or without an answer):
+
+- **Dialect:** the token field, and whether temperature is omitted. When the server
+  rejects one, the question is asked again in the other dialect with the standard
+  cap. Summaries and speaker naming share this fact, but a request without a token
+  field proves only the temperature part.
+- **Larger cap:** once the server completes a request with it, later questions start
+  with it. If the server then refuses it (HTTP 400, 402, 413 or 422), the same
+  question falls back to the standard cap.
+
+Three larger-cap requests in a row that run out of tokens or time pause that cap for
+10 minutes. After that it is tried again, and one more failure pauses it at once; a
+larger-cap request that completes without running out clears the count. Cancelled
+questions, refusals, 429, 5xx and lost connections change nothing and report their
+own error.
+
+One question sends at most two requests to the provider, or three while it learns
+the dialect; the fallback does not ask again when the Apple Intelligence pass already
+did. All of them share one 60-second limit, enforced as total time because some
+providers keep the connection busy while the model thinks. Before sending a question
+again, Apuntador checks that BYOK is still enabled with the same endpoint, model and
+key. A result that arrives after any of them changed is not remembered.
+
+The codec reports `IntelligenceError.reasoningBudgetExhausted` when
+`finish_reason` or `done_reason` is `length` and no visible answer remains after
+removing reasoning. A partial visible answer is still returned. Only when the larger
+cap itself runs out do the BYOK settings show one dismissible notice
+(`settings-byok-reasoning-notice`), which can appear again only after the endpoint
+or model changes. There is no notice when the larger cap was not sent (too little
+time left, or paused), was refused or timed out, or when the endpoint, model or key
+changed meanwhile; the question then falls back on-device without it.
+
 ### Summary egress enforcement (D68)
 
 OpenAI-compatible summaries now use a second operation-specific vertical on
