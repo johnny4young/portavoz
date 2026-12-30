@@ -145,7 +145,7 @@ private struct CommandPaletteView: View {
         VStack(alignment: .leading, spacing: 0) {
             inputRow
             if model.state.isAnswering {
-                Divider()
+                PVDivider()
                 HStack(spacing: 8) {
                     ProgressView().controlSize(.small)
                     Text("Searching your meetings…").foregroundStyle(.ink3)
@@ -153,15 +153,15 @@ private struct CommandPaletteView: View {
                 .padding(12)
                 .accessibilityIdentifier("palette-progress")
             } else if let answer = model.state.answer {
-                Divider()
+                PVDivider()
                 answerView(answer)
             } else if !model.state.hits.isEmpty || !model.state.recentSuggestions.isEmpty {
-                Divider()
+                PVDivider()
                 if !model.state.hits.isEmpty {
                     hitsList
                 }
                 if !model.state.recentSuggestions.isEmpty {
-                    if !model.state.hits.isEmpty { Divider() }
+                    if !model.state.hits.isEmpty { PVDivider() }
                     historyList
                 }
             }

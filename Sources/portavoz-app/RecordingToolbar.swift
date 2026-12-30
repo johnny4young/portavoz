@@ -285,7 +285,7 @@ private struct RecordingMoreMenu: View {
                 }
                 .toggleStyle(.switch)
                 .accessibilityIdentifier("recording-interview-assist")
-                Divider()
+                PVDivider()
                 Button {
                     showsPanel = false
                     controller.requestNextQuestion()
