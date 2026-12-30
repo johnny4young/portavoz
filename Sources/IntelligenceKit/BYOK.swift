@@ -532,8 +532,13 @@ public struct CompanionBYOKClient: Sendable {
         self.variantCache = variantCache
     }
 
-    /// `isCurrent` says whether the user still allows this endpoint and model. It is
-    /// asked before a question is sent again and before `reasoningBudgetExhausted` runs.
+    /// True when both clients would send a question to the same place with the same key.
+    public func sharesConfiguration(with other: CompanionBYOKClient) -> Bool {
+        endpoint == other.endpoint && model == other.model && apiKey == other.apiKey
+    }
+
+    /// `isCurrent` says whether the user still allows this endpoint, model and key. It is
+    /// asked before a question is sent again, a result is remembered or `reasoningBudgetExhausted` runs.
     public func observing(
         isCurrent: @escaping @Sendable () async -> Bool = { true },
         reasoningBudgetExhausted: @escaping @Sendable () async -> Void
@@ -604,7 +609,8 @@ public struct CompanionBYOKClient: Sendable {
     }
 
     /// Sends one request and is the only place that learns from it. Only a completion proves
-    /// the dialect or the cap; a timeout counts against the larger cap, anything else is ignored.
+    /// the dialect or the cap; a timeout counts against the larger cap. Anything else is ignored,
+    /// and so is a result that arrives after the endpoint, model or key changed.
     private func send(
         _ question: CompanionBYOKQuestion,
         dialect: OpenAICompatibleRequestVariant,
@@ -612,7 +618,7 @@ public struct CompanionBYOKClient: Sendable {
     ) async throws -> DataEgressResponse {
         do {
             let response = try await perform(question, dialect: dialect, largerCap: largerCap)
-            if OpenAICompatibleChatCodec.isCompletion(response) {
+            if OpenAICompatibleChatCodec.isCompletion(response), await isCurrent() {
                 variantCache.remember(dialect, for: endpoint, model: model)
                 if largerCap {
                     variantCache.recordLargerCap(
@@ -624,13 +630,15 @@ public struct CompanionBYOKClient: Sendable {
             }
             return response
         } catch let error as URLError where error.code == .timedOut && largerCap {
-            variantCache.recordLargerCap(completed: false, failed: true, for: endpoint, model: model)
+            if await isCurrent() {
+                variantCache.recordLargerCap(completed: false, failed: true, for: endpoint, model: model)
+            }
             throw error
         }
     }
 
-    /// The limit is raced here because
-    /// `URLRequest` only times out idle connections, and some providers send blank lines while thinking.
+    /// The limit is raced here because `URLRequest` only times out idle connections, and some
+    /// providers send blank lines while thinking.
     private func perform(
         _ question: CompanionBYOKQuestion,
         dialect: OpenAICompatibleRequestVariant,

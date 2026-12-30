@@ -104,15 +104,46 @@ final class ReleaseReadinessRegressionTests: XCTestCase {
         services.resetBYOKReasoningBudgetNotice()
         _ = await companion.generate(request)
         XCTAssertTrue(services.showBYOKReasoningBudgetNotice)
+    }
 
-        // A late answer from the previous model, or after turning BYOK off, warns about nothing.
-        for (key, value) in [(BYOKSettings.modelKey, "another-model" as Any), (BYOKSettings.companionEnabledKey, false)] {
-            let previous = defaults.object(forKey: key)
-            defaults.set(value, forKey: key)
-            services.resetBYOKReasoningBudgetNotice()
-            _ = await companion.generate(request)
-            XCTAssertFalse(services.showBYOKReasoningBudgetNotice, key)
-            defaults.set(previous, forKey: key)
+    func testAnAnswerThatOutlivesItsConfigurationWarnsAboutNothing() async throws {
+        typealias Change = @MainActor (AppServices, UserDefaults) async throws -> Void
+        let changes: [(name: String, apply: Change, warns: Bool)] = [
+            ("nothing", { _, _ in }, true),
+            ("model", { $1.set("another-model", forKey: BYOKSettings.modelKey) }, false),
+            ("switch", { $1.set(false, forKey: BYOKSettings.companionEnabledKey) }, false),
+            ("key", { services, _ in try await services.secrets.set("sk-new", for: .byokAPIKey) }, false)
+        ]
+        for change in changes {
+            let defaults = makeIsolatedDefaults().defaults
+            defaults.set(true, forKey: BYOKSettings.companionEnabledKey)
+            defaults.set("https://api.openai.com/v1", forKey: BYOKSettings.endpointKey)
+            defaults.set("late-\(change.name)", forKey: BYOKSettings.modelKey)
+            defaults.set("api.openai.com", forKey: BYOKSettings.apiKeyEndpointHostKey)
+            let services = try AppServices(arguments: ["portavoz-app", "-use-temp-store"], defaults: defaults)
+            try await services.secrets.set("sk-secret-openai", for: .byokAPIKey)
+            // The change lands while the larger request is running, after it was allowed.
+            let gateway = AppExhaustedBYOKGateway(duringLargerRequest: {
+                try await change.apply(services, defaults)
+            })
+            let resolved = await services.companionBYOKClient(gateway: gateway)
+            let companion = ProviderNeutralProvenanceCompanion(
+                detector: AppFixedKnowledgeQuestionDetector(),
+                byok: try XCTUnwrap(resolved),
+                allowsFoundationModelChallenger: false)
+
+            _ = await companion.generate(CompanionGenerationRequest(
+                meetingID: MeetingID(),
+                sourceTranscriptRevision: 0,
+                sourceCorrectionRevision: .accepted,
+                workflow: .liveRecording,
+                candidate: "What is the difference between var and let?",
+                recentTranscript: [],
+                ownerName: nil,
+                outputLanguage: "en",
+                askedAt: 10))
+
+            XCTAssertEqual(services.showBYOKReasoningBudgetNotice, change.warns, change.name)
         }
     }
 
@@ -430,8 +461,12 @@ final class ReleaseReadinessRegressionTests: XCTestCase {
 
 /// Every answer stops at the token limit with reasoning only.
 private struct AppExhaustedBYOKGateway: DataEgressGateway {
+    var duringLargerRequest: @MainActor @Sendable () async throws -> Void = {}
+
     func perform(_ networkRequest: URLRequest, metadata: DataEgressRequest) async throws -> DataEgressResponse {
-        DataEgressResponse(
+        let body = String(bytes: networkRequest.httpBody ?? Data(), encoding: .utf8) ?? ""
+        if body.contains("\(CompanionBYOKClient.reasoningAnswerMaxTokens)") { try await duringLargerRequest() }
+        return DataEgressResponse(
             data: Data(#"{"choices":[{"message":{"content":"","reasoning":"r"},"finish_reason":"length"}]}"#.utf8),
             statusCode: 200)
     }

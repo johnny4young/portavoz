@@ -499,7 +499,7 @@ final class BYOKReasoningCodecTests: XCTestCase {
 
     func testNothingIsSentAgainAfterTheUserLeavesTheConfiguration() async throws {
         for first in [(200, Self.exhausted), (400, Self.rejected)] {
-            let probe = try CompanionBudgetProbe([first, (200, Self.answered)], isCurrent: false)
+            let probe = try CompanionBudgetProbe([first, (200, Self.answered)], leavesAtRequest: 1)
 
             do {
                 _ = try await probe.ask()
@@ -511,6 +511,25 @@ final class BYOKReasoningCodecTests: XCTestCase {
             let notices = await probe.notices.value
             XCTAssertEqual(notices, 0)
         }
+    }
+
+    func testAResultThatOutlivesItsConfigurationIsNotRemembered() async throws {
+        let ranOut = (200, Self.exhausted)
+        for late in [(200, Self.answered), ranOut, (URLError.timedOut.rawValue, "")] {
+            // The configuration changes while the third larger request runs.
+            let probe = try CompanionBudgetProbe([ranOut, ranOut, ranOut, late], leavesAtRequest: 4)
+            for _ in 0..<3 { _ = try? await probe.ask() }
+
+            let endpoint = probe.client.endpoint
+            XCTAssertFalse(
+                probe.cache.largerCap(for: endpoint, model: "any-model").paused, "a late failure was stored")
+            probe.cache.recordLargerCap(completed: false, failed: true, for: endpoint, model: "any-model")
+            XCTAssertTrue(probe.cache.largerCap(for: endpoint, model: "any-model").paused, "a late answer was stored")
+        }
+
+        let probe = try CompanionBudgetProbe([(400, Self.rejected), (200, Self.answered)], leavesAtRequest: 2)
+        _ = try await probe.ask()
+        XCTAssertEqual(probe.cache.variant(for: probe.client.endpoint, model: "any-model"), .standard)
     }
 
     func testFallbackDoesNotAskAProviderTheChallengerAlreadyAsked() async throws {
@@ -891,7 +910,7 @@ private struct CompanionBudgetProbe {
         provider: [String: (Int, String)] = [:],
         delays: [TimeInterval] = [],
         requestTimeout: TimeInterval = CompanionBYOKClient.defaultRequestTimeout,
-        isCurrent: Bool = true,
+        leavesAtRequest: Int = .max,
         variant: OpenAICompatibleRequestVariant = .standard,
         holdsFirstReply: Bool = false,
         now: @escaping @Sendable () -> ContinuousClock.Instant = { .now }
@@ -912,7 +931,7 @@ private struct CompanionBudgetProbe {
             requestTimeout: requestTimeout,
             variantCache: cache
         ).observing(
-            isCurrent: { isCurrent },
+            isCurrent: { [gateway] in await gateway.recordedBodyData().count < leavesAtRequest },
             reasoningBudgetExhausted: { [notices] in await notices.increment() })
         summaryClient = OpenAICompatibleSummaryClient(
             endpoint: endpoint,

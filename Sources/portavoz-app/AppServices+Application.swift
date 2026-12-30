@@ -116,12 +116,11 @@ extension AppServices {
             apiKey: apiKey,
             gateway: gateway ?? dataEgressGateway)
         else { return nil }
-        let (currentEndpoint, currentModel) = (client.endpoint, client.model)
         return client.observing(
             isCurrent: { [weak self] in
                 // Resolving again applies every consent rule: the switch, the key and its host.
                 guard let current = await self?.companionBYOKClient() else { return false }
-                return current.endpoint == currentEndpoint && current.model == currentModel
+                return current.sharesConfiguration(with: client)
             },
             reasoningBudgetExhausted: { [weak self] in
                 await self?.recordBYOKReasoningBudgetExhausted()

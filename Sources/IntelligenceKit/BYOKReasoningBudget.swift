@@ -2,7 +2,7 @@ import Foundation
 import PortavozCore
 
 extension OpenAICompatibleRequestVariant {
-    /// True for the retry dialect with any cap, which has no further dialect to try.
+    /// True for the retry dialect, which has no further dialect to try.
     var isReasoningCompatible: Bool {
         tokenLimitField == .maxCompletionTokens && omitsTemperature
     }

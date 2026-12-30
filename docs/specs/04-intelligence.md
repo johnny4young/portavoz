@@ -2647,8 +2647,8 @@ One question sends at most two requests to the provider, or three while it learn
 the dialect; the fallback does not ask again when the Apple Intelligence pass already
 did. All of them share one 60-second limit, enforced as total time because some
 providers keep the connection busy while the model thinks. Before sending a question
-again, Apuntador checks that BYOK is still enabled with the same endpoint and model,
-and that its key is still saved.
+again, Apuntador checks that BYOK is still enabled with the same endpoint, model and
+key. A result that arrives after any of them changed is not remembered.
 
 The codec reports `IntelligenceError.reasoningBudgetExhausted` when
 `finish_reason` or `done_reason` is `length` and no visible answer remains after
@@ -2656,8 +2656,8 @@ removing reasoning. A partial visible answer is still returned. Only when the la
 cap itself runs out do the BYOK settings show one dismissible notice
 (`settings-byok-reasoning-notice`), which can appear again only after the endpoint
 or model changes. There is no notice when the larger cap was not sent (too little
-time left, or paused), was refused or timed out, or when the user already left that
-configuration; the question then falls back on-device without it.
+time left, or paused), was refused or timed out, or when the endpoint, model or key
+changed meanwhile; the question then falls back on-device without it.
 
 ### Summary egress enforcement (D68)
 
