@@ -11,66 +11,111 @@ struct LoopbackModelGuard {
     /// Long enough for a Mac that is busy with a model; the list itself is instant.
     private static let timeout: TimeInterval = 10
 
-    func verify(_ networkRequest: URLRequest, metadata: DataEgressRequest) async throws {
+    private enum ModelList {
+        case ollama(Data)
+        /// The server says that it has no such list.
+        case missing
+        case unreadable
+    }
+
+    func verify(_ chatRequest: URLRequest, metadata: DataEgressRequest) async throws {
         guard metadata.destination.scope == .localDevice,
               let model = metadata.providerDisclosure.modelID
         else { return }
-        guard !OllamaModelLocality.bypassesModelList(model),
-              let local = try await localModels(among: [model], behind: networkRequest)
-        else {
+        switch try await modelList(behind: chatRequest) {
+        case .missing:
+            return
+        case .ollama(let list):
+            if OllamaModelLocality.isListedAsRemote(model, inTags: list) == true {
+                throw DataEgressGatewayError.cloudModel(model)
+            }
+            // Ollama also resolves names that its list does not show, such as a digest.
+            if OllamaModelLocality.isListed(model, inTags: list) { return }
+            if try await offers(model, behind: chatRequest) { return }
+            throw DataEgressGatewayError.unverifiedLocalModel(model)
+        case .unreadable:
             throw DataEgressGatewayError.unverifiedLocalModel(model)
         }
-        if local.isEmpty { throw DataEgressGatewayError.cloudModel(model) }
     }
 
     /// `models` without the ones that run on Ollama's servers, or `nil` when the
     /// server's answer does not settle it. Throws when the server does not answer.
     func localModels(among models: [String], behind apiRequest: URLRequest) async throws -> [String]? {
-        guard let url = apiRequest.url.flatMap(Self.tagsURL) else { return nil }
+        let candidates = models.filter { !OllamaModelLocality.isCloudName($0) }
+        return switch try await modelList(behind: apiRequest) {
+        case .missing: candidates
+        case .ollama(let list): OllamaModelLocality.localModels(among: candidates, inTags: list)
+        case .unreadable: nil
+        }
+    }
+
+    private func modelList(behind apiRequest: URLRequest) async throws -> ModelList {
+        guard let url = apiRequest.url, let prefix = Self.pathPrefix(of: url),
+              let listURL = Self.url(url, path: prefix + "/api/tags"),
+              let rootURL = Self.url(url, path: "/api/tags")
+        else { return .unreadable }
+        let list = try await readModelList(at: listURL, for: apiRequest)
+        guard case .missing = list else { return list }
+        // A proxy may put only `/v1` under a path. Nothing but a list counts at the root.
+        if !prefix.isEmpty, case .ollama(let list)? = try? await readModelList(at: rootURL, for: apiRequest) {
+            return .ollama(list)
+        }
+        try Task.checkCancellation()
+        // LM Studio, llama.cpp and MLX have no cloud models, but this is Ollama's own port.
+        return url.port == OllamaService.baseURL.port ? .unreadable : .missing
+    }
+
+    private func readModelList(at url: URL, for apiRequest: URLRequest) async throws -> ModelList {
+        let answer = try await get(url, for: apiRequest)
+        switch answer.statusCode {
+        case 200?:
+            if OllamaModelLocality.localModels(among: [], inTags: answer.data) != nil { return .ollama(answer.data) }
+            // LM Studio answers 200 with an error object. A list that cannot be read is not that.
+            let json = try? JSONSerialization.jsonObject(with: answer.data) as? [String: Any]
+            return json.map { $0["models"] == nil } == true ? .missing : .unreadable
+        case 404?, 405?, 501?:
+            return .missing
+        default:
+            return .unreadable
+        }
+    }
+
+    /// Whether the server offers exactly this model by itself. KoboldCpp's router
+    /// has models there that its Ollama list lacks; Ollama builds both from one list.
+    private func offers(_ model: String, behind chatRequest: URLRequest) async throws -> Bool {
+        guard let url = chatRequest.url?.deletingLastPathComponent().deletingLastPathComponent() else { return false }
+        let answer = try await get(url.appendingPathComponent("models"), for: chatRequest)
+        guard answer.statusCode == 200 else { return false }
+        return (try? OpenAICompatibleChatCodec.parseModelIDs(answer.data))?.contains(model) == true
+    }
+
+    private func get(_ url: URL, for apiRequest: URLRequest) async throws -> (data: Data, statusCode: Int?) {
         var request = URLRequest(url: url)
         request.setValue(
             apiRequest.value(forHTTPHeaderField: "Authorization"), forHTTPHeaderField: "Authorization")
         request.timeoutInterval = Self.timeout
         request.cachePolicy = .reloadIgnoringLocalAndRemoteCacheData
-
-        let answer: (data: Data, response: URLResponse)
         do {
-            answer = try await BYOKModelDiscovery.fetchBoundedData(
+            let (data, response) = try await BYOKModelDiscovery.fetchBoundedData(
                 request: request,
                 session: session,
                 maximumBytes: BYOKModelDiscovery.maximumResponseBytes)
+            return (data, (response as? HTTPURLResponse)?.statusCode)
         } catch {
             try Task.checkCancellation()
             throw error
         }
-
-        let candidates = models.filter { !OllamaModelLocality.isCloudName($0) }
-        // Other local servers (LM Studio, llama.cpp, MLX) have no cloud models and
-        // say that they lack the list. On Ollama's own port it has to be there.
-        let withoutList = url.port == OllamaService.baseURL.port ? nil : candidates
-        switch (answer.response as? HTTPURLResponse)?.statusCode {
-        case 200?:
-            if let local = OllamaModelLocality.localModels(among: candidates, inTags: answer.data) {
-                return local
-            }
-            // LM Studio answers 200 with an error object. A list that cannot be read is not that.
-            guard let json = try? JSONSerialization.jsonObject(with: answer.data) as? [String: Any],
-                  json["models"] == nil
-            else { return nil }
-            return withoutList
-        case 404?, 405?, 501?:
-            return withoutList
-        default:
-            return nil
-        }
     }
 
-    /// Ollama serves its list next to `/v1`, also when a proxy puts both under a path.
-    private static func tagsURL(for url: URL) -> URL? {
-        guard var components = URLComponents(url: url, resolvingAgainstBaseURL: false) else { return nil }
-        let prefix = components.percentEncodedPath
+    /// What comes before `/v1`. Ollama serves its list next to it.
+    private static func pathPrefix(of url: URL) -> String? {
+        URLComponents(url: url, resolvingAgainstBaseURL: false)?.percentEncodedPath
             .replacing(#/(/v1)?(/chat/completions|/models)?/*$/#, with: "")
-        components.percentEncodedPath = prefix + "/api/tags"
+    }
+
+    private static func url(_ url: URL, path: String) -> URL? {
+        guard var components = URLComponents(url: url, resolvingAgainstBaseURL: false) else { return nil }
+        components.percentEncodedPath = path
         components.query = nil
         components.fragment = nil
         return components.url

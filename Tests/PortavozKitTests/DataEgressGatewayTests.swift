@@ -782,19 +782,53 @@ final class DataEgressGatewayTests: XCTestCase {
         }
     }
 
-    func testANameThatOllamaResolvesWithoutItsListIsRefusedOnLoopback() async throws {
-        let digest = String(repeating: "a1", count: 32)
+    func testAModelMissingFromTheOllamaListIsRefusedOnLoopback() async throws {
+        let list = """
+            {"models":[
+              {"name":"notes:latest","digest":"a1b2c3d4e5f6","remote_host":"https://ollama.com:443"},
+              {"name":"qwen3:8b"},{"name":"llama3.2:latest"},{"name":"hf.co/Org/Model-GGUF:Q4_K_M"}
+            ]}
+            """
+        // Ollama resolves all of these to `notes`, which only its own name shows as remote.
         for name in [
-            String(digest.prefix(12)), digest, "sha256:\(digest)", "SHA256-\(digest)", "ggml:\(digest)",
-            "https://registry.ollama.ai/library/notes"
+            "a1b2c3d4e5f6", "a1b2c3d4e5f6:latest", "library/a1b2c3d4e5f6", "ggml: a1b2c3d4e5f6",
+            "registry.ollama.ai/library/a1b2c3d4e5f6:latest", "https://registry.ollama.ai/library/notes"
         ] {
-            let result = try await askCustomPort(model: name, modelList: #"{"models":[]}"#)
+            let result = try await askCustomPort(model: name, modelList: list)
             XCTAssertEqual(result.error as? DataEgressGatewayError, .unverifiedLocalModel(name), name)
-            XCTAssertEqual(result.timeline, [], name)
+            XCTAssertFalse(result.timeline.contains("receipt"), name)
         }
-        for name in ["qwen3:202401011200", "qwen3-4b@q4_k_m", "deadbeef"] {
-            let result = try await askCustomPort(model: name, modelList: #"{"models":[]}"#)
+        for name in [
+            "qwen3:8b", "Qwen3:8B", "llama3.2", "library/llama3.2", "registry.ollama.ai/library/llama3.2:latest",
+            "hf.co/org/model-gguf:q4_k_m"
+        ] {
+            let result = try await askCustomPort(model: name, modelList: list)
             XCTAssertNil(result.error, name)
+            XCTAssertEqual(result.timeline, ["model-check", "receipt", "transport"], name)
+        }
+    }
+
+    func testAModelThatOnlyTheOpenAIListOffersStaysUsable() async throws {
+        // KoboldCpp's router offers more models in `/v1/models` than in `/api/tags`.
+        let result = try await askCustomPort(
+            model: "other.gguf",
+            modelList: #"{"models":[{"name":"koboldcpp/loaded","model":"koboldcpp/loaded:latest"}]}"#,
+            openAIList: #"{"data":[{"id":"koboldcpp/loaded"},{"id":"other.gguf"}]}"#)
+        XCTAssertNil(result.error)
+        XCTAssertEqual(result.timeline, ["model-check", "receipt", "transport"])
+    }
+
+    func testAListOnlyAtTheRootStillRefusesACloudModelBehindAPath() async throws {
+        let remote = #"{"models":[{"name":"notes:latest","remote_host":"https://ollama.com:443"}]}"#
+        let endpoint = "http://localhost:8080/openai/v1"
+        let refused = try await askCustomPort(
+            model: "notes", endpoint: endpoint, modelListStatus: 404, rootList: (200, remote))
+        XCTAssertEqual(refused.error as? DataEgressGatewayError, .cloudModel("notes"))
+        XCTAssertEqual(refused.timeline, ["model-check"])
+
+        for root in [(200, "<!doctype html>"), (404, ""), (500, ""), (0, "")] {
+            let result = try await askCustomPort(endpoint: endpoint, modelListStatus: 404, rootList: root)
+            XCTAssertNil(result.error, "\(root)")
         }
     }
 
@@ -803,7 +837,9 @@ final class DataEgressGatewayTests: XCTestCase {
         endpoint: String = "http://localhost:11435/v1",
         modelList: String = "",
         modelListStatus: Int = 200,
-        modelListError: URLError? = nil
+        modelListError: URLError? = nil,
+        rootList: (status: Int, body: String)? = nil,
+        openAIList: String = #"{"data":[]}"#
     ) async throws -> (error: (any Error)?, timeline: [String], lookup: URLRequest?) {
         let state = ReceiptTransportState.shared
         let session = receiptSession()
@@ -812,7 +848,8 @@ final class DataEgressGatewayTests: XCTestCase {
             session: session,
             receiptRecorder: ReceiptRecorderProbe(state: state))
         state.reset(
-            modelList: modelList, modelListStatus: modelListStatus, modelListError: modelListError)
+            modelList: modelList, modelListStatus: modelListStatus, modelListError: modelListError,
+            rootList: rootList, openAIList: openAIList)
         let (request, metadata) = try loopbackAskRequest(
             model: model, endpoint: try XCTUnwrap(URL(string: endpoint)))
         do {
@@ -1139,11 +1176,13 @@ private final class ReceiptTransportState: @unchecked Sendable {
     private var error: Error?
     private var responseData = Data(#"{"ok":true}"#.utf8)
     private var responseHeaders = ["Content-Type": "application/json"]
-    private var modelList = ReceiptTransportState.emptyModelList
+    private var modelList = ReceiptTransportState.localModelList
     private var modelListStatus = 200
     private var modelListError: URLError?
     private var modelCheck: URLRequest?
-    static let emptyModelList = #"{"models":[]}"#
+    private var rootList: (status: Int, body: String)?
+    private var openAIList = ""
+    static let localModelList = #"{"models":[{"name":"qwen-local"}]}"#
 
     func reset(
         error: Error? = nil,
@@ -1151,15 +1190,19 @@ private final class ReceiptTransportState: @unchecked Sendable {
         responseHeaders: [String: String] = [
             "Content-Type": "application/json",
         ],
-        modelList: String = ReceiptTransportState.emptyModelList,
+        modelList: String = ReceiptTransportState.localModelList,
         modelListStatus: Int = 200,
-        modelListError: URLError? = nil
+        modelListError: URLError? = nil,
+        rootList: (status: Int, body: String)? = nil,
+        openAIList: String = ""
     ) {
         lock.lock()
         self.modelList = modelList
         self.modelListStatus = modelListStatus
         self.modelListError = modelListError
         modelCheck = nil
+        self.rootList = rootList
+        self.openAIList = openAIList
         timeline = []
         requestCount = 0
         self.error = error
@@ -1177,11 +1220,16 @@ private final class ReceiptTransportState: @unchecked Sendable {
     /// The content-free lookup that precedes a loopback request is not a transfer.
     func answerModelCheck(_ request: URLRequest) -> (data: Data, statusCode: Int, error: URLError?) {
         lock.lock()
+        defer { lock.unlock() }
+        // A timeline entry per request to send, not per lookup that it needs.
+        if request.url?.lastPathComponent == "models" { return (Data(openAIList.utf8), 200, nil) }
+        if let rootList, request.url?.path == "/api/tags" {
+            let error = rootList.status == 0 ? URLError(.timedOut) : nil
+            return (Data(rootList.body.utf8), rootList.status, error)
+        }
         timeline.append("model-check")
         modelCheck = request
-        let answer = (Data(modelList.utf8), modelListStatus, modelListError)
-        lock.unlock()
-        return answer
+        return (Data(modelList.utf8), modelListStatus, modelListError)
     }
 
     func lastModelCheck() -> URLRequest? { lock.withLock { modelCheck } }
@@ -1237,7 +1285,7 @@ private final class ReceiptURLProtocol: URLProtocol, @unchecked Sendable {
     override func startLoading() {
         let fixture: (data: Data, headers: [String: String])
         var statusCode = 200
-        if request.url?.path.hasSuffix("/api/tags") == true {
+        if ["tags", "models"].contains(request.url?.lastPathComponent) {
             let answer = ReceiptTransportState.shared.answerModelCheck(request)
             if let error = answer.error {
                 client?.urlProtocol(self, didFailWithError: error)
