@@ -97,7 +97,9 @@ enum AskWebDocumentParser {
             }
         } else {
             if name == "title" { isInsideTitle = true }
-            if hiddenElements.contains(name) { hiddenStack.append(name) }
+            // HTML honors `/>` only on foreign elements; a self-closed `<script/>` still opens.
+            let closesItself = name == "svg" && trimmed.hasSuffix("/")
+            if hiddenElements.contains(name), !closesItself { hiddenStack.append(name) }
             if hiddenStack.isEmpty,
                observedDate == nil,
                name == "time",

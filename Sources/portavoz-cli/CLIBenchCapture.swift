@@ -343,7 +343,7 @@ enum CaptureBenchmark {
             contentSource: "synthetic-only",
             host: .init(
                 operatingSystem: ProcessInfo.processInfo.operatingSystemVersionString,
-                architecture: ProcessInfo.processInfo.captureMachineArchitecture,
+                architecture: ProcessInfo.processInfo.cliMachineArchitecture,
                 physicalMemoryBytes: ProcessInfo.processInfo.physicalMemory),
             configuration: .init(
                 requestedDurationSeconds: options.durationSeconds,
@@ -534,18 +534,6 @@ private final class CapturePersistenceBarrier: @unchecked Sendable {
         while channels.contains(where: { counts[$0, default: 0] < count }) {
             guard condition.wait(until: deadline) else {
                 throw CaptureBenchmarkError.captureTimedOut
-            }
-        }
-    }
-}
-
-private extension ProcessInfo {
-    var captureMachineArchitecture: String {
-        var system = utsname()
-        uname(&system)
-        return withUnsafePointer(to: &system.machine) { pointer in
-            pointer.withMemoryRebound(to: CChar.self, capacity: 1) {
-                String(cString: $0)
             }
         }
     }

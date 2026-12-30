@@ -231,6 +231,35 @@ final class ImportMeetingBundleUseCaseTests: XCTestCase {
         XCTAssertTrue(meetings.isEmpty)
     }
 
+    func testRealStoreRejectsTimesNoClockLabelCanShow() async throws {
+        let fixture = BundleImportFixture()
+        let store = try MeetingStore.inMemory()
+        for time in [1e300, -1e300, TimeInterval.nan] {
+            let segment = TranscriptSegment(
+                id: fixture.segment.id,
+                meetingID: fixture.meeting.id,
+                channel: .system,
+                text: "Ship the private beta.",
+                startTime: 1,
+                endTime: time)
+            let note = ContextItem(
+                meetingID: fixture.meeting.id, kind: .note, content: "Late", timestamp: time)
+            for snapshot in [fixture.snapshot(segments: [segment]), fixture.snapshot(contextItems: [note])] {
+                do {
+                    try await store.saveImportedMeetingBundle(snapshot, at: fixture.now)
+                    XCTFail("time \(time) must be rejected")
+                } catch let error as StorageError {
+                    guard case .invalidImportedMeeting = error else {
+                        return XCTFail("unexpected storage error: \(error)")
+                    }
+                }
+            }
+        }
+
+        let meetings = try await store.meetings(includeDeleted: true)
+        XCTAssertTrue(meetings.isEmpty)
+    }
+
     func testRealStoreRejectsForeignCompanionEvidenceBeforeWriting() async throws {
         let fixture = BundleImportFixture()
         let store = try MeetingStore.inMemory()
@@ -347,6 +376,7 @@ private struct BundleImportFixture: Sendable {
     }
 
     func snapshot(
+        segments: [TranscriptSegment]? = nil,
         summary: SummaryDraft? = nil,
         contextItems: [ContextItem]? = nil,
         companionCards: [CompanionCard]? = nil
@@ -356,7 +386,7 @@ private struct BundleImportFixture: Sendable {
         return ImportedMeetingBundleSnapshot(
             meeting: storedMeeting,
             speakers: [speaker],
-            segments: [segment],
+            segments: segments ?? [segment],
             summary: summary ?? self.summary,
             contextItems: contextItems ?? [note],
             companionCards: companionCards ?? [card])

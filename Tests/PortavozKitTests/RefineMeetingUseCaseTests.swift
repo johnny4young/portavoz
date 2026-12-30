@@ -872,6 +872,47 @@ final class RefineMeetingUseCaseTests: XCTestCase {
         XCTAssertTrue(runs.isEmpty)
     }
 
+    func testRefinedCastRejectsRowsOwnedByAnotherMeeting() async throws {
+        let fixture = RefineFixture()
+        let store = try MeetingStore.inMemory()
+        try await fixture.seed(store)
+        let draft = fixture.draft()
+        let other = Meeting(title: "Other", startedAt: fixture.startedAt)
+        let foreignSpeaker = Speaker(meetingID: other.id, label: "S1")
+        let foreignSegment = TranscriptSegment(
+            meetingID: other.id, channel: .system, text: "Other meeting.", startTime: 0, endTime: 1)
+        try await store.save(other)
+        try await store.save([foreignSpeaker])
+        try await store.save([foreignSegment])
+        let stolenSpeaker = Speaker(id: foreignSpeaker.id, meetingID: fixture.meetingID, label: "S9")
+        let stolenSegment = TranscriptSegment(
+            id: foreignSegment.id, meetingID: fixture.meetingID, channel: .system,
+            text: "Stolen row.", startTime: 9, endTime: 10)
+
+        for (speakers, segments) in [
+            (draft.speakers + [stolenSpeaker], draft.segments),
+            (draft.speakers, draft.segments + [stolenSegment]),
+        ] {
+            do {
+                try await store.applyRefinedCast(
+                    for: fixture.meetingID,
+                    expectedTranscriptRevision: 4,
+                    language: "es",
+                    speakers: speakers,
+                    segments: segments,
+                    generationRun: draft.generationRun)
+                XCTFail("a row owned by another meeting must be rejected")
+            } catch let error as StorageError {
+                guard case .invalidRefinedMeeting = error else {
+                    return XCTFail("unexpected storage error: \(error)")
+                }
+            }
+        }
+
+        let stored = try await store.detail(other.id)
+        XCTAssertEqual(stored?.segments.map(\.text), ["Other meeting."])
+    }
+
     func testRefinedCastRejectsPunctuationOnlyRowsBeforeMutation() async throws {
         let fixture = RefineFixture()
         let store = try MeetingStore.inMemory()

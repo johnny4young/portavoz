@@ -376,7 +376,7 @@ private struct LiveRecordingCaptionsView: View {
             // The language is named once, in the Translate picker; each
             // line carries only the mark and keeps the full name for
             // assistive technology.
-            Label(liveTranslationLabel, systemImage: "translate")
+            Label(liveTranslationLabel, systemImage: PVSymbol.translate)
                 .labelStyle(.iconOnly)
                 .font(.caption2.weight(.semibold))
                 .foregroundStyle(PVDesign.green)
@@ -386,7 +386,7 @@ private struct LiveRecordingCaptionsView: View {
                     "recording-live-translation-\(segmentID.uuidString)")
             Text(translated)
                 .font(.callout)
-                .foregroundStyle(.primary)
+                .foregroundStyle(PVDesign.ink)
         }
         .pvCard(.generated, padding: 8)
     }

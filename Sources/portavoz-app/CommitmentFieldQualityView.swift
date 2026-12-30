@@ -32,7 +32,7 @@ struct CommitmentFieldQualityView: View {
             }
         case .empty:
             ContentUnavailableView {
-                Label("No quality history yet", systemImage: "chart.bar.xaxis")
+                Label("No quality history yet", systemImage: PVSymbol.insights)
             } description: {
                 Text("Review generated suggestions to build a private 90-day signal.")
             }

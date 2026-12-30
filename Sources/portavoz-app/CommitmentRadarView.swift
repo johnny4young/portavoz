@@ -402,7 +402,7 @@ private extension CommitmentRadarView {
                 Label(ownerName(item), systemImage: "person.crop.circle")
                 Label(
                     dueLabel(item.commitment.dueAt),
-                    systemImage: "calendar")
+                    systemImage: PVSymbol.today)
                     .accessibilityIdentifier(
                         "commitment-radar-due-value-\(item.id.rawValue.uuidString)-"
                             + (item.commitment.dueAt == nil ? "none" : "scheduled"))
@@ -498,7 +498,7 @@ private extension CommitmentRadarView {
             .accessibilityIdentifier(
                 "commitment-radar-source-\(source.id.rawValue.uuidString)")
         } else {
-            Label("Source unavailable", systemImage: "exclamationmark.circle")
+            Label("Source unavailable", systemImage: PVSymbol.warning)
                 .foregroundStyle(.ink3)
         }
     }

@@ -59,7 +59,7 @@ struct AskTopicDecisionChangesView: View {
                 time: .shortened))
                 .font(.caption2)
                 .foregroundStyle(.ink3)
-            Divider()
+            PVDivider()
             Text("Sources")
                 .font(.caption.weight(.semibold))
                 .foregroundStyle(.ink3)

@@ -3230,6 +3230,24 @@
       "occurrences": 1
     },
     {
+      "path": "Sources/portavoz-app/MirrorCard.swift",
+      "category": "identifier",
+      "source": ".accessibilityIdentifier(\"mirror-card-close\")",
+      "occurrences": 1
+    },
+    {
+      "path": "Sources/portavoz-app/MirrorCard.swift",
+      "category": "identifier",
+      "source": ".accessibilityIdentifier(\"mirror-card-see-trend\")",
+      "occurrences": 1
+    },
+    {
+      "path": "Sources/portavoz-app/MirrorCard.swift",
+      "category": "identifier",
+      "source": ".accessibilityIdentifier(\"mirror-card-turn-off\")",
+      "occurrences": 1
+    },
+    {
       "path": "Sources/portavoz-app/SkillConfirmSheet.swift",
       "category": "control",
       "source": "Button {",
@@ -4466,7 +4484,7 @@
         }
       ],
       "screenshots": [
-        "meeting-detail-post-meeting-mirror"
+        "pr-meeting-detail-post-meeting-mirror"
       ]
     },
     {

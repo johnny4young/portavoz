@@ -28,7 +28,7 @@ struct MeetingBriefArtifactView: View {
 
     private var header: some View {
         HStack {
-            Label(brief.event.title, systemImage: "calendar")
+            Label(brief.event.title, systemImage: PVSymbol.today)
                 .font(.title3.weight(.semibold))
                 .accessibilityIdentifier("brief-title")
             Spacer()
