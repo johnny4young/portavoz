@@ -105,8 +105,7 @@ struct BYOKSettingsSection: View {
             if showReasoningBudgetNotice {
                 HStack(alignment: .firstTextBaseline, spacing: 10) {
                     Label(
-                        // swiftlint:disable:next line_length
-                        "Your reasoning model used all its tokens before answering, so Apuntador used the on-device model. Try one that reasons less.",
+                        "Your reasoning model used all its tokens before answering. Try one that reasons less.",
                         systemImage: PVSymbol.warning
                     )
                     .font(.caption)

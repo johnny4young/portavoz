@@ -21,6 +21,8 @@ public struct ProviderNeutralProvenanceCompanion: Sendable {
     private let externalProvider: CompanionExternalProviderIdentity?
     private let egressConsentSource: DataEgressConsentSource
     private let allowsFoundationModelChallenger: Bool
+    /// Replaces the Apple Intelligence pass in tests, where the model may be missing.
+    var challenger: (@Sendable (CompanionBYOKClient?) async throws -> CompanionProcessResult)?
     private let makeGenerationRunID: @Sendable () -> GenerationRunID
     private let now: @Sendable () -> Date
 
@@ -156,7 +158,8 @@ public struct ProviderNeutralProvenanceCompanion: Sendable {
         directed: Bool,
         trace: inout CompanionProcessTrace
     ) async throws -> (card: CompanionCard, evidenceIndexes: [Int]) {
-        if detection.kind == .knowledge, let byok {
+        // The Apple Intelligence pass may have asked the provider already; never ask twice.
+        if detection.kind == .knowledge, let byok, !trace.externalTransferOccurred {
             trace.answerProviderID = byok.providerLabel
             trace.answerModelID = byok.model
             trace.externalDestinationScope = byok.destination.scope
@@ -315,22 +318,8 @@ extension ProviderNeutralProvenanceCompanion {
         authoritativeDetection: LiveQuestionDetection,
         trace: inout CompanionProcessTrace
     ) async throws -> FoundationModelsResult? {
-        #if canImport(FoundationModels)
-        guard allowsFoundationModelChallenger,
-              #available(macOS 26.0, iOS 26.0, *),
-              FoundationModelSummaryProvider.unavailabilityReason() == nil
-        else { return nil }
         do {
-            let result = try await LiveCompanion(byok: byok).processWithTrace(
-                candidate: request.candidate,
-                recentTranscript: request.recentTranscript,
-                ownerName: request.ownerName,
-                askedAt: request.askedAt,
-                egressContext: externalProvider.map { _ in
-                    CompanionDataEgressContext(
-                        meetingID: request.meetingID,
-                        consentSource: egressConsentSource)
-                })
+            guard let result = try await challengerResult(request: request) else { return nil }
             var merged = result.trace
             merged.classifierChallengerProviderID =
                 result.trace.classifierProviderID
@@ -365,6 +354,27 @@ extension ProviderNeutralProvenanceCompanion {
             try Task.checkCancellation()
             return nil
         }
+    }
+
+    private func challengerResult(
+        request: CompanionGenerationRequest
+    ) async throws -> CompanionProcessResult? {
+        if let challenger { return try await challenger(byok) }
+        #if canImport(FoundationModels)
+        guard allowsFoundationModelChallenger,
+              #available(macOS 26.0, iOS 26.0, *),
+              FoundationModelSummaryProvider.unavailabilityReason() == nil
+        else { return nil }
+        return try await LiveCompanion(byok: byok).processWithTrace(
+            candidate: request.candidate,
+            recentTranscript: request.recentTranscript,
+            ownerName: request.ownerName,
+            askedAt: request.askedAt,
+            egressContext: externalProvider.map { _ in
+                CompanionDataEgressContext(
+                    meetingID: request.meetingID,
+                    consentSource: egressConsentSource)
+            })
         #else
         return nil
         #endif

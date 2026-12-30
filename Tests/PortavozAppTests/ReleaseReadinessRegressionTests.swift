@@ -104,6 +104,16 @@ final class ReleaseReadinessRegressionTests: XCTestCase {
         services.resetBYOKReasoningBudgetNotice()
         _ = await companion.generate(request)
         XCTAssertTrue(services.showBYOKReasoningBudgetNotice)
+
+        // A late answer from the previous model, or after turning BYOK off, warns about nothing.
+        for (key, value) in [(BYOKSettings.modelKey, "another-model" as Any), (BYOKSettings.companionEnabledKey, false)] {
+            let previous = defaults.object(forKey: key)
+            defaults.set(value, forKey: key)
+            services.resetBYOKReasoningBudgetNotice()
+            _ = await companion.generate(request)
+            XCTAssertFalse(services.showBYOKReasoningBudgetNotice, key)
+            defaults.set(previous, forKey: key)
+        }
     }
 
     func testAppServicesReadsBYOKReasoningBudgetNoticeAfterInstallingUITestDefaults() async throws {

@@ -13,8 +13,8 @@ public enum OpenAICompatibleTokenLimitField: String, Codable, Equatable, Sendabl
 public struct OpenAICompatibleRequestVariant: Equatable, Sendable {
     public let tokenLimitField: OpenAICompatibleTokenLimitField
     public let omitsTemperature: Bool
-    /// Learned when a model that accepts `max_tokens` spends the standard cap on reasoning.
-    public var hasExpandedBudget = false
+    /// Whether a larger cap got an answer from a model that accepts `max_tokens`. Nil until tried.
+    public var largerCapHelps: Bool?
 
     public static let standard = Self(tokenLimitField: .maxTokens, omitsTemperature: false)
     public static let reasoningCompatible = Self(
@@ -461,6 +461,7 @@ public struct CompanionBYOKClient: Sendable {
     private let apiKey: String
     private let gateway: any DataEgressGateway
     let variantCache: OpenAICompatibleRequestVariantCache
+    private var isCurrent: @Sendable () async -> Bool = { true }
     private var reasoningBudgetExhaustedHandler: (@Sendable () async -> Void)?
 
     public init(
@@ -479,11 +480,15 @@ public struct CompanionBYOKClient: Sendable {
         self.variantCache = variantCache
     }
 
-    public func observingReasoningBudgetExhausted(
-        _ handler: @escaping @Sendable () async -> Void
+    /// `isCurrent` says whether the user still allows this endpoint and model. It is
+    /// asked before a question is sent again and before `reasoningBudgetExhausted` runs.
+    public func observing(
+        isCurrent: @escaping @Sendable () async -> Bool = { true },
+        reasoningBudgetExhausted: @escaping @Sendable () async -> Void
     ) -> CompanionBYOKClient {
         var copy = self
-        copy.reasoningBudgetExhaustedHandler = handler
+        copy.isCurrent = isCurrent
+        copy.reasoningBudgetExhaustedHandler = reasoningBudgetExhausted
         return copy
     }
 
@@ -493,57 +498,45 @@ public struct CompanionBYOKClient: Sendable {
         DataEgressDestination(url: endpoint.appendingPathComponent("chat/completions"))
     }
 
-    /// Sends one question with the dialect and token cap of `variant`.
-    func performCompanionRequest(
-        system: String,
-        user: String,
-        variant: OpenAICompatibleRequestVariant,
-        standardMaxTokens: Int,
-        metadata: DataEgressRequest
-    ) async throws -> DataEgressResponse {
-        let networkRequest = try OpenAICompatibleChatCodec.urlRequest(
-            endpoint: endpoint,
-            model: model,
-            apiKey: apiKey,
-            system: system,
-            user: user,
-            temperature: variant.omitsTemperature ? nil : 0.3,
-            maxTokens: variant.usesReasoningBudget
-                ? max(standardMaxTokens, Self.reasoningAnswerMaxTokens)
-                : standardMaxTokens,
-            tokenLimitField: variant.tokenLimitField,
-            timeoutInterval: requestTimeout)
-        return try await gateway.perform(networkRequest, metadata: metadata)
-    }
-
     func completeCompanionQuestion(
         system: String,
         user: String,
         maxTokens: Int = CompanionBYOKClient.standardAnswerMaxTokens,
         context: CompanionDataEgressContext
     ) async throws -> String {
+        let question = CompanionBYOKQuestion(
+            system: system,
+            user: user,
+            maxTokens: maxTokens,
+            deadline: .now + .seconds(requestTimeout),
+            metadata: DataEgressRequest(
+                operation: .companionKnowledgeAnswer,
+                destination: destination,
+                dataClassification: .meetingQuestionOnly,
+                meetingID: context.meetingID,
+                consentSource: context.consentSource,
+                providerDisclosure: DataEgressProviderDisclosure(
+                    providerID: providerLabel,
+                    modelID: model)))
+        do {
+            return try await answer(question)
+        } catch IntelligenceError.reasoningBudgetExhausted {
+            if await isCurrent() { await reasoningBudgetExhaustedHandler?() }
+            throw IntelligenceError.reasoningBudgetExhausted
+        }
+    }
+
+    /// At most two requests: either the dialect retry or the larger cap, never both.
+    private func answer(_ question: CompanionBYOKQuestion) async throws -> String {
         var variant = variantCache.variant(for: endpoint, model: model)
-        let metadata = DataEgressRequest(
-            operation: .companionKnowledgeAnswer,
-            destination: destination,
-            dataClassification: .meetingQuestionOnly,
-            meetingID: context.meetingID,
-            consentSource: context.consentSource,
-            providerDisclosure: DataEgressProviderDisclosure(
-                providerID: providerLabel,
-                modelID: model))
-        var response = try await performCompanionRequest(
-            system: system, user: user, variant: variant,
-            standardMaxTokens: maxTokens, metadata: metadata)
+        var response = try await send(question, variant: variant)
         if let retryVariant = OpenAICompatibleChatCodec.unsupportedParameterRetryVariant(
             statusCode: response.statusCode,
             data: response.data,
             current: variant
-        ) {
+        ), await isCurrent() {
             variant = retryVariant
-            response = try await performCompanionRequest(
-                system: system, user: user, variant: retryVariant,
-                standardMaxTokens: maxTokens, metadata: metadata)
+            response = try await send(question, variant: retryVariant)
             // Cache only after the server accepts the retried dialect.
             if (200..<300).contains(response.statusCode) {
                 variantCache.remember(retryVariant, for: endpoint, model: model)
@@ -554,14 +547,41 @@ public struct CompanionBYOKClient: Sendable {
                 data: response.data,
                 statusCode: response.statusCode)
         } catch IntelligenceError.reasoningBudgetExhausted {
-            if !variant.usesReasoningBudget,
-               let answer = try await answerWithExpandedBudget(
-                system: system, user: user, variant: variant,
-                standardMaxTokens: maxTokens, metadata: metadata) {
-                return answer
+            guard !variant.usesReasoningBudget, variant.largerCapHelps == nil, await isCurrent() else {
+                throw IntelligenceError.reasoningBudgetExhausted
             }
-            await reasoningBudgetExhaustedHandler?()
-            throw IntelligenceError.reasoningBudgetExhausted
+            return try await answerWithLargerCap(question, variant: variant)
+        }
+    }
+
+    /// Sends the question with the dialect and cap of `variant`. The limit is raced here because
+    /// `URLRequest` only times out idle connections, and some providers send blank lines while thinking.
+    func send(
+        _ question: CompanionBYOKQuestion,
+        variant: OpenAICompatibleRequestVariant
+    ) async throws -> DataEgressResponse {
+        guard question.deadline > .now else { throw URLError(.timedOut) }
+        let request = try OpenAICompatibleChatCodec.urlRequest(
+            endpoint: endpoint,
+            model: model,
+            apiKey: apiKey,
+            system: question.system,
+            user: question.user,
+            temperature: variant.omitsTemperature ? nil : 0.3,
+            maxTokens: variant.usesReasoningBudget
+                ? max(question.maxTokens, Self.reasoningAnswerMaxTokens)
+                : question.maxTokens,
+            tokenLimitField: variant.tokenLimitField,
+            timeoutInterval: requestTimeout)
+        return try await withThrowingTaskGroup(of: DataEgressResponse.self) { group in
+            defer { group.cancelAll() }
+            group.addTask { try await gateway.perform(request, metadata: question.metadata) }
+            group.addTask {
+                try await Task.sleep(until: question.deadline, clock: .continuous)
+                throw URLError(.timedOut)
+            }
+            guard let response = try await group.next() else { throw URLError(.timedOut) }
+            return response
         }
     }
 }

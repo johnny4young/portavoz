@@ -211,11 +211,11 @@ final class BYOKReasoningCodecTests: XCTestCase {
         for shape in shapes {
             let probe = try CompanionBudgetProbe([(200, shape), (200, shape), (200, shape)])
             await probe.assertExhausted(shape)
-            // The accepted larger cap is remembered, so the next question costs one request.
+            // The larger cap did not help, so the next question does not pay for it again.
             await probe.assertExhausted(shape)
 
             let caps = try await probe.requestedCaps()
-            XCTAssertEqual(caps, ["max_tokens=400", "max_tokens=2000", "max_tokens=2000"], shape)
+            XCTAssertEqual(caps, ["max_tokens=400", "max_tokens=2000", "max_tokens=400"], shape)
             let notices = await probe.notices.value
             XCTAssertEqual(notices, 2, shape)
         }
@@ -236,6 +236,99 @@ final class BYOKReasoningCodecTests: XCTestCase {
         XCTAssertEqual(caps, ["max_tokens=400", "max_tokens=2000", "max_tokens=400"])
         let notices = await probe.notices.value
         XCTAssertEqual(notices, 1)
+    }
+
+    func testProviderErrorOnTheLargerRequestIsNotBlamedOnTheModel() async throws {
+        let probe = try CompanionBudgetProbe([
+            (200, Self.exhausted), (429, "{}"), (200, Self.exhausted), (200, Self.answered)
+        ])
+
+        do {
+            _ = try await probe.ask()
+            XCTFail("a rate-limited request has no answer")
+        } catch {
+            XCTAssertNotEqual(error as? IntelligenceError, .reasoningBudgetExhausted)
+        }
+        let answer = try await probe.ask()
+
+        XCTAssertEqual(answer, "Use let.")
+        let caps = try await probe.requestedCaps()
+        XCTAssertEqual(caps, ["max_tokens=400", "max_tokens=2000", "max_tokens=400", "max_tokens=2000"])
+        let notices = await probe.notices.value
+        XCTAssertEqual(notices, 0)
+    }
+
+    func testBothRequestsShareOneTimeLimitAndATimeoutIsNotRepeated() async throws {
+        let probe = try CompanionBudgetProbe(
+            [(200, Self.exhausted), (200, Self.answered), (200, Self.exhausted)],
+            delays: [1, 4.5],
+            requestTimeout: 5)
+
+        do {
+            _ = try await probe.ask()
+            XCTFail("the larger request must stop at the limit of the whole question")
+        } catch {
+            XCTAssertEqual((error as? URLError)?.code, .timedOut)
+        }
+        let noticesAfterTimeout = await probe.notices.value
+        XCTAssertEqual(noticesAfterTimeout, 0)
+
+        await probe.assertExhausted("next question")
+        let caps = try await probe.requestedCaps()
+        XCTAssertEqual(caps, ["max_tokens=400", "max_tokens=2000", "max_tokens=400"])
+        let notices = await probe.notices.value
+        XCTAssertEqual(notices, 1)
+    }
+
+    func testNothingIsSentAgainAfterTheUserLeavesTheConfiguration() async throws {
+        let rejected = #"{"error":{"code":"unsupported_parameter","param":"max_tokens"}}"#
+        for first in [(200, Self.exhausted), (400, rejected)] {
+            let probe = try CompanionBudgetProbe([first, (200, Self.answered)], isCurrent: false)
+
+            do {
+                _ = try await probe.ask()
+                XCTFail("a withdrawn question must not be answered")
+            } catch {}
+
+            let caps = try await probe.requestedCaps()
+            XCTAssertEqual(caps, ["max_tokens=400"])
+            let notices = await probe.notices.value
+            XCTAssertEqual(notices, 0)
+        }
+    }
+
+    func testFallbackDoesNotAskAProviderTheChallengerAlreadyAsked() async throws {
+        let probe = try CompanionBudgetProbe([(200, Self.exhausted), (200, Self.exhausted), (200, Self.answered)])
+        var companion = ProviderNeutralProvenanceCompanion(detector: KnowledgeQuestionDetector(), byok: probe.client)
+        companion.challenger = { byok in
+            do {
+                _ = try await XCTUnwrap(byok).completeCompanionQuestion(
+                    system: "sys",
+                    user: "var or let?",
+                    context: CompanionDataEgressContext(meetingID: nil, consentSource: .companionBYOKSettings))
+                throw IntelligenceError.providerFailed("the stub must run out of tokens")
+            } catch {
+                throw CompanionProcessFailure(
+                    trace: CompanionProcessTrace(externalTransferOccurred: true),
+                    underlying: error)
+            }
+        }
+
+        let result = await companion.generate(CompanionGenerationRequest(
+            meetingID: MeetingID(),
+            sourceTranscriptRevision: 0,
+            sourceCorrectionRevision: .accepted,
+            workflow: .liveRecording,
+            candidate: "var or let?",
+            recentTranscript: [],
+            ownerName: nil,
+            outputLanguage: "en",
+            askedAt: 0))
+
+        let caps = try await probe.requestedCaps()
+        XCTAssertEqual(caps, ["max_tokens=400", "max_tokens=2000"])
+        guard case .artifact(let artifact) = result else { return XCTFail("expected a question-only card") }
+        XCTAssertEqual(artifact.card.answer, "")
     }
 
     func testPartialAnswerAtTheTokenLimitIsReturnedWithoutRetry() async throws {
@@ -409,10 +502,12 @@ final class BYOKReasoningCodecTests: XCTestCase {
 
 private actor ScriptedBYOKGateway: DataEgressGateway {
     private var responses: [DataEgressResponse]
+    private var delays: [TimeInterval]
     private var requests: [URLRequest] = []
 
-    init(responses: [DataEgressResponse]) {
+    init(responses: [DataEgressResponse], delays: [TimeInterval] = []) {
         self.responses = responses
+        self.delays = delays
     }
 
     func perform(
@@ -423,7 +518,9 @@ private actor ScriptedBYOKGateway: DataEgressGateway {
         guard !responses.isEmpty else {
             return DataEgressResponse(data: Data(), statusCode: 500)
         }
-        return responses.removeFirst()
+        let response = responses.removeFirst()
+        if !delays.isEmpty { try await Task.sleep(for: .seconds(delays.removeFirst())) }
+        return response
     }
 
     func recordedBodyData() -> [Data] {
@@ -439,23 +536,43 @@ private actor ExhaustionCounter {
     }
 }
 
+private struct KnowledgeQuestionDetector: LiveQuestionDetecting {
+    func detect(candidate: String, ownerName: String?) async throws -> LiveQuestionDetection {
+        LiveQuestionDetection(
+            decision: .question,
+            question: candidate,
+            kind: .knowledge,
+            confidence: 0.95,
+            providerID: LiveQuestionAdmissionPolicy.providerID,
+            modelID: LiveQuestionAdmissionPolicy.modelID)
+    }
+}
+
 /// One Apuntador client over scripted responses, with its own variant cache.
 private struct CompanionBudgetProbe {
     let notices = ExhaustionCounter()
     private let gateway: ScriptedBYOKGateway
-    private let client: CompanionBYOKClient
+    let client: CompanionBYOKClient
 
-    init(_ responses: [(status: Int, body: String)]) throws {
-        gateway = ScriptedBYOKGateway(responses: responses.map {
-            DataEgressResponse(data: Data($0.body.utf8), statusCode: $0.status)
-        })
+    init(
+        _ responses: [(status: Int, body: String)],
+        delays: [TimeInterval] = [],
+        requestTimeout: TimeInterval = CompanionBYOKClient.defaultRequestTimeout,
+        isCurrent: Bool = true
+    ) throws {
+        gateway = ScriptedBYOKGateway(
+            responses: responses.map { DataEgressResponse(data: Data($0.body.utf8), statusCode: $0.status) },
+            delays: delays)
         client = CompanionBYOKClient(
             endpoint: try XCTUnwrap(URL(string: "https://api.example.com/v1")),
             model: "any-model",
             apiKey: "sk-test",
             gateway: gateway,
+            requestTimeout: requestTimeout,
             variantCache: OpenAICompatibleRequestVariantCache()
-        ).observingReasoningBudgetExhausted { [notices] in await notices.increment() }
+        ).observing(
+            isCurrent: { isCurrent },
+            reasoningBudgetExhausted: { [notices] in await notices.increment() })
     }
 
     func ask() async throws -> String {

@@ -109,17 +109,23 @@ extension AppServices {
         } else {
             apiKey = nil
         }
-        return BYOKSettings.companionClient(
+        guard let client = BYOKSettings.companionClient(
             isEnabled: defaults.bool(forKey: BYOKSettings.companionEnabledKey),
             endpoint: endpoint,
             model: defaults.string(forKey: BYOKSettings.modelKey) ?? "",
             apiKey: apiKey,
-            gateway: gateway ?? dataEgressGateway)?
-            .observingReasoningBudgetExhausted { [weak self] in
-                await MainActor.run { [weak self] in
-                    self?.recordBYOKReasoningBudgetExhausted()
-                }
-            }
+            gateway: gateway ?? dataEgressGateway)
+        else { return nil }
+        let (currentEndpoint, currentModel) = (client.endpoint, client.model)
+        return client.observing(
+            isCurrent: { [weak self] in
+                // Resolving again applies every consent rule: the switch, the key and its host.
+                guard let current = await self?.companionBYOKClient() else { return false }
+                return current.endpoint == currentEndpoint && current.model == currentModel
+            },
+            reasoningBudgetExhausted: { [weak self] in
+                await self?.recordBYOKReasoningBudgetExhausted()
+            })
     }
 
     /// Nil keeps a disposable run from writing to the user's real preferences.

@@ -2624,18 +2624,26 @@ Both Apuntador paths cap an answer at `CompanionBYOKClient.standardAnswerMaxToke
 (400). Providers count hidden reasoning against that cap, so requests that use
 `max_completion_tokens` get `reasoningAnswerMaxTokens` (2,000) instead. A model
 that accepts `max_tokens` but stops at the cap with no visible answer is asked
-once more with the larger cap; a 2xx reply caches that choice per endpoint and
-model for the process, so one question never sends more than two requests. No
-model names are matched.
+once more with the larger cap. That first try decides for the endpoint and model
+until the app quits: an answer keeps the larger cap; running out of tokens or
+time, or an HTTP 400, returns to 400 tokens without another retry. Other
+failures, such as 429 or a lost connection, decide nothing. No model names are
+matched.
+
+One question sends at most two requests to the provider: the fallback does not
+ask again when the Apple Intelligence pass already did. Both requests share one
+60-second limit, enforced as total time because some providers keep the
+connection busy while the model thinks. Before sending a question again,
+Apuntador checks that BYOK is still enabled with the same endpoint and model, and
+that its key is still saved.
 
 The codec reports `IntelligenceError.reasoningBudgetExhausted` when
 `finish_reason` or `done_reason` is `length` and no visible answer remains after
-removing reasoning. A partial visible answer is still returned. If the larger cap
-does not produce an answer either, Apuntador falls back on-device and the BYOK
-settings show one dismissible notice (`settings-byok-reasoning-notice`), which
-can appear again only after the endpoint or model changes. The request timeout
-stays at 60 seconds, because a shorter one would cut off slow reasoning models
-and cause the same unexplained fallback.
+removing reasoning. A partial visible answer is still returned. Only that error
+makes the BYOK settings show one dismissible notice
+(`settings-byok-reasoning-notice`), which can appear again only after the endpoint
+or model changes; an answer for a configuration the user already left is ignored.
+Timeouts and other provider errors fall back without it.
 
 ### Summary egress enforcement (D68)
 
