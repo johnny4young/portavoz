@@ -221,41 +221,86 @@ final class BYOKReasoningCodecTests: XCTestCase {
         }
     }
 
-    func testCompanionReportsExhaustionWhenTheLargerRequestIsRejected() async throws {
-        let probe = try CompanionBudgetProbe([
-            (200, Self.exhausted),
-            (400, #"{"error":{"message":"max_tokens is too large"}}"#),
-            (200, Self.answered)
-        ])
+    func testARefusedLargerCapIsNotRequestedAgain() async throws {
+        // A 402 is about credit, so that question must not blame the model.
+        for (status, expectedNotices) in [(400, 1), (402, 0), (413, 1), (422, 1)] {
+            let probe = try CompanionBudgetProbe([(200, Self.exhausted), (status, "{}"), (200, Self.exhausted)])
 
-        await probe.assertExhausted("rejected larger cap")
-        let answer = try await probe.ask()
+            let answer = try? await probe.ask()
+            XCTAssertNil(answer, "\(status)")
+            let notices = await probe.notices.value
+            XCTAssertEqual(notices, expectedNotices, "\(status)")
 
-        XCTAssertEqual(answer, "Use let.")
-        let caps = try await probe.requestedCaps()
-        XCTAssertEqual(caps, ["max_tokens=400", "max_tokens=2000", "max_tokens=400"])
-        let notices = await probe.notices.value
-        XCTAssertEqual(notices, 1)
+            await probe.assertExhausted("\(status)")
+            let caps = try await probe.requestedCaps()
+            XCTAssertEqual(caps, ["max_tokens=400", "max_tokens=2000", "max_tokens=400"], "\(status)")
+        }
     }
 
-    func testProviderErrorOnTheLargerRequestIsNotBlamedOnTheModel() async throws {
-        let probe = try CompanionBudgetProbe([
-            (200, Self.exhausted), (429, "{}"), (200, Self.exhausted), (200, Self.answered)
-        ])
+    func testProviderErrorOnTheLargerRequestDecidesNothing() async throws {
+        for status in [401, 403, 408, 429, 503] {
+            let probe = try CompanionBudgetProbe([
+                (200, Self.exhausted), (status, "{}"), (200, Self.exhausted), (200, Self.answered)
+            ])
 
-        do {
-            _ = try await probe.ask()
-            XCTFail("a rate-limited request has no answer")
-        } catch {
-            XCTAssertNotEqual(error as? IntelligenceError, .reasoningBudgetExhausted)
+            let first = try? await probe.ask()
+            XCTAssertNil(first, "\(status)")
+            let answer = try await probe.ask()
+
+            XCTAssertEqual(answer, "Use let.", "\(status)")
+            let caps = try await probe.requestedCaps()
+            XCTAssertEqual(caps, ["max_tokens=400", "max_tokens=2000", "max_tokens=400", "max_tokens=2000"])
+            let notices = await probe.notices.value
+            XCTAssertEqual(notices, 0, "\(status)")
         }
+    }
+
+    func testAServerThatRefusesTheLargerCompletionCapStillAnswers() async throws {
+        let tooLarge = #"{"error":{"message":"max_completion_tokens is too large: 2000","code":"invalid_value"}}"#
+        let known = try CompanionBudgetProbe(
+            [(400, tooLarge), (200, Self.answered), (200, Self.answered)],
+            variant: .reasoningCompatible)
+        for _ in 0..<2 {
+            let answer = try await known.ask()
+            XCTAssertEqual(answer, "Use let.")
+        }
+        let knownCaps = try await known.requestedCaps()
+        XCTAssertEqual(
+            knownCaps,
+            ["max_completion_tokens=2000", "max_completion_tokens=400", "max_completion_tokens=400"])
+
+        // Learning the dialect takes the second request, so the next question gets the answer.
+        let unsupported = #"{"error":{"code":"unsupported_parameter","param":"max_tokens"}}"#
+        let unknown = try CompanionBudgetProbe([
+            (400, unsupported), (400, tooLarge), (200, Self.answered), (400, unsupported)
+        ])
+        let first = try? await unknown.ask()
+        XCTAssertNil(first)
+        let answer = try await unknown.ask()
+        XCTAssertEqual(answer, "Use let.")
+        // A later rejection must not bring back the refused cap.
+        let rejected = try? await unknown.ask()
+        XCTAssertNil(rejected)
+        let caps = try await unknown.requestedCaps()
+        XCTAssertEqual(caps, [
+            "max_tokens=400", "max_completion_tokens=2000", "max_completion_tokens=400", "max_completion_tokens=400"
+        ])
+        let notices = await unknown.notices.value
+        XCTAssertEqual(notices, 0)
+    }
+
+    func testASlowFirstAnswerDoesNotDecideAgainstTheLargerCap() async throws {
+        let probe = try CompanionBudgetProbe(
+            [(200, Self.exhausted), (200, Self.exhausted), (200, Self.answered)],
+            delays: [2.6],
+            requestTimeout: 5)
+
+        await probe.assertExhausted("model still loading")
         let answer = try await probe.ask()
 
         XCTAssertEqual(answer, "Use let.")
         let caps = try await probe.requestedCaps()
-        XCTAssertEqual(caps, ["max_tokens=400", "max_tokens=2000", "max_tokens=400", "max_tokens=2000"])
-        let notices = await probe.notices.value
-        XCTAssertEqual(notices, 0)
+        XCTAssertEqual(caps, ["max_tokens=400", "max_tokens=400", "max_tokens=2000"])
     }
 
     func testBothRequestsShareOneTimeLimitAndATimeoutIsNotRepeated() async throws {
@@ -558,18 +603,22 @@ private struct CompanionBudgetProbe {
         _ responses: [(status: Int, body: String)],
         delays: [TimeInterval] = [],
         requestTimeout: TimeInterval = CompanionBYOKClient.defaultRequestTimeout,
-        isCurrent: Bool = true
+        isCurrent: Bool = true,
+        variant: OpenAICompatibleRequestVariant = .standard
     ) throws {
+        let endpoint = try XCTUnwrap(URL(string: "https://api.example.com/v1"))
+        let cache = OpenAICompatibleRequestVariantCache()
+        cache.remember(variant, for: endpoint, model: "any-model")
         gateway = ScriptedBYOKGateway(
             responses: responses.map { DataEgressResponse(data: Data($0.body.utf8), statusCode: $0.status) },
             delays: delays)
         client = CompanionBYOKClient(
-            endpoint: try XCTUnwrap(URL(string: "https://api.example.com/v1")),
+            endpoint: endpoint,
             model: "any-model",
             apiKey: "sk-test",
             gateway: gateway,
             requestTimeout: requestTimeout,
-            variantCache: OpenAICompatibleRequestVariantCache()
+            variantCache: cache
         ).observing(
             isCurrent: { isCurrent },
             reasoningBudgetExhausted: { [notices] in await notices.increment() })

@@ -3,7 +3,12 @@ import PortavozCore
 
 extension OpenAICompatibleRequestVariant {
     var usesReasoningBudget: Bool {
-        largerCapHelps == true || tokenLimitField == .maxCompletionTokens
+        largerCapHelps ?? (tokenLimitField == .maxCompletionTokens)
+    }
+
+    /// True for the retry dialect with any cap, which has no further dialect to try.
+    var isReasoningCompatible: Bool {
+        tokenLimitField == .maxCompletionTokens && omitsTemperature
     }
 }
 
@@ -22,30 +27,42 @@ extension CompanionBYOKClient {
     /// Output cap for reasoning models, whose thinking shares it with the visible answer.
     public static let reasoningAnswerMaxTokens = 2_000
 
-    /// Asks again with the reasoning budget. The first try decides for the rest of the process:
-    /// an answer keeps the larger cap, while running out of tokens or time, or a server that
-    /// refuses the cap, goes back to the standard one. Any other failure decides nothing.
+    /// Statuses that refuse a cap: invalid (400, 422), too large (413) or not affordable (402).
+    /// Key errors, 408, 429 and 5xx say nothing about it.
+    static func refusesCap(_ statusCode: Int) -> Bool {
+        [400, 402, 413, 422].contains(statusCode)
+    }
+
+    /// Asks again with the reasoning budget. An answer keeps that cap until the app quits; a
+    /// refusal, a timeout or another blank answer drops it. Any other failure decides nothing.
     func answerWithLargerCap(
         _ question: CompanionBYOKQuestion,
         variant: OpenAICompatibleRequestVariant
     ) async throws -> String {
-        var learned = variant
-        learned.largerCapHelps = true
+        func remember(helps: Bool) {
+            var learned = variant
+            learned.largerCapHelps = helps
+            variantCache.remember(learned, for: endpoint, model: model)
+        }
+        var larger = variant
+        larger.largerCapHelps = true
         do {
-            let response = try await send(question, variant: learned)
-            // Only the cap changed since the accepted request, so a 400 is about the cap.
-            if response.statusCode == 400 { throw IntelligenceError.reasoningBudgetExhausted }
+            let response = try await send(question, variant: larger)
+            if Self.refusesCap(response.statusCode) {
+                // A 402 is about credit, so it stays a provider error and not the model's fault.
+                if response.statusCode != 402 { throw IntelligenceError.reasoningBudgetExhausted }
+                remember(helps: false)
+            }
             let answer = try OpenAICompatibleChatCodec.answerContent(
                 data: response.data,
                 statusCode: response.statusCode)
-            variantCache.remember(learned, for: endpoint, model: model)
+            remember(helps: true)
             return answer
-        } catch {
-            if (error as? IntelligenceError) == .reasoningBudgetExhausted
-                || (error as? URLError)?.code == .timedOut {
-                learned.largerCapHelps = false
-                variantCache.remember(learned, for: endpoint, model: model)
-            }
+        } catch IntelligenceError.reasoningBudgetExhausted {
+            remember(helps: false)
+            throw IntelligenceError.reasoningBudgetExhausted
+        } catch let error as URLError where error.code == .timedOut {
+            remember(helps: false)
             throw error
         }
     }

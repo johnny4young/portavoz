@@ -13,7 +13,7 @@ public enum OpenAICompatibleTokenLimitField: String, Codable, Equatable, Sendabl
 public struct OpenAICompatibleRequestVariant: Equatable, Sendable {
     public let tokenLimitField: OpenAICompatibleTokenLimitField
     public let omitsTemperature: Bool
-    /// Whether a larger cap got an answer from a model that accepts `max_tokens`. Nil until tried.
+    /// Whether the larger cap works for this model. Nil until a request decides.
     public var largerCapHelps: Bool?
 
     public static let standard = Self(tokenLimitField: .maxTokens, omitsTemperature: false)
@@ -153,7 +153,7 @@ public enum OpenAICompatibleChatCodec {
         data: Data,
         current: OpenAICompatibleRequestVariant
     ) -> OpenAICompatibleRequestVariant? {
-        guard statusCode == 400, current != .reasoningCompatible else { return nil }
+        guard statusCode == 400, !current.isReasoningCompatible else { return nil }
         guard let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
             return nil
         }
@@ -526,7 +526,7 @@ public struct CompanionBYOKClient: Sendable {
         }
     }
 
-    /// At most two requests: either the dialect retry or the larger cap, never both.
+    /// At most two requests: the dialect retry, the larger cap or the return to the standard one.
     private func answer(_ question: CompanionBYOKQuestion) async throws -> String {
         var variant = variantCache.variant(for: endpoint, model: model)
         var response = try await send(question, variant: variant)
@@ -537,9 +537,18 @@ public struct CompanionBYOKClient: Sendable {
         ), await isCurrent() {
             variant = retryVariant
             response = try await send(question, variant: retryVariant)
-            // Cache only after the server accepts the retried dialect.
+            if Self.refusesCap(response.statusCode) {
+                // Both requests are spent, so the standard cap waits for the next question.
+                variant.largerCapHelps = false
+                variantCache.remember(variant, for: endpoint, model: model)
+            } else if (200..<300).contains(response.statusCode) {
+                variantCache.remember(variant, for: endpoint, model: model)
+            }
+        } else if variant.usesReasoningBudget, Self.refusesCap(response.statusCode), await isCurrent() {
+            variant.largerCapHelps = false
+            response = try await send(question, variant: variant)
             if (200..<300).contains(response.statusCode) {
-                variantCache.remember(retryVariant, for: endpoint, model: model)
+                variantCache.remember(variant, for: endpoint, model: model)
             }
         }
         do {
@@ -547,7 +556,12 @@ public struct CompanionBYOKClient: Sendable {
                 data: response.data,
                 statusCode: response.statusCode)
         } catch IntelligenceError.reasoningBudgetExhausted {
-            guard !variant.usesReasoningBudget, variant.largerCapHelps == nil, await isCurrent() else {
+            // Less than half the limit is too little to judge the larger cap, for example
+            // when a local model was still loading, so nothing is sent or remembered.
+            guard !variant.usesReasoningBudget, variant.largerCapHelps == nil,
+                  question.deadline - .now >= .seconds(requestTimeout / 2),
+                  await isCurrent()
+            else {
                 throw IntelligenceError.reasoningBudgetExhausted
             }
             return try await answerWithLargerCap(question, variant: variant)
