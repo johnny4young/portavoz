@@ -649,7 +649,8 @@ content through `prioritize`. `MeetingDetailPlayerSlotLayout` likewise answers
 AppKit's zero-size `minSize()` probe without measuring `MeetingPlayerBar`'s
 nested `ViewThatFits`, `PlayerClock` isolates its 5 fps digits in an overlay over
 a duration-sized hidden placeholder, and `MeetingPlaybackSession.synchronize()`
-runs when the player reports a change, never on a timer, and writes observed
+runs when a paused player reports a change, never on a timer, samples a playing
+one every 200 ms of wall time whatever its speed, and writes observed
 transport fields only on change, so toolbar and player views are not invalidated
 at 5 fps while idle or playing. On a one-column page the same
 cards fold under the line's text, on its edge. Because `MeetingDetailPageLayout`

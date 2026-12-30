@@ -179,8 +179,7 @@ extension AppServices {
             return AppLinearIssueSkillPublisher(
                 teamID: draft.teamID,
                 secrets: secrets,
-                gateway: URLSessionDataEgressGateway(
-                    session: AppGitHubIssueNetworkPolicy.session,
+                gateway: AppIssueEgressGateway(
                     receiptRecorder: store,
                     makeEventID: { eventID }))
         }

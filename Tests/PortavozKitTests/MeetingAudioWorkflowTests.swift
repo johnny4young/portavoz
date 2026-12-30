@@ -265,6 +265,40 @@ final class MeetingAudioWorkflowTests: XCTestCase {
         XCTAssertEqual(synchronizations.withLock { $0 }, settled, "a paused player needs no wakeups")
     }
 
+    func testPlayingSessionSynchronizesOnTheWallClock() async throws {
+        let fixture = try MeetingAudioWorkflowFixture(seconds: 10)
+        defer { fixture.remove() }
+        let player = try await fixture.player()
+        let synchronizations = OSAllocatedUnfairLock(initialState: 0)
+        let session = MeetingPlaybackSession(
+            player: player, timeline: PlaybackTimeline(duration: player.duration, speech: [])
+        ) {
+            synchronizations.withLock { $0 += 1 }
+            return 0
+        }
+        defer { session.invalidate() }
+        session.play()
+        synchronizations.withLock { $0 = 0 }
+
+        let clock = ContinuousClock()
+        let start = clock.now
+        for step in 0..<50 {
+            player.seek(to: 1 + Double(step) / 100)
+            try await Task.sleep(for: .milliseconds(20))
+        }
+
+        let ticks = Int((clock.now - start) / .milliseconds(200))
+        let count = synchronizations.withLock { $0 }
+        XCTAssertGreaterThan(count, 1)
+        XCTAssertLessThanOrEqual(count, ticks + 2, "player changes must not outpace 5 fps")
+
+        session.pause()
+        try await Task.sleep(for: .milliseconds(500))
+        let paused = synchronizations.withLock { $0 }
+        try await Task.sleep(for: .milliseconds(600))
+        XCTAssertEqual(synchronizations.withLock { $0 }, paused, "sampling must stop with playback")
+    }
+
     func testSeekWhilePausedSavesItsPositionOnceSettled() async throws {
         let fixture = try MeetingAudioWorkflowFixture()
         defer { fixture.remove() }

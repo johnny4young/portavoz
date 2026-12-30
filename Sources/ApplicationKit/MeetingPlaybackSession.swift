@@ -162,8 +162,9 @@ public final class MeetingPlaybackSession {
         synchronize()
     }
 
-    /// Follows the player's own changes, 5 fps while playing. Polling would
-    /// wake an idle meeting; polling only while playing would miss a late failure.
+    /// Observes an idle player, so nothing wakes until it changes, and samples
+    /// a playing one on the wall clock: its own ticks count item time, which
+    /// runs up to twice as fast.
     private func observePlayer() {
         withObservationTracking {
             _ = player.currentTime
@@ -174,8 +175,12 @@ public final class MeetingPlaybackSession {
             _ = player.playedToEndCount
         } onChange: { [weak self] in
             Task { @MainActor [weak self] in
-                self?.observePlayer()
                 self?.synchronize()
+                while self?.player.isPlaying == true {
+                    try? await Task.sleep(for: .milliseconds(200))
+                    self?.synchronize()
+                }
+                self?.observePlayer()
             }
         }
     }

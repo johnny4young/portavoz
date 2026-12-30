@@ -3,6 +3,7 @@ import ApplicationKit
 import Foundation
 import IntegrationsKit
 import PortavozCore
+import StorageKit
 import XCTest
 
 @testable import portavoz_app
@@ -45,12 +46,13 @@ final class MeetingSkillAppAdapterTests: XCTestCase {
     }
 
     func testGitHubIssueTransportIsEphemeralAndBounded() {
-        let session = AppGitHubIssueNetworkPolicy.session
+        let session = AppGitHubIssueNetworkPolicy.makeSession()
+        defer { session.invalidateAndCancel() }
         let configuration = session.configuration
 
-        XCTAssertTrue(
-            session === AppGitHubIssueNetworkPolicy.session,
-            "a session per request is never released")
+        XCTAssertFalse(
+            session === AppGitHubIssueNetworkPolicy.makeSession(),
+            "a shared session publishes on pooled connections that may have died")
         XCTAssertEqual(
             configuration.timeoutIntervalForRequest,
             AppGitHubIssueNetworkPolicy.requestTimeout)
@@ -62,6 +64,17 @@ final class MeetingSkillAppAdapterTests: XCTestCase {
         XCTAssertEqual(
             configuration.requestCachePolicy,
             .reloadIgnoringLocalAndRemoteCacheData)
+    }
+
+    func testIssueGatewayEndsItsSessionWhenReleased() async throws {
+        let ended = expectation(description: "session invalidated")
+        let session = URLSession(
+            configuration: .ephemeral, delegate: SessionEndObserver(ended), delegateQueue: nil)
+        let store = try MeetingStore.inMemory()
+
+        _ = AppIssueEgressGateway(session: session, receiptRecorder: store)
+
+        await fulfillment(of: [ended], timeout: 5)
     }
 
     func testConfirmedRecapMaterialReplaysTheExactApprovedPreview() async throws {
@@ -650,5 +663,15 @@ private actor RecordingEmailDraftOpener: AppEmailDraftOpening {
     func openDraft(subject: String, body: String) -> Bool {
         calls.append(EmailDraftOpenCall(subject: subject, body: body))
         return accepts
+    }
+}
+
+private final class SessionEndObserver: NSObject, URLSessionDelegate {
+    private let ended: XCTestExpectation
+
+    init(_ ended: XCTestExpectation) { self.ended = ended }
+
+    func urlSession(_ session: URLSession, didBecomeInvalidWithError error: (any Error)?) {
+        ended.fulfill()
     }
 }
