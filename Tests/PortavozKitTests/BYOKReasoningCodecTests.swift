@@ -313,6 +313,73 @@ final class BYOKReasoningCodecTests: XCTestCase {
             XCTFail("unexpected error: \(error)")
         }
     }
+
+    func testBYOKModelDiscoveryHidesOllamaCloudModelsUnderAnyNameOnLoopback() async throws {
+        let models = #"{"data":[{"id":"my-alias:latest"},{"id":"gemma4:cloud"},{"id":"llama3.2:latest"}]}"#
+        let tags = """
+            {"models":[
+              {"name":"my-alias:latest","remote_host":"https://ollama.com:443","remote_model":"gpt-oss:120b"},
+              {"name":"gemma4:cloud"},
+              {"name":"llama3.2:latest"}
+            ]}
+            """
+        for port in [11434, 11435] {
+            let listed = try await discoverLoopbackModels(models, port: port) { (200, tags) }
+            XCTAssertEqual(listed, ["llama3.2:latest"], "port \(port)")
+        }
+
+        // A server without Ollama's list keeps its models.
+        let lmStudio = try await discoverLoopbackModels(models, port: 1234) {
+            (200, #"{"error":"Unexpected endpoint or method. (GET /api/tags)"}"#)
+        }
+        XCTAssertEqual(lmStudio, ["llama3.2:latest", "my-alias:latest"])
+    }
+
+    func testBYOKModelDiscoveryOffersNothingWhenALoopbackListCannotBeRead() async throws {
+        let models = #"{"data":[{"id":"my-alias:latest"}]}"#
+        for status in [401, 500] {
+            do {
+                let listed = try await discoverLoopbackModels(models, port: 11435) { (status, "{}") }
+                XCTFail("offered unverified models: \(listed)")
+            } catch {
+                XCTAssertEqual(error as? BYOKModelDiscoveryError, .invalidPayload)
+            }
+        }
+        do {
+            let listed = try await discoverLoopbackModels(models, port: 11435) { throw URLError(.timedOut) }
+            XCTFail("offered unverified models: \(listed)")
+        } catch {
+            XCTAssertEqual((error as? URLError)?.code, .timedOut)
+        }
+    }
+
+    private func discoverLoopbackModels(
+        _ models: String,
+        port: Int,
+        tags: @escaping () throws -> (status: Int, body: String)
+    ) async throws -> [String] {
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [BYOKMockURLProtocol.self]
+        let session = URLSession(configuration: configuration)
+        defer {
+            BYOKMockURLProtocol.handler = nil
+            session.invalidateAndCancel()
+        }
+        BYOKMockURLProtocol.handler = { request in
+            var answer = (status: 200, body: models)
+            if request.url?.path == "/api/tags" {
+                XCTAssertEqual(request.value(forHTTPHeaderField: "Authorization"), "Bearer sk-local")
+                answer = try tags()
+            }
+            let response = HTTPURLResponse(
+                url: request.url!, statusCode: answer.status, httpVersion: nil, headerFields: nil)!
+            return (response, Data(answer.body.utf8))
+        }
+        return try await BYOKModelDiscovery.listModels(
+            endpoint: URL(string: "http://127.0.0.1:\(port)/v1")!,
+            apiKey: "sk-local",
+            session: session)
+    }
 }
 
 private actor ScriptedBYOKGateway: DataEgressGateway {
