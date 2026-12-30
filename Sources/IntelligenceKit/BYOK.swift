@@ -13,16 +13,21 @@ public enum OpenAICompatibleTokenLimitField: String, Codable, Equatable, Sendabl
 public struct OpenAICompatibleRequestVariant: Equatable, Sendable {
     public let tokenLimitField: OpenAICompatibleTokenLimitField
     public let omitsTemperature: Bool
-    /// Whether the larger cap works for this model. Nil until a request decides.
-    public var largerCapHelps: Bool?
+    /// Whether Apuntador answers get the larger output cap. Summaries ignore it.
+    public var usesLargerCap: Bool
 
     public static let standard = Self(tokenLimitField: .maxTokens, omitsTemperature: false)
     public static let reasoningCompatible = Self(
-        tokenLimitField: .maxCompletionTokens, omitsTemperature: true)
+        tokenLimitField: .maxCompletionTokens, omitsTemperature: true, usesLargerCap: true)
 
-    public init(tokenLimitField: OpenAICompatibleTokenLimitField, omitsTemperature: Bool) {
+    public init(
+        tokenLimitField: OpenAICompatibleTokenLimitField,
+        omitsTemperature: Bool,
+        usesLargerCap: Bool = false
+    ) {
         self.tokenLimitField = tokenLimitField
         self.omitsTemperature = omitsTemperature
+        self.usesLargerCap = usesLargerCap
     }
 }
 
@@ -33,6 +38,7 @@ public final class OpenAICompatibleRequestVariantCache: @unchecked Sendable {
 
     private let lock = NSLock()
     private var variants: [String: OpenAICompatibleRequestVariant] = [:]
+    private var largerCapRunOuts: [String: Int] = [:]
 
     public init() {}
 
@@ -50,10 +56,27 @@ public final class OpenAICompatibleRequestVariantCache: @unchecked Sendable {
         variants[key] = variant
     }
 
+    /// True after three questions in a row ran out of tokens with the larger cap.
+    func largerCapIsPaused(for endpoint: URL, model: String) -> Bool {
+        let key = Self.cacheKey(endpoint: endpoint, model: model)
+        lock.lock()
+        defer { lock.unlock() }
+        return largerCapRunOuts[key, default: 0] >= 3
+    }
+
+    /// Counts one run-out with the larger cap; any answer starts the count again.
+    func recordLargerCap(ranOut: Bool, for endpoint: URL, model: String) {
+        let key = Self.cacheKey(endpoint: endpoint, model: model)
+        lock.lock()
+        defer { lock.unlock() }
+        largerCapRunOuts[key] = ranOut ? largerCapRunOuts[key, default: 0] + 1 : nil
+    }
+
     public func reset() {
         lock.lock()
         defer { lock.unlock() }
         variants.removeAll()
+        largerCapRunOuts.removeAll()
     }
 
     private static func cacheKey(endpoint: URL, model: String) -> String {
@@ -460,7 +483,7 @@ public struct CompanionBYOKClient: Sendable {
     public let requestTimeout: TimeInterval
     private let apiKey: String
     private let gateway: any DataEgressGateway
-    let variantCache: OpenAICompatibleRequestVariantCache
+    private let variantCache: OpenAICompatibleRequestVariantCache
     private var isCurrent: @Sendable () async -> Bool = { true }
     private var reasoningBudgetExhaustedHandler: (@Sendable () async -> Void)?
 
@@ -518,59 +541,53 @@ public struct CompanionBYOKClient: Sendable {
                 providerDisclosure: DataEgressProviderDisclosure(
                     providerID: providerLabel,
                     modelID: model)))
-        do {
-            return try await answer(question)
-        } catch IntelligenceError.reasoningBudgetExhausted {
-            if await isCurrent() { await reasoningBudgetExhaustedHandler?() }
-            throw IntelligenceError.reasoningBudgetExhausted
+        let paused = variantCache.largerCapIsPaused(for: endpoint, model: model)
+        var variant = variantCache.variant(for: endpoint, model: model)
+        if paused { variant.usesLargerCap = false }
+        var response = try await send(question, variant: variant)
+        // At most two requests per question.
+        if let next = nextVariant(after: response, to: question, variant: variant, paused: paused),
+           await isCurrent() {
+            variant = next
+            response = try await send(question, variant: next)
         }
+        return try await answer(from: response, variant: variant)
     }
 
-    /// At most two requests: the dialect retry, the larger cap or the return to the standard one.
-    private func answer(_ question: CompanionBYOKQuestion) async throws -> String {
-        var variant = variantCache.variant(for: endpoint, model: model)
-        var response = try await send(question, variant: variant)
-        if let retryVariant = OpenAICompatibleChatCodec.unsupportedParameterRetryVariant(
-            statusCode: response.statusCode,
-            data: response.data,
-            current: variant
-        ), await isCurrent() {
-            variant = retryVariant
-            response = try await send(question, variant: retryVariant)
-            if Self.refusesCap(response.statusCode) {
-                // Both requests are spent, so the standard cap waits for the next question.
-                variant.largerCapHelps = false
-                variantCache.remember(variant, for: endpoint, model: model)
-            } else if (200..<300).contains(response.statusCode) {
-                variantCache.remember(variant, for: endpoint, model: model)
-            }
-        } else if variant.usesReasoningBudget, Self.refusesCap(response.statusCode), await isCurrent() {
-            variant.largerCapHelps = false
-            response = try await send(question, variant: variant)
-            if (200..<300).contains(response.statusCode) {
-                variantCache.remember(variant, for: endpoint, model: model)
-            }
+    /// Reads the question's last response. Only a completed request that proves its dialect or cap
+    /// is remembered; every other outcome changes nothing and throws its own error.
+    private func answer(
+        from response: DataEgressResponse,
+        variant: OpenAICompatibleRequestVariant
+    ) async throws -> String {
+        if variant.usesLargerCap, Self.saysCapIsTooLarge(response) {
+            // The server read the cap, so its dialect works with the standard one.
+            var standard = variant
+            standard.usesLargerCap = false
+            variantCache.remember(standard, for: endpoint, model: model)
         }
         do {
-            return try OpenAICompatibleChatCodec.answerContent(
+            let answer = try OpenAICompatibleChatCodec.answerContent(
                 data: response.data,
                 statusCode: response.statusCode)
-        } catch IntelligenceError.reasoningBudgetExhausted {
-            // Less than half the limit is too little to judge the larger cap, for example
-            // when a local model was still loading, so nothing is sent or remembered.
-            guard !variant.usesReasoningBudget, variant.largerCapHelps == nil,
-                  question.deadline - .now >= .seconds(requestTimeout / 2),
-                  await isCurrent()
-            else {
-                throw IntelligenceError.reasoningBudgetExhausted
+            if !answer.isEmpty {
+                variantCache.remember(variant, for: endpoint, model: model)
+                variantCache.recordLargerCap(ranOut: false, for: endpoint, model: model)
             }
-            return try await answerWithLargerCap(question, variant: variant)
+            return answer
+        } catch IntelligenceError.reasoningBudgetExhausted {
+            variantCache.remember(variant, for: endpoint, model: model)
+            if variant.usesLargerCap {
+                variantCache.recordLargerCap(ranOut: true, for: endpoint, model: model)
+                if await isCurrent() { await reasoningBudgetExhaustedHandler?() }
+            }
+            throw IntelligenceError.reasoningBudgetExhausted
         }
     }
 
     /// Sends the question with the dialect and cap of `variant`. The limit is raced here because
     /// `URLRequest` only times out idle connections, and some providers send blank lines while thinking.
-    func send(
+    private func send(
         _ question: CompanionBYOKQuestion,
         variant: OpenAICompatibleRequestVariant
     ) async throws -> DataEgressResponse {
@@ -582,7 +599,7 @@ public struct CompanionBYOKClient: Sendable {
             system: question.system,
             user: question.user,
             temperature: variant.omitsTemperature ? nil : 0.3,
-            maxTokens: variant.usesReasoningBudget
+            maxTokens: variant.usesLargerCap
                 ? max(question.maxTokens, Self.reasoningAnswerMaxTokens)
                 : question.maxTokens,
             tokenLimitField: variant.tokenLimitField,

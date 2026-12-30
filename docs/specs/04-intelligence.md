@@ -2624,15 +2624,24 @@ Both Apuntador paths cap an answer at `CompanionBYOKClient.standardAnswerMaxToke
 (400). Providers count hidden reasoning against that cap, so requests that use
 `max_completion_tokens` get `reasoningAnswerMaxTokens` (2,000) instead. A model
 that accepts `max_tokens` but stops at the cap with no visible answer is asked
-once more with the larger cap, if at least half of the time limit is left. The
-result decides for the endpoint and model until the app quits: an answer keeps
-the larger cap; running out of tokens or time, or a refusal (HTTP 400, 402, 413
-or 422), returns to 400 tokens without another retry. Other failures, such as
-401, 429, 5xx or a lost connection, decide nothing. No model names are matched.
+once more with the larger cap, if at least half of the time limit is left. A
+server that refuses the larger cap (HTTP 400, 402, 413 or 422) on the first
+request is asked once more with the standard one. No model names are matched.
 
-A server that refuses 2,000 `max_completion_tokens` gets the standard cap in the
-same question. When the first request already went to learning the dialect, that
-question falls back on-device and the next one starts with the standard cap.
+What is remembered for the endpoint and model until the app quits comes only from
+a completed request that proves it:
+
+| Last response of a question | Remembered |
+| --- | --- |
+| Visible answer | Its dialect and cap; clears the run-out count |
+| Out of tokens, no visible answer | Its dialect and cap; adds one run-out if the cap was the larger one |
+| Error that names `max_completion_tokens` as too large | That dialect with the standard cap |
+| Anything else (timeout, cancel, lost connection, 402, 429, 5xx, other 4xx, unreadable body) | Nothing |
+
+After three run-outs in a row the larger cap pauses: questions send one request
+with the standard cap until one gets an answer. When learning the dialect took the
+first request and the larger cap is refused in the second, that question falls
+back on-device.
 
 One question sends at most two requests to the provider: the fallback does not
 ask again when the Apple Intelligence pass already did. Both requests share one
@@ -2643,12 +2652,11 @@ that its key is still saved.
 
 The codec reports `IntelligenceError.reasoningBudgetExhausted` when
 `finish_reason` or `done_reason` is `length` and no visible answer remains after
-removing reasoning. A partial visible answer is still returned. That error, also
-used when the server refuses the larger cap for any reason but credit (402),
-makes the BYOK settings show one dismissible notice
+removing reasoning. A partial visible answer is still returned. Only when that
+happens with the larger cap do the BYOK settings show one dismissible notice
 (`settings-byok-reasoning-notice`), which can appear again only after the endpoint
 or model changes; an answer for a configuration the user already left is ignored.
-Timeouts and other provider errors fall back without it.
+Every other failure falls back without it.
 
 ### Summary egress enforcement (D68)
 

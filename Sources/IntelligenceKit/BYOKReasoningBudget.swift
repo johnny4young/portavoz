@@ -2,10 +2,6 @@ import Foundation
 import PortavozCore
 
 extension OpenAICompatibleRequestVariant {
-    var usesReasoningBudget: Bool {
-        largerCapHelps ?? (tokenLimitField == .maxCompletionTokens)
-    }
-
     /// True for the retry dialect with any cap, which has no further dialect to try.
     var isReasoningCompatible: Bool {
         tokenLimitField == .maxCompletionTokens && omitsTemperature
@@ -27,44 +23,53 @@ extension CompanionBYOKClient {
     /// Output cap for reasoning models, whose thinking shares it with the visible answer.
     public static let reasoningAnswerMaxTokens = 2_000
 
-    /// Statuses that refuse a cap: invalid (400, 422), too large (413) or not affordable (402).
-    /// Key errors, 408, 429 and 5xx say nothing about it.
-    static func refusesCap(_ statusCode: Int) -> Bool {
-        [400, 402, 413, 422].contains(statusCode)
-    }
-
-    /// Asks again with the reasoning budget. An answer keeps that cap until the app quits; a
-    /// refusal, a timeout or another blank answer drops it. Any other failure decides nothing.
-    func answerWithLargerCap(
-        _ question: CompanionBYOKQuestion,
-        variant: OpenAICompatibleRequestVariant
-    ) async throws -> String {
-        func remember(helps: Bool) {
-            var learned = variant
-            learned.largerCapHelps = helps
-            variantCache.remember(learned, for: endpoint, model: model)
+    /// The one change worth a second request: the dialect the server asked for, the standard cap
+    /// after it refused the larger one, or the larger cap after the standard one ran out.
+    func nextVariant(
+        after response: DataEgressResponse,
+        to question: CompanionBYOKQuestion,
+        variant: OpenAICompatibleRequestVariant,
+        paused: Bool
+    ) -> OpenAICompatibleRequestVariant? {
+        var next = variant
+        if let dialect = OpenAICompatibleChatCodec.unsupportedParameterRetryVariant(
+            statusCode: response.statusCode,
+            data: response.data,
+            current: variant) {
+            next = dialect
+            next.usesLargerCap = !paused
+            return next
         }
-        var larger = variant
-        larger.largerCapHelps = true
+        next.usesLargerCap.toggle()
+        if variant.usesLargerCap {
+            // Invalid (400, 422), not affordable (402) or too large (413): a smaller cap may pass.
+            return [400, 402, 413, 422].contains(response.statusCode) ? next : nil
+        }
+        // With less than half the limit left, the larger request would mostly time out.
+        guard !paused, question.deadline - .now >= .seconds(requestTimeout / 2) else { return nil }
         do {
-            let response = try await send(question, variant: larger)
-            if Self.refusesCap(response.statusCode) {
-                // A 402 is about credit, so it stays a provider error and not the model's fault.
-                if response.statusCode != 402 { throw IntelligenceError.reasoningBudgetExhausted }
-                remember(helps: false)
-            }
-            let answer = try OpenAICompatibleChatCodec.answerContent(
+            _ = try OpenAICompatibleChatCodec.answerContent(
                 data: response.data,
                 statusCode: response.statusCode)
-            remember(helps: true)
-            return answer
-        } catch IntelligenceError.reasoningBudgetExhausted {
-            remember(helps: false)
-            throw IntelligenceError.reasoningBudgetExhausted
-        } catch let error as URLError where error.code == .timedOut {
-            remember(helps: false)
-            throw error
+            return nil
+        } catch {
+            return error as? IntelligenceError == .reasoningBudgetExhausted ? next : nil
         }
+    }
+
+    /// True only when the error names the cap and calls its value too large. Naming it as an
+    /// unsupported parameter proves nothing about the dialect.
+    static func saysCapIsTooLarge(_ response: DataEgressResponse) -> Bool {
+        guard [400, 413, 422].contains(response.statusCode),
+              let object = try? JSONSerialization.jsonObject(with: response.data) as? [String: Any]
+        else { return false }
+        let error = object["error"] as? [String: Any]
+        let message = ((error?["message"] as? String) ?? (object["error"] as? String) ?? "").lowercased()
+        let param = (error?["param"] as? String)?.lowercased() ?? ""
+        func mentions(_ phrases: [String]) -> Bool { phrases.contains { message.contains($0) } }
+        return (param + message).contains("max_completion_tokens")
+            && mentions(["too large", "at most", "less than or equal", "maximum", "exceed"])
+            && !mentions(["unsupported", "not supported", "does not support", "unrecognized", "unknown"])
     }
 }
 
