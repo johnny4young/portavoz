@@ -227,7 +227,10 @@ new library that replaced a missing file therefore removes no older copy. Then
 validated the new copy counts instead. The check runs only when a file is about to be
 deleted and reads the whole database: 0.85 s for 345 MB and 3.3 s for 1.4 GB on
 an Apple silicon Mac. The confirmed deletion in Settings
-skips both conditions.
+skips both conditions. `checkLibraryHealth()` runs the same check for its
+confirmation: `sound`, `damaged`, or `unchecked` when it could not finish. A busy
+database or a failed read is never `damaged` (`provesDamage`), and makes an
+automatic removal `failed`.
 
 A copy is one `.sqlite` file plus any `-wal`/`-shm`/`-journal` sidecar. A hidden
 `.partial` stage, or sidecars without their file, count as an interrupted copy:

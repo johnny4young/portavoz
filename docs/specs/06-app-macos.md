@@ -2677,8 +2677,10 @@ limit and lists again after launch, when the app becomes active, when the pane
 opens and after a purge. The pane says separately that the folder cannot be read,
 that a copy could not be removed, that copies stay because the library is damaged
 (`settings-db-backups-kept-damaged`), and that a copy may have meetings this
-library never had (`settings-db-backups-kept-other-meetings`). In the last two
-cases the confirmation says what can be lost. After a failure or a damaged
+library never had (`settings-db-backups-kept-other-meetings`). **Delete backups**
+stays disabled while `prepareDeletion()` checks the library and lists the copies
+again; then its confirmation says what can be lost, also when the library could not
+be checked. After a failure or a damaged
 library, expiry waits for the next launch or a deletion by the user.
 
 Settings › Data & privacy › Recordings (`SettingsRecordingsSection`) observes a

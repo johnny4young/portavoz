@@ -1395,6 +1395,13 @@ final class SettingsUITests: PortavozUITestCase {
             revealing: "settings-db-backups-kept-other-meetings",
             in: app)
         XCTAssertTrue(FileManager.default.fileExists(atPath: otherBackup.path))
+        XCTAssertTrue(
+            footnote.revealVertically(
+                in: settingsForm,
+                maximumStep: max(settingsForm.frame.height, 240)))
+        deleteButton.click()
+        assertDeletionWarns("Some backups may have meetings that aren’t in this library. You can’t", in: app)
+        app.buttons["settings-db-backups-delete-cancel"].click()
     }
 
     @MainActor
@@ -1432,18 +1439,20 @@ final class SettingsUITests: PortavozUITestCase {
         attachScreenshot(of: app, named: "pr-backups-damaged")
 
         app.buttons["settings-db-backups-delete"].click()
-        let confirm = app.buttons["settings-db-backups-delete-confirm"]
-        XCTAssertTrue(confirm.waitForExistenceFast(timeout: 5))
-        let warning = "may be the only good version. You can’t undo this."
+        assertDeletionWarns("Your library is damaged, and one of these backups", in: app)
+        app.buttons["settings-db-backups-delete-confirm"].click()
+        XCTAssertTrue(app.staticTexts["settings-db-backups-empty"].waitForExistenceFast(timeout: 10))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: backup.path))
+    }
+
+    @MainActor
+    private func assertDeletionWarns(_ warning: String, in app: XCUIApplication) {
+        XCTAssertTrue(app.buttons["settings-db-backups-delete-confirm"].waitForExistenceFast(timeout: 5))
         XCTAssertTrue(
             app.staticTexts.matching(
                 NSPredicate(format: "label CONTAINS %@ OR value CONTAINS %@", warning, warning)
             ).firstMatch.waitForExistenceFast(timeout: 5),
             "the confirmation must say what deleting the backups can lose")
-
-        confirm.click()
-        XCTAssertTrue(app.staticTexts["settings-db-backups-empty"].waitForExistenceFast(timeout: 10))
-        XCTAssertFalse(FileManager.default.fileExists(atPath: backup.path))
     }
 
     /// Portavoz dates a backup by the UTC stamp in its name.

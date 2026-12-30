@@ -141,6 +141,27 @@ final class PreMigrationBackupTests: XCTestCase {
         XCTAssertEqual(try names(), [])
     }
 
+    func testOnlyAProvenDamageCountsAsADamagedLibrary() async throws {
+        for code in [ResultCode.SQLITE_CORRUPT, .SQLITE_NOTADB] {
+            XCTAssertTrue(MeetingStore.provesDamage(DatabaseError(resultCode: code)), "\(code)")
+        }
+        for code in [ResultCode.SQLITE_BUSY, .SQLITE_IOERR] {
+            XCTAssertFalse(MeetingStore.provesDamage(DatabaseError(resultCode: code)), "\(code)")
+        }
+        let store = try MeetingStore(databaseURL: databaseURL)
+        let expired = try file(name(id: "AAAAAAAA"), age: 20 * day)
+        let sound = await store.checkLibraryHealth()
+        XCTAssertEqual(sound, .sound)
+
+        // Every read of a closed database fails, although its file is fine.
+        try store.database.close()
+        let health = await store.checkLibraryHealth()
+        XCTAssertEqual(health, .unchecked)
+        let removal = await store.deleteExpiredPreMigrationBackups()
+        XCTAssertEqual(removal, .failed)
+        XCTAssertEqual(try names(), [expired])
+    }
+
     func testOnlyAMigrationRemovesBackupsWhileTheDatabaseOpens() throws {
         _ = try MeetingStore(databaseURL: databaseURL)
         let expired = try file(name(id: "AAAAAAAA"), age: 20 * day)

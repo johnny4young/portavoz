@@ -16,6 +16,13 @@ public struct PreMigrationBackup: Equatable, Sendable, Identifiable {
     }
 }
 
+public enum LibraryHealth: Equatable, Sendable {
+    case sound
+    case damaged
+    /// The check could not finish, so it says nothing about the library.
+    case unchecked
+}
+
 public enum PreMigrationBackupRemoval: Equatable, Sendable {
     /// Nothing that had to go is left.
     case finished

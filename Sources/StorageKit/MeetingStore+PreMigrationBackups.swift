@@ -23,6 +23,16 @@ extension MeetingStore {
         }.value
     }
 
+    public func checkLibraryHealth() async -> LibraryHealth {
+        await Task.detached(priority: .userInitiated) { [database] in
+            do {
+                return try database.read(Self.isSound) ? .sound : .damaged
+            } catch {
+                return Self.provesDamage(error) ? .damaged : .unchecked
+            }
+        }.value
+    }
+
     /// Deletes every copy, as the user confirmed. Returns whether none is left.
     public func deletePreMigrationBackups() async -> Bool {
         guard let databaseURL = onDiskURL else { return true }
@@ -102,6 +112,12 @@ extension MeetingStore {
     /// Reads the whole file, about 2.5 seconds per gigabyte on an Apple silicon Mac.
     static func isSound(_ db: Database) throws -> Bool {
         try String.fetchOne(db, sql: "PRAGMA quick_check(1)")?.lowercased() == "ok"
+    }
+
+    /// A busy database or a failed read says nothing about the file.
+    static func provesDamage(_ error: any Error) -> Bool {
+        guard let code = (error as? DatabaseError)?.resultCode else { return false }
+        return code == .SQLITE_CORRUPT || code == .SQLITE_NOTADB
     }
 }
 
@@ -201,11 +217,15 @@ private extension MeetingStore {
         _ backups: [ManagedBackup], replacedBy database: any DatabaseReader, isKnownSound: Bool = false
     ) -> PreMigrationBackupRemoval {
         guard !backups.isEmpty else { return .finished }
-        guard let known = try? database.read(knownMeetingIDs) else { return .keptDamagedLibrary }
-        let redundant = backups.filter { !$0.mayHoldMeetings(besides: known) }
-        guard !redundant.isEmpty else { return .finished }
-        guard isKnownSound || (try? database.read(isSound)) == true else { return .keptDamagedLibrary }
-        return unlinkFiles(of: redundant) ? .finished : .failed
+        do {
+            let known = try database.read(knownMeetingIDs)
+            let redundant = backups.filter { !$0.mayHoldMeetings(besides: known) }
+            guard !redundant.isEmpty else { return .finished }
+            guard try isKnownSound || database.read(isSound) else { return .keptDamagedLibrary }
+            return unlinkFiles(of: redundant) ? .finished : .failed
+        } catch {
+            return provesDamage(error) ? .keptDamagedLibrary : .failed
+        }
     }
 
     /// Removes what it can and returns whether all of it went.

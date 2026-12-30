@@ -62,21 +62,10 @@ struct DatabaseBackupsSection: View {
             Button("Cancel", role: .cancel) {}
                 .accessibilityIdentifier("settings-db-backups-delete-cancel")
         } message: {
-            Text(deletionMessage)
+            Text(model.deletionRisk.message)
                 .accessibilityIdentifier("settings-db-backups-delete-message")
         }
         .task { await model.refresh() }
-    }
-
-    private var deletionMessage: LocalizedStringKey {
-        if model.libraryIsDamaged {
-            "Your library is damaged, and one of these backups may be the only good version. You can’t undo this."
-        } else if model.keepsOtherMeetings {
-            "Some backups may have meetings that aren’t in this library. You can’t undo this."
-        } else {
-            // swiftlint:disable:next line_length
-            "This removes automatic pre-update copies of your database from this Mac. Your current meetings stay intact."
-        }
     }
 
     @ViewBuilder
@@ -87,9 +76,11 @@ struct DatabaseBackupsSection: View {
                 .monospacedDigit()
                 .accessibilityIdentifier("settings-db-backups-summary")
             Spacer()
-            Button("Delete backups", role: .destructive) { confirmingDelete = true }
-                .disabled(model.isDeleting)
-                .accessibilityIdentifier("settings-db-backups-delete")
+            Button("Delete backups", role: .destructive) {
+                Task { confirmingDelete = await model.prepareDeletion() }
+            }
+            .disabled(model.isDeleting || model.isCheckingLibrary)
+            .accessibilityIdentifier("settings-db-backups-delete")
         }
         VStack(alignment: .leading, spacing: 4) {
             ForEach(Array(backups.enumerated()), id: \.element.id) { index, backup in

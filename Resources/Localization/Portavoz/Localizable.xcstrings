@@ -24770,6 +24770,16 @@
         }
       }
     },
+    "Your library could not be checked. One of these backups may be the only good version. You can’t undo this.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se pudo revisar tu biblioteca. Una de estas copias de seguridad puede ser la única versión buena. Esta acción no se puede deshacer."
+          }
+        }
+      }
+    },
     "Your library is damaged. Backups are kept because one may be the only good version.": {
       "localizations": {
         "es": {

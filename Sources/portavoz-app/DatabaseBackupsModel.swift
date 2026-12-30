@@ -12,10 +12,36 @@ final class DatabaseBackupsModel {
         case loaded([PreMigrationBackup])
     }
 
+    /// What a confirmed deletion could lose.
+    enum DeletionRisk: Equatable {
+        case none, damagedLibrary, uncheckedLibrary, otherMeetings
+
+        var message: String {
+            switch self {
+            case .none:
+                L10n.text(
+                    // swiftlint:disable:next line_length
+                    "This removes automatic pre-update copies of your database from this Mac. Your current meetings stay intact.")
+            case .damagedLibrary:
+                L10n.text(
+                    // swiftlint:disable:next line_length
+                    "Your library is damaged, and one of these backups may be the only good version. You can’t undo this.")
+            case .uncheckedLibrary:
+                L10n.text(
+                    // swiftlint:disable:next line_length
+                    "Your library could not be checked. One of these backups may be the only good version. You can’t undo this.")
+            case .otherMeetings:
+                L10n.text("Some backups may have meetings that aren’t in this library. You can’t undo this.")
+            }
+        }
+    }
+
     private(set) var contents = Contents.loading
     private(set) var isDeleting = false
     private(set) var removalFailed = false
     private(set) var libraryIsDamaged = false
+    private(set) var isCheckingLibrary = false
+    private(set) var deletionRisk = DeletionRisk.uncheckedLibrary
 
     var keepsOtherMeetings: Bool {
         guard case .loaded(let backups) = contents else { return false }
@@ -59,6 +85,30 @@ final class DatabaseBackupsModel {
         // The listing already shows which copies stay for their own meetings.
         case .finished, .keptOtherMeetings: break
         }
+    }
+
+    /// Finds out what a deletion could lose: expiry never checks the library for recent copies alone.
+    /// Returns whether there is something to confirm.
+    func prepareDeletion() async -> Bool {
+        guard !isDeleting, !isCheckingLibrary else { return false }
+        isCheckingLibrary = true
+        defer { isCheckingLibrary = false }
+        let health = await store.checkLibraryHealth()
+        latestRefresh += 1
+        let refresh = latestRefresh
+        let backups = try? await store.preMigrationBackups()
+        if refresh == latestRefresh { contents = backups.map(Contents.loaded) ?? .unreadable }
+        if health != .unchecked { libraryIsDamaged = health == .damaged }
+        deletionRisk = if libraryIsDamaged {
+            .damagedLibrary
+        } else if health == .unchecked {
+            .uncheckedLibrary
+        } else if backups?.contains(where: \.mayHoldOtherMeetings) == true {
+            .otherMeetings
+        } else {
+            .none
+        }
+        return backups?.isEmpty == false
     }
 
     func deleteAll() async {
