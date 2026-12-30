@@ -74,7 +74,9 @@ final class MeetingSpeakerNamingUITests: PortavozUITestCase {
 
         link.click()
         XCTAssertTrue(event(0).waitForExistenceFast(timeout: 5))
-        XCTAssertTrue(event(1).exists)
+        XCTAssertTrue(
+            waitForUITestCondition(timeout: 5) { event(1).exists && event(1).isHittable },
+            "every nearby event fits without scrolling")
         XCTAssertFalse(app.control(withIdentifier: "detail-calendar-unlink").exists)
         attachScreenshot(of: app, named: "pr-calendar-link-picker")
         event(0).click()

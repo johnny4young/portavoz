@@ -132,6 +132,8 @@ struct MeetingDetailHeaderSection<Receipt: View>: View {
                         }
                     }
                     .frame(maxHeight: 260)
+                    // Without its content's height it keeps the popover as short as while loading.
+                    .fixedSize(horizontal: false, vertical: true)
                 } else if state.link.canLink {
                     Text(L10n.text("No nearby calendar events"))
                         .font(.caption)
