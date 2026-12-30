@@ -148,6 +148,7 @@ catchy entry for every user-visible change — feature name + what it gives you.
 ## December 29, 2026
 
 - **🧳 Deleted meetings leave the backups too** — the copies Portavoz makes before updating your library now go when you permanently delete a meeting, expire after 14 days, and can be seen and deleted in Settings › Data & privacy.
+- **🌐 Complete Spanish copy & keyboard-ready voice strips** — recovery, automatic local rules, and the Ask meeting picker now stay translated in Spanish, voice turn strips work under keyboard navigation (Return/Space), and the Mirror card drops its footer tagline.
 - **🧱 Sturdier shared files, web links, and sync** — a damaged `.portavoz` file with impossible times is refused instead of crashing the app, Ask only opens public web addresses, provider addresses can’t carry a password, and turning on sync right at launch no longer quits Portavoz.
 - **🧹 Search history clears cleanly on disk** — clearing your recent searches now wipes their text from your library file too, and turning history off asks whether to keep or clear the ones you saved.
 

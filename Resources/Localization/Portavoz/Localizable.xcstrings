@@ -11112,16 +11112,6 @@
         }
       }
     },
-    "Measured, not judged — computed on your Mac from this meeting and your library.": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Medido, no juzgado — calculado en tu Mac a partir de esta reunión y tu biblioteca."
-          }
-        }
-      }
-    },
     "Median time to confirm": {
       "localizations": {
         "es": {
@@ -24756,6 +24746,46 @@
           "stringUnit": {
             "state": "translated",
             "value": "Esto elimina las copias automáticas anteriores a actualizaciones de tu base de datos en este Mac. Tus reuniones actuales no cambian."
+          }
+        }
+      }
+    },
+    "A recovery copy is created by reading the failed library without modifying it, verified before publication, and never overwrites an existing copy.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se crea una copia de recuperación leyendo la biblioteca dañada sin modificarla, verificándola antes de guardarla y sin sobrescribir copias existentes."
+          }
+        }
+      }
+    },
+    "You create these rules yourself. They run only reversible work on this Mac and can be paused or deleted at any time.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tú creas estas reglas. Solo ejecutan trabajo reversible en este Mac y puedes pausarlas o eliminarlas en cualquier momento."
+          }
+        }
+      }
+    },
+    "Within two hours of each upcoming calendar event, Portavoz prepares one cited brief from your local library. Nothing is sent, shared, or written to a file.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hasta dos horas antes de cada próximo evento del calendario, Portavoz prepara un brief con citas desde tu biblioteca local. Nada se envía, se comparte ni se escribe en un archivo."
+          }
+        }
+      }
+    },
+    "Portavoz stopped before starting background work. Your original library has not been changed or deleted.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Portavoz se detuvo antes de iniciar trabajo en segundo plano. Tu biblioteca original no se modificó ni se eliminó."
           }
         }
       }
