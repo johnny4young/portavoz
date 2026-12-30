@@ -20,7 +20,8 @@ final class MeetingStoreLiveCompanionTests: XCTestCase {
         try? FileManager.default.removeItem(at: directory)
     }
 
-    func testFilesDeletedUnderALiveProcessAreNotRecreatedAndNoRowIsLost() throws {
+    /// `async` keeps the opens off the main thread, where they retry before refusing.
+    func testFilesDeletedUnderALiveProcessAreNotRecreatedAndNoRowIsLost() async throws {
         for (round, missing) in [["-wal"], ["-shm"], ["-wal", "-shm"]].enumerated() {
             let url = try makeLibrary("live-\(round)")
             let live = try OtherProcess(url)
@@ -30,7 +31,7 @@ final class MeetingStoreLiveCompanionTests: XCTestCase {
                 committed.append(id)
             }
             func insertHere(_ store: MeetingStore, _ id: String) throws {
-                try store.database.write { try $0.execute(sql: "INSERT INTO item VALUES (?)", arguments: [id]) }
+                try insert(id, into: store)
                 committed.append(id)
             }
             try insertFromLive("live-1")
@@ -93,6 +94,47 @@ final class MeetingStoreLiveCompanionTests: XCTestCase {
         XCTAssertEqual(try items(in: open(url)), [])
     }
 
+    func testTwoProcessesStartingTogetherBothOpenALibraryWithoutItsSHM() throws {
+        let url = try makeLibrary("together")
+        let openers = try [OpenerProcess(url, "a"), OpenerProcess(url, "b")]
+        let rounds = 50
+        var refusals = [String]()
+        for _ in 0..<rounds {
+            // Absent when the last round refused both.
+            try? remove(["-shm"], of: url)
+            for opener in openers { try opener.start() }
+            for opener in openers {
+                let result = try opener.result()
+                if result != "opened" { refusals.append(result) }
+            }
+        }
+        for opener in openers { opener.quit() }
+
+        XCTAssertTrue(refusals.isEmpty, "\(refusals.count) of \(2 * rounds): \(Set(refusals))")
+        XCTAssertEqual(try items(in: open(url)).count, 2 * rounds)
+    }
+
+    /// Runs only inside the processes that `OpenerProcess` starts.
+    func testOpenerProcess() async throws {
+        let environment = ProcessInfo.processInfo.environment
+        guard let path = environment[OpenerProcess.pathKey], let name = environment[OpenerProcess.nameKey] else {
+            throw XCTSkip("not started by OpenerProcess")
+        }
+        var row = 0
+        OpenerProcess.reply("ready")
+        while readLine() != nil {
+            do {
+                let store = try open(URL(fileURLWithPath: path))
+                try insert("\(name)-\(row)", into: store)
+                try store.database.close()
+                OpenerProcess.reply("opened")
+            } catch {
+                OpenerProcess.reply("\(error)")
+            }
+            row += 1
+        }
+    }
+
     func testLibraryOpensAfterACrashHalfwayThroughRecreatingTheFiles() throws {
         for created in [[], ["-shm"], ["-shm", "-wal"], ["-wal"]] {
             let url = try makeLibrary("crash" + created.joined())
@@ -105,7 +147,7 @@ final class MeetingStoreLiveCompanionTests: XCTestCase {
             }
 
             let store = try open(url)
-            try store.database.write { try $0.execute(sql: "INSERT INTO item VALUES ('kept')") }
+            try insert("kept", into: store)
             XCTAssertEqual(try items(in: store), ["kept"], "\(created)")
             XCTAssertEqual(try items(in: open(url, mode: .readOnly)), ["kept"], "\(created)")
         }
@@ -120,6 +162,10 @@ final class MeetingStoreLiveCompanionTests: XCTestCase {
         let url = directory.appendingPathComponent(name).appendingPathComponent("library.sqlite")
         try open(url).database.close()
         return url
+    }
+
+    private func insert(_ id: String, into store: MeetingStore) throws {
+        try store.database.write { try $0.execute(sql: "INSERT INTO item VALUES (?)", arguments: [id]) }
     }
 
     private func items(in store: MeetingStore) throws -> [String] {
@@ -177,6 +223,66 @@ private final class OtherProcess {
 
     func kill() {
         Darwin.kill(process.processIdentifier, SIGKILL)
+        process.waitUntilExit()
+    }
+}
+
+/// This test bundle in another process, opening the library through `MeetingStore` once per `start`.
+private final class OpenerProcess {
+    static let pathKey = "PORTAVOZ_TEST_OPENER_PATH"
+    static let nameKey = "PORTAVOZ_TEST_OPENER_NAME"
+    private static let mark = "\u{1}opener "
+
+    private let process = Process()
+    private let input = Pipe()
+    private let output = Pipe()
+    private var unread = ""
+
+    init(_ url: URL, _ name: String) throws {
+        process.executableURL = URL(fileURLWithPath: CommandLine.arguments[0])
+        process.arguments = [
+            "-XCTest", "PortavozKitTests.MeetingStoreLiveCompanionTests/testOpenerProcess",
+            Bundle(for: OpenerProcess.self).bundlePath
+        ]
+        process.environment = ProcessInfo.processInfo.environment
+            .merging([Self.pathKey: url.path, Self.nameKey: name]) { $1 }
+        process.standardInput = input
+        process.standardOutput = output
+        process.standardError = FileHandle.nullDevice
+        try process.run()
+        XCTAssertEqual(try result(), "ready")
+    }
+
+    deinit {
+        guard process.isRunning else { return }
+        process.terminate()
+        process.waitUntilExit()
+    }
+
+    static func reply(_ text: String) {
+        FileHandle.standardOutput.write(Data("\n\(mark)\(text)\n".utf8))
+    }
+
+    func start() throws {
+        try input.fileHandleForWriting.write(contentsOf: Data("open\n".utf8))
+    }
+
+    /// The next reply, skipping what XCTest itself prints.
+    func result() throws -> String {
+        while true {
+            while let end = unread.firstIndex(of: "\n") {
+                let line = unread[..<end]
+                unread = String(unread[unread.index(after: end)...])
+                if line.hasPrefix(Self.mark) { return String(line.dropFirst(Self.mark.count)) }
+            }
+            let data = output.fileHandleForReading.availableData
+            if data.isEmpty { throw CocoaError(.fileReadUnknown) }
+            unread += String(decoding: data, as: UTF8.self)
+        }
+    }
+
+    func quit() {
+        try? input.fileHandleForWriting.close()
         process.waitUntilExit()
     }
 }

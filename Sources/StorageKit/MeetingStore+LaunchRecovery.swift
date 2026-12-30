@@ -245,6 +245,19 @@ extension MeetingStore {
     /// A process whose files were deleted keeps writing to them unseen. A second `-wal` or `-shm`
     /// would then split the library in two, so create them only while nobody else has it open.
     private static func recreateCompanions(for databaseURL: URL) throws {
+        // Two processes starting together can block each other: let go for a random moment and try
+        // again. One that really uses the library outlasts the limit. The main thread never sleeps.
+        let deadline = ContinuousClock.now + (Thread.isMainThread ? .zero : .milliseconds(400))
+        while !createCompanionsIfAlone(for: databaseURL) {
+            guard ContinuousClock.now < deadline else {
+                throw MeetingStoreOpenError.needsReopen(isAppLibrary: isDefaultDatabase(databaseURL))
+            }
+            Thread.sleep(forTimeInterval: .random(in: 0.005...0.03))
+        }
+    }
+
+    /// Returns whether the library can be opened: nobody else had it open, or both files exist now.
+    private static func createCompanionsIfAlone(for databaseURL: URL) -> Bool {
         let isAlone = withExclusiveLock(on: databaseURL) {
             // Both may start empty. They get the library's mode and owner, as when SQLite makes them.
             var library = stat()
@@ -258,10 +271,7 @@ extension MeetingStore {
                 close(file)
             }
         }
-        let hasBoth = ["-shm", "-wal"].allSatisfy { hasCompanion($0, for: databaseURL) }
-        guard isAlone || hasBoth else {
-            throw MeetingStoreOpenError.needsReopen(isAppLibrary: isDefaultDatabase(databaseURL))
-        }
+        return isAlone || ["-shm", "-wal"].allSatisfy { hasCompanion($0, for: databaseURL) }
     }
 
     /// Runs `body` only if no connection, in any process, has the library open. A WAL connection
