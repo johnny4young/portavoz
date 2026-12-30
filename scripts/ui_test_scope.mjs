@@ -602,6 +602,8 @@ export function appFeatures(filename) {
     'settingsrecordingssection.swift',
     'audiostoragesettingsmodel.swift',
     'appservices+audiostorage.swift',
+    'databasebackupssection.swift',
+    'databasebackupsmodel.swift',
   ]).has(lowered)) {
     return new Set(['settings-data']);
   }
@@ -850,6 +852,9 @@ const EXACT_LOWER_LAYER_OWNERS = Object.freeze({
   'sources/applicationkit/managesearchqueryhistory.swift': ['ask', 'library', 'settings-data'],
   'sources/applicationkit/audiostoragemanagement.swift': ['settings-data'],
   'sources/applicationkit/audiostoragecoordination.swift': ['settings-data'],
+  'sources/portavozcore/premigrationbackup.swift': ['settings-data'],
+  'sources/storagekit/meetingstore+premigrationbackups.swift': ['settings-data'],
+  'sources/applicationkit/premigrationbackupstore.swift': ['settings-data'],
 });
 
 const COMPANION_LOWER_LAYER_FILES = new Set([

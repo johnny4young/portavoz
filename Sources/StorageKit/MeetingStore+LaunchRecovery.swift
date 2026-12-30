@@ -136,6 +136,7 @@ extension MeetingStore {
     /// Inspects an existing database file through a strictly read-only
     /// connection so a newer-version file is rejected without modifying a byte,
     /// and backs up any database with pending migrations before writing.
+    /// Returns the backup it created, if any.
     @discardableResult
     static func guardExistingDatabaseSchema(
         at databaseURL: URL,
@@ -143,7 +144,7 @@ extension MeetingStore {
         migrator: DatabaseMigrator,
         busyTimeout: TimeInterval,
         availableSpaceProvider: ((URL) -> UInt64?)?
-    ) throws -> Bool {
+    ) throws -> URL? {
         let status = try Self.inspectSchema(
             at: databaseURL, mode: mode, migrator: migrator, busyTimeout: busyTimeout)
         if status.superseded {
@@ -154,17 +155,16 @@ extension MeetingStore {
             if !status.completed {
                 throw MeetingStoreOpenError.schemaNeedsMigration
             }
-            return false
+            return nil
         case .readWrite(let backupBeforeMigration, let maxPreMigrationBackups):
             if backupBeforeMigration, !status.completed, status.appliedCount > 0 {
-                try Self.createPreMigrationBackup(
+                return try Self.createPreMigrationBackup(
                     of: databaseURL,
                     fromVersion: status.appliedCount,
                     maxBackups: maxPreMigrationBackups,
                     availableSpaceProvider: availableSpaceProvider)
-                return true
             }
-            return false
+            return nil
         }
     }
 
@@ -210,8 +210,7 @@ extension MeetingStore {
             do {
                 let found = try read(path, status)
                 if found.superseded { return found }
-                let check = try read(path) { try String.fetchOne($0, sql: "PRAGMA quick_check(1)") }
-                guard check == "ok" else { throw MeetingStoreOpenError.damagedWithoutWAL }
+                guard try read(path, isSound) else { throw MeetingStoreOpenError.damagedWithoutWAL }
                 return found
             } catch let error as DatabaseError where error.resultCode == .SQLITE_CORRUPT {
                 throw MeetingStoreOpenError.damagedWithoutWAL
@@ -323,14 +322,12 @@ extension MeetingStore {
             attributes: [.posixPermissions: 0o700])
         try manager.setAttributes([.posixPermissions: 0o700], ofItemAtPath: backupRoot.path)
 
-        let formatter = ISO8601DateFormatter()
-        formatter.formatOptions = [.withFullDate, .withTime, .withDashSeparatorInDate]
-        let stamp = formatter.string(from: timestamp).replacingOccurrences(of: ":", with: "-")
+        let stamp = preMigrationBackupStampFormatter().string(from: timestamp)
         let paddedVersion = String(format: "%04d", max(0, appliedCount))
         let name = "portavoz-v\(paddedVersion)-\(stamp)-\(UUID().uuidString.prefix(8)).sqlite"
         let stageURL = backupRoot.appendingPathComponent(".\(name).partial")
         let finalURL = backupRoot.appendingPathComponent(name)
-        defer { try? manager.removeItem(at: stageURL) }
+        defer { removeStageAndSidecars(at: stageURL) }
 
         guard manager.createFile(
             atPath: stageURL.path,
@@ -348,10 +345,7 @@ extension MeetingStore {
         let destination = try DatabaseQueue(path: stageURL.path)
         do {
             try source.backup(to: destination, pagesPerStep: 256)
-            let check = try destination.read { db in
-                try String.fetchOne(db, sql: "PRAGMA quick_check(1)")
-            }
-            guard check?.lowercased() == "ok" else {
+            guard try destination.read(isSound) else {
                 throw MeetingStoreRecoveryCopyError.integrityCheckFailed
             }
             try source.close()
@@ -367,13 +361,18 @@ extension MeetingStore {
         return finalURL
     }
 
-    static func prunePreMigrationBackups(
-        for databaseURL: URL,
-        keeping limit: Int
-    ) {
-        let manager = FileManager.default
-        let backupRoot = preMigrationBackupDirectory(for: databaseURL)
-        prunePreMigrationBackups(in: backupRoot, keeping: max(1, limit), manager: manager)
+    /// UTC, such as `2026-12-30T003308`.
+    static func preMigrationBackupStampFormatter() -> ISO8601DateFormatter {
+        let formatter = ISO8601DateFormatter()
+        formatter.formatOptions = [.withFullDate, .withTime, .withDashSeparatorInDate]
+        return formatter
+    }
+
+    /// SQLite keeps `-wal` and `-shm` after the last close on Apple platforms.
+    private static func removeStageAndSidecars(at url: URL) {
+        for suffix in ["", "-wal", "-shm", "-journal"] {
+            try? FileManager.default.removeItem(atPath: url.path + suffix)
+        }
     }
 
     private static func fileSizeBytes(at url: URL, manager: FileManager) -> UInt64 {
@@ -404,35 +403,6 @@ extension MeetingStore {
             return UInt64(regular)
         }
         return nil
-    }
-
-    private static func prunePreMigrationBackups(
-        in directory: URL,
-        keeping limit: Int,
-        manager: FileManager
-    ) {
-        guard let allURLs = try? manager.contentsOfDirectory(
-            at: directory,
-            includingPropertiesForKeys: [.contentModificationDateKey],
-            options: []
-        ) else { return }
-        for url in allURLs where url.lastPathComponent.hasPrefix(".") && url.pathExtension == "partial" {
-            try? manager.removeItem(at: url)
-        }
-        let backups = allURLs
-            .filter { !$0.lastPathComponent.hasPrefix(".") && $0.pathExtension == "sqlite" }
-            .sorted { lhs, rhs in
-                let lDate = (try? lhs.resourceValues(forKeys: [.contentModificationDateKey])
-                    .contentModificationDate) ?? .distantPast
-                let rDate = (try? rhs.resourceValues(forKeys: [.contentModificationDateKey])
-                    .contentModificationDate) ?? .distantPast
-                if lDate != rDate { return lDate > rDate }
-                return lhs.lastPathComponent > rhs.lastPathComponent
-            }
-        guard backups.count > limit else { return }
-        for stale in backups.dropFirst(limit) {
-            try? manager.removeItem(at: stale)
-        }
     }
 
     /// Creates one standalone SQLite snapshot. The failed authority and its

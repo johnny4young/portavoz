@@ -50,6 +50,9 @@ final class MeetingStoreVersionGuardTests: XCTestCase {
         baseMigrator.registerMigration("v1_seed") { db in
             try db.execute(sql: "CREATE TABLE seedRow (id TEXT PRIMARY KEY)")
             try db.execute(sql: "INSERT INTO seedRow (id) VALUES ('kept')")
+            // Pruning compares the meetings of the library and its copies.
+            try db.execute(sql: "CREATE TABLE meeting (id TEXT PRIMARY KEY)")
+            try db.execute(sql: "CREATE TABLE meetingSyncState (meetingID TEXT PRIMARY KEY)")
         }
         _ = try MeetingStore(
             databaseURL: dbURL,

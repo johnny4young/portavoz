@@ -204,6 +204,53 @@ hidden stage. A main-file or WAL size/modification change across the private
 copy also fails closed rather than publishing a mixed point in time. The source is never opened through `MeetingStore`, so no
 migration/configuration write can occur, and it is never renamed or deleted.
 
+### Pre-migration backups (D738)
+
+Before pending migrations run on a `.readWrite(backupBeforeMigration: true)`
+open, `MeetingStore` writes a quick-checked online copy to
+`pre-migration/portavoz-vNNNN-<UTC time>-<8 hex>.sqlite` beside the database
+(folder `0700`, file `0600`). After the migrations succeed it removes copies older
+than 14 days, even the last one, and then the oldest beyond
+`maxPreMigrationBackups` (5). A failed migration, or an open without pending
+migrations, removes nothing. The app then calls
+`deleteExpiredPreMigrationBackups()` for the age rule: in the background after
+launch, when it becomes active, and when Settings lists the copies. After a
+failure it does not repeat it until the next launch or a user deletion. The copy
+that the open store created is exempt from both. Age comes from the
+UTC stamp in the name. A copy stamped in the future uses its modification date
+instead, which is reset to now so that it still expires.
+
+No automatic removal, by age, by the limit or after a purge, touches a copy that
+may be the only good version. `mayHoldMeetings(besides:)` opens each finished copy
+read-only and `immutable`, and keeps it when it cannot be read or has a meeting
+that is in neither `meeting` nor `meetingSyncState`, whose rows outlive a purge. A
+new library that replaced a missing file therefore removes no older copy. Then
+`quick_check` must pass on the live database. After a migration, the check that
+validated the new copy counts instead. The check runs only when a file is about to be
+deleted and reads the whole database: 0.85 s for 345 MB and 3.3 s for 1.4 GB on
+an Apple silicon Mac. The confirmed deletion in Settings
+skips both conditions. `checkLibraryHealth()` runs the same check for its
+confirmation: `sound`, `damaged`, or `unchecked` when it could not finish. A busy
+database or a failed read is never `damaged` (`provesDamage`), and makes an
+automatic removal `failed`.
+
+A copy is one `.sqlite` file plus any `-wal`/`-shm`/`-journal` sidecar. A hidden
+`.partial` stage, or sidecars without their file, count as an interrupted copy:
+they are listed and deleted like any other, and expire after 24 hours because
+another process may still be writing them. Links, folders and any other file name
+are ignored.
+
+`preMigrationBackups()` lists the copies and throws when the folder cannot be read;
+a copy that cannot be inspected is listed without a size, and
+`mayHoldOtherMeetings` marks those that only the user deletes. Expiry does not
+report an unreadable folder as a failure. `deletePreMigrationBackups()` removes
+what it can and returns whether listing the folder again finds none. Expiry and
+`deletePreMigrationBackups(afterPurging:)` return a `PreMigrationBackupRemoval`:
+`finished`, `failed`, `keptDamagedLibrary`, or, for a purge, `keptOtherMeetings`
+when a kept copy may hold the purged meeting. Text erased by other means than a
+meeting purge, such as cleared search history, stays in the copies until they
+expire.
+
 ### Schema (`v1`–`v74` migrations registered in `Sources/StorageKit/Schema.swift`)
 
 Singular camelCase tables, 1:1 with Codable records:
@@ -1801,6 +1848,9 @@ Deletes were ALWAYS tombstones (D4); the trash provides a way back.
 tombstoned, so meeting-scoped detail/search data returns immediately.
 `purge(_:)` hard-deletes every row and REFUSES live meetings; FTS cleans itself
 through GRDB's `synchronize` triggers, while the caller deletes on-disk audio.
+`PurgeMeeting` then releases the audio acquisition lock and deletes the pre-migration backups, for a manual purge and for
+the 30-day expiry alike; it leaves them alone when the audio or the row could not
+be removed, and reports why when a backup that may hold the meeting remains.
 The app exposes a collapsed "Recently deleted" section, one-click restore,
 "Delete permanently", and >30-day launch auto-purge. The delete → restore,
 purge, and cross-library projection-conservation paths are covered by storage
