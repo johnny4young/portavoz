@@ -22,8 +22,8 @@ final class PreMigrationBackupTests: XCTestCase {
         try? FileManager.default.removeItem(at: root)
     }
 
-    func testAnOrdinaryLaunchRemovesExpiredBackupsAndNothingElseInTheFolder() async throws {
-        _ = try MeetingStore(databaseURL: databaseURL)
+    func testAnOpenAppRemovesExpiredBackupsAndNothingElseInTheFolder() async throws {
+        let store = try MeetingStore(databaseURL: databaseURL)
         let recent = try file(name(id: "AAAAAAAA"), age: 13 * day)
         try file(name(id: "BBBBBBBB"), age: 15 * day)
         try file(name(id: "BBBBBBBB") + "-wal", age: 15 * day)
@@ -41,7 +41,8 @@ final class PreMigrationBackupTests: XCTestCase {
         try FileManager.default.createDirectory(
             at: folder.appendingPathComponent(directory), withIntermediateDirectories: false)
 
-        let store = try MeetingStore(databaseURL: databaseURL)
+        let expired = await store.deleteExpiredPreMigrationBackups()
+        XCTAssertTrue(expired)
         XCTAssertEqual(try names(), Set(others + [recent, link, directory]))
 
         let removed = await store.deletePreMigrationBackups()
@@ -83,8 +84,8 @@ final class PreMigrationBackupTests: XCTestCase {
         let created = try file(name(id: "AAAAAAAA"), age: 60 * day)
         try file(name(id: "BBBBBBBB"), age: 0)
 
-        try MeetingStore.prunePreMigrationBackups(
-            for: databaseURL, of: DatabaseQueue(), keeping: 1, created: folder.appendingPathComponent(created))
+        MeetingStore.prunePreMigrationBackups(
+            for: databaseURL, checking: nil, keeping: 1, created: folder.appendingPathComponent(created))
 
         XCTAssertEqual(try names(), [created])
     }
@@ -92,21 +93,21 @@ final class PreMigrationBackupTests: XCTestCase {
     func testABackupDatedInTheFutureStartsItsAgeOver() throws {
         let future = try file(name(id: "AAAAAAAA"), age: -3_650 * day)
 
-        try prune()
+        prune()
         XCTAssertEqual(try names(), [future])
 
-        try prune(now: Date().addingTimeInterval(15 * day))
+        prune(now: Date().addingTimeInterval(15 * day))
         XCTAssertEqual(try names(), [])
     }
 
     func testALaunchWithTheClockSetBackDoesNotAgeTheBackups() throws {
         let backups = try [file(name(id: "AAAAAAAA"), age: 3_600), file(name(id: "BBBBBBBB"), age: 5 * day)]
 
-        try prune(now: Date().addingTimeInterval(-60 * day))
-        try prune()
+        prune(now: Date().addingTimeInterval(-60 * day))
+        prune()
         XCTAssertEqual(try names(), Set(backups))
 
-        try prune(now: Date().addingTimeInterval(10 * day))
+        prune(now: Date().addingTimeInterval(10 * day))
         XCTAssertEqual(try names(), [backups[0]])
     }
 
@@ -139,15 +140,16 @@ final class PreMigrationBackupTests: XCTestCase {
         XCTAssertEqual(try names(), [])
     }
 
-    func testAnAppThatStaysOpenAlsoRemovesExpiredBackups() async throws {
-        let store = try MeetingStore(databaseURL: databaseURL)
-        try file(name(id: "AAAAAAAA"), age: 15 * day)
-        let recent = try file(name(id: "BBBBBBBB"), age: 13 * day)
+    func testOnlyAMigrationRemovesBackupsWhileTheDatabaseOpens() throws {
+        _ = try MeetingStore(databaseURL: databaseURL)
+        let expired = try file(name(id: "AAAAAAAA"), age: 20 * day)
 
-        let removed = await store.deleteExpiredPreMigrationBackups()
+        // An ordinary open would have to check the whole database first, in the CLI too.
+        _ = try MeetingStore(databaseURL: databaseURL)
+        XCTAssertEqual(try names(), [expired])
 
-        XCTAssertTrue(removed)
-        XCTAssertEqual(try names(), [recent])
+        let store = try migrate()
+        XCTAssertEqual(try names(), [try XCTUnwrap(store.createdPreMigrationBackup).lastPathComponent])
     }
 
     func testAnInterruptedCopyIsRemovedOnceNoProcessCanBeWritingIt() throws {
@@ -157,7 +159,7 @@ final class PreMigrationBackupTests: XCTestCase {
         try file("." + name(id: "BBBBBBBB") + ".partial-shm", age: 2 * day)
         let active = try file("." + name(id: "CCCCCCCC") + ".partial", age: 60)
 
-        try prune()
+        prune()
 
         XCTAssertEqual(try names(), [active])
     }
@@ -275,8 +277,8 @@ final class PreMigrationBackupTests: XCTestCase {
         return name
     }
 
-    private func prune(now: Date = Date()) throws {
-        try MeetingStore.prunePreMigrationBackups(for: databaseURL, of: DatabaseQueue(), now: now)
+    private func prune(now: Date = Date()) {
+        MeetingStore.prunePreMigrationBackups(for: databaseURL, checking: nil, now: now)
     }
 
     /// Damages a table that neither a launch nor a purge touches, then closes the store.

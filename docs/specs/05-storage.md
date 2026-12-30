@@ -207,18 +207,20 @@ migration/configuration write can occur, and it is never renamed or deleted.
 Before pending migrations run on a `.readWrite(backupBeforeMigration: true)`
 open, `MeetingStore` writes a quick-checked online copy to
 `pre-migration/portavoz-vNNNN-<UTC time>-<8 hex>.sqlite` beside the database
-(folder `0700`, file `0600`). After the migrations succeed, and on every later
-open in that mode, it removes copies older than 14 days, even the last one, and
-then the oldest beyond `maxPreMigrationBackups` (5). The copy created by the
-same open is exempt, and a failed migration or a `.readOnly` open removes
-nothing. `deleteExpiredPreMigrationBackups()` applies the age rule again when the
-app becomes active and when Settings lists the copies; after a failure the app
-does not repeat it until the next launch or a user deletion. Age comes from the
+(folder `0700`, file `0600`). After the migrations succeed it removes copies older
+than 14 days, even the last one, and then the oldest beyond
+`maxPreMigrationBackups` (5). A failed migration, or an open without pending
+migrations, removes nothing. The app then calls
+`deleteExpiredPreMigrationBackups()` for the age rule: in the background after
+launch, when it becomes active, and when Settings lists the copies. After a
+failure it does not repeat it until the next launch or a user deletion. The copy
+that the open store created is exempt from both. Age comes from the
 UTC stamp in the name. A copy stamped in the future uses its modification date
 instead, which is reset to now so that it still expires.
 
-Every automatic or purge deletion first runs `quick_check` on the live database,
-and removes nothing when it fails. The check runs only when a file is about to be
+Expiry in the app and a purge first run `quick_check` on the live database, and
+remove nothing when it fails. After a migration, the check that validated the new
+copy counts instead. The check runs only when a file is about to be
 deleted and reads the whole database: 0.85 s for 345 MB and 3.3 s for 1.4 GB on
 an Apple silicon Mac. The confirmed deletion in Settings skips it.
 
@@ -1819,7 +1821,7 @@ Deletes were ALWAYS tombstones (D4); the trash provides a way back.
 tombstoned, so meeting-scoped detail/search data returns immediately.
 `purge(_:)` hard-deletes every row and REFUSES live meetings; FTS cleans itself
 through GRDB's `synchronize` triggers, while the caller deletes on-disk audio.
-`PurgeMeeting` then deletes the pre-migration backups, for a manual purge and for
+`PurgeMeeting` then releases the audio acquisition lock and deletes the pre-migration backups, for a manual purge and for
 the 30-day expiry alike; it leaves them alone when the audio or the row could not
 be removed, and reports it when a backup remains.
 The app exposes a collapsed "Recently deleted" section, one-click restore,

@@ -23,15 +23,16 @@ final class DatabaseBackupsModel {
         self.store = store
     }
 
-    /// Removes expired copies, which the app would otherwise do only at launch, and lists the rest.
+    /// Removes expired copies and lists the rest.
     func refresh() async {
         latestRefresh += 1
         let refresh = latestRefresh
         // After a failure, wait for the next launch or the user instead of checking the whole library again.
-        if !removalFailed, !(await store.deleteExpiredPreMigrationBackups()) { removalFailed = true }
+        let expired = removalFailed ? true : await store.deleteExpiredPreMigrationBackups()
         let backups = try? await store.preMigrationBackups()
-        // A listing that started before a deletion must not bring the files back.
+        // Neither result may replace that of a deletion which finished meanwhile.
         guard refresh == latestRefresh else { return }
+        if !expired { removalFailed = true }
         contents = backups.map(Contents.loaded) ?? .unreadable
         if contents == .loaded([]) { removalFailed = false }
     }

@@ -104,32 +104,41 @@ public struct PurgeMeeting: ApplicationUseCase {
     }
 
     func execute(_ request: PurgeMeetingRequest, deletingBackups: Bool) async throws -> PurgeMeetingResult {
-        if let acquisition {
-            return try await acquisition.withAcquisitionAccess {
-                try await purge(request, deletingBackups: deletingBackups)
-            }
+        let outcome = if let acquisition {
+            try await acquisition.withAcquisitionAccess { try await purge(request) }
+        } else {
+            try await purge(request)
         }
-        return try await purge(request, deletingBackups: deletingBackups)
+        guard outcome == .purged else {
+            return PurgeMeetingResult(
+                audioRemovalSucceeded: outcome != .audioRemains, backupRemovalSucceeded: true)
+        }
+        // Outside the lock: checking a large library takes seconds, and imports, restores and other purges need it.
+        return PurgeMeetingResult(
+            audioRemovalSucceeded: true,
+            backupRemovalSucceeded: deletingBackups
+                ? await store.deletePreMigrationBackupsIfDatabaseIsSound() : false)
     }
 
-    private func purge(_ request: PurgeMeetingRequest, deletingBackups: Bool) async throws -> PurgeMeetingResult {
+    private enum Outcome {
+        case purged, nothingToPurge, audioRemains
+    }
+
+    private func purge(_ request: PurgeMeetingRequest) async throws -> Outcome {
         guard let candidate = try await store.meetingPurgeCandidate(request.meetingID),
               request.deletedBefore.map({ candidate.deletedAt < $0 }) ?? true else {
-            return PurgeMeetingResult(audioRemovalSucceeded: true, backupRemovalSucceeded: true)
+            return .nothingToPurge
         }
         // A removed folder's hold row stays; its expiry finds nothing to delete.
         for relativePath in candidate.heldAudioDirectories + [candidate.audioDirectory].compactMap({ $0 }) {
             do {
                 try await audioFiles.removeAudioDirectory(relativePath)
             } catch {
-                return PurgeMeetingResult(audioRemovalSucceeded: false, backupRemovalSucceeded: true)
+                return .audioRemains
             }
         }
         try await store.purge(request.meetingID)
-        return PurgeMeetingResult(
-            audioRemovalSucceeded: true,
-            backupRemovalSucceeded: deletingBackups
-                ? await store.deletePreMigrationBackupsIfDatabaseIsSound() : false)
+        return .purged
     }
 }
 

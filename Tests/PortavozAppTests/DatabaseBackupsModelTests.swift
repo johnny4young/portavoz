@@ -27,6 +27,23 @@ final class DatabaseBackupsModelTests: XCTestCase {
         XCTAssertFalse(model.removalFailed)
     }
 
+    func testAnOlderFailedExpiryDoesNotReplaceTheResultOfADeletion() async {
+        let gate = AsyncStream<Void>.makeStream()
+        let expiring = expectation(description: "first expiry started")
+        let store = StubBackupStore(
+            listings: [[], []], expirySucceeds: false, firstExpiry: (expiring, gate.stream))
+        let model = DatabaseBackupsModel(store: store)
+
+        let stale = Task { await model.refresh() }
+        await fulfillment(of: [expiring], timeout: 5)
+        await model.deleteAll()
+        gate.continuation.finish()
+        await stale.value
+
+        XCTAssertEqual(model.contents, .loaded([]))
+        XCTAssertFalse(model.removalFailed)
+    }
+
     func testAFailedRemovalStaysVisibleUntilNoBackupIsLeft() async {
         let model = DatabaseBackupsModel(
             store: StubBackupStore(listings: [[backup], nil, []], deletionSucceeds: false))
@@ -108,18 +125,21 @@ private actor StubBackupStore: PreMigrationBackupStore {
     private let expirySucceeds: Bool
     private(set) var expiryAttempts = 0
     private var firstListing: (started: XCTestExpectation, gate: AsyncStream<Void>)?
+    private var firstExpiry: (started: XCTestExpectation, gate: AsyncStream<Void>)?
 
     /// A `nil` listing is a folder that cannot be read.
     init(
         listings: [[PreMigrationBackup]?],
         deletionSucceeds: Bool = true,
         expirySucceeds: Bool = true,
-        firstListing: (started: XCTestExpectation, gate: AsyncStream<Void>)? = nil
+        firstListing: (started: XCTestExpectation, gate: AsyncStream<Void>)? = nil,
+        firstExpiry: (started: XCTestExpectation, gate: AsyncStream<Void>)? = nil
     ) {
         self.listings = listings
         self.deletionSucceeds = deletionSucceeds
         self.expirySucceeds = expirySucceeds
         self.firstListing = firstListing
+        self.firstExpiry = firstExpiry
     }
 
     func preMigrationBackups() async throws -> [PreMigrationBackup] {
@@ -137,6 +157,10 @@ private actor StubBackupStore: PreMigrationBackupStore {
 
     func deleteExpiredPreMigrationBackups() async -> Bool {
         expiryAttempts += 1
+        guard let held = firstExpiry else { return expirySucceeds }
+        firstExpiry = nil
+        held.started.fulfill()
+        for await _ in held.gate {}
         return expirySucceeds
     }
 }

@@ -1358,7 +1358,7 @@ final class SettingsUITests: PortavozUITestCase {
                 in: settingsForm,
                 maximumStep: max(settingsForm.frame.height, 240)),
             "Database backups section must be scrolled fully into view before capturing UI evidence")
-        attachScreenshot(of: app, named: "pr-settings-db-backups-populated")
+        attachScreenshot(of: app, named: "pr-backups-populated")
 
         deleteButton.click()
         let confirm = app.buttons["settings-db-backups-delete-confirm"]
@@ -1366,7 +1366,7 @@ final class SettingsUITests: PortavozUITestCase {
             confirm.waitForExistenceFast(timeout: 5),
             "deleting pre-migration database backups must ask for confirmation")
         XCTAssertTrue(app.buttons["settings-db-backups-delete-cancel"].exists)
-        attachScreenshot(of: app, named: "pr-settings-db-backups-confirm")
+        attachScreenshot(of: app, named: "pr-backups-confirm")
 
         confirm.click()
         let empty = app.staticTexts["settings-db-backups-empty"]
@@ -1380,7 +1380,7 @@ final class SettingsUITests: PortavozUITestCase {
         XCTAssertFalse(
             FileManager.default.fileExists(atPath: recentBackup.path),
             "confirming Delete backups must remove the backup file from disk")
-        attachScreenshot(of: app, named: "pr-settings-db-backups-empty")
+        attachScreenshot(of: app, named: "pr-backups-empty")
     }
 
     /// Settings lives in its own macOS window, so a category can exist while

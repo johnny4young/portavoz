@@ -28,20 +28,23 @@ extension MeetingStore {
         await deletePreMigrationBackups(requiringSoundDatabase: true)
     }
 
-    /// The launch rule for an app that stays open. Returns whether no expired copy is left.
+    /// Applies the age limit after opening, because the database check can take seconds.
+    /// Returns whether no expired copy is left.
     public func deleteExpiredPreMigrationBackups() async -> Bool {
         guard let databaseURL = onDiskURL else { return true }
-        return await Task.detached(priority: .utility) { [database] in
-            Self.prunePreMigrationBackups(for: databaseURL, of: database)
+        return await Task.detached(priority: .utility) { [database, createdPreMigrationBackup] in
+            Self.prunePreMigrationBackups(
+                for: databaseURL, checking: database, created: createdPreMigrationBackup)
         }.value
     }
 
     /// Runs only after the library opened with its migrations applied. `created` is
-    /// this launch's own copy, which no clock or limit may remove.
+    /// this launch's own copy, which no clock or limit may remove. Pass no `database`
+    /// only when it was just found sound.
     @discardableResult
     static func prunePreMigrationBackups(
         for databaseURL: URL,
-        of database: any DatabaseReader,
+        checking database: (any DatabaseReader)?,
         keeping limit: Int = .max,
         created: URL? = nil,
         now: Date = Date()

@@ -271,6 +271,8 @@ public final class MeetingStore: Sendable {
     /// still never exposed publicly.
     let database: any DatabaseWriter
     let semanticVectorCache: SemanticVectorPackCache
+    /// The copy this open made before migrating; no clock or limit may remove it while the app runs.
+    let createdPreMigrationBackup: URL?
     /// Set while rows erased on purpose may still sit in `-wal`.
     let erasureWALCheckpointPending = Mutex(false)
 
@@ -341,6 +343,7 @@ public final class MeetingStore: Sendable {
         }
 
         self.semanticVectorCache = SemanticVectorPackCache()
+        self.createdPreMigrationBackup = createdBackup
         let isReadOnly = mode == .readOnly
         let pool = try DatabasePool(
             path: databaseURL.path,
@@ -348,7 +351,7 @@ public final class MeetingStore: Sendable {
                 busyTimeout: busyTimeout,
                 readonly: isReadOnly))
         self.database = pool
-        if case .readWrite(let backupBeforeMigration, let maxPreMigrationBackups) = mode {
+        if case .readWrite(_, let maxPreMigrationBackups) = mode {
             // Re-check inside a write barrier to close any TOCTOU gap with a newer app.
             let superseded = try pool.barrierWriteWithoutTransaction { db in
                 try migrator.hasBeenSuperseded(db)
@@ -358,9 +361,10 @@ public final class MeetingStore: Sendable {
             }
             try migrator.migrate(pool)
             Self.restrictDatabaseFilePermissions(at: databaseURL)
-            if backupBeforeMigration {
+            if let createdBackup {
+                // Making that copy checked every page, so this open does not check the database again.
                 Self.prunePreMigrationBackups(
-                    for: databaseURL, of: pool, keeping: maxPreMigrationBackups, created: createdBackup)
+                    for: databaseURL, checking: nil, keeping: maxPreMigrationBackups, created: createdBackup)
             }
         }
     }
@@ -396,6 +400,7 @@ public final class MeetingStore: Sendable {
     private init(preMigratedDatabase: any DatabaseWriter) {
         self.database = preMigratedDatabase
         self.semanticVectorCache = SemanticVectorPackCache()
+        self.createdPreMigrationBackup = nil
     }
 
     /// Releases the transient packed semantic vector cache without touching SQLite rows.
