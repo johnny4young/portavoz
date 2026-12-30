@@ -156,6 +156,10 @@ private struct UITestSystemCaptureStallRuntime: StartRecordingRuntime {
 }
 
 actor UITestSystemCaptureStallSession: StartRecordingSession {
+    private let tappedAppsAfterJoin: [String]?
+
+    init(tappedAppsAfterJoin: [String]? = nil) { self.tappedAppsAfterJoin = tappedAppsAfterJoin }
+
     func stop() async -> StopRecordingCapture {
         StopRecordingCapture(publishedFiles: [:])
     }
@@ -163,6 +167,9 @@ actor UITestSystemCaptureStallSession: StartRecordingSession {
     func voiceprint() async -> Voiceprint? { nil }
     func cancelVoiceprintRead() async {}
     nonisolated func setMicrophoneMuted(_ value: Bool) {}
+    nonisolated func setTappedMeetingAppsHandler(_ handler: @escaping @Sendable ([String]) -> Void) {
+        if let tappedAppsAfterJoin { handler(tappedAppsAfterJoin) }
+    }
 }
 
 private struct UITestPerAppSilenceRuntime: StartRecordingRuntime {
@@ -189,7 +196,7 @@ private struct UITestPerAppSilenceRuntime: StartRecordingRuntime {
                 channel: .system, peak: 0.0, rms: 0.0,
                 timestamp: timestamp, duration: 0.02))
         }
-        return UITestSystemCaptureStallSession()
+        return UITestSystemCaptureStallSession(tappedAppsAfterJoin: ["Zoom", "Vivaldi"])
     }
 
     func cancelPreparation() async {}
@@ -541,7 +548,7 @@ private final class AppStartRecordingRuntime: StartRecordingRuntime {
         let microphone: MicrophoneSource
         let warmup: Task<Void, Never>
         let sources: [any AudioCaptureSource]
-        let tapTracker: MeetingAppDetector.LiveTapTracker?
+        let liveTap: MeetingAppDetector.LiveTapSelection?
         let liveTranscriptionRuntime: LiveTranscriptionRuntime?
     }
 
@@ -581,7 +588,7 @@ private final class AppStartRecordingRuntime: StartRecordingRuntime {
             microphone: microphone,
             warmup: warmup,
             sources: sources,
-            tapTracker: system.tracker,
+            liveTap: system.live,
             liveTranscriptionRuntime: liveTranscriptionRuntime)
         return StartRecordingPreparedRuntime(
             channels: sources.map(\.channel),
@@ -605,7 +612,7 @@ private final class AppStartRecordingRuntime: StartRecordingRuntime {
             outputDirectory: audioRoot.appendingPathComponent(request.audioDirectory),
             microphone: prepared.microphone,
             sources: prepared.sources,
-            tapTracker: prepared.tapTracker,
+            liveTap: prepared.liveTap,
             liveTranscriptionRuntime: prepared.liveTranscriptionRuntime,
             transcriberLoader: { @MainActor [weak services] in
                 guard let services else {
@@ -633,7 +640,6 @@ private final class AppStartRecordingRuntime: StartRecordingRuntime {
     func cancelPreparation() async {
         guard let prepared else { return }
         self.prepared = nil
-        prepared.tapTracker?.stop()
         prepared.liveTranscriptionRuntime?.finish()
         prepared.warmup.cancel()
         await prepared.microphone.stop()
@@ -645,17 +651,17 @@ private final class AppStartRecordingRuntime: StartRecordingRuntime {
 
     private func makeSystemTapSource(
         mode: StartRecordingCaptureMode
-    ) async -> (source: ProcessTapSource, appNames: [String], tracker: MeetingAppDetector.LiveTapTracker?) {
+    ) async -> (source: ProcessTapSource, live: MeetingAppDetector.LiveTapSelection?, appNames: [String]) {
         let useAppTap: Bool
         switch mode {
         case .meetingApps: useAppTap = true
         case .system: useAppTap = false
         case .automatic: useAppTap = AudioDeviceCatalog.defaultOutputIsBluetooth()
         }
-        guard useAppTap else { return (ProcessTapSource(processIDs: []), [], nil) }
+        guard useAppTap else { return (ProcessTapSource(processIDs: []), nil, []) }
         let selection = await MeetingAppDetector.currentTapSelection()
-        let built = MeetingAppDetector.makeTapSource(for: selection)
-        return (built.source, selection.appNames, built.tracker)
+        let tap = MeetingAppDetector.tapSource(for: selection)
+        return (tap.source, tap.live, selection.appNames)
     }
 }
 
@@ -665,7 +671,7 @@ private actor AppStartRecordingSession: StartRecordingSession {
     private let recordingSession: RecordingSession
     private let microphone: MicrophoneSource
     private let sources: [any AudioCaptureSource]
-    private let tapTracker: MeetingAppDetector.LiveTapTracker?
+    private let liveTap: MeetingAppDetector.LiveTapSelection?
     private var initialLiveTranscriptionRuntime: LiveTranscriptionRuntime?
     private let transcriberLoader: TranscriberLoader
     private let telemetry: ResourceWorkloadTelemetry
@@ -677,7 +683,7 @@ private actor AppStartRecordingSession: StartRecordingSession {
         outputDirectory: URL,
         microphone: MicrophoneSource,
         sources: [any AudioCaptureSource],
-        tapTracker: MeetingAppDetector.LiveTapTracker? = nil,
+        liveTap: MeetingAppDetector.LiveTapSelection?,
         liveTranscriptionRuntime: LiveTranscriptionRuntime?,
         transcriberLoader: @escaping TranscriberLoader,
         telemetry: ResourceWorkloadTelemetry,
@@ -686,7 +692,7 @@ private actor AppStartRecordingSession: StartRecordingSession {
         recordingSession = RecordingSession(outputDirectory: outputDirectory)
         self.microphone = microphone
         self.sources = sources
-        self.tapTracker = tapTracker
+        self.liveTap = liveTap
         initialLiveTranscriptionRuntime = liveTranscriptionRuntime
         self.transcriberLoader = transcriberLoader
         self.telemetry = telemetry
@@ -727,7 +733,6 @@ private actor AppStartRecordingSession: StartRecordingSession {
 
     func stop() async -> StopRecordingCapture {
         if let stoppedCapture { return stoppedCapture }
-        tapTracker?.stop()
         let summary = await recordingSession.stop()
         let transcriptRequiresRecovery = await finishLiveStreams()
         let capture = StopRecordingCapture(
@@ -750,7 +755,7 @@ private actor AppStartRecordingSession: StartRecordingSession {
     }
 
     nonisolated func setTappedMeetingAppsHandler(_ handler: @escaping @Sendable ([String]) -> Void) {
-        tapTracker?.setHandler(handler)
+        liveTap?.setHandler(handler)
     }
 
     nonisolated func setMicrophoneMuted(_ value: Bool) {
@@ -758,19 +763,15 @@ private actor AppStartRecordingSession: StartRecordingSession {
     }
 
     func switchSystemCaptureToGlobal() async {
-        // Decided now, not at Start: a chat app may have joined a call since,
-        // and an already-admitted chat app stays unexcluded even if muted now.
-        let admitted = tapTracker?.snapshotTappedBundleIDs() ?? []
-        tapTracker?.stop()
+        // Decided now, not at Start: a chat app may have joined a call since.
         let excluded = MeetingAppDetector.globalExclusions(
-            for: await MeetingAppDetector.currentTapSelection(preserving: admitted))
+            for: await MeetingAppDetector.currentTapSelection(admitted: liveTap?.tappedBundleIDs ?? []))
         for case let tap as ProcessTapSource in sources {
             await tap.switchToGlobalCapture(excluding: excluded)
         }
     }
 
     func abortFailedStart() async {
-        tapTracker?.stop()
         _ = await finishLiveStreams()
         voiceprintTask.cancel()
         await microphone.stop()

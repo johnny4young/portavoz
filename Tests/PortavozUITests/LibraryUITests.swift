@@ -487,9 +487,14 @@ final class LibraryUITests: PortavozUITestCase {
         XCTAssertTrue(
             fallbackButton.waitForExistenceFast(timeout: 5),
             "per-app silence warning must offer switching to global system audio")
+        let tappedApps = silenceApp.control(withIdentifier: "recording-stage-detail")
+        XCTAssertTrue(
+            waitForUITestCondition(timeout: 5) { renderedText(of: tappedApps).hasPrefix("Zoom, Vivaldi") },
+            "an app that joins after Start must be named: \(renderedText(of: tappedApps))")
         attachScreenshot(of: silenceApp, named: "pr-capture-global-fallback")
         fallbackButton.click()
         XCTAssertFalse(missingNotice.waitForExistenceFast(timeout: 2))
+        XCTAssertFalse(renderedText(of: tappedApps).contains("Vivaldi"), "global capture names no app")
 
         let diskFullApp = try XCUIApplication.portavoz()
         diskFullApp.launchArguments.append("-simulate-disk-full")

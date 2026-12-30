@@ -2026,50 +2026,41 @@ and `presentRecording(for:)` reopens that window for a Record click.
 `MeetingAppDetector.catalog` is the one table of recognized apps: bundle ID,
 fallback display name and kind. Meeting-first apps (Zoom, Teams, Slack, Discord,
 Webex, FaceTime, Tuple, RingCentral, Dialpad, GoTo, 8x8 Work) and browsers
-(Google Chrome, Safari, Arc, Dia, Microsoft Edge, Brave, Firefox, Vivaldi,
-Opera, Comet) are tapped whenever they run at Start. Messaging-first apps
-(WhatsApp, Signal, both Telegram clients, Loom, Lark/Feishu, Gather) still raise
-the nudge, but the per-app system tap includes them at Start only when one of
-their processes is running microphone input in the Core Audio snapshot taken at
-Start, that is, when they are already in a call. Their notification sounds,
+(Chrome, Safari, Arc, Dia, Edge, Brave, Firefox, Vivaldi, Opera, Comet) are
+tapped when they run at Start. Messaging-first apps (WhatsApp, Signal, both Telegram
+clients, Loom, Lark/Feishu, Gather) still raise the nudge, but the per-app
+system tap includes them only when one of their processes is running microphone
+input in the Core Audio snapshot taken at Start, that is, when they are already
+in a call. Their notification sounds,
 voice notes and playback therefore never reach "Them". `MeetingAppDetector.tapSelection`
-is the pure rule (also accepting a `preserving` set of already-admitted bundle
-IDs so switching to global keeps a chat app admitted earlier in the same
-recording even if its mic is muted at the switch): it maps helper processes to
-their app with `AudioProcessCatalog.canonicalBundleID`, which accepts the exact
-ID, a dot-delimited child, or a `-helper`/`_helper` suffix ending the ID or
-followed by `.`, `-` or `_`, never a lookalike prefix. Safari plays calls from
+is the pure rule: it maps helper processes to their app with
+`AudioProcessCatalog.canonicalBundleID`, which accepts the exact ID, a
+dot-delimited child, or a `-helper`/`_helper` suffix ending the ID or followed by
+`.`, `-` or `_`, never a lookalike prefix. It then adds the
+helpers of each tapped app, idle ones included, and the same apps' later
+processes join the tap during the recording (spec 01). Safari plays calls from
 `com.apple.WebKit.GPU`, as every app with a web view does, so
 `AudioProcessCatalog.owningBundleID` counts that process as Safari only when
-macOS holds `com.apple.Safari` responsible for it; similarly, Dia
-(`company.thebrowser.dia`) embeds `ArcCore.framework` whose helpers report
-`company.thebrowser.browser.helper*`, so `owningBundleID` rewrites those helpers
-to `company.thebrowser.dia.*` when macOS holds `company.thebrowser.dia`
-responsible, keeping Dia and Arc separate. That owner comes from
+macOS holds `com.apple.Safari` responsible for it. That owner comes from
 `responsibility_get_pid_responsible_for_pid`, which is not public API: it is
-looked up at runtime (without it, `WebKit.GPU` stays out of the tap and
-`company.thebrowser.browser.*` falls back to Arc).
+looked up at runtime, and without it the process stays out of the tap. Dia is
+built on Arc's framework and its helpers report `company.thebrowser.browser.helper`,
+so the same owner lookup tells Dia from Arc; without it they count as Arc.
 
-During an active per-app tap, `MeetingAppDetector.makeTapSource(for:)` creates a
-thread-safe `MeetingAppDetector.LiveTapTracker` that queries all catalog bundle
-IDs and applies the pure `midRecordingTapUpdate` rule: already-tapped apps stay
-sticky (including newly spawned idle helpers and after muting the mic); newly
-appearing meeting-first apps join immediately on an exact catalog bundle ID or
-active helper audio; late browsers and messaging-first apps join only once any
-helper uses the microphone, then stay sticky with all helpers. Newly admitted
-display names are derived from `catalog` (never `NSWorkspace` on `rebuildQueue`),
-deduplicated against existing names and sibling catalog names, and delivered
-off-lock over a serial queue through `StartRecordingSession.setTappedMeetingAppsHandler`
-into `@MainActor @Observable RecordingTappedAppsModel` (generation-fenced across
-new recordings, `switchSystemCaptureToGlobal()`, and recording stop, mirroring
-`RecordingCaptureFactsModel`). When nothing qualifies at Start, the recording
-falls back to the global tap, built with
-`ProcessTapSource(globalExcludingProcessIDs:)` so the chat apps left out, and
-every Core Audio process of theirs known at Start (idle helpers included), stay
-excluded. Running-app lookups compare bundle IDs case-insensitively. In global
-fallback mode (no recognized app running at Start), a chat call started or a
-chat helper spawned after Start is not dynamically excluded or un-excluded
-(GAPS, "Global fallback does not dynamically update chat exclusions").
+After Start, `MeetingAppDetector.updated` decides which apps join an active
+per-app tap. A meeting-first app joins when it opens, or when one of its helpers
+plays or records; an idle helper alone does not count. A browser or messaging
+app joins only once one of its processes uses the microphone, so its other
+sounds stay out of "Them". An app that joined stays for the rest of the
+recording. `LiveTapSelection` holds that growing selection, and
+`RecordingTappedAppsModel` shows each new name in the stage and the capture note.
+
+When nothing qualifies at Start, the recording falls back to
+the global tap, built with `ProcessTapSource(globalExcludingProcessIDs:)` so the
+chat apps left out, and every Core Audio process of theirs known at Start (idle
+helpers included), stay excluded. Running-app lookups compare bundle IDs
+case-insensitively. A global tap's exclusions stay as decided when it was built
+(GAPS, "A global tap keeps its chat exclusions").
 
 `PortavozCore.CalendarEventMatchPolicy` is the one calendar matcher for the
 nudge's title (`ActiveCallCalendarMatcher`) and for speaker-name candidates

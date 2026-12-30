@@ -2,23 +2,18 @@ import ApplicationKit
 import Foundation
 import Observation
 
-/// Tracks which meeting apps the active per-app system tap is capturing, so
-/// late-opening call apps appear live without exposing session wiring to views.
+/// The apps a per-app system tap captures, including call apps that open after Start.
 @MainActor
 @Observable
 final class RecordingTappedAppsModel {
     private(set) var apps: [String] = []
-    /// A late report from an ended or switched capture never overwrites the next state.
+    /// A late report from an ended or switched capture never lands on the next one.
     @ObservationIgnored private var generation = 0
 
-    func apply(
-        _ initial: [String],
-        session: (any StartRecordingSession)?
-    ) {
-        stopFollowing()
-        apps = initial
+    func apply(_ apps: [String], session: (any StartRecordingSession)? = nil) {
+        generation &+= 1
+        self.apps = apps
         let current = generation
-        // The main queue keeps reports in order, so a rapid join sequence never lands stale.
         session?.setTappedMeetingAppsHandler { [weak self] updated in
             DispatchQueue.main.async {
                 MainActor.assumeIsolated {
@@ -27,14 +22,5 @@ final class RecordingTappedAppsModel {
                 }
             }
         }
-    }
-
-    func clear() {
-        stopFollowing()
-        if !apps.isEmpty { apps = [] }
-    }
-
-    func stopFollowing() {
-        generation &+= 1
     }
 }

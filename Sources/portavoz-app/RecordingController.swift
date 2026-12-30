@@ -26,7 +26,6 @@ final class RecordingController {
             if phase != .recording {
                 AppCallEndedNotification.withdraw()
                 captureFacts.stopFollowing()
-                tappedApps.stopFollowing()
             }
             services?.recordingPhaseDidChange(phase)
         }
@@ -414,7 +413,7 @@ final class RecordingController {
         resetCaptureHealthAndDiskSpace()
         liveTurns = []
         liveSpeakerLabels = [:]
-        tappedApps.clear()
+        tappedApps.apply([])
         liveTranscriptState = .idle
         translationSource = nil
         translationDownloadApproved = false
@@ -1283,7 +1282,7 @@ extension RecordingController {
     /// chat apps outside a call, and keeps recording.
     func switchSystemCaptureToGlobal() {
         guard let activeSession = session, !tappedMeetingApps.isEmpty else { return }
-        tappedApps.clear()
+        tappedApps.apply([])
         systemAudioMissing = false
         levelRelay?.resetSystemAudioMissing()
         Task {

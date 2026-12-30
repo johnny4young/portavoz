@@ -147,7 +147,7 @@ catchy entry for every user-visible change — feature name + what it gives you.
 
 ## December 29, 2026
 
-- **🎧 Late call apps join mid-recording, plus Dia, Vivaldi, Opera & Comet** — open Zoom, Teams, a browser call, or a chat call after hitting Record and per-app capture adds it automatically instead of leaving the other side silent, with Dia, Vivaldi, Opera, and Comet now recognized alongside Chrome, Safari, Arc, Edge, Brave, and Firefox.
+- **🎧 Late calls join the recording** — with AirPods or Meeting apps capture, open Zoom or start a call in your browser or chat app after Record and the other side is captured too, with the app named on screen. Dia, Vivaldi, Opera and Comet are now recognized.
 - **🔲 Clearer dividers with Increase Contrast** — section dividers on Today, onboarding, the command palette, Ask, audio imports and the menu bar grow stronger when macOS Increase Contrast is on.
 - **🌐 Complete Spanish copy & keyboard-ready voice strips** — recovery, automatic local rules, and the Ask meeting picker now stay translated in Spanish, voice turn strips work under keyboard navigation (Return/Space), and the Mirror card drops its footer tagline.
 - **🧱 Sturdier shared files, web links, and sync** — a damaged `.portavoz` file with impossible times is refused instead of crashing the app, Ask only opens public web addresses, provider addresses can’t carry a password, and turning on sync right at launch no longer quits Portavoz.
