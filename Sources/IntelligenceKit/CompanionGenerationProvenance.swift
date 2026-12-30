@@ -249,7 +249,6 @@ public struct CompanionGenerationAttempt: Sendable {
                 externalModelID: externalProvider?.modelID,
                 externalProviderID: externalProvider?.providerID,
                 externalProviderConfigured: externalProvider != nil,
-                externalReasoningBudgetExhausted: trace.externalReasoningBudgetExhausted ? true : nil,
                 externalTransferOccurred: trace.externalTransferOccurred,
                 externalTransferSucceeded: trace.externalTransferSucceeded,
                 operation: "classify-and-answer",
@@ -291,7 +290,6 @@ public struct CompanionGenerationAttempt: Sendable {
         let externalModelID: String?
         let externalProviderID: String?
         let externalProviderConfigured: Bool
-        let externalReasoningBudgetExhausted: Bool?
         let externalTransferOccurred: Bool
         let externalTransferSucceeded: Bool
         let operation: String

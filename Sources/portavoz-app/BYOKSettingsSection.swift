@@ -106,7 +106,7 @@ struct BYOKSettingsSection: View {
                 HStack(alignment: .firstTextBaseline, spacing: 10) {
                     Label(
                         // swiftlint:disable:next line_length
-                        "Your reasoning model hit the token limit before answering, so Apuntador used the on-device model. Try a faster model.",
+                        "Your reasoning model used all its tokens before answering, so Apuntador used the on-device model. Try one that reasons less.",
                         systemImage: PVSymbol.warning
                     )
                     .font(.caption)

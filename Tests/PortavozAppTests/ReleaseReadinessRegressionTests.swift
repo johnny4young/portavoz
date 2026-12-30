@@ -73,16 +73,7 @@ final class ReleaseReadinessRegressionTests: XCTestCase {
         try await services.secrets.set("sk-secret-openai", for: .byokAPIKey)
         XCTAssertFalse(services.showBYOKReasoningBudgetNotice)
 
-        let exhaustedPayload = Data(
-            #"{"choices":[{"message":{"content":"","reasoning":"thinking..."},"finish_reason":"length"}]}"#
-                .utf8)
-        let gateway = AppScriptedBYOKGateway(responses: [
-            DataEgressResponse(data: exhaustedPayload, statusCode: 200),
-            DataEgressResponse(data: exhaustedPayload, statusCode: 200),
-            DataEgressResponse(data: exhaustedPayload, statusCode: 200),
-            DataEgressResponse(data: exhaustedPayload, statusCode: 200)
-        ])
-        let resolvedClient = await services.companionBYOKClient(gateway: gateway)
+        let resolvedClient = await services.companionBYOKClient(gateway: AppExhaustedBYOKGateway())
         let client = try XCTUnwrap(resolvedClient)
         let companion = ProviderNeutralProvenanceCompanion(
             detector: AppFixedKnowledgeQuestionDetector(),
@@ -427,21 +418,12 @@ final class ReleaseReadinessRegressionTests: XCTestCase {
     }
 }
 
-private actor AppScriptedBYOKGateway: DataEgressGateway {
-    private var responses: [DataEgressResponse]
-
-    init(responses: [DataEgressResponse]) {
-        self.responses = responses
-    }
-
-    func perform(
-        _ networkRequest: URLRequest,
-        metadata: DataEgressRequest
-    ) async throws -> DataEgressResponse {
-        guard !responses.isEmpty else {
-            return DataEgressResponse(data: Data(), statusCode: 500)
-        }
-        return responses.removeFirst()
+/// Every answer stops at the token limit with reasoning only.
+private struct AppExhaustedBYOKGateway: DataEgressGateway {
+    func perform(_ networkRequest: URLRequest, metadata: DataEgressRequest) async throws -> DataEgressResponse {
+        DataEgressResponse(
+            data: Data(#"{"choices":[{"message":{"content":"","reasoning":"r"},"finish_reason":"length"}]}"#.utf8),
+            statusCode: 200)
     }
 }
 

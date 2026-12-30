@@ -2615,28 +2615,27 @@ consent marker and remains gateway-mandatory.
 
 The body contains static Apuntador instructions and the classified knowledge
 question only. No `RAGPassage`, transcript window, owner identity, or stored
-card content enters the transport metadata or body. Standard `/chat/completions`
-calls share `CompanionBYOKClient.standardAnswerMaxTokens` (400 tokens) across
-both `LiveCompanion` and `ProviderNeutralProvenanceCompanion`, while
-reasoning-compatible requests (`max_completion_tokens`, on 400 retry or cached
-variant reuse) expand to `CompanionBYOKClient.reasoningAnswerMaxTokens` (2,000
-tokens) with a 30-second default live request timeout. When a `max_tokens`-accepting
-reasoning model (for example DeepSeek-R1, Qwen3, Ollama, LM Studio, or OpenRouter)
-exhausts its reasoning budget at a cap below 2,000 tokens, `CompanionBYOKClient`
-retries once at `reasoningAnswerMaxTokens` (2,000) and caches
-`expandedReasoningBudget` per `(endpoint, model)` on 2xx so subsequent questions
-skip the 400-token round-trip. When a response still hits the
-output-token cap (`finish_reason` or `done_reason` == `"length"`) without a
-visible answer — via a separate `reasoning`/`reasoning_content` field, an
-unclosed or empty-tail `<think>` block, OpenAI `completion_tokens_details.reasoning_tokens`,
-or blank content under an expanded-budget variant — the codec throws
-`IntelligenceError.reasoningBudgetExhausted`, provenance records
-`externalReasoningBudgetExhausted: true`, Apuntador falls back on-device, and
-Settings shows a one-time dismissible notice (`settings-byok-reasoning-notice`)
-that resets if the user changes the BYOK endpoint or model. Offline tests
-capture and decode the exact request, validate loopback classification and
-metadata rejection, and an architecture test prevents Apuntador, provenance, or
-app composition from restoring a direct network call.
+card content enters the transport metadata or body. Offline tests capture and
+decode the exact request, validate loopback classification and metadata
+rejection, and an architecture test prevents Apuntador, provenance, or app
+composition from restoring a direct network call.
+
+Both Apuntador paths cap an answer at `CompanionBYOKClient.standardAnswerMaxTokens`
+(400). Providers count hidden reasoning against that cap, so requests that use
+`max_completion_tokens` get `reasoningAnswerMaxTokens` (2,000) instead. A model
+that accepts `max_tokens` but stops at the cap with no visible answer is asked
+once more with the larger cap; a 2xx reply caches that choice per endpoint and
+model for the process, so one question never sends more than two requests. No
+model names are matched.
+
+The codec reports `IntelligenceError.reasoningBudgetExhausted` when
+`finish_reason` or `done_reason` is `length` and no visible answer remains after
+removing reasoning. A partial visible answer is still returned. If the larger cap
+does not produce an answer either, Apuntador falls back on-device and the BYOK
+settings show one dismissible notice (`settings-byok-reasoning-notice`), which
+can appear again only after the endpoint or model changes. The request timeout
+stays at 60 seconds, because a shorter one would cut off slow reasoning models
+and cause the same unexplained fallback.
 
 ### Summary egress enforcement (D68)
 

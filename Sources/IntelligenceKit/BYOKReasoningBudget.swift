@@ -2,57 +2,44 @@ import Foundation
 import PortavozCore
 
 extension OpenAICompatibleRequestVariant {
-    public var usesExpandedReasoningBudget: Bool {
-        expandedReasoningBudget || tokenLimitField == .maxCompletionTokens
-    }
-
-    public var withExpandedReasoningBudget: Self {
-        Self(
-            tokenLimitField: tokenLimitField,
-            omitsTemperature: omitsTemperature,
-            expandedReasoningBudget: true)
+    var usesReasoningBudget: Bool {
+        hasExpandedBudget || tokenLimitField == .maxCompletionTokens
     }
 }
 
 extension CompanionBYOKClient {
-    /// Default output cap for standard Apuntador knowledge answers.
+    /// Output cap for Apuntador knowledge answers.
     public static let standardAnswerMaxTokens = 400
-    /// Expanded output cap for reasoning models whose thinking tokens share
-    /// the output token limit with the visible answer.
+    /// Output cap for reasoning models, whose thinking shares it with the visible answer.
     public static let reasoningAnswerMaxTokens = 2_000
 
-    /// Resolves the output token budget for a `/chat/completions` dialect.
-    public static func tokenBudget(
-        for variant: OpenAICompatibleRequestVariant,
-        standardMaxTokens: Int = standardAnswerMaxTokens,
-        reasoningMaxTokens: Int = reasoningAnswerMaxTokens
-    ) -> Int {
-        guard variant.usesExpandedReasoningBudget else {
-            return standardMaxTokens
-        }
-        return max(standardMaxTokens, reasoningMaxTokens)
-    }
-
-    func retryWithExpandedReasoningBudget(
+    /// One retry with the reasoning budget. Nil when it also yields no answer,
+    /// so the caller still reports that reasoning used up the first one.
+    func answerWithExpandedBudget(
         system: String,
         user: String,
         variant: OpenAICompatibleRequestVariant,
         standardMaxTokens: Int,
         metadata: DataEgressRequest
-    ) async throws -> String {
-        let expandedVariant = variant.withExpandedReasoningBudget
-        let expandedMaxTokens = Self.tokenBudget(
-            for: expandedVariant, standardMaxTokens: standardMaxTokens)
-        let retryResponse = try await performCompanionRequest(
-            system: system, user: user, variant: expandedVariant,
-            maxTokens: expandedMaxTokens, metadata: metadata)
-        if (200..<300).contains(retryResponse.statusCode) {
-            variantCache.remember(expandedVariant, for: endpoint, model: model)
+    ) async throws -> String? {
+        var expanded = variant
+        expanded.hasExpandedBudget = true
+        do {
+            let response = try await performCompanionRequest(
+                system: system, user: user, variant: expanded,
+                standardMaxTokens: standardMaxTokens, metadata: metadata)
+            if (200..<300).contains(response.statusCode) {
+                variantCache.remember(expanded, for: endpoint, model: model)
+            }
+            return try OpenAICompatibleChatCodec.answerContent(
+                data: response.data,
+                statusCode: response.statusCode)
+        } catch is CancellationError {
+            throw CancellationError()
+        } catch {
+            try Task.checkCancellation()
+            return nil
         }
-        return try OpenAICompatibleChatCodec.answerContent(
-            data: retryResponse.data,
-            statusCode: retryResponse.statusCode,
-            isReasoningVariant: true)
     }
 }
 

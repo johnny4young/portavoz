@@ -122,34 +122,24 @@ extension AppServices {
             }
     }
 
-    private var persistsBYOKReasoningNoticeToDefaults: Bool {
-        !(usesTemporaryMeetingStore && defaults === UserDefaults.standard)
+    /// Nil keeps a disposable run from writing to the user's real preferences.
+    private var byokNoticeDefaults: UserDefaults? {
+        usesTemporaryMeetingStore && defaults === UserDefaults.standard ? nil : defaults
     }
 
     func recordBYOKReasoningBudgetExhausted() {
-        if persistsBYOKReasoningNoticeToDefaults {
-            BYOKSettings.recordReasoningBudgetExhausted(in: defaults)
-            showBYOKReasoningBudgetNotice = BYOKSettings.shouldShowReasoningBudgetNotice(in: defaults)
-        } else if !byokReasoningBudgetNoticeDismissedInMemory {
-            showBYOKReasoningBudgetNotice = true
-        }
+        guard let byokNoticeDefaults else { return }
+        BYOKSettings.recordReasoningBudgetExhausted(in: byokNoticeDefaults)
+        showBYOKReasoningBudgetNotice = BYOKSettings.shouldShowReasoningBudgetNotice(in: byokNoticeDefaults)
     }
 
     func dismissBYOKReasoningBudgetNotice() {
-        if persistsBYOKReasoningNoticeToDefaults {
-            BYOKSettings.dismissReasoningBudgetNotice(in: defaults)
-        } else {
-            byokReasoningBudgetNoticeDismissedInMemory = true
-        }
+        if let byokNoticeDefaults { BYOKSettings.dismissReasoningBudgetNotice(in: byokNoticeDefaults) }
         showBYOKReasoningBudgetNotice = false
     }
 
     func resetBYOKReasoningBudgetNotice() {
-        if persistsBYOKReasoningNoticeToDefaults {
-            BYOKSettings.resetReasoningBudgetNotice(in: defaults)
-        } else {
-            byokReasoningBudgetNoticeDismissedInMemory = false
-        }
+        if let byokNoticeDefaults { BYOKSettings.resetReasoningBudgetNotice(in: byokNoticeDefaults) }
         showBYOKReasoningBudgetNotice = false
     }
 

@@ -190,7 +190,6 @@ final class AppServices {
         URLSessionDataEgressGateway(receiptRecorder: store)
     }
     var showBYOKReasoningBudgetNotice = false
-    @ObservationIgnored var byokReasoningBudgetNoticeDismissedInMemory = false
     var modelsState: ModelsState = .unknown
     var transcriber: ParakeetEngine?
     @ObservationIgnored var benchLiveWorkObserver: (@Sendable (ParakeetLiveWorkSample) -> Void)?
