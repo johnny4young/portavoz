@@ -45,8 +45,12 @@ final class MeetingSkillAppAdapterTests: XCTestCase {
     }
 
     func testGitHubIssueTransportIsEphemeralAndBounded() {
-        let configuration = AppGitHubIssueNetworkPolicy.makeSession().configuration
+        let session = AppGitHubIssueNetworkPolicy.session
+        let configuration = session.configuration
 
+        XCTAssertTrue(
+            session === AppGitHubIssueNetworkPolicy.session,
+            "a session per request is never released")
         XCTAssertEqual(
             configuration.timeoutIntervalForRequest,
             AppGitHubIssueNetworkPolicy.requestTimeout)

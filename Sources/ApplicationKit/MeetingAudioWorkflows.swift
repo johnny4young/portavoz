@@ -40,12 +40,11 @@ public extension MeetingAudioChannelResolving {
 @Observable
 public final class MeetingPlaybackSession {
     private let player: MeetingPlayer
-    @ObservationIgnored nonisolated(unsafe) private var synchronizationTask: Task<Void, Never>?
+    private let uptime: () -> TimeInterval
+    private var seekSettleTask: Task<Void, Never>?
     private var checkpoints = PlaybackCheckpointTracker()
     private var seenEndCount = 0
     private var lastCheckpoint: PlaybackCheckpoint?
-
-    var isSynchronizationLoopActive: Bool { synchronizationTask != nil }
 
     public private(set) var currentTime: TimeInterval
     public private(set) var duration: TimeInterval
@@ -75,9 +74,14 @@ public final class MeetingPlaybackSession {
     /// seek, every few seconds of playback, the end, and on close.
     public var onCheckpoint: (@MainActor (PlaybackCheckpoint) -> Void)?
 
-    init(player: MeetingPlayer, timeline: PlaybackTimeline) {
+    init(
+        player: MeetingPlayer,
+        timeline: PlaybackTimeline,
+        uptime: @escaping () -> TimeInterval = { ProcessInfo.processInfo.systemUptime }
+    ) {
         self.player = player
         self.timeline = timeline
+        self.uptime = uptime
         currentTime = player.currentTime
         duration = player.duration
         isPlaying = player.isPlaying
@@ -88,10 +92,8 @@ public final class MeetingPlaybackSession {
         canClearPlayback = player.canClearPlayback
         clearPlayback = player.clearPlayback
         seenEndCount = player.playedToEndCount
-        updateSynchronizationLoop()
+        observePlayer()
     }
-
-    deinit { synchronizationTask?.cancel() }
 
     public func play() {
         player.play()
@@ -116,6 +118,7 @@ public final class MeetingPlaybackSession {
         player.seek(to: seconds)
         checkpoints.didSeek(at: uptime(), from: position, to: player.currentTime)
         synchronize()
+        if checkpoints.hasPlayed { synchronizeOnceSeekSettles() }
     }
 
     public func skip(by seconds: TimeInterval) {
@@ -184,10 +187,40 @@ public final class MeetingPlaybackSession {
             emit(PlaybackCheckpoint(seconds: player.currentTime, isHeard: false))
         }
         onCheckpoint = nil
-        synchronizationTask?.cancel()
-        synchronizationTask = nil
+        seekSettleTask?.cancel()
+        seekSettleTask = nil
         player.invalidate()
         synchronize()
+    }
+
+    /// Follows the player's own changes, 5 fps while playing. Polling would
+    /// wake an idle meeting; polling only while playing would miss a late failure.
+    private func observePlayer() {
+        withObservationTracking {
+            _ = player.currentTime
+            _ = player.duration
+            _ = player.isPlaying
+            _ = player.hasPlaybackFailed
+            _ = player.clipRange
+            _ = player.playedToEndCount
+        } onChange: { [weak self] in
+            Task { @MainActor [weak self] in
+                self?.observePlayer()
+                self?.synchronize()
+            }
+        }
+    }
+
+    /// A paused player reports nothing more after a seek, so its checkpoint
+    /// needs a wake of its own, on the clock `uptime` reads.
+    private func synchronizeOnceSeekSettles() {
+        seekSettleTask?.cancel()
+        seekSettleTask = Task { [weak self] in
+            try? await Task.sleep(
+                for: .seconds(PlaybackCheckpointTracker.seekSettleInterval), clock: .suspending)
+            guard !Task.isCancelled else { return }
+            self?.synchronize()
+        }
     }
 
     private func synchronize() {
@@ -208,26 +241,7 @@ public final class MeetingPlaybackSession {
         if checkpoints.shouldCheckpoint(isPlaying: isPlaying, reachedEnd: reachedEnd, at: uptime()) {
             emit(PlaybackCheckpoint(seconds: reachedEnd ? 0 : currentTime, isHeard: isHeard))
         }
-        updateSynchronizationLoop()
     }
-
-    private func updateSynchronizationLoop() {
-        guard isPlaying || checkpoints.hasPendingSeekSettle else {
-            synchronizationTask?.cancel()
-            synchronizationTask = nil
-            return
-        }
-        guard synchronizationTask == nil else { return }
-        synchronizationTask = Task { [weak self] in
-            while !Task.isCancelled {
-                guard (try? await Task.sleep(for: .milliseconds(200))) != nil,
-                      let self else { return }
-                self.synchronize()
-            }
-        }
-    }
-
-    private func uptime() -> TimeInterval { ProcessInfo.processInfo.systemUptime }
 
     private func emit(_ checkpoint: PlaybackCheckpoint) {
         guard checkpoint != lastCheckpoint else { return }

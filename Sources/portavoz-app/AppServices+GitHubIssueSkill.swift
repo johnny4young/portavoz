@@ -144,7 +144,7 @@ extension AppServices {
                 repository: draft.repository,
                 secrets: secrets,
                 gateway: URLSessionDataEgressGateway(
-                    session: AppGitHubIssueNetworkPolicy.sharedSession,
+                    session: AppGitHubIssueNetworkPolicy.session,
                     receiptRecorder: store,
                     makeEventID: { eventID }))
         }
@@ -161,11 +161,10 @@ extension AppServices {
 enum AppGitHubIssueNetworkPolicy {
     static let requestTimeout: TimeInterval = 15
     static let resourceTimeout: TimeInterval = 20
-    /// Reused across issue-skill publishes and status checks so ephemeral
-    /// sessions are not allocated and leaked per request.
-    static let sharedSession: URLSession = makeSession()
 
-    static func makeSession() -> URLSession {
+    /// One session for every issue request: URLSession keeps each session
+    /// alive until it is invalidated, so one per request would leak.
+    static let session: URLSession = {
         let configuration = URLSessionConfiguration.ephemeral
         configuration.timeoutIntervalForRequest = requestTimeout
         configuration.timeoutIntervalForResource = resourceTimeout
@@ -173,7 +172,7 @@ enum AppGitHubIssueNetworkPolicy {
         configuration.requestCachePolicy = .reloadIgnoringLocalAndRemoteCacheData
         configuration.httpShouldSetCookies = false
         return URLSession(configuration: configuration)
-    }
+    }()
 }
 
 /// Retains only attempt state and the transient provider URL. Neither the

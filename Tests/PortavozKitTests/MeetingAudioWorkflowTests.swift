@@ -1,5 +1,6 @@
 import AVFoundation
 @testable import ApplicationKit
+import AudioPlaybackKit
 import Foundation
 import os
 import PortavozCore
@@ -239,39 +240,58 @@ final class MeetingAudioWorkflowTests: XCTestCase {
             "periodic playback sync must not notify observers of unchanged properties")
     }
 
-    func testSynchronizationLoopRunsOnlyWhilePlayingOrSettlingSeek() async throws {
+    func testPausedSessionFollowsThePlayerWithoutPeriodicWork() async throws {
         let fixture = try MeetingAudioWorkflowFixture()
         defer { fixture.remove() }
-        let prepared = try await PrepareMeetingPlayback(
-            resolver: fixture.resolver, compressionAdmission: AllowAudioCompression()
-        ).execute(PrepareMeetingPlaybackRequest(relativeAudioDirectory: "Audio/meeting", segments: []))
-        let session = try XCTUnwrap(prepared).session
+        let player = try await fixture.player()
+        let synchronizations = OSAllocatedUnfairLock(initialState: 0)
+        let session = MeetingPlaybackSession(
+            player: player, timeline: PlaybackTimeline(duration: player.duration, speech: [])
+        ) {
+            synchronizations.withLock { $0 += 1 }
+            return 0
+        }
         defer { session.invalidate() }
 
-        XCTAssertFalse(
-            session.isSynchronizationLoopActive,
-            "paused session should not poll before playback begins")
+        for target in [0.4, 0.6] {
+            player.seek(to: target)
+            let followed = await eventually { session.currentTime == target }
+            XCTAssertTrue(followed, "the session must follow each player change, not only the first")
+        }
 
+        try await Task.sleep(for: .milliseconds(300))
+        let settled = synchronizations.withLock { $0 }
+        try await Task.sleep(for: .seconds(1))
+        XCTAssertEqual(synchronizations.withLock { $0 }, settled, "a paused player needs no wakeups")
+    }
+
+    func testSeekWhilePausedSavesItsPositionOnceSettled() async throws {
+        let fixture = try MeetingAudioWorkflowFixture()
+        defer { fixture.remove() }
+        let player = try await fixture.player()
+        let session = MeetingPlaybackSession(
+            player: player, timeline: PlaybackTimeline(duration: player.duration, speech: []))
+        defer { session.invalidate() }
         session.play()
-        XCTAssertTrue(session.isSynchronizationLoopActive)
-
         session.pause()
-        XCTAssertFalse(
-            session.isSynchronizationLoopActive,
-            "pausing without a pending seek should stop periodic wakeups")
+        var saved: [PlaybackCheckpoint] = []
+        session.onCheckpoint = { saved.append($0) }
 
-        var settledCheckpoints: [PlaybackCheckpoint] = []
-        session.onCheckpoint = { settledCheckpoints.append($0) }
+        session.seek(to: 0.2)
         session.seek(to: 0.4)
-        XCTAssertTrue(
-            session.isSynchronizationLoopActive,
-            "seeking after playback should keep polling until the seek checkpoint settles")
+        XCTAssertEqual(saved, [])
 
-        try await Task.sleep(for: .milliseconds(1_250))
-        XCTAssertFalse(
-            session.isSynchronizationLoopActive,
-            "polling should stop once the paused seek checkpoint has settled")
-        XCTAssertTrue(settledCheckpoints.contains { abs($0.seconds - 0.4) < 0.05 && !$0.isHeard })
+        let settled = await eventually { !saved.isEmpty }
+        XCTAssertTrue(settled)
+        XCTAssertEqual(saved, [PlaybackCheckpoint(seconds: 0.4, isHeard: false)])
+    }
+
+    private func eventually(_ condition: () -> Bool) async -> Bool {
+        for _ in 0..<100 {
+            if condition() { return true }
+            try? await Task.sleep(for: .milliseconds(50))
+        }
+        return condition()
     }
 
     private func assertMatchedWorkload(
@@ -305,6 +325,15 @@ private struct MeetingAudioWorkflowFixture {
         resolver = MeetingAudioResolverFake(channels: MeetingAudioChannels(
             system: system,
             microphone: microphone))
+    }
+
+    @MainActor
+    func player() async throws -> MeetingPlayer {
+        let made = await MeetingPlayer.make(
+            systemFile: resolver.channels.system,
+            microphoneFile: resolver.channels.microphone,
+            microphoneAudibleRanges: [])
+        return try XCTUnwrap(made)
     }
 
     func remove() {
