@@ -5652,6 +5652,23 @@
         }
       }
     },
+    "Could not link the calendar event: %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not link the calendar event: %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se pudo vincular el evento del calendario: %@"
+          }
+        }
+      }
+    },
     "Could not load confirmed active blockers.": {
       "localizations": {
         "es": {
@@ -5925,6 +5942,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "No se pudo deshacer este nombre."
+          }
+        }
+      }
+    },
+    "Could not unlink the calendar event: %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not unlink the calendar event: %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se pudo desvincular el evento del calendario: %@"
           }
         }
       }
@@ -10386,6 +10420,40 @@
         }
       }
     },
+    "Link event": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Link event"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vincular evento"
+          }
+        }
+      }
+    },
+    "Linked event": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Linked event"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Evento vinculado"
+          }
+        }
+      }
+    },
     "Linked to a remembered person": {
       "localizations": {
         "es": {
@@ -12523,6 +12591,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Este endpoint no devolvió modelos."
+          }
+        }
+      }
+    },
+    "No nearby calendar events": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No nearby calendar events"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No hay eventos cercanos en el calendario"
           }
         }
       }
@@ -22245,6 +22330,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Hablante desconocido"
+          }
+        }
+      }
+    },
+    "Unlink event": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unlink event"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Desvincular evento"
           }
         }
       }

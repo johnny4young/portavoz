@@ -49,6 +49,28 @@ final class NameSpeakersBeforeSummaryTests: XCTestCase {
         XCTAssertEqual(report.applied.map(\.evidence), ["Ana"])
     }
 
+    func testAPassNeverWritesTheGuestsOfAnEventUnlinkedMeanwhile() async throws {
+        let one = try await NamingFixture.make(remote: [nil])
+        try await one.store.setCalendarEventID("old", for: one.meeting.id)
+        let relinking = CalendarFake([["Carlos"]]) {
+            try? await one.store.setCalendarEventID("new", for: one.meeting.id)
+        }
+        let report = await one.naming(calendar: relinking).execute(one.meeting.id)
+        let name = try await one.name(of: "S1")
+        XCTAssertNil(name)
+        XCTAssertEqual(report.skips, [.refused(.calendar)])
+
+        let two = try await NamingFixture.make(remote: [nil, nil], lines: ["S2": "Hola, soy Nadia."])
+        try await two.store.setCalendarEventID("old", for: two.meeting.id)
+        let proposer = ProposerFake(
+            MeetingNameProposal(label: "S1", name: "Carlos"),
+            MeetingNameProposal(label: "S2", name: "Nadia"),
+            beforeReturning: { try await two.store.setCalendarEventID("new", for: two.meeting.id) })
+        _ = await two.naming(events: [["Carlos", "Elena"]], proposer: proposer).execute(two.meeting.id)
+        let stored = try await two.store.speakerNameProposals(for: two.meeting.id)
+        XCTAssertEqual(stored.map(\.name), ["Nadia"], "a name said in the transcript does not depend on the link")
+    }
+
     func testTheCalendarRuleNeedsOneEventOneInviteeAndOneUnnamedVoice() async throws {
         struct Case {
             let why: String
@@ -73,6 +95,24 @@ final class NameSpeakersBeforeSummaryTests: XCTestCase {
 
             let name = try await fixture.name(of: "S1")
             XCTAssertEqual(name, testCase.expected, testCase.why)
+        }
+    }
+
+    func testAGuestSkippedOnAGuessLeavesTheOtherOneAsASuggestion() async throws {
+        for (why, guests, expected) in [
+            ("shares the owner's first name", ["John Smith", "Ana"], nil),
+            ("matches a glossary term", ["Portavoz", "Ana"], nil),
+            ("is the owner", ["johnny young", "Ana"], "Ana"),
+        ] as [(String, [String], String?)] {
+            let fixture = try await NamingFixture.make(remote: [nil])
+            _ = await fixture.naming(
+                events: [guests], proposer: ProposerFake(), owner: "Johnny Young", excluded: ["portavoz"])
+                .execute(fixture.meeting.id)
+            let name = try await fixture.name(of: "S1")
+            let stored = try await fixture.store.speakerNameProposals(for: fixture.meeting.id)
+            XCTAssertEqual(name, expected, why)
+            XCTAssertEqual(stored.map(\.name), ["Ana"], why)
+            XCTAssertEqual(stored.map(\.state), [expected == nil ? .suggested : .applied], why)
         }
     }
 
@@ -875,12 +915,16 @@ private actor CalendarFake: MeetingNameCandidateProviding {
     private let matched: MeetingNameCandidates
     private(set) var calls = 0
 
-    init(_ events: [[String]]) {
+    private let beforeReturning: (@Sendable () async -> Void)?
+
+    init(_ events: [[String]], beforeReturning: (@Sendable () async -> Void)? = nil) {
         matched = MeetingNameCandidates(events: events)
+        self.beforeReturning = beforeReturning
     }
 
-    func candidates(around date: Date) async -> MeetingNameCandidates {
+    func candidates(for meetingID: MeetingID, around date: Date) async -> MeetingNameCandidates {
         calls += 1
+        await beforeReturning?()
         return matched
     }
 }

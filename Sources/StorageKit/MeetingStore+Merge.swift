@@ -365,12 +365,7 @@ private extension MeetingStore {
         target.updatedAt = ctx.timestamp
         try target.update(db)
 
-        try db.execute(
-            sql: """
-                UPDATE meeting SET calendarEventID = (SELECT calendarEventID FROM meeting WHERE id = ?)
-                WHERE id = ? AND calendarEventID IS NULL
-                """,
-            arguments: [ctx.sourceKey, ctx.targetKey])
+        try adoptCalendarLink(from: ctx.sourceKey, to: ctx.targetKey, in: db)
 
         // The receipt cannot vouch for a part from before egress was tracked.
         try db.execute(

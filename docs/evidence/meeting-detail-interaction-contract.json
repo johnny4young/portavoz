@@ -1277,7 +1277,7 @@
       "path": "Sources/portavoz-app/MeetingDetailCoordinator+Identity.swift",
       "category": "presentation",
       "source": "flow.alert = .failure(message)",
-      "occurrences": 7
+      "occurrences": 8
     },
     {
       "path": "Sources/portavoz-app/MeetingDetailCoordinator+Identity.swift",
@@ -1570,7 +1570,25 @@
     {
       "path": "Sources/portavoz-app/MeetingDetailHeaderSection.swift",
       "category": "control",
+      "source": "Button { actions.calendarLink.link(event) } label: {",
+      "occurrences": 1
+    },
+    {
+      "path": "Sources/portavoz-app/MeetingDetailHeaderSection.swift",
+      "category": "control",
       "source": "Button(\"Rename…\", action: actions.renameMeeting)",
+      "occurrences": 1
+    },
+    {
+      "path": "Sources/portavoz-app/MeetingDetailHeaderSection.swift",
+      "category": "control",
+      "source": "Button(L10n.text(\"Unlink event\"), role: .destructive) { actions.calendarLink.link(nil) }",
+      "occurrences": 1
+    },
+    {
+      "path": "Sources/portavoz-app/MeetingDetailHeaderSection.swift",
+      "category": "control",
+      "source": "Button(action: actions.calendarLink.open) {",
       "occurrences": 1
     },
     {
@@ -1583,6 +1601,30 @@
       "path": "Sources/portavoz-app/MeetingDetailHeaderSection.swift",
       "category": "control",
       "source": "DismissibleSuggestionChip(",
+      "occurrences": 1
+    },
+    {
+      "path": "Sources/portavoz-app/MeetingDetailHeaderSection.swift",
+      "category": "control",
+      "source": "link.eventID == nil ? L10n.text(\"Link event\") : link.title ?? L10n.text(\"Linked event\"),",
+      "occurrences": 1
+    },
+    {
+      "path": "Sources/portavoz-app/MeetingDetailHeaderSection.swift",
+      "category": "identifier",
+      "source": ".accessibilityIdentifier(\"detail-calendar-event-\\(index)\")",
+      "occurrences": 1
+    },
+    {
+      "path": "Sources/portavoz-app/MeetingDetailHeaderSection.swift",
+      "category": "identifier",
+      "source": ".accessibilityIdentifier(\"detail-calendar-link\")",
+      "occurrences": 1
+    },
+    {
+      "path": "Sources/portavoz-app/MeetingDetailHeaderSection.swift",
+      "category": "identifier",
+      "source": ".accessibilityIdentifier(\"detail-calendar-unlink\")",
       "occurrences": 1
     },
     {
@@ -1607,6 +1649,12 @@
       "path": "Sources/portavoz-app/MeetingDetailHeaderSection.swift",
       "category": "identifier",
       "source": ".accessibilityIdentifier(\"detail-title\")",
+      "occurrences": 1
+    },
+    {
+      "path": "Sources/portavoz-app/MeetingDetailHeaderSection.swift",
+      "category": "presentation",
+      "source": ".popover(",
       "occurrences": 1
     },
     {

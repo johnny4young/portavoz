@@ -856,7 +856,7 @@ final class MeetingDetailModelTests: XCTestCase {
         client.updates = [.core(fixture.unnamedCore)]
         await model.observe()
         await model.send(.loadVoiceSuggestions)
-        model.dismissVoiceSuggestion(speakerLabel: "S1")
+        await model.dismissVoiceSuggestion(speakerLabel: "S1")
 
         client.updates = [.core(MeetingReviewCore(
             meeting: fixture.meeting,
@@ -935,7 +935,7 @@ final class MeetingDetailModelTests: XCTestCase {
         await model.send(.loadMetadataSuggestions)
 
         await model.dismissNameSuggestion(label: "S1")
-        model.dismissVoiceSuggestion(speakerLabel: "S2")
+        await model.dismissVoiceSuggestion(speakerLabel: "S2")
         model.dismissSuggestedTitle()
         model.dismissSuggestedRecipe()
         model.dismissThinSummarySuggestion(version: 4)
@@ -1447,6 +1447,7 @@ final class MeetingDetailModelClientFake: MeetingDetailModelClient {
     var voiceSuggestionsResult: [MeetingVoiceSuggestion] = [
         MeetingVoiceSuggestion(speakerLabel: "S1", name: "Ana", distance: 0),
     ]
+    var calendar = MeetingDetailCalendarFake()
     var deterministicNameSuggestionsResult: [MeetingNameSuggestion] = []
     var deterministicNameSuggestionReads = 0
     var speakerNameProposalsResult: [SpeakerNameProposal] = []
@@ -1454,7 +1455,7 @@ final class MeetingDetailModelClientFake: MeetingDetailModelClient {
     var resolveAutomaticNameError: (any Error)?
     var resolveAutomaticNameHold: (@MainActor () async -> Void)?
     var resolveAutomaticNameOutcome: SpeakerRenameSummaryOutcome = .unchanged
-    var declinedProposals: [SpeakerID] = []
+    var declinedProposals: [SpeakerNameProposal] = []
     var removedProposals: [SpeakerID] = []
     var voiceMergeSuggestionsResult: [MeetingVoiceMergeSuggestion] = []
     var voiceMergeCancellationsRemaining = 0
@@ -1704,11 +1705,10 @@ final class MeetingDetailModelClientFake: MeetingDetailModelClient {
         return URL(string: "https://gist.github.com/portavoz/test")!
     }
 
-    func meetingDetailNameSuggestions(
-        _ meetingID: MeetingID
-    ) throws -> [MeetingNameSuggestion] {
+    func meetingDetailNameSuggestions(_ meetingID: MeetingID) async throws -> [MeetingNameSuggestion] {
         calls.append(.loadNameSuggestions(meetingID))
         try fail(.loadNameSuggestions)
+        await calendar.beforeNameSuggestions?()
         return nameSuggestionsResult
     }
 
@@ -1721,13 +1721,11 @@ final class MeetingDetailModelClientFake: MeetingDetailModelClient {
         return voiceSuggestionsResult
     }
 
-    func meetingDetailDeterministicNameSuggestions(_ meetingID: MeetingID) throws -> [MeetingNameSuggestion] {
+    func meetingDetailDeterministicNameSuggestions(_ meetingID: MeetingID) async throws -> [MeetingNameSuggestion] {
         deterministicNameSuggestionReads += 1
-        return deterministicNameSuggestionsResult
-    }
-
-    func meetingDetailSpeakerNameProposals(_ meetingID: MeetingID) throws -> [SpeakerNameProposal] {
-        speakerNameProposalsResult
+        let found = deterministicNameSuggestionsResult
+        await calendar.beforeCalendarNames?()
+        return found
     }
 
     func resolveMeetingDetailAutomaticSpeakerName(
@@ -1739,8 +1737,8 @@ final class MeetingDetailModelClientFake: MeetingDetailModelClient {
         return resolveAutomaticNameOutcome
     }
 
-    func declineMeetingDetailSpeakerNameProposal(meetingID: MeetingID, speakerID: SpeakerID) throws {
-        declinedProposals.append(speakerID)
+    func declineMeetingDetailSpeakerNameProposal(_ proposal: SpeakerNameProposal) throws {
+        declinedProposals.append(proposal)
     }
 
     func removeMeetingDetailSpeakerNameProposal(meetingID: MeetingID, speakerID: SpeakerID) throws {
@@ -1775,7 +1773,8 @@ final class MeetingDetailModelClientFake: MeetingDetailModelClient {
 
     func meetingDetailMetadataSuggestions(
         _ request: SuggestMeetingReviewMetadataRequest
-    ) throws -> MeetingReviewMetadataSuggestions {
+    ) async throws -> MeetingReviewMetadataSuggestions {
+        await calendar.beforeMetadata?()
         calls.append(.loadMetadataSuggestions(
             suggestTitle: request.suggestMeetingTitle,
             suggestRecipe: request.suggestRecipe,

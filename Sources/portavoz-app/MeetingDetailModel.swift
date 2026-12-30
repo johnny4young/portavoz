@@ -30,6 +30,7 @@ final class MeetingDetailModel {
         var automaticNames: [SpeakerNameProposal] { speakerNames.automatic }
         var resolvingAutomaticNames: Set<SpeakerID> { speakerNames.resolving }
         fileprivate(set) var voiceMerges = MeetingDetailVoiceMerges()
+        fileprivate(set) var calendarLink = MeetingDetailCalendarLinkState()
         fileprivate(set) var suggestedTitle: String?
         fileprivate(set) var suggestedRecipe: Recipe?
         fileprivate(set) var dismissedThinSummaryVersion: Int?
@@ -94,6 +95,10 @@ final class MeetingDetailModel {
 
     func mutateVoiceMerges<T>(_ mutate: (inout MeetingDetailVoiceMerges) -> T) -> T {
         mutate(&state.voiceMerges)
+    }
+
+    func mutateCalendarLink(_ mutate: (inout MeetingDetailCalendarLinkState) -> Void) {
+        mutate(&state.calendarLink)
     }
 
     func mutateMeetingMerge(_ mutate: (inout MeetingDetailMeetingMerge) -> Void) {

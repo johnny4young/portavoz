@@ -2011,13 +2011,13 @@ private actor EventRecorder {
 }
 
 struct OneOnOneCalendarFake: MeetingNameCandidateProviding {
-    func candidates(around date: Date) async -> MeetingNameCandidates {
+    func candidates(for meetingID: MeetingID, around date: Date) async -> MeetingNameCandidates {
         MeetingNameCandidates(events: [["Ana"]])
     }
 }
 
 private struct EmptyNameCandidatesFake: MeetingNameCandidateProviding {
-    func candidates(around date: Date) async -> MeetingNameCandidates {
+    func candidates(for meetingID: MeetingID, around date: Date) async -> MeetingNameCandidates {
         MeetingNameCandidates(events: [])
     }
 }

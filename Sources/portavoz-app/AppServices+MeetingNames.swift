@@ -25,16 +25,15 @@ extension AppServices {
         let proposer = makeMeetingSpeakerNameProposer(meetingID: meetingID)
         // Same owner identity the Apuntador uses: mentions of that name are
         // people addressing the owner, never another speaker's identity.
-        let suggestions = try await SuggestMeetingSpeakerNames(
+        return try await SuggestMeetingSpeakerNames(
             library: .local(store: store),
-            candidates: AppCalendarMeetingNameCandidates(promptsForAccess: true),
+            candidates: calendarNameCandidates(promptsForAccess: true),
             proposer: proposer)
             .execute(.init(
                 meetingID: meetingID,
                 ownerName: RecordingController.companionOwnerName(),
-                excludedEntityNames: LearnedVocabularyStore.excludedSpeakerNames()))
-        let declined = (try? await store.declinedSpeakerNames(for: meetingID)) ?? []
-        return suggestions.filter { !SpeakerNameProposalPolicy.isDeclined($0.name, in: declined) }
+                excludedEntityNames: LearnedVocabularyStore.excludedSpeakerNames(),
+                declinedNames: (try? await store.declinedSpeakerNames(for: meetingID)) ?? []))
     }
 
     /// The no-model calendar 1:1 rule only, for a meeting opened without
@@ -42,18 +41,17 @@ extension AppServices {
     func meetingDetailDeterministicNameSuggestions(
         _ meetingID: MeetingID
     ) async throws -> [MeetingNameSuggestion] {
-        guard !usesTemporaryMeetingStore else { return [] }
-        let suggestions = try await SuggestMeetingSpeakerNames(
+        guard !usesTemporaryMeetingStore || CalendarLinkUITestFixture.isEnabled else { return [] }
+        return try await SuggestMeetingSpeakerNames(
             library: .local(store: store),
-            candidates: AppCalendarMeetingNameCandidates(promptsForAccess: false),
+            candidates: automaticNameCandidates,
             proposer: NoModelSpeakerNameProposer())
             .execute(.init(
                 meetingID: meetingID,
                 ownerName: RecordingController.companionOwnerName(),
                 allowsModel: false,
-                excludedEntityNames: LearnedVocabularyStore.excludedSpeakerNames()))
-        let declined = (try? await store.declinedSpeakerNames(for: meetingID)) ?? []
-        return suggestions.filter { !SpeakerNameProposalPolicy.isDeclined($0.name, in: declined) }
+                excludedEntityNames: LearnedVocabularyStore.excludedSpeakerNames(),
+                declinedNames: (try? await store.declinedSpeakerNames(for: meetingID)) ?? []))
     }
 
     /// The post-capture pass that names speakers before the summary. Disposable
@@ -95,7 +93,33 @@ extension AppServices {
 
     /// Invitees an automatic step may read: never prompts, never in disposable launches.
     var automaticNameCandidates: any MeetingNameCandidateProviding {
-        AppCalendarMeetingNameCandidates(promptsForAccess: false, disabled: usesTemporaryMeetingStore)
+        calendarNameCandidates(promptsForAccess: false)
+    }
+
+    private func calendarNameCandidates(promptsForAccess: Bool) -> AppCalendarMeetingNameCandidates {
+        let store = store
+        let linkedEventID: @Sendable (MeetingID) async throws -> String? = {
+            try await store.calendarEventID(for: $0)
+        }
+        if CalendarLinkUITestFixture.isEnabled {
+            return AppCalendarMeetingNameCandidates(
+                hasAccess: { true },
+                linkedEventID: linkedEventID,
+                linkedEvent: { id, date in
+                    CalendarLinkUITestFixture.events(near: date).first { $0.id == id }
+                },
+                attendeesByEvent: {
+                    MeetingNameCandidates(events: CalendarLinkUITestFixture.events(near: $0).map(\.attendees))
+                })
+        }
+        let disposable = usesTemporaryMeetingStore
+        return AppCalendarMeetingNameCandidates(
+            hasAccess: {
+                guard !disposable else { return false }
+                return promptsForAccess
+                    ? await CalendarAttendeeSource.requestAccess() : CalendarAttendeeSource.hasAccess
+            },
+            linkedEventID: linkedEventID)
     }
 
     /// Queues a meeting's summary again and wakes the worker that writes it.
@@ -140,15 +164,32 @@ extension AppServices {
 
 /// Calendar candidates for naming. Automatic passes read only an access the
 /// user already granted; the explicit Suggest names action may ask for it.
-private struct AppCalendarMeetingNameCandidates: MeetingNameCandidateProviding {
-    var promptsForAccess: Bool
-    var disabled = false
+/// The event a meeting is linked to answers alone; the events around its start
+/// answer when there is no link or the event is gone.
+struct AppCalendarMeetingNameCandidates: MeetingNameCandidateProviding {
+    let hasAccess: @Sendable () async -> Bool
+    let linkedEventID: @Sendable (MeetingID) async throws -> String?
+    var linkedEvent: @Sendable (String, Date) -> UpcomingEvent? = {
+        CalendarAttendeeSource().event(matching: $0, near: $1)
+    }
+    var attendeesByEvent: @Sendable (Date) async -> MeetingNameCandidates = {
+        let guests = await CalendarAttendeeSource().attendeesByEvent(around: $0)
+        return MeetingNameCandidates(events: guests.events, guestsAreCertain: guests.areCertain)
+    }
 
-    func candidates(around date: Date) async -> MeetingNameCandidates {
-        guard !disabled, promptsForAccess || CalendarAttendeeSource.hasAccess else {
+    func candidates(for meetingID: MeetingID, around date: Date) async -> MeetingNameCandidates {
+        guard await hasAccess() else { return MeetingNameCandidates(events: []) }
+        do {
+            if let id = try await linkedEventID(meetingID), let event = linkedEvent(id, date) {
+                return MeetingNameCandidates(
+                    events: event.attendees.isEmpty ? [] : [event.attendees],
+                    guestsAreCertain: event.guestsAreCertain)
+            }
+            return await attendeesByEvent(date)
+        } catch {
+            // An unreadable link must not name people from another event.
             return MeetingNameCandidates(events: [])
         }
-        return MeetingNameCandidates(events: await CalendarAttendeeSource().attendeesByEvent(around: date))
     }
 }
 

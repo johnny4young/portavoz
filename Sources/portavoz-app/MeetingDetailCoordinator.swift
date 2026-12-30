@@ -29,11 +29,19 @@ struct MeetingDetailCoordinator {
     }
 
     func loadPresentationSuggestions() async {
+        await Self.loadPresentationSuggestions(into: model)
+    }
+
+    /// The metadata suggestions can hold the on-device model for a while, so the
+    /// calendar link loads beside them.
+    static func loadPresentationSuggestions(into model: MeetingDetailModel) async {
+        async let calendarLink: Void = model.loadCalendarLink()
         await model.send(.loadMetadataSuggestions)
         guard !Task.isCancelled else { return }
         await model.send(.loadVoiceSuggestions)
         guard !Task.isCancelled else { return }
         await model.send(.review(.audio(.loadMergeCandidate)))
+        await calendarLink
     }
 
     func loadMirrorAverageIfNeeded() async {

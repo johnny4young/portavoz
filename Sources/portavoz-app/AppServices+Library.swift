@@ -175,12 +175,9 @@ extension AppServices: LibraryModelClient {
         if let fixture = TodaySpeakerRenameFixture.sources() {
             (calendarNames, rememberedNames) = (fixture.calendar, fixture.remembered)
         } else {
-            let meetingDate = detail?.meeting.startedAt
-            if let meetingDate, !usesTemporaryMeetingStore, CalendarAttendeeSource.hasAccess {
-                calendarNames = await CalendarAttendeeSource().attendees(around: meetingDate)
-            } else {
-                calendarNames = []
-            }
+            calendarNames = if let startedAt = detail?.meeting.startedAt {
+                await automaticNameCandidates.candidates(for: meetingID, around: startedAt).names
+            } else { [] }
             rememberedNames = usesTemporaryMeetingStore
                 ? []
                 : ((try? voiceGallery.voices().map(\.name)) ?? [])

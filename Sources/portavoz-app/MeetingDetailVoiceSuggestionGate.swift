@@ -1,12 +1,26 @@
 import ApplicationKit
 import PortavozCore
 
+/// Names the user refused for each speaker label of an open meeting, whichever
+/// source offered them. Another name for the same speaker can still show.
+struct MeetingDetailRejectedNames {
+    private var keys: [String: Set<String>] = [:]
+
+    mutating func reject(_ name: String, for label: String) {
+        guard let key = PersonAliasNormalizer.normalize(name) else { return }
+        keys[label, default: []].insert(key)
+    }
+
+    func contains(_ name: String, for label: String) -> Bool {
+        PersonAliasNormalizer.normalize(name).map { keys[label]?.contains($0) == true } == true
+    }
+}
+
 /// Decides when a meeting's voice suggestions need the voiceprint pass again
 /// and which chips may still show. Speakers can appear after the first load
 /// (diarization, Refine), so each new unnamed speaker earns one evaluation.
 struct MeetingDetailVoiceSuggestionGate {
     private var evaluated: Set<String> = []
-    private var dismissed: Set<String> = []
 
     /// True when an unnamed speaker has not been evaluated yet; marks them evaluated.
     mutating func begin(speakers: [Speaker]) -> Bool {
@@ -15,19 +29,13 @@ struct MeetingDetailVoiceSuggestionGate {
         return !pending.isEmpty
     }
 
-    mutating func dismiss(_ speakerLabel: String) {
-        dismissed.insert(speakerLabel)
-    }
-
-    /// Drops chips for speakers that now have a name, left the cast, or were dismissed.
+    /// Drops chips for speakers that now have a name or left the cast.
     func visible(
         _ suggestions: [MeetingVoiceSuggestion],
         speakers: [Speaker]
     ) -> [MeetingVoiceSuggestion] {
         let unnamed = Self.unnamedLabels(speakers)
-        return suggestions.filter {
-            unnamed.contains($0.speakerLabel) && !dismissed.contains($0.speakerLabel)
-        }
+        return suggestions.filter { unnamed.contains($0.speakerLabel) }
     }
 
     private static func unnamedLabels(_ speakers: [Speaker]) -> Set<String> {
@@ -45,16 +53,15 @@ struct MeetingDetailVoiceSuggestions {
         gate.begin(speakers: speakers)
     }
 
-    mutating func receive(_ loaded: [MeetingVoiceSuggestion], speakers: [Speaker]) {
+    mutating func receive(
+        _ loaded: [MeetingVoiceSuggestion], speakers: [Speaker], rejected: MeetingDetailRejectedNames
+    ) {
         offered = gate.visible(loaded, speakers: speakers)
+            .filter { !rejected.contains($0.name, for: $0.speakerLabel) }
     }
 
-    mutating func accepted(_ speakerLabel: String) {
-        offered.removeAll { $0.speakerLabel == speakerLabel }
-    }
-
-    mutating func dismiss(_ speakerLabel: String) {
-        gate.dismiss(speakerLabel)
+    /// The chip was accepted or dismissed.
+    mutating func remove(_ speakerLabel: String) {
         offered.removeAll { $0.speakerLabel == speakerLabel }
     }
 
@@ -63,10 +70,9 @@ struct MeetingDetailVoiceSuggestions {
     }
 }
 
-/// Stored name proposals for one open meeting and what the user dismissed.
+/// Stored name proposals for one open meeting.
 struct MeetingDetailNameProposals {
     private(set) var stored: [SpeakerNameProposal] = []
-    private var dismissed: Set<String> = []
     private var ranDeterministicPass = false
 
     mutating func receive(_ proposals: [SpeakerNameProposal]) {
@@ -81,16 +87,8 @@ struct MeetingDetailNameProposals {
         }
     }
 
-    mutating func dismiss(_ label: String) {
-        dismissed.insert(label)
-    }
-
     mutating func remove(speakerID: SpeakerID) {
         stored.removeAll { $0.speakerID == speakerID }
-    }
-
-    func isDismissed(_ label: String) -> Bool {
-        dismissed.contains(label)
     }
 
     /// True once per open meeting, when unnamed voices have no stored proposal:
@@ -102,6 +100,9 @@ struct MeetingDetailNameProposals {
         ranDeterministicPass = true
         return true
     }
+
+    /// The names were dropped while the cast could still change.
+    mutating func oweDeterministicPass() { ranDeterministicPass = false }
 
     static func following(_ applied: [SpeakerNameProposal], speakers: [Speaker]) -> [SpeakerNameProposal] {
         SpeakerNameProposalPolicy.applied(applied, speakers: speakers)
