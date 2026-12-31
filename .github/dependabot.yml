@@ -12,11 +12,18 @@ updates:
           - "*"
         exclude-patterns:
           - "*FluidAudio*"
+          - "*swift-jinja*"
+          - "*swift-transformers*"
     ignore:
       # D516: the speech engine moves only through an explicit review with
       # matched recognition, diarization and resource evidence. Excluding it
       # from the grouped refresh keeps an unrelated security update mergeable.
       - dependency-name: "*FluidAudio*"
+      # D742: hold swift-transformers and swift-jinja out of grouped refreshes
+      # until chat-template output is qualified with golden tests; security
+      # updates still apply, and dependency_pins.test.mjs enforces the bounds.
+      - dependency-name: "*swift-jinja*"
+      - dependency-name: "*swift-transformers*"
     labels:
       - dependencies
       - swift

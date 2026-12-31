@@ -25543,3 +25543,16 @@ Turbo/Compact than as a silent default replacement.
 6. Saved people and remembered voices are not added to the naming prompt. A proposed name must already appear in the transcript or among the invitees (D107), so the prompt would carry other people's names and gain nothing. They stay in the name sheet (D699).
 
 **Rationale:** The person knows which event a call was. The link replaces a guess by time, and every name it produces can still be refused or undone.
+
+## D742 — Keep transitive `swift-huggingface` at `>= 1.0.4` and hold `swift-jinja` below `3.0.0` (Dec 2026)
+
+**Context:** `swift-transformers` 1.4.0 resolves `swift-huggingface` and `swift-jinja` transitively for the local MLX tokenizer loader (`MLXHuggingFace`'s `#huggingFaceTokenizerLoader()`). Prior `swift-huggingface` releases before `1.0.3` allowed credential headers and non-GET/HEAD request bodies to enter `URLCache`, and `1.0.4` additionally refuses cross-origin redirects during OAuth token exchange and refresh. Moving `swift-jinja` across major `3.0.0` without golden chat-template rendering tests risks silently altering prompts for embedded MLX models.
+
+**Decision:**
+1. Update only `swift-huggingface` in `Package.resolved` to `1.0.4` (`e0bd24cc1f9ea189dd345a6aaf597926b1460d11`), keeping `swift-transformers` at `.upToNextMinor(from: "1.4.0")`, `swift-jinja` below `3.0.0`, and `swift-xet` absent while the `Xet` trait is disabled. Do not declare `swift-huggingface` or `swift-jinja` directly in `Package.swift`.
+2. Enforce the numeric semver bounds (`1.0.4 <= swift-huggingface < 2.0.0`, `swift-jinja < 3.0.0`, no `swift-xet`), manifest declarations, and Dependabot rules on every pull request (including same-repo and Dependabot PRs) via `scripts/dependency_pins.test.mjs` inside `scripts/check-repository-hygiene.sh`.
+3. Exclude `*swift-jinja*` and `*swift-transformers*` from `.github/dependabot.yml` grouped refreshes and `ignore` rules so unrelated updates stay mergeable while Dependabot security updates remain active.
+4. Guard `Sources/` against direct `HuggingFace`, `HuggingFaceOAuth`, or `Hub` imports and against `HubApi`, `HubClient`, `InferenceClient`, or `OAuthClient` references in `HuggingFaceDependencyArchitectureTests` (allowing `import MLXHuggingFace`).
+5. Omit any runtime `URLCache.shared.removeAllCachedResponses()` purge because Portavoz only loads local `modelFolder` tokenizers through `MLXHuggingFace` and sends no network requests through `HubClient`/`HubApi`, so `swift-huggingface` has never cached credentials or prompts in `URLCache.shared`.
+
+**Rationale:** A surgical `Package.resolved` bump plus a Linux-enforced pin test closes the supply-chain regression on every PR without pulling in `swift-xet` or forcing an unqualified `swift-jinja` major jump, and the import boundary guarantees future changes cannot silently introduce HuggingFace network egress.
