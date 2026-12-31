@@ -750,7 +750,39 @@ final class CloudMeetingSyncCoordinatorTests: XCTestCase {
             let snapshot = await transportStore.currentSnapshot()
             XCTAssertTrue(snapshot.recordMetadata.isEmpty)
             XCTAssertEqual(snapshot.attempts.first?.phase, .retryWaiting)
+            let nextRetryAt = try XCTUnwrap(snapshot.attempts.first?.nextRetryAt)
+            let nextEncodedValue = try await coordinator.encodedRecord(
+                for: recordID,
+                at: nextRetryAt)
+            let nextEncoded = try XCTUnwrap(nextEncodedValue)
+            XCTAssertNil(nextEncoded.record.recordChangeTag)
         }
+    }
+
+    func testUserDeletedZoneSaveFailureWithMalformedRecordStillPurgesTransport() async throws {
+        let root = temporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = try MeetingStore.inMemory()
+        let transportStore = try await readyTransportStore(at: root)
+        let coordinator = CloudMeetingSyncCoordinator(
+            meetingStore: store,
+            transportStore: transportStore,
+            localDeviceID: UUID())
+        let now = Date(timeIntervalSince1970: 1_784_503_500)
+        let malformed = CKRecord(
+            recordType: CloudMeetingRecordCodec.recordType,
+            recordID: CloudMeetingRecordCodec.recordID(for: MeetingID(rawValue: UUID())))
+
+        let resolution = try await coordinator.handleFailedRecord(
+            malformed,
+            error: CKError(.userDeletedZone),
+            at: now)
+        XCTAssertEqual(resolution.category, .terminal)
+        XCTAssertFalse(resolution.shouldRetry)
+        XCTAssertTrue(resolution.didPurgeZone)
+        let snapshot = await transportStore.currentSnapshot()
+        XCTAssertNil(snapshot.consentedAccountFingerprint)
+        XCTAssertEqual(snapshot.zonePurgedAt, now)
     }
 
     func testUserDeletedZoneSaveFailurePurgesTransportAndBlocksSilentReupload() async throws {
@@ -793,12 +825,15 @@ final class CloudMeetingSyncCoordinatorTests: XCTestCase {
         let store = try MeetingStore.inMemory()
         let transportStore = try await readyTransportStore(at: root)
         let deviceID = UUID()
+        let remoteDeviceID = UUID()
         let coordinator = CloudMeetingSyncCoordinator(
             meetingStore: store,
             transportStore: transportStore,
             localDeviceID: deviceID)
         let now = Date(timeIntervalSince1970: 1_784_504_000)
-        let meeting = Meeting(title: "Zone vanished", startedAt: now)
+        let seededState = Data("opaque-engine-state".utf8)
+        try await transportStore.persistEngineStateData(seededState)
+        var meeting = Meeting(title: "Zone vanished", startedAt: now)
         try await store.save(meeting)
         let stagedIDs = try await coordinator.stagePendingChanges(at: now)
         let recordID = try XCTUnwrap(stagedIDs.first)
@@ -806,12 +841,37 @@ final class CloudMeetingSyncCoordinatorTests: XCTestCase {
         let encoded = try XCTUnwrap(encodedValue)
         _ = try await coordinator.handleSavedRecord(encoded.record, at: now)
 
+        // Stage a local edit and a blocking deferred replay so the attempt is fenced.
+        meeting.title = "Local edit before vanish"
+        try await store.save(meeting)
+        _ = try await coordinator.stagePendingChanges(at: now.addingTimeInterval(2))
+        let blockingEnvelope = MeetingSyncEnvelope(
+            meetingID: meeting.id,
+            sourceDeviceID: remoteDeviceID,
+            generation: 2,
+            changedAt: now.addingTimeInterval(3),
+            mutation: .delete)
+        let blockingRecord = try CloudMeetingRecordCodec().encode(
+            blockingEnvelope,
+            assetDirectory: root).record
+        try await transportStore.stageDeferredReplay(
+            blockingEnvelope,
+            from: blockingRecord,
+            blocksOutgoing: true)
+        let fencedSnapshot = await transportStore.currentSnapshot()
+        XCTAssertEqual(fencedSnapshot.deferredReplays.count, 1)
+        XCTAssertEqual(fencedSnapshot.attempts.first?.phase, .blocked)
+
         try await coordinator.handleZoneDisappeared(at: now.addingTimeInterval(10))
 
         let snapshot = await transportStore.currentSnapshot()
         XCTAssertNotNil(snapshot.consentedAccountFingerprint)
+        XCTAssertEqual(snapshot.engineStateData, seededState)
         XCTAssertTrue(snapshot.recordMetadata.isEmpty)
         XCTAssertTrue(snapshot.replayCursors.isEmpty)
+        XCTAssertTrue(snapshot.deferredReplays.isEmpty)
+        XCTAssertEqual(snapshot.attempts.first?.phase, .ready)
+        XCTAssertNil(snapshot.attempts.first?.lastFailure)
         XCTAssertNil(snapshot.pendingZoneReset)
         XCTAssertNil(snapshot.zonePurgedAt)
         let pending = try await store.pendingMeetingSyncChanges()

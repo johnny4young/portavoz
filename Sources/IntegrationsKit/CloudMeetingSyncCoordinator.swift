@@ -241,7 +241,6 @@ public actor CloudMeetingSyncCoordinator {
         error: Error,
         at date: Date
     ) async throws -> CloudSyncFailureResolution {
-        let envelope = try await transportStore.envelope(from: record)
         let failure = CloudSyncFailureClassifier.classify(error)
         if failure.recovery == .pauseForUserDeletedZone {
             try await handleZonePurged(at: date)
@@ -250,6 +249,7 @@ public actor CloudMeetingSyncCoordinator {
                 shouldRetry: false,
                 didPurgeZone: true)
         }
+        let envelope = try await transportStore.envelope(from: record)
         if failure.recovery == .forgetRecordAndRetry {
             try await transportStore.forgetRecord(record.recordID)
             try await transportStore.markFailure(

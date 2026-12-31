@@ -138,6 +138,9 @@ public actor CloudMeetingSyncLifecycle {
 
     @discardableResult
     public func includeExistingLibrary(at date: Date = Date()) async -> CloudMeetingSyncStatus {
+        guard await replayPendingZoneResetIfNeeded() else {
+            return await currentStatus()
+        }
         do {
             _ = try await coordinator.requestInitialSeed(at: date)
         } catch {
@@ -169,6 +172,8 @@ public actor CloudMeetingSyncLifecycle {
     public func removeThisDevice() async -> CloudMeetingSyncStatus {
         await driver?.cancel()
         driver = nil
+        // Best-effort so receipts converge when StorageKit is writable without blocking device removal.
+        try? await coordinator.replayPendingZoneResetIfNeeded()
         do {
             try await transportStore.removeThisDeviceState()
             lifecycleFailure = nil
@@ -212,6 +217,7 @@ public actor CloudMeetingSyncLifecycle {
             isSynchronizing: isSynchronizing,
             delegateFailed: delegateFailure != nil,
             lifecycleFailure: failure)
+        let reportedFailure = failure ?? (delegateFailure == nil ? nil : .synchronizationFailed)
         return CloudMeetingSyncStatus(
             phase: phase,
             accountStatus: snapshot.accountStatus,
@@ -219,8 +225,8 @@ public actor CloudMeetingSyncLifecycle {
             initialSeedState: snapshot.initialSeedState,
             progress: progress,
             nextRetryAt: retrying.compactMap(\.nextRetryAt).min(),
-            failure: failure ?? (delegateFailure == nil ? nil : .synchronizationFailed),
-            zoneWasPurged: !enabled && snapshot.zonePurgedAt != nil && failure == nil)
+            failure: reportedFailure,
+            zoneWasPurged: !enabled && snapshot.zonePurgedAt != nil && reportedFailure == nil)
     }
 
     public func journalUpdates() -> AsyncThrowingStream<MeetingSyncJournalStatus, Error> {
@@ -355,7 +361,7 @@ private extension CloudMeetingSyncLifecycle {
         lifecycleFailure: CloudMeetingSyncLifecycleFailure?
     ) -> CloudMeetingSyncPhase {
         guard enabled else {
-            if lifecycleFailure != nil { return .failed }
+            if lifecycleFailure != nil || delegateFailed { return .failed }
             return snapshot.zonePurgedAt == nil ? .localOnly : .paused
         }
         guard snapshot.accountStatus == .available,

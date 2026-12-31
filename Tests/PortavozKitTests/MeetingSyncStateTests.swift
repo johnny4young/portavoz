@@ -239,6 +239,51 @@ final class MeetingSyncStateTests: XCTestCase {
         XCTAssertEqual(cleanApply, .applied)
         let reloadedClean = try await store.detail(clean.id)?.meeting
         XCTAssertEqual(reloadedClean?.title, "Remote newer title")
+        try await store.database.read { db in
+            let settledCleanRow = try XCTUnwrap(Row.fetchOne(
+                db,
+                sql: "SELECT hasCloudCopy, zoneResetGeneration FROM meetingSyncState WHERE meetingID = ?",
+                arguments: [clean.id.rawValue.uuidString]))
+            XCTAssertEqual(settledCleanRow["hasCloudCopy"] as Int, 1)
+            XCTAssertNil(settledCleanRow["zoneResetGeneration"] as Int?)
+        }
+
+        // Pre-reset dirty row must resist a newer remote upsert.
+        let remoteDirty = Meeting(id: dirtyID, title: "Remote over dirty", startedAt: now)
+        let dirtyApply = try await store.applyRemoteMeetingSyncEnvelope(MeetingSyncEnvelope(
+            meetingID: dirtyID,
+            sourceDeviceID: UUID(),
+            generation: 5,
+            changedAt: now.addingTimeInterval(300),
+            mutation: .upsert(MeetingSyncAggregate(
+                meeting: MeetingSyncTimed(
+                    value: remoteDirty, createdAt: now, updatedAt: now.addingTimeInterval(300)),
+                speakers: [], segments: [], summaries: [], contextItems: [], companionCards: []))))
+        guard case .localChangePending = dirtyApply else {
+            return XCTFail("expected pre-reset dirty edit to win, got \(dirtyApply)")
+        }
+
+        // Exact changedAt == state.changedAt boundary on a clean reset row applies remote copy.
+        let equalBoundary = Meeting(title: "Equal boundary", startedAt: now)
+        try await store.save(equalBoundary)
+        if let ch = try await store.pendingMeetingSyncChange(for: equalBoundary.id) {
+            try await store.acknowledgeMeetingSync(ch)
+        }
+        try await store.resetMeetingSyncForDeletedZone(at: now.addingTimeInterval(15))
+        let boundaryPending = try await store.pendingMeetingSyncChange(for: equalBoundary.id)
+        let boundaryChangedAt = try XCTUnwrap(boundaryPending?.changedAt)
+        let remoteEqual = Meeting(
+            id: equalBoundary.id, title: "Remote equal timestamp", startedAt: now)
+        let equalApply = try await store.applyRemoteMeetingSyncEnvelope(MeetingSyncEnvelope(
+            meetingID: equalBoundary.id,
+            sourceDeviceID: UUID(),
+            generation: 2,
+            changedAt: boundaryChangedAt,
+            mutation: .upsert(MeetingSyncAggregate(
+                meeting: MeetingSyncTimed(
+                    value: remoteEqual, createdAt: now, updatedAt: boundaryChangedAt),
+                speakers: [], segments: [], summaries: [], contextItems: [], companionCards: []))))
+        XCTAssertEqual(equalApply, .applied)
 
         // Post-reset local edit increments localGeneration, invalidating zoneResetGeneration.
         var fresh = Meeting(title: "Fresh synced", startedAt: now)

@@ -650,8 +650,12 @@ extension CloudMeetingSyncStateStore {
 
     public func persistEngineState(_ state: CKSyncEngine.State.Serialization) throws {
         let encoded = try Self.encoder().encode(state)
+        try persistEngineStateData(encoded)
+    }
+
+    func persistEngineStateData(_ data: Data) throws {
         try commitSnapshot {
-            snapshot.engineStateData = encoded
+            snapshot.engineStateData = data
         }
     }
 
