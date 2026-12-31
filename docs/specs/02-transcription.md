@@ -651,6 +651,10 @@ post-capture boundary existed can still hold such rows; the accepted and
 composed readings hide them unless a correction targets one. Microphone
 results then pass through `TranscriptNoiseFilter`, `SpeakerEchoFilter` and
 `MicBleedFilter`, preserving the released anti-hallucination and echo behavior.
+`TranscriptNoiseFilter` keeps numeric replies containing Unicode decimal digits
+when confidence meets `confidenceFloor` (0.42), or when at least two decimal
+digits are present and confidence is absent, while continuing to drop lone
+letters, punctuation-only text, and non-decimal numeric symbols (`½`, `²`).
 
 **Speaker echo (D602).** When both channels carry audio, post-capture
 transcription and Refine ask the app adapter for a `MicrophoneEchoProfile`.

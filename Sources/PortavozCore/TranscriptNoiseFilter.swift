@@ -17,6 +17,7 @@ public enum TranscriptNoiseFilter {
     public static let shortReplyFloor = 0.15
 
     private static let vowels = Set("aeiouy")
+    private static let decimalDigits = CharacterSet.decimalDigits
 
     public static func isLikelyNoise(
         text: String, confidence: Double?, allowsTokenFragments: Bool = false
@@ -24,10 +25,19 @@ public enum TranscriptNoiseFilter {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         if trimmed.isEmpty { return true }
         let letters = trimmed.filter(\.isLetter)
+        let digitCount = trimmed.unicodeScalars.reduce(into: 0) { count, scalar in
+            if decimalDigits.contains(scalar) { count += 1 }
+        }
+        // Numeric replies ("50.", "2027.", "$1.500.000") carry few or no
+        // letters; keep them at `confidenceFloor`, or with 2+ decimal digits
+        // when confidence is missing.
+        let keepsNumeric = digitCount > 0 && (
+            confidence.map { $0 >= confidenceFloor } ?? (digitCount >= 2)
+        )
         // Phrase-shaped results cannot be a lone letter. A producer-owned
         // token can legitimately be "I", a digit, punctuation or a subword;
         // retain it only with the same confidence floor used below.
-        if letters.count <= 1,
+        if letters.count <= 1, !keepsNumeric,
             !(allowsTokenFragments && confidence.map({ $0 >= confidenceFloor }) == true) { return true }
         let words = trimmed.split(whereSeparator: \Character.isWhitespace)
         // Diacritic-fold so accented Spanish vowels count as vowels.
@@ -40,7 +50,7 @@ public enum TranscriptNoiseFilter {
         // "ML" and "HR" are real meeting vocabulary and must survive.
         let keepsShortReply = confidence.map { $0 >= shortReplyFloor } ?? true && isShortReply(words)
         if words.count == 1, letters.count <= 3, !hasVowel,
-            confidence.map({ $0 < confidenceFloor }) ?? true, !keepsShortReply { return true }
+            confidence.map({ $0 < confidenceFloor }) ?? true, !keepsShortReply, !keepsNumeric { return true }
         // Confidence alone is only decisive for a FRAGMENT. A quiet but real
         // sentence can score below the floor; deleting the whole sentence is
         // much worse than keeping an uncertain transcription.
