@@ -368,7 +368,18 @@ function verifiedFeedContent(rawBytes, publicKey) {
   return content;
 }
 
-export function validateAppcast(appcastPath, version, build, dmgPath, notesPath, publicKeyPath) {
+function validateSignedAppcast({
+  appcastPath,
+  version,
+  build,
+  dmgPath,
+  notesPath,
+  publicKeyPath,
+  cask,
+}) {
+  if (cask && (typeof version !== 'string' || !/^[0-9]+\.[0-9]+\.[0-9]+$/.test(version))) {
+    throw new AppcastValidationError('release version must match <major>.<minor>.<patch>');
+  }
   const appcastStat = requireRegularFile(appcastPath, 'release appcast');
   const dmgStat = requireRegularFile(dmgPath, 'release DMG');
   const publicKey = loadEd25519PublicKey(publicKeyPath);
@@ -412,10 +423,13 @@ export function validateAppcast(appcastPath, version, build, dmgPath, notesPath,
   const item = items[0];
   const actualVersion = findChildText(item, 'shortVersionString', SPARKLE_NAMESPACE);
   const actualBuild = findChildText(item, 'version', SPARKLE_NAMESPACE);
-  if (actualVersion !== version || actualBuild !== build) {
+  if (actualVersion !== version || (!cask && actualBuild !== build)) {
     throw new AppcastValidationError(
       'release appcast version/build does not match the requested release',
     );
+  }
+  if (cask && !actualBuild?.trim()) {
+    throw new AppcastValidationError('release appcast is missing sparkle:version');
   }
   const minimumSystem = findChildText(item, 'minimumSystemVersion', SPARKLE_NAMESPACE);
   if (minimumSystem !== MINIMUM_SYSTEM_VERSION) {
@@ -424,19 +438,21 @@ export function validateAppcast(appcastPath, version, build, dmgPath, notesPath,
     );
   }
 
-  // Embedded, so an updater never has to fetch notes from a file the release does not attach.
-  requireRegularFile(notesPath, 'release notes');
-  let expectedNotes;
-  try {
-    expectedNotes = new TextDecoder('utf-8', {fatal: true})
-      .decode(readFileSync(notesPath))
-      .trim();
-  } catch {
-    throw new AppcastValidationError('release notes cannot be read');
-  }
-  const actualDescription = (findChildText(item, 'description') ?? '').trim();
-  if (!expectedNotes || actualDescription !== expectedNotes) {
-    throw new AppcastValidationError('release appcast does not embed the release notes');
+  if (!cask) {
+    // Embedded, so an updater never has to fetch notes from a file the release does not attach.
+    requireRegularFile(notesPath, 'release notes');
+    let expectedNotes;
+    try {
+      expectedNotes = new TextDecoder('utf-8', {fatal: true})
+        .decode(readFileSync(notesPath))
+        .trim();
+    } catch {
+      throw new AppcastValidationError('release notes cannot be read');
+    }
+    const actualDescription = (findChildText(item, 'description') ?? '').trim();
+    if (!expectedNotes || actualDescription !== expectedNotes) {
+      throw new AppcastValidationError('release appcast does not embed the release notes');
+    }
   }
 
   const enclosures = childElements(item, 'enclosure');
@@ -472,11 +488,37 @@ export function validateAppcast(appcastPath, version, build, dmgPath, notesPath,
   }
 }
 
+export function validateAppcast(appcastPath, version, build, dmgPath, notesPath, publicKeyPath) {
+  validateSignedAppcast({
+    appcastPath,
+    version,
+    build,
+    dmgPath,
+    notesPath,
+    publicKeyPath,
+    cask: false,
+  });
+}
+
+export function validateCaskAppcast(appcastPath, version, dmgPath, publicKeyPath) {
+  validateSignedAppcast({
+    appcastPath,
+    version,
+    dmgPath,
+    publicKeyPath,
+    cask: true,
+  });
+}
+
 export function parseArgs(argv) {
   const options = {};
   const flags = ['--appcast', '--version', '--build', '--dmg', '--notes', '--public-key'];
   for (let i = 0; i < argv.length; i += 1) {
     const token = argv[i];
+    if (token === '--cask') {
+      options.cask = true;
+      continue;
+    }
     if (flags.includes(token)) {
       if (i + 1 >= argv.length) {
         throw new AppcastValidationError(`missing value for ${token}`);
@@ -492,7 +534,13 @@ export function parseArgs(argv) {
     }
     throw new AppcastValidationError(`unexpected argument: ${token}`);
   }
-  for (const required of ['appcast', 'version', 'build', 'dmg', 'notes', 'public-key']) {
+  if (options.cask && (options.build !== undefined || options.notes !== undefined)) {
+    throw new AppcastValidationError('--build/--notes cannot be used with --cask');
+  }
+  const requiredFlags = options.cask
+    ? ['appcast', 'version', 'dmg', 'public-key']
+    : ['appcast', 'version', 'build', 'dmg', 'notes', 'public-key'];
+  for (const required of requiredFlags) {
     if (!options[required]) {
       throw new AppcastValidationError(`missing required option --${required}`);
     }
@@ -503,17 +551,29 @@ export function parseArgs(argv) {
 export function main(argv = process.argv.slice(2)) {
   try {
     const options = parseArgs(argv);
-    validateAppcast(
-      options.appcast,
-      options.version,
-      options.build,
-      options.dmg,
-      options.notes,
-      options['public-key'],
-    );
-    process.stdout.write(
-      `Verified signed release appcast for ${options.version} (${options.build}).\n`,
-    );
+    if (options.cask) {
+      validateCaskAppcast(
+        options.appcast,
+        options.version,
+        options.dmg,
+        options['public-key'],
+      );
+      process.stdout.write(
+        `Verified signed release DMG for ${options.version} against appcast.\n`,
+      );
+    } else {
+      validateAppcast(
+        options.appcast,
+        options.version,
+        options.build,
+        options.dmg,
+        options.notes,
+        options['public-key'],
+      );
+      process.stdout.write(
+        `Verified signed release appcast for ${options.version} (${options.build}).\n`,
+      );
+    }
     return 0;
   } catch (error) {
     process.stderr.write(`error: ${error instanceof Error ? error.message : String(error)}\n`);

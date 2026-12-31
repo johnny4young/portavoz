@@ -671,9 +671,12 @@ gh release create v<version> \
 gh workflow run update-cask.yml -f tag=v<version>      # bumps johnny4young/homebrew-tap
 ```
 
-- **Attach BOTH** the DMG and `appcast.xml` — Sparkle fetches the appcast from
-  `releases/latest/download/appcast.xml`, and the cask/appcast link to
-  `releases/download/v<version>/Portavoz-<version>.dmg`.
+- **Attach BOTH** the DMG and signed `appcast.xml` — Sparkle fetches the appcast
+  from `releases/latest/download/appcast.xml`, and `update-cask.yml` requires the
+  signed `appcast.xml` (`v2.6.0+`) to verify the DMG's EdDSA signature before
+  hashing or pushing to the tap. `appcast.xml` links to
+  `releases/latest/download/Portavoz-<version>.dmg`, while the Homebrew cask
+  links to `releases/download/v<version>/Portavoz-<version>.dmg`.
 - **Release notes**: compile from the CHANGELOG entries added since the previous
   tag (`git log v<prev>..HEAD`). A "Highlights" list, then "Also in this
   release", ending with *"runs 100% on your Mac. Update from within Portavoz, or
