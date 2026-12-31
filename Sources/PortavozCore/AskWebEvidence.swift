@@ -174,7 +174,7 @@ public enum AskWebURLValidator {
 
     private static func normalizedHost(_ rawValue: String?) -> String? {
         guard var host = rawValue?.lowercased() else { return nil }
-        while host.hasSuffix(".") { host.removeLast() }
+        if host.hasSuffix(".") { host.removeLast() }
         return host
     }
 

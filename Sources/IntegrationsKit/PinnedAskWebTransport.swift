@@ -42,7 +42,8 @@ internal struct NWConnectionAskWebTransport: AskWebPinnedTransport {
             throw AskWebRetrievalError.transport
         }
         let requestData = try AskWebHTTP1Codec.encodeRequest(request, hostname: hostname)
-        let deadline = ContinuousClock.now + .milliseconds(max(1, Int((timeout * 1_000).rounded(.down))))
+        let clampedTimeout = min(timeout, 60)
+        let deadline = ContinuousClock.now + .milliseconds(max(1, Int((clampedTimeout * 1_000).rounded(.down))))
 
         for (index, rawAddress) in addresses.enumerated() {
             try Task.checkCancellation()
@@ -168,6 +169,7 @@ private final class Attempt: @unchecked Sendable {
                 connection.stateUpdateHandler = { [weak self] state in
                     self?.handleState(state, connectTimer: connectTimer)
                 }
+                guard !lock.withLock({ $0.finished }) else { return }
                 connection.start(queue: ioQueue)
             }
         } onCancel: {
@@ -220,6 +222,7 @@ private final class Attempt: @unchecked Sendable {
                 self.finish(.failure(AttemptFailure.abort(AskWebRetrievalError.transport)))
                 return
             }
+            guard !self.lock.withLock({ $0.finished }) else { return }
             self.connection.send(content: self.requestData, completion: .contentProcessed { [weak self] error in
                 guard let self else { return }
                 if error != nil {

@@ -433,9 +433,10 @@ private extension URLSessionDataEgressGateway {
         else {
             throw DataEgressGatewayError.blockedDestination
         }
-        let timeout = networkRequest.timeoutInterval > 0 && networkRequest.timeoutInterval.isFinite
+        let rawTimeout = networkRequest.timeoutInterval > 0 && networkRequest.timeoutInterval.isFinite
             ? networkRequest.timeoutInterval
             : 8
+        let timeout = min(rawTimeout, 60)
         let deadline = ContinuousClock.now + .milliseconds(max(1, Int((timeout * 1_000).rounded(.down))))
         let addresses = try await resolveAskWebHostWithDeadline(
             resolver: webHostResolver,

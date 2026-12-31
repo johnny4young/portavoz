@@ -81,6 +81,7 @@ internal struct AskWebHTTP1ResponseDecoder {
     private var buffer = Data()
     private var totalHeaderBytes = 0
     private var totalTrailerBytes = 0
+    private var totalChunkLineBytes = 0
     private var interimCount = 0
     private var phase: Phase = .readingHeaders
     private var statusCode = 0
@@ -206,10 +207,15 @@ internal struct AskWebHTTP1ResponseDecoder {
         switch state {
         case .sizeLine:
             guard let range = buffer.range(of: Self.lineDelimiter) else {
-                guard buffer.count <= AskWebHTTP1Codec.maximumHeaderBytes else {
+                guard totalChunkLineBytes + buffer.count <= AskWebHTTP1Codec.maximumHeaderBytes else {
                     throw AskWebRetrievalError.transport
                 }
                 return .needMoreData
+            }
+            let lineBytes = range.upperBound - buffer.startIndex
+            totalChunkLineBytes += lineBytes
+            guard totalChunkLineBytes <= AskWebHTTP1Codec.maximumHeaderBytes else {
+                throw AskWebRetrievalError.transport
             }
             let sizeBytes = buffer[buffer.startIndex..<range.lowerBound]
             buffer = Data(buffer[range.upperBound...])
@@ -427,7 +433,9 @@ private extension AskWebHTTP1ResponseDecoder {
     }
 
     static func parseChunkSize(_ raw: Data.SubSequence) throws -> Int {
-        guard let line = String(data: Data(raw), encoding: .ascii) else {
+        guard raw.allSatisfy({ $0 == 0x09 || (0x20...0x7E).contains($0) }),
+              let line = String(data: Data(raw), encoding: .ascii)
+        else {
             throw AskWebRetrievalError.transport
         }
         let hexPart = line.split(separator: ";", maxSplits: 1, omittingEmptySubsequences: false)[0]

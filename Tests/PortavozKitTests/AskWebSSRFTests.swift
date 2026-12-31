@@ -112,6 +112,7 @@ final class AskWebSSRFTests: XCTestCase {
             "https://\(longLabel).example.com/article",
             "https://\(longHost)/article",
             "https://bad_host.example.com/article",
+            "https://example.com../article",
         ] {
             XCTAssertThrowsError(
                 try AskWebURLValidator.validate(XCTUnwrap(URL(string: rejected)), policy: .publicHTTPS),
@@ -229,6 +230,27 @@ final class AskWebSSRFTests: XCTestCase {
             XCTAssertTrue(error is CancellationError, "unexpected: \(error)")
         }
         XCTAssertLessThan(cancelStart.duration(to: .now), .seconds(2))
+
+        // Huge finite timeoutInterval clamps safely without Int overflow.
+        let hugeTimeoutTransport = FakePinnedTransport(events: EventTimeline())
+        let hugeGateway = URLSessionDataEgressGateway(
+            receiptRecorder: recorder,
+            webHostResolver: FakeHostResolver(responses: [.success([publicIP])]),
+            pinnedWebTransport: hugeTimeoutTransport)
+        var hugeRequest = URLRequest(url: try XCTUnwrap(URL(string: "https://example.com/huge-timeout")))
+        hugeRequest.httpMethod = "GET"
+        hugeRequest.timeoutInterval = 1e100
+        let hugeMetadata = DataEgressRequest(
+            operation: .webSourceRetrieval,
+            destination: DataEgressDestination(url: try XCTUnwrap(hugeRequest.url)),
+            dataClassification: .publicWebSourceRequest,
+            meetingID: nil,
+            consentSource: .explicitWebAsk,
+            providerDisclosure: DataEgressProviderDisclosure(providerID: "example.com"))
+        _ = try await hugeGateway.perform(hugeRequest, metadata: hugeMetadata)
+        let recordedTimeout = try XCTUnwrap(hugeTimeoutTransport.lastTimeout)
+        XCTAssertGreaterThan(recordedTimeout, 0)
+        XCTAssertLessThanOrEqual(recordedTimeout, 60)
     }
 
     func testHTTP1CodecFramingEncodingInterimAndSmuggling() throws {
@@ -316,6 +338,25 @@ final class AskWebSSRFTests: XCTestCase {
         XCTAssertThrowsError(try decodeAll("HTTP/1.1 200 OK\r\nX-Big: \(bigHeader)\r\n\r\n", max: 1_024))
         let bigTrailer = "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n0\r\nX-Big: \(bigHeader)\r\n\r\n"
         XCTAssertThrowsError(try decodeAll(bigTrailer, max: 1_024))
+
+        // Chunk-size line cap, cumulative extension budget, and control-byte rejection.
+        let bigChunkExt = String(repeating: "e", count: AskWebHTTP1Codec.maximumHeaderBytes + 1)
+        let bigChunkLine = "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n0;\(bigChunkExt)\r\n\r\n"
+        XCTAssertThrowsError(try decodeAll(bigChunkLine, max: 1_024))
+        let halfChunkExt = String(repeating: "e", count: (AskWebHTTP1Codec.maximumHeaderBytes / 2) + 10)
+        let cumulativeChunkLines = "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n"
+            + "1;\(halfChunkExt)\r\na\r\n1;\(halfChunkExt)\r\nb\r\n0\r\n\r\n"
+        XCTAssertThrowsError(try decodeAll(cumulativeChunkLines, max: 1_024))
+        for badExt in [
+            "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n1;ext=\nval\r\na\r\n0\r\n\r\n",
+            "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n1;ext=\rval\r\na\r\n0\r\n\r\n",
+            "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n1;ext=\u{00}\r\na\r\n0\r\n\r\n",
+            "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n1;ext=\u{7F}\r\na\r\n0\r\n\r\n",
+        ] {
+            XCTAssertThrowsError(try decodeAll(badExt, max: 1_024), badExt)
+        }
+        let validTabExt = "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n1;ext=\tval\r\na\r\n0\r\n\r\n"
+        XCTAssertEqual(String(decoding: try decodeAll(validTabExt, max: 1_024).data, as: UTF8.self), "a")
     }
 
     func testNWConnectionTransportLoopbackTLSFailoverTimeoutAndCancellation() async throws {
@@ -400,6 +441,16 @@ final class AskWebSSRFTests: XCTestCase {
             XCTAssertEqual(error as? AskWebRetrievalError, .transport)
         }
         XCTAssertLessThan(timeoutStart.duration(to: .now), .seconds(3))
+
+        // Huge finite timeout clamps safely without Int overflow.
+        let hugeResponse = try await trusted.perform(
+            request: request,
+            hostname: "example.com",
+            port: port,
+            addresses: [.init(ipv4: 127, 0, 0, 1)],
+            maximumResponseBytes: 64 * 1_024,
+            timeout: 1e100)
+        XCTAssertEqual(hugeResponse.statusCode, 200)
 
         // Task cancellation unwinds promptly.
         let cancelTask = Task {
@@ -489,12 +540,14 @@ private struct HungHostResolver: AskWebHostResolving {
 
 private final class FakePinnedTransport: AskWebPinnedTransport, @unchecked Sendable {
     private let events: EventTimeline
-    private let lock = OSAllocatedUnfairLock(initialState: (hostname: "", addresses: [AskWebIPAddress]()))
+    private let lock = OSAllocatedUnfairLock(
+        initialState: (hostname: "", addresses: [AskWebIPAddress](), timeout: TimeInterval?.none))
 
     init(events: EventTimeline) { self.events = events }
 
     var lastHostname: String { lock.withLock { $0.hostname } }
     var lastAddresses: [AskWebIPAddress] { lock.withLock { $0.addresses } }
+    var lastTimeout: TimeInterval? { lock.withLock { $0.timeout } }
 
     func perform(
         request: URLRequest,
@@ -507,6 +560,7 @@ private final class FakePinnedTransport: AskWebPinnedTransport, @unchecked Senda
         lock.withLock {
             $0.hostname = hostname
             $0.addresses = addresses
+            $0.timeout = timeout
         }
         events.append("transport:\(hostname)")
         return DataEgressResponse(
