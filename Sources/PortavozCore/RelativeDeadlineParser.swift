@@ -74,12 +74,12 @@ public enum RelativeDeadlineParser {
     }
 
     /// Extracts the longest supported deadline phrase from a spoken utterance,
-    /// blanking forbidden fragments first so substrings never fabricate a date.
+    /// blanking word-bounded forbidden fragments so substrings never fabricate a date.
     public static func extractPhrase(from rawText: String) -> String? {
         var sanitized = normalize(rawText)
         guard !sanitized.isEmpty else { return nil }
         for fragment in forbiddenFragments {
-            sanitized = sanitized.replacingOccurrences(of: fragment, with: " ")
+            sanitized = blankingBoundedPhrase(fragment, in: sanitized)
         }
         return extractablePhrases.first { containsPhrase($0, in: sanitized) }
     }
@@ -274,7 +274,7 @@ public enum RelativeDeadlineParser {
         calendar: Calendar
     ) -> Date? {
         let cleaned = cleanedTokens(from: text).joined(separator: " ")
-        if forbiddenFragments.contains(where: { cleaned.contains($0) }) {
+        if forbiddenFragments.contains(where: { containsPhrase($0, in: cleaned) }) {
             return nil
         }
 
@@ -355,16 +355,37 @@ public enum RelativeDeadlineParser {
         return calendar.date(bySettingHour: 12, minute: 0, second: 0, of: dayStart) ?? date
     }
 
-    private static func containsPhrase(_ phrase: String, in text: String) -> Bool {
-        var searchStart = text.startIndex
+    private static func nextBoundedRange(
+        of phrase: String,
+        in text: String,
+        from start: String.Index
+    ) -> Range<String.Index>? {
+        var searchStart = start
         while let range = text.range(of: phrase, range: searchStart..<text.endIndex) {
             let beforeOK = range.lowerBound == text.startIndex
                 || !text[text.index(before: range.lowerBound)].isLetter
             let afterOK = range.upperBound == text.endIndex
                 || !text[range.upperBound].isLetter
-            if beforeOK && afterOK { return true }
-            searchStart = range.upperBound
+            if beforeOK && afterOK { return range }
+            searchStart = text.index(after: range.lowerBound)
         }
-        return false
+        return nil
+    }
+
+    private static func containsPhrase(_ phrase: String, in text: String) -> Bool {
+        nextBoundedRange(of: phrase, in: text, from: text.startIndex) != nil
+    }
+
+    private static func blankingBoundedPhrase(_ phrase: String, in text: String) -> String {
+        var emitStart = text.startIndex
+        var result = ""
+        while let range = nextBoundedRange(of: phrase, in: text, from: emitStart) {
+            result.append(contentsOf: text[emitStart..<range.lowerBound])
+            result.append(" ")
+            emitStart = range.upperBound
+        }
+        guard emitStart != text.startIndex else { return text }
+        result.append(contentsOf: text[emitStart..<text.endIndex])
+        return result
     }
 }

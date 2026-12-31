@@ -220,4 +220,19 @@ final class RelativeDeadlineParserTests: XCTestCase {
         XCTAssertNil(RelativeDeadlineParser.extractPhrase(from: "I'll send it by the end of next week."))
         XCTAssertNil(RelativeDeadlineParser.extractPhrase(from: "Te lo paso el próximo fin de semana."))
     }
+
+    func testExtractPhraseRespectsWordBoundariesWhenStrippingForbiddenFragments() {
+        XCTAssertEqual(
+            RelativeDeadlineParser.extractPhrase(from: "Te lo paso si me contesta mañana."),
+            "manana")
+        XCTAssertEqual(
+            RelativeDeadlineParser.extractPhrase(from: "Te lo envío si no molesta mañana."),
+            "manana")
+        XCTAssertEqual(
+            RelativeDeadlineParser.extractPhrase(from: "Te lo paso cuando quede la mañana libre."),
+            "manana")
+        XCTAssertEqual(
+            RelativeDeadlineParser.extractPhrase(from: "Te lo paso si me manifiesta mañana."),
+            "manana")
+    }
 }
