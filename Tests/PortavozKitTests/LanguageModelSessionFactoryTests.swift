@@ -77,19 +77,33 @@ final class LanguageModelSessionFactoryTests: XCTestCase {
 
     func testRemoteFactoryNeverLabelsCardsOnDevice() {
         guard #available(macOS 26.0, iOS 26.0, *) else { return }
-        let factory = LanguageModelSessionFactory(
+        let variants = ["on-device", "On-Device", " ON-DEVICE "]
+        for label in variants {
+            let factory = LanguageModelSessionFactory(
+                lane: .unscheduled,
+                providerID: "api.example.com",
+                modelID: "remote-model",
+                cardSourceLabel: label,
+                isOnDevice: false,
+                sessionBuilder: { _, instructions in
+                    LanguageModelSession(instructions: instructions)
+                })
+            XCTAssertFalse(factory.isOnDevice)
+            XCTAssertEqual(factory.cardSourceLabel, "api.example.com")
+            XCTAssertNil(factory.unavailabilityReason(
+                arguments: [FoundationModelSummaryProvider.simulatedUnavailabilityArgument]))
+        }
+
+        let spoofedProvider = LanguageModelSessionFactory(
             lane: .unscheduled,
-            providerID: "api.example.com",
+            providerID: " On-Device ",
             modelID: "remote-model",
             cardSourceLabel: "on-device",
             isOnDevice: false,
             sessionBuilder: { _, instructions in
                 LanguageModelSession(instructions: instructions)
             })
-        XCTAssertFalse(factory.isOnDevice)
-        XCTAssertEqual(factory.cardSourceLabel, "api.example.com")
-        XCTAssertNil(factory.unavailabilityReason(
-            arguments: [FoundationModelSummaryProvider.simulatedUnavailabilityArgument]))
+        XCTAssertEqual(spoofedProvider.cardSourceLabel, "remote")
     }
 
     func testFailureKindClassifiesSummaryAndPassThroughErrors() {
@@ -179,13 +193,19 @@ final class LanguageModelSessionFactoryTests: XCTestCase {
             return "The budget was approved for Q3 [1]."
         }
 
-        let factory = LanguageModelSessionFactory.custom(
-            model: fakeModel,
+        let recordedPurposes = LockedBox<[LanguageModelSessionPurpose]>([])
+        let factory = LanguageModelSessionFactory(
             lane: .unscheduled,
             providerID: "fake-provider",
             modelID: "fake-model",
             cardSourceLabel: "fake-remote",
-            isOnDevice: false)
+            isOnDevice: false,
+            sessionBuilder: { purpose, instructions in
+                recordedPurposes.mutate { $0.append(purpose) }
+                return LanguageModelSession(
+                    model: fakeModel,
+                    instructions: instructions.map { Instructions($0) })
+            })
 
         let meetingID = MeetingID()
         let speaker = Speaker(meetingID: meetingID, label: "S1", displayName: nil, isMe: false)
@@ -275,6 +295,9 @@ final class LanguageModelSessionFactoryTests: XCTestCase {
         XCTAssertEqual(knowledgeResult.trace.classifierModelID, "fake-model")
         XCTAssertEqual(knowledgeResult.trace.answerProviderID, "fake-provider")
         XCTAssertEqual(knowledgeResult.trace.answerModelID, "fake-model")
+        XCTAssertTrue(knowledgeResult.trace.externalTransferOccurred)
+        XCTAssertTrue(knowledgeResult.trace.externalTransferSucceeded)
+        XCTAssertEqual(knowledgeResult.trace.externalDestinationScope, .remote)
         XCTAssertEqual(knowledgeResult.card?.source, "fake-remote")
 
         let contextResult = try await companion.processWithTrace(
@@ -283,9 +306,36 @@ final class LanguageModelSessionFactoryTests: XCTestCase {
             askedAt: 20)
         XCTAssertEqual(contextResult.trace.answerProviderID, "fake-provider")
         XCTAssertEqual(contextResult.trace.answerModelID, "fake-model")
+        XCTAssertTrue(contextResult.trace.externalTransferOccurred)
+        XCTAssertTrue(contextResult.trace.externalTransferSucceeded)
+        XCTAssertEqual(contextResult.trace.externalDestinationScope, .remote)
         XCTAssertEqual(contextResult.card?.source, "fake-remote")
 
+        let webPassage = RAGWebPassage(
+            url: URL(string: "https://example.com/budget")!,
+            title: "Budget Guide",
+            observedDate: nil,
+            text: "Q3 budget approved.",
+            isExcerptTruncated: false)
+        _ = try await rag.answer(question: "What about budget?", webPassages: [webPassage])
+        let notePassage = RAGNotePassage(
+            noteID: UUID(),
+            meetingID: meetingID,
+            meetingTitle: "Budget Sync",
+            author: "Ana",
+            authoredAt: Date(),
+            timestamp: 10,
+            text: "Approved Q3 budget.")
+        _ = try await rag.answer(question: "What about budget?", notePassages: [notePassage])
+        _ = try await rag.suggestFollowUps(
+            question: "What about budget?",
+            answer: "Approved for Q3.",
+            passages: [passage])
         let summaryProvider = FoundationModelSummaryProvider(sessionFactory: factory)
+        _ = try await summaryProvider.catchUp(
+            segments: segments, speakers: [speaker], targetLanguage: "en")
+        _ = try await summaryProvider.suggestNextQuestion(
+            segments: segments, speakers: [speaker], pendingObjectives: [], targetLanguage: "en")
         let summaryRequest = SummaryRequest(
             meetingID: MeetingID(),
             segments: segments,
@@ -304,6 +354,22 @@ final class LanguageModelSessionFactoryTests: XCTestCase {
 
         let callCount = await recorder.count()
         XCTAssertGreaterThanOrEqual(callCount, 10)
+        let seenPurposes = Set(recordedPurposes.get())
+        XCTAssertEqual(seenPurposes, Set(LanguageModelSessionPurpose.allCases))
+
+        // Verify unscheduled lane runs directly and respects caller cancellation.
+        let ran = try await factory.run(.interactive) { "ok" }
+        XCTAssertEqual(ran, "ok")
+        let cancelledTask = Task<String, Error> {
+            withUnsafeCurrentTask { $0?.cancel() }
+            return try await factory.run(.interactive) { "unreachable" }
+        }
+        do {
+            _ = try await cancelledTask.value
+            XCTFail("Expected CancellationError")
+        } catch is CancellationError {
+            // expected
+        }
     }
 
     func testOpenAICompatibleEgressPurposeBindingFailsClosed() throws {
@@ -354,10 +420,12 @@ final class LanguageModelSessionFactoryTests: XCTestCase {
             try factory.makeSession(purpose: .companionKnowledgeAnswer, instructions: nil))
         XCTAssertThrowsError(
             try factory.makeSession(purpose: .askAnswerGeneration, instructions: nil))
+        XCTAssertThrowsError(
+            try factory.makeSession(purpose: .askWebAnswerGeneration, instructions: nil))
         XCTAssertNoThrow(
             try factory.makeSession(purpose: .summaryGeneration, instructions: nil))
 
-        // Summary context without meetingID fails closed.
+        // Summary context without meetingID or with wrong consent fails closed.
         let missingMeetingIDContext = OpenAICompatibleEgressContext(
             operation: .summaryGeneration,
             dataClassification: .meetingSummaryMaterial,
@@ -368,7 +436,17 @@ final class LanguageModelSessionFactoryTests: XCTestCase {
                 modelID: "gpt-test"))
         XCTAssertThrowsError(try missingMeetingIDContext.validate(for: .summaryGeneration))
 
-        // Companion & Ask valid contexts match their exact purposes.
+        let wrongSummaryConsent = OpenAICompatibleEgressContext(
+            operation: .summaryGeneration,
+            dataClassification: .meetingSummaryMaterial,
+            consentSource: .explicitWebAsk,
+            meetingID: meetingID,
+            providerDisclosure: DataEgressProviderDisclosure(
+                providerID: "api.example.com",
+                modelID: "gpt-test"))
+        XCTAssertThrowsError(try wrongSummaryConsent.validate(for: .summaryGeneration))
+
+        // Companion & Ask valid contexts match their exact purposes, consent, and scope.
         let companionContext = OpenAICompatibleEgressContext(
             operation: .companionKnowledgeAnswer,
             dataClassification: .meetingQuestionOnly,
@@ -380,6 +458,20 @@ final class LanguageModelSessionFactoryTests: XCTestCase {
         XCTAssertNoThrow(try companionContext.validate(for: .companionKnowledgeAnswer))
         XCTAssertThrowsError(try companionContext.validate(for: .summaryGeneration))
 
+        let settingsCompanionMissingID = OpenAICompatibleEgressContext(
+            operation: .companionKnowledgeAnswer,
+            dataClassification: .meetingQuestionOnly,
+            consentSource: .companionBYOKSettings,
+            meetingID: nil,
+            providerDisclosure: DataEgressProviderDisclosure(
+                providerID: "api.example.com",
+                modelID: "gpt-test"))
+        XCTAssertThrowsError(try settingsCompanionMissingID.validate(for: .companionKnowledgeAnswer))
+
+        let loopbackDest = DataEgressDestination(
+            url: URL(string: "http://127.0.0.1:11434/v1/chat/completions")!)
+        let remoteDest = DataEgressDestination(
+            url: URL(string: "https://api.example.com/v1/chat/completions")!)
         let askContext = OpenAICompatibleEgressContext(
             operation: .askAnswerGeneration,
             dataClassification: .meetingAnswerMaterial,
@@ -388,8 +480,28 @@ final class LanguageModelSessionFactoryTests: XCTestCase {
             providerDisclosure: DataEgressProviderDisclosure(
                 providerID: "127.0.0.1",
                 modelID: "local-model"))
-        XCTAssertNoThrow(try askContext.validate(for: .askAnswerGeneration))
+        XCTAssertNoThrow(
+            try askContext.validate(for: .askAnswerGeneration, destination: loopbackDest))
+        XCTAssertThrowsError(
+            try askContext.validate(for: .askAnswerGeneration, destination: remoteDest))
+        XCTAssertThrowsError(
+            try askContext.validate(for: .askWebAnswerGeneration, destination: loopbackDest))
         XCTAssertThrowsError(try askContext.validate(for: .companionKnowledgeAnswer))
+
+        let webAskContext = OpenAICompatibleEgressContext(
+            operation: .askAnswerGeneration,
+            dataClassification: .publicWebAnswerMaterial,
+            consentSource: .summaryEngineSettings,
+            meetingID: nil,
+            providerDisclosure: DataEgressProviderDisclosure(
+                providerID: "127.0.0.1",
+                modelID: "local-model"))
+        XCTAssertNoThrow(
+            try webAskContext.validate(for: .askWebAnswerGeneration, destination: loopbackDest))
+        XCTAssertThrowsError(
+            try webAskContext.validate(for: .askWebAnswerGeneration, destination: remoteDest))
+        XCTAssertThrowsError(
+            try webAskContext.validate(for: .askAnswerGeneration, destination: loopbackDest))
     }
 
     func testOpenAICompatibleAdapterUsesRealGatewayRetryAndErrorMapping() async throws {
@@ -568,6 +680,86 @@ final class LanguageModelSessionFactoryTests: XCTestCase {
             XCTFail("Expected decoding failure")
         } catch {
             XCTAssertEqual(LanguageModelFailureKind.classify(error), .decodingOrGuideFailure)
+        }
+    }
+
+    func testOpenAICompatibleRejectsMismatchedDisclosureBeforeTransport() async throws {
+        guard #available(macOS 27.0, iOS 27.0, *) else { return }
+        let loopback = URL(string: "http://127.0.0.1:11434/v1")!
+        let recorder = RecordingEventRecorder()
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [StubURLProtocol.self]
+        let gateway = URLSessionDataEgressGateway(
+            session: URLSession(configuration: config),
+            receiptRecorder: recorder)
+        StubURLProtocol.handler = { _ in
+            XCTFail("Mismatched or cloud loopback request must never reach transport")
+            throw URLError(.cancelled)
+        }
+        defer { StubURLProtocol.handler = nil }
+
+        let spoofedContext = OpenAICompatibleEgressContext(
+            operation: .askAnswerGeneration,
+            dataClassification: .meetingAnswerMaterial,
+            consentSource: .summaryEngineSettings,
+            meetingID: nil,
+            providerDisclosure: DataEgressProviderDisclosure(
+                providerID: "127.0.0.1",
+                modelID: "qwen3:8b"))
+        let spoofedModel = PortavozOpenAICompatibleLanguageModel(
+            endpoint: loopback,
+            model: "deepseek-v3.1:671b-cloud",
+            apiKey: "",
+            gateway: gateway,
+            egressContext: spoofedContext,
+            variantCache: OpenAICompatibleRequestVariantCache())
+        do {
+            _ = try await LanguageModelSession(model: spoofedModel).respond(to: "Question")
+            XCTFail("Expected invalidMetadata for mismatched providerDisclosure")
+        } catch let error as DataEgressGatewayError {
+            guard case .invalidMetadata = error else {
+                return XCTFail("Expected invalidMetadata, got \(error)")
+            }
+        }
+        let spoofedEvents = await recorder.events()
+        XCTAssertTrue(spoofedEvents.isEmpty)
+
+        // With matching disclosure, URLSessionDataEgressGateway catches the cloud model.
+        let matchingCloudContext = OpenAICompatibleEgressContext(
+            operation: .askAnswerGeneration,
+            dataClassification: .meetingAnswerMaterial,
+            consentSource: .summaryEngineSettings,
+            meetingID: nil,
+            providerDisclosure: DataEgressProviderDisclosure(
+                providerID: "127.0.0.1",
+                modelID: "deepseek-v3.1:671b-cloud"))
+        let cloudModel = PortavozOpenAICompatibleLanguageModel(
+            endpoint: loopback,
+            model: "deepseek-v3.1:671b-cloud",
+            apiKey: "",
+            gateway: gateway,
+            egressContext: matchingCloudContext,
+            variantCache: OpenAICompatibleRequestVariantCache())
+        do {
+            _ = try await LanguageModelSession(model: cloudModel).respond(to: "Question")
+            XCTFail("Expected cloudModel refusal")
+        } catch let error as DataEgressGatewayError {
+            XCTAssertEqual(error, .cloudModel("deepseek-v3.1:671b-cloud"))
+        }
+
+        // RAGAnswerer.expandQuery propagates DataEgressGatewayError instead of swallowing it.
+        let expandFactory = LanguageModelSessionFactory.openAICompatible(
+            endpoint: loopback,
+            model: "deepseek-v3.1:671b-cloud",
+            apiKey: "",
+            gateway: gateway,
+            egressContext: matchingCloudContext,
+            variantCache: OpenAICompatibleRequestVariantCache())
+        do {
+            _ = try await RAGAnswerer(sessionFactory: expandFactory).expandQuery("budget")
+            XCTFail("Expected expandQuery to propagate cloudModel error")
+        } catch let error as DataEgressGatewayError {
+            XCTAssertEqual(error, .cloudModel("deepseek-v3.1:671b-cloud"))
         }
     }
 

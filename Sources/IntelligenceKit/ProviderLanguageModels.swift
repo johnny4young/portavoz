@@ -30,31 +30,53 @@ public struct OpenAICompatibleEgressContext: Equatable, Sendable {
     }
 
     /// Fails closed unless the requested session purpose matches the declared
-    /// egress operation and data classification.
-    public func validate(for purpose: LanguageModelSessionPurpose) throws {
+    /// egress operation, data classification, consent source, and destination scope.
+    public func validate(
+        for purpose: LanguageModelSessionPurpose,
+        destination: DataEgressDestination? = nil
+    ) throws {
         switch purpose {
         case .summaryGeneration:
             guard operation == .summaryGeneration,
                   dataClassification == .meetingSummaryMaterial,
-                  meetingID != nil
+                  meetingID != nil,
+                  consentSource == .summaryEngineSettings
+                    || consentSource == .explicitSummaryProvider
             else {
                 throw DataEgressGatewayError.invalidMetadata(
-                    "Summary sessions require summaryGeneration egress with meetingSummaryMaterial and meetingID")
+                    "Summary sessions require summaryGeneration egress, "
+                    + "meetingSummaryMaterial, meetingID, and summary consent")
             }
         case .companionKnowledgeAnswer:
             guard operation == .companionKnowledgeAnswer,
-                  dataClassification == .meetingQuestionOnly
+                  dataClassification == .meetingQuestionOnly,
+                  consentSource == .companionBYOKSettings
+                    || consentSource == .explicitCompanionClient,
+                  consentSource != .companionBYOKSettings || meetingID != nil
             else {
                 throw DataEgressGatewayError.invalidMetadata(
-                    "Companion knowledge sessions require companionKnowledgeAnswer egress with meetingQuestionOnly")
+                    "Companion knowledge sessions require companionKnowledgeAnswer egress, "
+                    + "meetingQuestionOnly, and Companion consent")
             }
         case .askAnswerGeneration:
             guard operation == .askAnswerGeneration,
-                  dataClassification == .meetingAnswerMaterial
-                    || dataClassification == .publicWebAnswerMaterial
+                  dataClassification == .meetingAnswerMaterial,
+                  consentSource == .summaryEngineSettings,
+                  destination?.scope != .remote
             else {
                 throw DataEgressGatewayError.invalidMetadata(
-                    "Ask sessions require askAnswerGeneration egress with answer-only material")
+                    "Ask sessions require loopback askAnswerGeneration egress, "
+                    + "meetingAnswerMaterial, and local-engine consent")
+            }
+        case .askWebAnswerGeneration:
+            guard operation == .askAnswerGeneration,
+                  dataClassification == .publicWebAnswerMaterial,
+                  consentSource == .summaryEngineSettings,
+                  destination?.scope != .remote
+            else {
+                throw DataEgressGatewayError.invalidMetadata(
+                    "Web Ask sessions require loopback askAnswerGeneration egress, "
+                    + "publicWebAnswerMaterial, and local-engine consent")
             }
         case .companionClassification,
              .titleSuggestion,
@@ -100,11 +122,6 @@ enum TranscriptPromptCodec {
                     .init(
                         unsupportedContent: [entry],
                         debugDescription: "Transcript entry is not supported by this provider"))
-            case .data:
-                throw LanguageModelError.unsupportedTranscriptContent(
-                    .init(
-                        unsupportedContent: [entry],
-                        debugDescription: "Data transcript entries are not supported by this provider"))
             @unknown default:
                 throw LanguageModelError.unsupportedTranscriptContent(
                     .init(
@@ -284,13 +301,13 @@ public struct PortavozOpenAICompatibleLanguageModel: LanguageModel {
 
     public let endpoint: URL
     public let model: String
-    public let apiKey: String
+    fileprivate let apiKey: String
     public let gateway: any DataEgressGateway
     public let egressContext: OpenAICompatibleEgressContext
     public let timeoutInterval: TimeInterval
     public let variantCache: OpenAICompatibleRequestVariantCache
 
-    public init(
+    init(
         endpoint: URL,
         model: String,
         apiKey: String,
@@ -374,21 +391,44 @@ public struct OpenAICompatibleLanguageModelExecutor: LanguageModelExecutor {
                     tokenCount: TranscriptPromptCodec.estimatedTokenCount(output))))
     }
 
+    private func verifiedMetadata(
+        for model: PortavozOpenAICompatibleLanguageModel
+    ) throws -> DataEgressRequest {
+        let destination = DataEgressDestination(
+            url: model.endpoint.appendingPathComponent("chat/completions"))
+        let expectedProviderID = model.endpoint.host ?? "BYOK"
+        let declaredProviderID = model.egressContext.providerDisclosure.providerID
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        let declaredModelID = model.egressContext.providerDisclosure.modelID?
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        let trimmedModel = model.model.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !declaredProviderID.isEmpty,
+              declaredProviderID.caseInsensitiveCompare(expectedProviderID) == .orderedSame,
+              let declaredModelID,
+              !declaredModelID.isEmpty,
+              declaredModelID == trimmedModel
+        else {
+            throw DataEgressGatewayError.invalidMetadata(
+                "provider disclosure does not match the request endpoint and model")
+        }
+        return DataEgressRequest(
+            operation: model.egressContext.operation,
+            destination: destination,
+            dataClassification: model.egressContext.dataClassification,
+            meetingID: model.egressContext.meetingID,
+            consentSource: model.egressContext.consentSource,
+            providerDisclosure: DataEgressProviderDisclosure(
+                providerID: expectedProviderID,
+                modelID: model.model))
+    }
+
     private func performChatCompletion(
         prompt: TranscriptPromptCodec.ExtractedPrompt,
         model: PortavozOpenAICompatibleLanguageModel,
         maxTokens: Int?,
         requestedTemperature: Double?
     ) async throws -> DataEgressResponse {
-        let destination = DataEgressDestination(
-            url: model.endpoint.appendingPathComponent("chat/completions"))
-        let metadata = DataEgressRequest(
-            operation: model.egressContext.operation,
-            destination: destination,
-            dataClassification: model.egressContext.dataClassification,
-            meetingID: model.egressContext.meetingID,
-            consentSource: model.egressContext.consentSource,
-            providerDisclosure: model.egressContext.providerDisclosure)
+        let metadata = try verifiedMetadata(for: model)
         let initialVariant = model.variantCache.variant(
             for: model.endpoint,
             model: model.model)

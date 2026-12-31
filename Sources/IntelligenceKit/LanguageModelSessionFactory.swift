@@ -11,6 +11,7 @@ public enum LanguageModelSessionPurpose: String, CaseIterable, Equatable, Sendab
     case summaryGeneration = "summary-generation"
     case companionKnowledgeAnswer = "companion-knowledge-answer"
     case askAnswerGeneration = "ask-answer-generation"
+    case askWebAnswerGeneration = "ask-web-answer-generation"
     case companionClassification = "companion-classification"
     case titleSuggestion = "title-suggestion"
     case chapterTitling = "chapter-titling"
@@ -131,12 +132,18 @@ public struct LanguageModelSessionFactory: Sendable {
         self.providerID = providerID
         self.modelID = modelID
         // Remote providers can never stamp UI cards as on-device.
-        self.cardSourceLabel = (!isOnDevice && cardSourceLabel == "on-device")
-            ? providerID
-            : cardSourceLabel
+        if !isOnDevice, Self.isOnDeviceLabel(cardSourceLabel) {
+            self.cardSourceLabel = Self.isOnDeviceLabel(providerID) ? "remote" : providerID
+        } else {
+            self.cardSourceLabel = cardSourceLabel
+        }
         self.isOnDevice = isOnDevice
         self.availabilityCheck = availabilityCheck
         self.sessionBuilder = sessionBuilder
+    }
+
+    private static func isOnDeviceLabel(_ label: String) -> Bool {
+        label.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() == "on-device"
     }
 
     /// Default system model factory backed by `SystemLanguageModel.default`
@@ -237,6 +244,7 @@ public struct LanguageModelSessionFactory: Sendable {
 
     /// Builds a factory backed by an OpenAI-compatible endpoint routed through
     /// `DataEgressGateway` with fail-closed purpose binding.
+    /// Summary factories bind a single `meetingID` per instance.
     @available(macOS 27.0, iOS 27.0, *)
     public static func openAICompatible(
         endpoint: URL,
@@ -267,7 +275,7 @@ public struct LanguageModelSessionFactory: Sendable {
             cardSourceLabel: providerID,
             isOnDevice: isLocal,
             purposeValidator: { purpose in
-                try egressContext.validate(for: purpose)
+                try egressContext.validate(for: purpose, destination: destination)
             })
     }
     #endif

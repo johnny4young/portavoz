@@ -488,7 +488,7 @@ public struct RAGAnswerer: RAGTextAnswering {
             question: question,
             passages: webPassages)
         let session = try sessionFactory.makeSession(
-            purpose: .askAnswerGeneration,
+            purpose: .askWebAnswerGeneration,
             instructions: RAGWebAnswerPrompt.instructions)
         return try await sessionFactory.run(.interactive) {
             try await session.respond(
@@ -510,7 +510,7 @@ public struct RAGAnswerer: RAGTextAnswering {
             question: question,
             passages: webPassages)
         let session = try sessionFactory.makeSession(
-            purpose: .askAnswerGeneration,
+            purpose: .askWebAnswerGeneration,
             instructions: RAGWebAnswerPrompt.instructions)
         return try await sessionFactory.run(.interactive) {
             let stream = session.streamResponse(
@@ -632,6 +632,8 @@ public struct RAGAnswerer: RAGTextAnswering {
                 })
         } catch is CancellationError {
             throw CancellationError()
+        } catch let egressError as DataEgressGatewayError {
+            throw egressError
         } catch {
             try Task.checkCancellation()
             return [question]
