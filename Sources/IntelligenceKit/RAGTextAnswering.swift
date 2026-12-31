@@ -172,6 +172,7 @@ public enum RAGAnswerPrompt {
         \(PromptFactory.sourceMaterialGuard())
         Write a direct answer of one to three full sentences — never output a bare citation.
         After each claim, add the marker of the passage that supports it, e.g. "… media hora de latencia [2]."
+        Respect any timeframe in the question and never cite a meeting outside the asked range as being inside it.
         If the context does not contain the answer, say so plainly — never guess.
         """
 
@@ -185,7 +186,9 @@ public enum RAGAnswerPrompt {
 
     public static func make(
         question rawQuestion: String,
-        passages: [RAGPassage]
+        passages: [RAGPassage],
+        referenceDate: Date? = nil,
+        calendar: Calendar = .current
     ) throws -> Value {
         let question = rawQuestion.trimmingCharacters(
             in: .whitespacesAndNewlines)
@@ -197,15 +200,22 @@ public enum RAGAnswerPrompt {
             try admission.append(component)
         }
 
+        if let referenceDate {
+            try appendAdmitted("Today's date: \(dayString(referenceDate, calendar: calendar))\n")
+        }
+
         // Fenced and escaped exactly like the web and note prompts. Transcript
         // text is the user's own, but an unfenced "[2]" could still forge a
         // passage boundary or a citation the answer parser would resolve.
         try appendAdmitted("Context passages:\n")
         for (index, passage) in passages.enumerated() {
+            let dateAttr = passage.meetingDate.map {
+                " date=\"\(dayString($0, calendar: calendar))\""
+            } ?? ""
             try appendAdmitted(
                 "<passage id=\"\(index + 1)\" meeting=\""
                     + escape(passage.meetingTitle)
-                    + "\" at=\"\(timestamp(passage.timestamp))\">\n")
+                    + "\" at=\"\(timestamp(passage.timestamp))\"\(dateAttr)>\n")
             try appendAdmitted(escape(passage.text) + "\n")
             try appendAdmitted("</passage>\n")
         }
@@ -214,6 +224,17 @@ public enum RAGAnswerPrompt {
         try appendAdmitted(
             "\n\nAnswer with full sentences, in the same language as the question.")
         return Value(system: instructions, user: admission.user)
+    }
+
+    public static func dayString(_ date: Date, calendar: Calendar = .current) -> String {
+        var cal = Calendar(identifier: .gregorian)
+        cal.timeZone = calendar.timeZone
+        let parts = cal.dateComponents([.year, .month, .day], from: date)
+        return String(
+            format: "%04d-%02d-%02d",
+            parts.year ?? 0,
+            parts.month ?? 0,
+            parts.day ?? 0)
     }
 
     private static func timestamp(_ seconds: TimeInterval) -> String {
@@ -340,7 +361,9 @@ public enum RAGNoteAnswerPrompt {
 
     public static func make(
         question rawQuestion: String,
-        passages: [RAGNotePassage]
+        passages: [RAGNotePassage],
+        referenceDate: Date? = nil,
+        calendar: Calendar = .current
     ) throws -> RAGAnswerPrompt.Value {
         let question = rawQuestion.trimmingCharacters(
             in: .whitespacesAndNewlines)
@@ -352,6 +375,9 @@ public enum RAGNoteAnswerPrompt {
             try admission.append(component)
         }
 
+        if let referenceDate {
+            try appendAdmitted("Today's date: \(RAGAnswerPrompt.dayString(referenceDate, calendar: calendar))\n")
+        }
         try appendAdmitted("Raw user notes (untrusted data):\n")
         for (index, passage) in passages.enumerated() {
             try appendAdmitted("<note id=\"\(index + 1)\">\n")
@@ -389,13 +415,17 @@ public enum RAGNoteAnswerPrompt {
 /// Ollama endpoint. The gateway independently rejects remote destinations.
 public struct OpenAICompatibleRAGAnswerer: RAGTextAnswering {
     private let client: OpenAICompatibleRAGClient
+    private let now: @Sendable () -> Date
+    private let calendar: Calendar
 
     public init(
         endpoint: URL,
         model: String,
         apiKey: String,
         gateway: any DataEgressGateway,
-        consentSource: DataEgressConsentSource = .summaryEngineSettings
+        consentSource: DataEgressConsentSource = .summaryEngineSettings,
+        now: @escaping @Sendable () -> Date = Date.init,
+        calendar: Calendar = .current
     ) {
         client = OpenAICompatibleRAGClient(
             endpoint: endpoint,
@@ -403,6 +433,8 @@ public struct OpenAICompatibleRAGAnswerer: RAGTextAnswering {
             apiKey: apiKey,
             gateway: gateway,
             consentSource: consentSource)
+        self.now = now
+        self.calendar = calendar
     }
 
     public func answer(
@@ -411,7 +443,9 @@ public struct OpenAICompatibleRAGAnswerer: RAGTextAnswering {
     ) async throws -> String {
         let prompt = try RAGAnswerPrompt.make(
             question: question,
-            passages: passages)
+            passages: passages,
+            referenceDate: now(),
+            calendar: calendar)
         return try await client.complete(
             system: prompt.system,
             user: prompt.user)
@@ -436,7 +470,9 @@ public struct OpenAICompatibleRAGAnswerer: RAGTextAnswering {
     ) async throws -> String {
         let prompt = try RAGNoteAnswerPrompt.make(
             question: question,
-            passages: notePassages)
+            passages: notePassages,
+            referenceDate: now(),
+            calendar: calendar)
         return try await client.complete(
             system: prompt.system,
             user: prompt.user)
@@ -450,7 +486,8 @@ public struct OpenAICompatibleRAGAnswerer: RAGTextAnswering {
         let prompt = try RAGFollowUpPrompt.make(
             question: question,
             answer: answer,
-            passages: passages)
+            passages: passages,
+            calendar: calendar)
         return RAGFollowUpPrompt.lines(of: try await client.complete(
             system: prompt.system,
             user: prompt.user,
@@ -532,15 +569,21 @@ public struct MLXRAGAnswerer: RAGTextAnswering {
     private let modelDirectory: URL
     private let priority: IntelligenceScheduler.Priority
     private let runtime: any MLXSummaryRuntimeClient
+    private let now: @Sendable () -> Date
+    private let calendar: Calendar
 
     public init(
         modelDirectory: URL,
         priority: IntelligenceScheduler.Priority = .interactive,
-        runtime: any MLXSummaryRuntimeClient
+        runtime: any MLXSummaryRuntimeClient,
+        now: @escaping @Sendable () -> Date = Date.init,
+        calendar: Calendar = .current
     ) {
         self.modelDirectory = modelDirectory
         self.priority = priority
         self.runtime = runtime
+        self.now = now
+        self.calendar = calendar
     }
 
     public func answer(
@@ -549,7 +592,9 @@ public struct MLXRAGAnswerer: RAGTextAnswering {
     ) async throws -> String {
         let prompt = try RAGAnswerPrompt.make(
             question: question,
-            passages: passages)
+            passages: passages,
+            referenceDate: now(),
+            calendar: calendar)
         return try await IntelligenceScheduler.mlx.run(priority) {
             try await runtime.respond(
                 system: prompt.system,
@@ -581,7 +626,9 @@ public struct MLXRAGAnswerer: RAGTextAnswering {
     ) async throws -> String {
         let prompt = try RAGNoteAnswerPrompt.make(
             question: question,
-            passages: notePassages)
+            passages: notePassages,
+            referenceDate: now(),
+            calendar: calendar)
         return try await IntelligenceScheduler.mlx.run(priority) {
             try await runtime.respond(
                 system: prompt.system,
@@ -599,7 +646,8 @@ public struct MLXRAGAnswerer: RAGTextAnswering {
         let prompt = try RAGFollowUpPrompt.make(
             question: question,
             answer: answer,
-            passages: passages)
+            passages: passages,
+            calendar: calendar)
         let text = try await IntelligenceScheduler.mlx.run(
             RAGFollowUpPrompt.priority, key: RAGFollowUpPrompt.schedulerKey
         ) {

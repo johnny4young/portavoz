@@ -5548,3 +5548,17 @@ would leave less space than a recording needs to start, or when a
 written channel is shorter than its inputs, each part checked on its own. `delta` is never earlier than the end
 of the first transcript. Merged channels are 16-bit unless an imported PCM input
 is deeper, and use the higher sample rate and channel count of the two inputs.
+
+## Date-filter chip in Ask and ⌘K
+
+`AskMeetings.answer` and `AskNotes.answer` resolve `AskDateScope` once through
+`AskQueryTimeParser` and return `appliedDateRange`. `AskView` and
+`CommandPalette` render `AskDateFilterChip` (removable capsule with `PVDesign.line`
+tint and `calendar` icon, no leading accent bar). Dismissing the chip or clicking
+**Search all dates** on an empty range re-runs the exchange in place with
+`dateScope: .allTime` without charging another Pro taste slot or modifying the
+composer draft; stale `evidenceTasks` are cancelled and fenced by generation so
+late reads cannot overwrite the replacement, and a failed rerun preserves the
+prior exchange. `AskMeetings.evidence` and literal ⌘K instant search remain
+undated by default.
+

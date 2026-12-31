@@ -1,5 +1,6 @@
 import Foundation
 import IntelligenceKit
+import PortavozCore
 import StorageKit
 
 /// Exact-first local-note adapter. It queries the dedicated FTS projection and
@@ -24,14 +25,29 @@ public struct LocalAskNoteRetrieval: AskNoteRetrieving {
         limit: Int,
         onEvidence: @escaping AskNoteEvidenceReceiver
     ) async throws -> [AskNoteCitation] {
+        try await retrieve(
+            question: question,
+            limit: limit,
+            dateRange: nil,
+            onEvidence: onEvidence)
+    }
+
+    public func retrieve(
+        question: String,
+        limit: Int,
+        dateRange: AskDateRange?,
+        onEvidence: @escaping AskNoteEvidenceReceiver
+    ) async throws -> [AskNoteCitation] {
         guard limit > 0 else {
             await onEvidence(AskNoteEvidenceUpdate(
                 phase: .fused,
                 citations: []))
             return []
         }
-        let queries = Array(expander.expand(question).prefix(
-            Self.maximumQueryVariants))
+        let cleaned = Self.stripStopwords(from: question, allowFallback: dateRange == nil)
+        let queries = cleaned.isEmpty
+            ? []
+            : Array(expander.expand(cleaned).prefix(Self.maximumQueryVariants))
         var seen = Set<UUID>()
         var candidates: [NoteSearchHit] = []
         var didPublishLexical = false
@@ -40,7 +56,8 @@ public struct LocalAskNoteRetrieval: AskNoteRetrieving {
             let hits = try await store.searchNotes(
                 query,
                 limit: Self.candidateLimit,
-                requireAll: false)
+                requireAll: false,
+                dateRange: dateRange)
             for hit in hits where seen.insert(hit.noteID).inserted {
                 candidates.append(hit)
             }
@@ -53,12 +70,32 @@ public struct LocalAskNoteRetrieval: AskNoteRetrieving {
             }
         }
         try Task.checkCancellation()
+        if candidates.isEmpty,
+           let dateRange,
+           AskQueryStopwords.topicTerms(from: question).isEmpty {
+            let recent = try await store.recentNotes(in: dateRange, limit: limit)
+            for hit in recent where seen.insert(hit.noteID).inserted {
+                candidates.append(hit)
+            }
+        }
+        try Task.checkCancellation()
         let citations = Self.select(candidates, limit: limit)
         await onEvidence(AskNoteEvidenceUpdate(
             phase: .fused,
             citations: citations))
         try Task.checkCancellation()
         return citations
+    }
+
+    private static func stripStopwords(from query: String, allowFallback: Bool) -> String {
+        let tokens = query.split(whereSeparator: \.isWhitespace)
+            .map { $0.trimmingCharacters(in: .punctuationCharacters) }
+            .filter { !$0.isEmpty }
+        let filtered = tokens.filter { !AskQueryStopwords.isStopword($0) }
+        if filtered.isEmpty && allowFallback {
+            return tokens.joined(separator: " ")
+        }
+        return filtered.joined(separator: " ")
     }
 
     static func select(

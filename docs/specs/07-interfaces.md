@@ -482,3 +482,12 @@ decode with unknown capture evidence, not a complete-recording claim. No raw
 error messages or new outbound transport are introduced. Older readers may
 ignore the additive field; physical CloudKit multi-device validation remains
 separate from codec/replay tests.
+
+### Date-filter disclosure for CLI and MCP `ask`
+
+CLI `portavoz-cli ask` and MCP `ask` leave output byte-identical when
+`appliedDateRange == nil`. When a date range is automatically applied, both
+populated and empty-citation responses include a single `Date filter:` line
+naming the inclusive Gregorian date interval. The MCP `ask` input schema is
+unchanged.
+

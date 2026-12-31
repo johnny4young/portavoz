@@ -26,7 +26,8 @@ public enum RAGFollowUpPrompt {
     public static func make(
         question rawQuestion: String,
         answer rawAnswer: String,
-        passages: [RAGPassage]
+        passages: [RAGPassage],
+        calendar: Calendar = .current
     ) throws -> RAGAnswerPrompt.Value {
         let question = rawQuestion.trimmingCharacters(in: .whitespacesAndNewlines)
         let answer = rawAnswer.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -34,8 +35,11 @@ public enum RAGFollowUpPrompt {
         guard !passages.isEmpty else { throw RAGAnswerPromptError.noPassages }
         var user = "Context passages:\n"
         for (index, passage) in passages.enumerated() {
+            let dateAttr = passage.meetingDate.map {
+                " date=\"\(RAGAnswerPrompt.dayString($0, calendar: calendar))\""
+            } ?? ""
             user += "<passage id=\"\(index + 1)\" meeting=\""
-                + RAGAnswerPrompt.escape(passage.meetingTitle) + "\">\n"
+                + RAGAnswerPrompt.escape(passage.meetingTitle) + "\"\(dateAttr)>\n"
                 + RAGAnswerPrompt.escape(passage.text) + "\n</passage>\n"
         }
         user += "\n<answer>\(RAGAnswerPrompt.escape(answer))</answer>\n"

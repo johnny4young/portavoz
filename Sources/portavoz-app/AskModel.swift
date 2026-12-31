@@ -13,12 +13,16 @@ final class AskModel {
     let memory: AskMemoryModel?
     let topicMemory: AskTopicMemoryModel?
 
-    private let client: any AskModelClient
+    let client: any AskModelClient
     private let webSourcePolicy: AskWebURLPolicy
     private var answerTask: Task<Void, Never>?
     private var sourceLoadTask: Task<Void, Never>?
     private var followUpTask: Task<Void, Never>?
-    private var evidenceTasks: [UUID: Task<Void, Never>] = [:]
+    // Internal access so `AskModel+DateFilter` can share evidence reload and state.
+    var evidenceTasks: [UUID: Task<Void, Never>] = [:]
+    var evidenceGenerations: [UUID: Int] = [:]
+    var rerunTasks: [UUID: Task<Void, Never>] = [:]
+    var rerunGenerations: [UUID: Int] = [:]
     private var generation = 0
     private var sourceLoadGeneration = 0
 
@@ -47,6 +51,7 @@ final class AskModel {
         sourceLoadTask?.cancel()
         followUpTask?.cancel()
         evidenceTasks.values.forEach { $0.cancel() }
+        rerunTasks.values.forEach { $0.cancel() }
     }
 
     func selectSurface(_ surface: Surface) {
@@ -165,6 +170,7 @@ final class AskModel {
                     question,
                     source: source,
                     limit: 6,
+                    dateScope: .auto,
                     onEvidence: { [weak self] update in
                         await self?.publish(
                             update,
@@ -225,6 +231,8 @@ final class AskModel {
         cancelFollowUps()
         evidenceTasks.values.forEach { $0.cancel() }
         evidenceTasks = [:]
+        rerunTasks.values.forEach { $0.cancel() }
+        rerunTasks = [:]
         sourceLoadGeneration += 1
         sourceLoadTask?.cancel()
         sourceLoadTask = nil
@@ -476,6 +484,7 @@ extension AskModel {
                 let result = try await client.answerAskNotes(
                     question,
                     limit: 6,
+                    dateScope: .auto,
                     onEvidence: { [weak self] update in
                         await self?.publish(
                             update,
@@ -490,7 +499,8 @@ extension AskModel {
                     generationOutcome: result.generationOutcome,
                     source: .notes,
                     askedAt: asked.date,
-                    answeredIn: asked.elapsed)
+                    answeredIn: asked.elapsed,
+                    appliedDateRange: result.appliedDateRange)
             } catch is CancellationError {
                 return
             } catch {
@@ -541,12 +551,22 @@ extension AskModel {
 
     /// Evidence rows are best effort and never hold the answer back: the
     /// citations show until the rows arrive, and stay if the read fails.
-    private func loadEvidence(for exchange: Exchange, answer: String?) {
+    func setExchange(_ exchange: Exchange, at index: Int) {
+        state.exchanges[index] = exchange
+    }
+
+    func loadEvidence(for exchange: Exchange, answer: String?) {
         guard !exchange.citations.isEmpty else { return }
+        evidenceTasks[exchange.id]?.cancel()
+        let nextGeneration = (evidenceGenerations[exchange.id] ?? 0) + 1
+        evidenceGenerations[exchange.id] = nextGeneration
         let client = client
         evidenceTasks[exchange.id] = Task { [weak self, client] in
             let evidence = try? await client.loadAskEvidence(exchange.citations, answer: answer)
-            guard !Task.isCancelled, let self else { return }
+            guard !Task.isCancelled,
+                  let self,
+                  self.evidenceGenerations[exchange.id] == nextGeneration
+            else { return }
             self.evidenceTasks[exchange.id] = nil
             guard let evidence,
                   let index = self.state.exchanges.firstIndex(where: { $0.id == exchange.id })
@@ -568,7 +588,8 @@ extension AskModel {
             generationOutcome: result.generationOutcome,
             source: source,
             askedAt: asked.date,
-            answeredIn: asked.elapsed)
+            answeredIn: asked.elapsed,
+            appliedDateRange: result.appliedDateRange)
     }
 
     private func beginRequest(
@@ -623,7 +644,7 @@ extension AskModel {
 }
 
 /// When a question was asked, on the wall clock for display and the monotonic clock for timing.
-private struct Asked {
+struct Asked {
     let date = Date()
     let instant = ContinuousClock.now
 

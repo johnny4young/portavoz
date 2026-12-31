@@ -22,6 +22,21 @@ final class CommandPaletteModel {
         let text: String
         let citations: [AskCitation]
         let generationOutcome: AskGenerationOutcome
+        let appliedDateRange: AskDateRange?
+
+        init(
+            question: String,
+            text: String,
+            citations: [AskCitation],
+            generationOutcome: AskGenerationOutcome,
+            appliedDateRange: AskDateRange? = nil
+        ) {
+            self.question = question
+            self.text = text
+            self.citations = citations
+            self.generationOutcome = generationOutcome
+            self.appliedDateRange = appliedDateRange
+        }
     }
 
     struct State {
@@ -216,7 +231,24 @@ final class CommandPaletteModel {
         state.isAnswering = true
         state.answer = nil
         answerTask = Task { [weak self] in
-            await self?.answer(question, generation: requestGeneration)
+            await self?.answer(question, generation: requestGeneration, dateScope: .auto)
+        }
+    }
+
+    /// Re-runs the current answer across all dates without charging a Pro slot.
+    func removeDateFilter() {
+        guard let current = state.answer,
+              current.appliedDateRange != nil,
+              !state.isAnswering
+        else { return }
+        generation += 1
+        let requestGeneration = generation
+        searchTask?.cancel()
+        answerTask?.cancel()
+        searchTask = nil
+        state.isAnswering = true
+        answerTask = Task { [weak self] in
+            await self?.answer(current.question, generation: requestGeneration, dateScope: .allTime)
         }
     }
 
@@ -238,7 +270,11 @@ final class CommandPaletteModel {
         searchTask = nil
     }
 
-    private func answer(_ question: String, generation requestGeneration: Int) async {
+    private func answer(
+        _ question: String,
+        generation requestGeneration: Int,
+        dateScope: AskDateScope
+    ) async {
         // `isAnswering` gates `submit`, so leaking it true would be a palette
         // that refuses every further Enter. Today no early return below can
         // leak it — every site that cancels this task also bumps `generation`,
@@ -257,17 +293,25 @@ final class CommandPaletteModel {
             let result = try await client.answerAskMeetings(
                 question,
                 source: .library,
-                limit: 6)
+                limit: 6,
+                dateScope: dateScope,
+                onEvidence: { _ in },
+                onAnswer: { _ in })
             guard !Task.isCancelled, generation == requestGeneration else { return }
             answer = PaletteAnswer(
                 question: question,
                 text: AskAnswerPresentation.text(for: result),
                 citations: result.citations,
-                generationOutcome: result.generationOutcome)
+                generationOutcome: result.generationOutcome,
+                appliedDateRange: result.appliedDateRange)
         } catch is CancellationError {
             return
         } catch {
             guard !Task.isCancelled, generation == requestGeneration else { return }
+            guard dateScope == .auto else {
+                answerTask = nil
+                return
+            }
             answer = PaletteAnswer(
                 question: question,
                 text: L10n.format("Search failed: %@", error.localizedDescription),

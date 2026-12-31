@@ -1405,8 +1405,8 @@ final class ArchitectureAskRetrievalTests: ArchitectureDependencyTestCase {
     }
 
     func testAskProgressiveReliabilityRemainsBoundedAndApplicationOwned() throws {
-        let workflow = try Self.contents(
-            of: "Sources/ApplicationKit/AskMeetings.swift")
+        let workflow = try Self.contents(of: "Sources/ApplicationKit/AskMeetings.swift")
+            + (try Self.contents(of: "Sources/ApplicationKit/AskMeetings+Progressive.swift"))
         let progressive = try Self.contents(
             of: "Sources/ApplicationKit/AskProgressiveAnswer.swift")
         let retrieval = try Self.contents(
@@ -1535,8 +1535,8 @@ final class ArchitectureAskRetrievalTests: ArchitectureDependencyTestCase {
     }
 
     func testManualAskSourcePolicyRemainsExplicitScopedAndFailClosed() throws {
-        let workflow = try Self.contents(
-            of: "Sources/ApplicationKit/AskMeetings.swift")
+        let workflow = try Self.contents(of: "Sources/ApplicationKit/AskMeetings.swift")
+            + (try Self.contents(of: "Sources/ApplicationKit/AskMeetings+Progressive.swift"))
         let contracts = try Self.contents(
             of: "Sources/ApplicationKit/AskRetrievalContracts.swift")
         let retrieval = try Self.contents(

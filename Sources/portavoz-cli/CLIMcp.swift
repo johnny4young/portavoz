@@ -216,16 +216,19 @@ enum MeetingToolbox {
                     args.question,
                     source: .library,
                     limit: 6)
+                let datePrefix = result.appliedDateRange.map {
+                    AskCommand.dateRangeLine($0) + "\n"
+                } ?? ""
                 guard !result.citations.isEmpty else {
-                    return "Nothing related found in the meeting library."
+                    return "\(datePrefix)Nothing related found in the meeting library."
                 }
                 let sources = result.citations.enumerated().map { index, citation in
                     "[\(index + 1)] \(citation.meetingTitle) · \(timestamp(citation.timestamp)) · \(citation.text)"
                 }.joined(separator: "\n")
                 if let answer = result.generatedText {
-                    return "\(answer)\n\nSources:\n\(sources)"
+                    return "\(datePrefix)\(answer)\n\nSources:\n\(sources)"
                 }
-                return "Most relevant passages (no on-device model available):\n\(sources)"
+                return "\(datePrefix)Most relevant passages (no on-device model available):\n\(sources)"
             },
 
             MCPTool(

@@ -93,12 +93,25 @@ struct AskQualityMeasuredIndex: SemanticIndexSearching {
     func search(
         _ queries: [[Float]], profile: SemanticEmbeddingProfile, limit: Int
     ) async throws -> [[SearchHit]] {
+        try await search(queries, profile: profile, limit: limit, dateRange: nil)
+    }
+
+    func search(
+        _ query: [Float], profile: SemanticEmbeddingProfile, limit: Int, dateRange: AskDateRange?
+    ) async throws -> [SearchHit] {
+        try await search([query], profile: profile, limit: limit, dateRange: dateRange).first ?? []
+    }
+
+    func search(
+        _ queries: [[Float]], profile: SemanticEmbeddingProfile, limit: Int, dateRange: AskDateRange?
+    ) async throws -> [[SearchHit]] {
         guard profile == self.profile else {
             await recorder.rejectProfile()
             throw AskQualityAttributionError.profileChanged
         }
         do {
-            let hits = try await underlying.search(queries, profile: profile, limit: limit)
+            let hits = try await underlying.search(
+                queries, profile: profile, limit: limit, dateRange: dateRange)
             await recorder.recordSemantic(
                 outcome: .succeeded, profile: profile, limit: limit,
                 vectors: queries, hits: hits)

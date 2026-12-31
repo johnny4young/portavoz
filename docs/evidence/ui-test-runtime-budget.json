@@ -1,10 +1,10 @@
 {
   "catalog": {
-    "expectedCaseCount": 194
+    "expectedCaseCount": 195
   },
   "fullSuite": {
     "maximumP95Seconds": 30.0,
-    "maximumTestDurationSecondsPerLocale": 2050.0
+    "maximumTestDurationSecondsPerLocale": 2075.0
   },
   "historicalBaseline": {
     "caseCount": 109,
@@ -198,6 +198,7 @@
     "MeetingDetailUITests/testTranscriptReadsAsChaptersAndTurns()": 20.0,
     "AskUITests/testAnswerNamesWhoSaidItOpensItsCommitmentAndAsksAFollowUp()": 30.0,
     "AskUITests/testNarrowDarkAnswerStacksTheMomentUnderTheQuote()": 20.0,
+    "AskUITests/testDateFilterChipAppearsRemovesAndShowsEmptyRangeAction()": 25.0,
     "MeetingChromeUITests/testMeetingToolbarFitsTheNarrowDarkWindow()": 20.0,
     "MeetingChromeUITests/testMeetingToolbarWalksHistoryUnderABreadcrumb()": 30.0,
     "MeetingDetailUITests/testWideMeetingPagePutsTheMarginBesideTheReadingColumn()": 20.0,

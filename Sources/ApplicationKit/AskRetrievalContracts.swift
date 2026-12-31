@@ -9,6 +9,7 @@ public struct AskSearchResult: Equatable, Sendable {
     public let sourceSegmentIDs: [UUID]
     public let snippet: String
     public let timestamp: TimeInterval
+    public let meetingStartedAt: Date?
 
     public init(
         meetingID: MeetingID,
@@ -16,7 +17,8 @@ public struct AskSearchResult: Equatable, Sendable {
         segmentID: UUID,
         sourceSegmentIDs: [UUID]? = nil,
         snippet: String,
-        timestamp: TimeInterval
+        timestamp: TimeInterval,
+        meetingStartedAt: Date? = nil
     ) {
         self.meetingID = meetingID
         self.meetingTitle = meetingTitle
@@ -24,6 +26,7 @@ public struct AskSearchResult: Equatable, Sendable {
         self.sourceSegmentIDs = sourceSegmentIDs ?? [segmentID]
         self.snippet = snippet
         self.timestamp = timestamp
+        self.meetingStartedAt = meetingStartedAt
     }
 }
 
@@ -39,6 +42,7 @@ public struct AskCitation: Equatable, Sendable {
     public let meetingTitle: String
     public let timestamp: TimeInterval
     public let transcriptRevision: Int
+    public let meetingStartedAt: Date?
     public let text: String
 
     public init(
@@ -48,6 +52,7 @@ public struct AskCitation: Equatable, Sendable {
         meetingTitle: String,
         timestamp: TimeInterval,
         transcriptRevision: Int = 0,
+        meetingStartedAt: Date? = nil,
         text: String
     ) {
         self.segmentID = segmentID
@@ -56,6 +61,7 @@ public struct AskCitation: Equatable, Sendable {
         self.meetingTitle = meetingTitle
         self.timestamp = timestamp
         self.transcriptRevision = transcriptRevision
+        self.meetingStartedAt = meetingStartedAt
         self.text = text
     }
 }
@@ -67,18 +73,21 @@ public struct AskMeetingAnswer: Equatable, Sendable {
     public let generatedText: String?
     public let citations: [AskCitation]
     public let generationOutcome: AskGenerationOutcome
+    public let appliedDateRange: AskDateRange?
 
     public init(
         question: String,
         generatedText: String?,
         citations: [AskCitation],
-        generationOutcome: AskGenerationOutcome? = nil
+        generationOutcome: AskGenerationOutcome? = nil,
+        appliedDateRange: AskDateRange? = nil
     ) {
         self.question = question
         self.generatedText = generatedText
         self.citations = citations
         self.generationOutcome = generationOutcome
             ?? (generatedText == nil ? .unavailable : .generated)
+        self.appliedDateRange = appliedDateRange
     }
 }
 
@@ -112,6 +121,27 @@ public enum AskSourcePolicyError: Error, Equatable, LocalizedError {
             "Graph facts require explicit Library scope."
         case .sourceEvidenceMismatch:
             "Ask returned evidence outside the selected source."
+        }
+    }
+}
+
+public struct AskQueryFilter: Equatable, Sendable {
+    public let dateRange: AskDateRange?
+    public let intent: AskQueryIntent
+
+    public init(dateRange: AskDateRange? = nil, intent: AskQueryIntent = .general) {
+        self.dateRange = dateRange
+        self.intent = intent
+    }
+}
+
+public enum AskDateFilterPolicyError: Error, Equatable, LocalizedError {
+    case dateRangeUnavailable
+
+    public var errorDescription: String? {
+        switch self {
+        case .dateRangeUnavailable:
+            "This Ask adapter cannot filter by date range without widening scope."
         }
     }
 }
@@ -153,9 +183,57 @@ public protocol AskMeetingRetrieving: Sendable {
         trace: AskPipelineTrace,
         onEvidence: @escaping AskEvidenceReceiver
     ) async throws -> [AskCitation]
+
+    func search(
+        query: String,
+        source: AskSourceScope,
+        limit: Int,
+        dateRange: AskDateRange?,
+        trace: AskPipelineTrace
+    ) async throws -> [AskSearchResult]
+
+    func retrieve(
+        question: String,
+        source: AskSourceScope,
+        limit: Int,
+        filter: AskQueryFilter,
+        trace: AskPipelineTrace,
+        onEvidence: @escaping AskEvidenceReceiver
+    ) async throws -> [AskCitation]
 }
 
 public extension AskMeetingRetrieving {
+    func search(
+        query: String,
+        source: AskSourceScope,
+        limit: Int,
+        dateRange: AskDateRange?,
+        trace: AskPipelineTrace
+    ) async throws -> [AskSearchResult] {
+        guard dateRange == nil else {
+            throw AskDateFilterPolicyError.dateRangeUnavailable
+        }
+        return try await search(query: query, source: source, limit: limit, trace: trace)
+    }
+
+    func retrieve(
+        question: String,
+        source: AskSourceScope,
+        limit: Int,
+        filter: AskQueryFilter,
+        trace: AskPipelineTrace,
+        onEvidence: @escaping AskEvidenceReceiver
+    ) async throws -> [AskCitation] {
+        guard filter.dateRange == nil else {
+            throw AskDateFilterPolicyError.dateRangeUnavailable
+        }
+        return try await retrieve(
+            question: question,
+            source: source,
+            limit: limit,
+            trace: trace,
+            onEvidence: onEvidence)
+    }
     func search(
         query: String,
         source: AskSourceScope,

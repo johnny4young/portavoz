@@ -207,6 +207,8 @@ public struct SearchHit: Sendable {
     /// It is not a product relevance threshold and must not be compared across
     /// embedding profiles.
     public let semanticSimilarity: Float?
+    /// Owning meeting start instant when selected by storage queries.
+    public let meetingStartedAt: Date?
 
     init(
         meetingID: MeetingID,
@@ -216,7 +218,8 @@ public struct SearchHit: Sendable {
         snippet: String,
         startTime: TimeInterval,
         transcriptRevision: Int,
-        semanticSimilarity: Float? = nil
+        semanticSimilarity: Float? = nil,
+        meetingStartedAt: Date? = nil
     ) {
         self.meetingID = meetingID
         self.meetingTitle = meetingTitle
@@ -227,6 +230,7 @@ public struct SearchHit: Sendable {
         self.startTime = startTime
         self.transcriptRevision = transcriptRevision
         self.semanticSimilarity = semanticSimilarity
+        self.meetingStartedAt = meetingStartedAt
     }
 
     init(
@@ -238,7 +242,8 @@ public struct SearchHit: Sendable {
         snippet: String,
         startTime: TimeInterval,
         transcriptRevision: Int,
-        semanticSimilarity: Float? = nil
+        semanticSimilarity: Float? = nil,
+        meetingStartedAt: Date? = nil
     ) {
         self.meetingID = meetingID
         self.meetingTitle = meetingTitle
@@ -249,6 +254,7 @@ public struct SearchHit: Sendable {
         self.startTime = startTime
         self.transcriptRevision = transcriptRevision
         self.semanticSimilarity = semanticSimilarity
+        self.meetingStartedAt = meetingStartedAt
     }
 }
 

@@ -72,6 +72,7 @@ struct AskAnswerCard: View {
     let identifier: String
     let onCopy: () -> Void
     let onOpenCommitments: ([CommitmentID]) -> Void
+    var onSearchAllDates: (() -> Void)?
     /// Why the engine did not write the answer, with its identifier.
     let status: (text: String, identifier: String)?
 
@@ -122,6 +123,11 @@ struct AskAnswerCard: View {
     }
 
     @ViewBuilder private var actions: some View {
+        if let onSearchAllDates {
+            Button(L10n.text("Search all dates"), action: onSearchAllDates)
+                .buttonStyle(AskRaisedChipStyle())
+                .accessibilityIdentifier("ask-date-filter-search-all-\(identifier)")
+        }
         if !openCommitments.isEmpty {
             Button(AskEvidencePresentation.openCommitments(openCommitments.count)) {
                 onOpenCommitments(openCommitments)

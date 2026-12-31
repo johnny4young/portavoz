@@ -302,6 +302,13 @@ private struct CommandPaletteView: View {
     private func answerView(_ answer: CommandPaletteModel.PaletteAnswer) -> some View {
         let document = MarkdownDocument.parse(answer.text)
         return VStack(alignment: .leading, spacing: 8) {
+            if let range = answer.appliedDateRange {
+                AskDateFilterChip(
+                    range: range,
+                    chipIdentifier: "palette-date-filter-chip",
+                    removeIdentifier: "palette-date-filter-remove",
+                    onRemove: { model.removeDateFilter() })
+            }
             if document.hasStructuredBlocks {
                 ScrollView {
                     MarkdownText(document: document, citationCount: answer.citations.count)

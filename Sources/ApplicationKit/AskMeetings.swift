@@ -53,13 +53,15 @@ public enum AskMeetingsResponse: Equatable, Sendable {
 /// The single application boundary for every Ask consumer: instant local FTS,
 /// hybrid evidence retrieval, and optional on-device answer generation.
 public struct AskMeetings: ApplicationUseCase {
-    private let retrieval: any AskMeetingRetrieving
+    let retrieval: any AskMeetingRetrieving
     private let answering: any AskMeetingAnswering
     private let bundleAnswering: (any AskEvidenceBundleAnswering)?
     private let graphFacts: (any AskGraphFactRetrieving)?
     private let graphFilterResolver: (any AskGraphFactFilterResolving)?
     private let telemetry: AskPipelineTelemetry
-    private let answerTimeout: Duration
+    let answerTimeout: Duration
+    private let now: @Sendable () -> Date
+    private let calendar: Calendar
     var answerClock: AskAnswerClock = .continuous
 
     public init(
@@ -69,7 +71,9 @@ public struct AskMeetings: ApplicationUseCase {
         graphFacts: (any AskGraphFactRetrieving)? = nil,
         graphFilterResolver: (any AskGraphFactFilterResolving)? = nil,
         telemetry: AskPipelineTelemetry = .disabled,
-        answerTimeout: Duration = .seconds(8)
+        answerTimeout: Duration = .seconds(8),
+        now: @escaping @Sendable () -> Date = Date.init,
+        calendar: Calendar = .current
     ) {
         self.retrieval = retrieval
         self.answering = answering
@@ -80,6 +84,8 @@ public struct AskMeetings: ApplicationUseCase {
         self.answerTimeout = answerTimeout > .zero
             ? answerTimeout
             : .seconds(8)
+        self.now = now
+        self.calendar = calendar
     }
 
     public static func local(
@@ -282,17 +288,40 @@ public struct AskMeetings: ApplicationUseCase {
         onEvidence: @escaping AskEvidenceReceiver,
         onAnswer: @escaping AskAnswerReceiver
     ) async throws -> AskMeetingAnswer {
+        try await answer(
+            question,
+            source: source,
+            limit: limit,
+            dateScope: .auto,
+            onEvidence: onEvidence,
+            onAnswer: onAnswer)
+    }
+
+    public func answer(
+        _ question: String,
+        source: AskSourceScope,
+        limit: Int = 6,
+        dateScope: AskDateScope,
+        onEvidence: @escaping AskEvidenceReceiver = { _ in },
+        onAnswer: @escaping AskAnswerReceiver = { _ in }
+    ) async throws -> AskMeetingAnswer {
         try Self.validateLocalSource(source)
         guard let question = try Self.validatedRequest(question, limit: limit) else {
             return AskMeetingAnswer(
                 question: question.trimmingCharacters(in: .whitespacesAndNewlines),
                 generatedText: nil,
                 citations: [],
-                generationOutcome: .notRequested)
+                generationOutcome: .notRequested,
+                appliedDateRange: nil)
         }
+        let resolution = AskQueryTimeParser.resolve(
+            question,
+            scope: dateScope,
+            now: now(),
+            calendar: calendar)
         return try await telemetry.measure(.answer) { trace in
             try await answerProgressively(
-                question: question,
+                resolution: resolution,
                 source: source,
                 limit: limit,
                 trace: trace,
@@ -300,6 +329,8 @@ public struct AskMeetings: ApplicationUseCase {
                 onAnswer: onAnswer)
         }
     }
+
+    // Internal access so `AskMeetings+Progressive` can share validation and generation.
 
     private func graphFactOutcome(
         for query: AskGraphFactQuery?,
@@ -364,7 +395,7 @@ public struct AskMeetings: ApplicationUseCase {
         return bundle
     }
 
-    private func generateTranscriptAnswer(
+    func generateTranscriptAnswer(
         question: String,
         citations: [AskCitation],
         deadline: AskAnswerDeadline,
@@ -430,26 +461,6 @@ public struct AskMeetings: ApplicationUseCase {
     ) throws {
         guard source == .library else {
             throw AskSourcePolicyError.graphFactsRequireLibrary
-        }
-    }
-
-    private static func validate(
-        _ results: [AskSearchResult],
-        for source: AskSourceScope
-    ) throws {
-        guard case .meeting(let meetingID) = source else { return }
-        guard results.allSatisfy({ $0.meetingID == meetingID }) else {
-            throw AskSourcePolicyError.sourceEvidenceMismatch
-        }
-    }
-
-    private static func validate(
-        _ citations: [AskCitation],
-        for source: AskSourceScope
-    ) throws {
-        guard case .meeting(let meetingID) = source else { return }
-        guard citations.allSatisfy({ $0.meetingID == meetingID }) else {
-            throw AskSourcePolicyError.sourceEvidenceMismatch
         }
     }
 }
@@ -576,153 +587,7 @@ public struct OnDeviceAskMeetingIntelligence:
             meetingTitle: citation.meetingTitle,
             timestamp: citation.timestamp,
             transcriptRevision: citation.transcriptRevision,
+            meetingDate: citation.meetingStartedAt,
             text: citation.text)
-    }
-}
-
-private struct AskProgressiveEvidenceContext {
-    let trace: AskPipelineTrace
-    let updates: AskProgressiveUpdateGate
-    let milestone: AskFirstEvidenceMilestone
-    let receiver: AskEvidenceReceiver
-}
-
-private struct AskAnswerPublication {
-    let deadline: AskAnswerDeadline
-    let milestone: AskFirstAnswerMilestone
-    let receiver: AskAnswerReceiver
-}
-
-private extension AskMeetings {
-    func answerProgressively(
-        question: String,
-        source: AskSourceScope,
-        limit: Int,
-        trace: AskPipelineTrace,
-        onEvidence: @escaping AskEvidenceReceiver,
-        onAnswer: @escaping AskAnswerReceiver
-    ) async throws -> AskMeetingAnswer {
-        let updates = AskProgressiveUpdateGate(limit: limit, source: source)
-        let evidenceMilestone = AskFirstEvidenceMilestone()
-        let answerMilestone = AskFirstAnswerMilestone(trace: trace)
-        let evidenceContext = AskProgressiveEvidenceContext(
-            trace: trace,
-            updates: updates,
-            milestone: evidenceMilestone,
-            receiver: onEvidence)
-        do {
-            let citations = try await retrieveProgressiveCitations(
-                question: question,
-                source: source,
-                limit: limit,
-                context: evidenceContext)
-            guard !citations.isEmpty else {
-                await updates.close()
-                return AskMeetingAnswer(
-                    question: question,
-                    generatedText: nil,
-                    citations: [],
-                    generationOutcome: .notRequested)
-            }
-            let deadline = AskAnswerDeadline(after: answerTimeout, clock: answerClock)
-            let generation = try await generateTranscriptAnswer(
-                question: question,
-                citations: citations,
-                deadline: deadline,
-                onAnswer: { update in
-                    guard !Task.isCancelled,
-                          let update = await updates.admitAnswer(update, deadline: deadline),
-                          !Task.isCancelled
-                    else { return }
-                    await answerMilestone.reachIfNeeded()
-                    guard !Task.isCancelled, !deadline.isExpired else { return }
-                    await onAnswer(update)
-                },
-                onTimeout: { await updates.stopAnswering() })
-            return try await finalizeProgressiveAnswer(
-                question: question,
-                citations: citations,
-                generation: generation,
-                updates: updates,
-                publication: AskAnswerPublication(
-                    deadline: deadline, milestone: answerMilestone, receiver: onAnswer))
-        } catch {
-            await updates.close()
-            throw error
-        }
-    }
-
-    func retrieveProgressiveCitations(
-        question: String,
-        source: AskSourceScope,
-        limit: Int,
-        context: AskProgressiveEvidenceContext
-    ) async throws -> [AskCitation] {
-        let retrieved = try await retrieval.retrieve(
-            question: question,
-            source: source,
-            limit: limit,
-            trace: context.trace,
-            onEvidence: { update in
-                guard !Task.isCancelled,
-                      let update = await context.updates.admitEvidence(update),
-                      !Task.isCancelled
-                else { return }
-                await context.milestone.reachIfNeeded(
-                    for: update.citations,
-                    trace: context.trace)
-                await context.receiver(update)
-            })
-        try Task.checkCancellation()
-        try Self.validate(retrieved, for: source)
-        let finalEvidence = try await context.updates.finalizeEvidence(retrieved)
-        if let update = finalEvidence.update {
-            try Task.checkCancellation()
-            await context.milestone.reachIfNeeded(
-                for: update.citations,
-                trace: context.trace)
-            await context.receiver(update)
-        }
-        await context.milestone.reachIfNeeded(
-            for: finalEvidence.citations,
-            trace: context.trace)
-        return finalEvidence.citations
-    }
-
-    func finalizeProgressiveAnswer(
-        question: String,
-        citations: [AskCitation],
-        generation: AskGenerationResult,
-        updates: AskProgressiveUpdateGate,
-        publication: AskAnswerPublication
-    ) async throws -> AskMeetingAnswer {
-        try Task.checkCancellation()
-        let finalAnswer: (text: String?, update: AskAnswerUpdate?)
-        do {
-            finalAnswer = try await updates.finalizeAnswer(
-                generation.text, deadline: publication.deadline)
-            if let update = finalAnswer.update {
-                await publication.milestone.reachIfNeeded()
-                try publication.deadline.check()
-                await publication.receiver(update)
-            }
-            try publication.deadline.check()
-        } catch is AskTimeoutError {
-            await updates.close()
-            try Task.checkCancellation()
-            return AskMeetingAnswer(
-                question: question, generatedText: nil, citations: citations,
-                generationOutcome: .timedOut)
-        }
-        try Task.checkCancellation()
-        await updates.close()
-        let outcome = generation.outcome == .generated && finalAnswer.text == nil
-            ? AskGenerationOutcome.failed
-            : generation.outcome
-        return AskMeetingAnswer(
-            question: question,
-            generatedText: finalAnswer.text,
-            citations: citations,
-            generationOutcome: outcome)
     }
 }

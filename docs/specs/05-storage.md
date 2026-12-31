@@ -2865,3 +2865,20 @@ revision-fenced SQLite transaction:
 
 Audio retention counts a merged meeting from the creation of its merged capture
 asset. Compressing that audio later does not restart the count.
+
+## Date-bounded retrieval and evidence
+
+- `SearchHit` exposes `meetingStartedAt: Date?` across lexical, semantic, and
+  date-range evidence queries.
+- `MeetingStore.search`, `searchSemantic`, and `searchNotes` accept an optional
+  half-open `AskDateRange?` (`meeting.startedAt >= ? AND meeting.startedAt < ?`)
+  applied across all three correction-aware lanes (accepted, `segmentCorrectedText`,
+  `transcriptStructuralSearch`). Dated semantic scans bypass
+  `SemanticVectorPackCache` so cached unfiltered vectors never leak or mutate.
+- `MeetingStore.dateScopedEvidence(intent:dateRange:meetingID:limit:)` blends
+  confirmed commitments/decisions with latest-summary unlinked action items and
+  summary decisions (excluding dismissed commitments, dismissed reviews, and
+  linked superseded/reversed decisions), hydrated across all three lanes.
+- `MeetingStore.dateRangeFallbackHits(in:meetingID:limit:)` and
+  `recentNotes(in:limit:)` return bounded in-range records for date-only queries.
+

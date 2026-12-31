@@ -359,6 +359,16 @@
         }
       }
     },
+    "%d backups · %@": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%d copias de seguridad · %@"
+          }
+        }
+      }
+    },
     "%d changes": {
       "localizations": {
         "es": {
@@ -973,6 +983,16 @@
         }
       }
     },
+    "1 backup · %@": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 copia de seguridad · %@"
+          }
+        }
+      }
+    },
     "1 change": {
       "localizations": {
         "es": {
@@ -1376,6 +1396,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Hay un resumen de reunión listo para usar."
+          }
+        }
+      }
+    },
+    "A recovery copy is created by reading the failed library without modifying it, verified before publication, and never overwrites an existing copy.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se crea una copia de recuperación leyendo la biblioteca dañada sin modificarla, verificándola antes de guardarla y sin sobrescribir copias existentes."
           }
         }
       }
@@ -3525,22 +3555,22 @@
         }
       }
     },
-    "Cancelled — meetings compressed: %d of %d (%@ freed).": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Cancelado — reuniones comprimidas: %d de %d (%@ liberados)."
-          }
-        }
-      }
-    },
     "Cancelled — import the file again to continue": {
       "localizations": {
         "es": {
           "stringUnit": {
             "state": "translated",
             "value": "Cancelado: vuelve a importar el archivo para continuar"
+          }
+        }
+      }
+    },
+    "Cancelled — meetings compressed: %d of %d (%@ freed).": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cancelado — reuniones comprimidas: %d de %d (%@ liberados)."
           }
         }
       }
@@ -6310,6 +6340,16 @@
         }
       }
     },
+    "Created before database updates. Removed automatically after 14 days or when you permanently delete a meeting.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se crean antes de actualizar la base de datos. Se eliminan automáticamente a los 14 días o al eliminar una reunión de forma permanente."
+          }
+        }
+      }
+    },
     "Created in Reminders": {
       "localizations": {
         "es": {
@@ -6507,6 +6547,26 @@
         }
       }
     },
+    "Database backups": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copias de seguridad de la base de datos"
+          }
+        }
+      }
+    },
+    "Database backups folder could not be read.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se pudo leer la carpeta de copias de seguridad de la base de datos."
+          }
+        }
+      }
+    },
     "Database file found": {
       "localizations": {
         "es": {
@@ -6650,6 +6710,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Eliminar acción automática"
+          }
+        }
+      }
+    },
+    "Delete backups": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eliminar copias de seguridad"
+          }
+        }
+      }
+    },
+    "Delete database backups?": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "¿Eliminar las copias de seguridad de la base de datos?"
           }
         }
       }
@@ -7044,22 +7124,22 @@
         }
       }
     },
-    "Dismiss 1 suggestion?": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "¿Descartar 1 sugerencia?"
-          }
-        }
-      }
-    },
     "Dismiss %d suggestions?": {
       "localizations": {
         "es": {
           "stringUnit": {
             "state": "translated",
             "value": "¿Descartar %d sugerencias?"
+          }
+        }
+      }
+    },
+    "Dismiss 1 suggestion?": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "¿Descartar 1 sugerencia?"
           }
         }
       }
@@ -9973,6 +10053,16 @@
         }
       }
     },
+    "Last month": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mes pasado"
+          }
+        }
+      }
+    },
     "Last run %@": {
       "localizations": {
         "es": {
@@ -10009,6 +10099,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Última verificación"
+          }
+        }
+      }
+    },
+    "Last week": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Semana pasada"
+          }
+        }
+      }
+    },
+    "Last year": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Año pasado"
           }
         }
       }
@@ -12445,6 +12555,16 @@
         }
       }
     },
+    "No database backups on disk.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No hay copias de seguridad de la base de datos en el disco."
+          }
+        }
+      }
+    },
     "No date": {
       "localizations": {
         "es": {
@@ -12688,6 +12808,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "No hay ninguna grabación activa. Usa Iniciar grabación para comenzar una."
+          }
+        }
+      }
+    },
+    "No related notes found in %@.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se encontraron notas relacionadas en %@."
           }
         }
       }
@@ -13079,6 +13209,16 @@
         }
       }
     },
+    "Nothing related found in %@.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se encontró nada relacionado en %@."
+          }
+        }
+      }
+    },
     "Nothing related in your meetings yet.": {
       "localizations": {
         "es": {
@@ -13322,6 +13462,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Ollama está seleccionado, pero no hay ningún modelo de chat configurado. Abre Ajustes de Inteligencia, detecta tus modelos locales y elige uno."
+          }
+        }
+      }
+    },
+    "Ollama only has cloud models, which Portavoz does not use. Download a local one with “ollama pull llama3.2”.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ollama solo tiene modelos en la nube, que Portavoz no usa. Descarga uno local con “ollama pull llama3.2”."
           }
         }
       }
@@ -13766,6 +13916,16 @@
         }
       }
     },
+    "Open to-dos": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pendientes abiertos"
+          }
+        }
+      }
+    },
     "Opened commitment: %@": {
       "localizations": {
         "es": {
@@ -14043,6 +14203,36 @@
         }
       }
     },
+    "Past %d days": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Últimos %d días"
+          }
+        }
+      }
+    },
+    "Past %d months": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Últimos %d meses"
+          }
+        }
+      }
+    },
+    "Past %d weeks": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Últimas %d semanas"
+          }
+        }
+      }
+    },
     "Past 24 hours": {
       "localizations": {
         "es": {
@@ -14069,6 +14259,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Últimos 7 días"
+          }
+        }
+      }
+    },
+    "Past month": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Último mes"
           }
         }
       }
@@ -14803,6 +15003,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Portavoz no envía nada. La transcripción nunca se incluye."
+          }
+        }
+      }
+    },
+    "Portavoz stopped before starting background work. Your original library has not been changed or deleted.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Portavoz se detuvo antes de iniciar trabajo en segundo plano. Tu biblioteca original no se modificó ni se eliminó."
           }
         }
       }
@@ -16709,6 +16919,26 @@
         }
       }
     },
+    "Remove date filter and search all dates": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quitar filtro de fecha y buscar en todas las fechas"
+          }
+        }
+      }
+    },
+    "Remove date filter: %@": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quitar filtro de fecha: %@"
+          }
+        }
+      }
+    },
     "Remove from search history": {
       "localizations": {
         "es": {
@@ -17763,6 +17993,16 @@
         }
       }
     },
+    "Search all dates": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Buscar en todas las fechas"
+          }
+        }
+      }
+    },
     "Search all meetings…": {
       "localizations": {
         "es": {
@@ -18453,6 +18693,16 @@
         }
       }
     },
+    "Since": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Desde"
+          }
+        }
+      }
+    },
     "Since meeting": {
       "localizations": {
         "es": {
@@ -18523,6 +18773,26 @@
         }
       }
     },
+    "Some backups may have meetings that aren’t in this library. They stay until you delete them.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Algunas copias de seguridad pueden tener reuniones que no están en esta biblioteca. Se conservan hasta que las elimines."
+          }
+        }
+      }
+    },
+    "Some backups may have meetings that aren’t in this library. You can’t undo this.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Algunas copias de seguridad pueden tener reuniones que no están en esta biblioteca. Esta acción no se puede deshacer."
+          }
+        }
+      }
+    },
     "Some blockers with outdated sources were left out.": {
       "localizations": {
         "es": {
@@ -18589,6 +18859,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Se omitieron algunos compromisos sin fuentes."
+          }
+        }
+      }
+    },
+    "Some database backups could not be removed.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se pudieron eliminar algunas copias de seguridad de la base de datos."
           }
         }
       }
@@ -19895,36 +20175,6 @@
         }
       }
     },
-    "The capture report of the second meeting is not kept.": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "El informe de captura de la segunda reunión no se conserva."
-          }
-        }
-      }
-    },
-    "The audio of one of these meetings may be on another Mac. Merge them there.": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "El audio de una de estas reuniones puede estar en otro Mac. Únelas allí."
-          }
-        }
-      }
-    },
-    "The audio of one of these meetings was removed. Improving the merged meeting would erase that text.": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "El audio de una de estas reuniones se eliminó. Al mejorar la reunión unida se borraría su transcripción."
-          }
-        }
-      }
-    },
     "The Gist preview could not be verified. Review a fresh proposal.": {
       "localizations": {
         "es": {
@@ -20045,6 +20295,26 @@
         }
       }
     },
+    "The audio of one of these meetings may be on another Mac. Merge them there.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El audio de una de estas reuniones puede estar en otro Mac. Únelas allí."
+          }
+        }
+      }
+    },
+    "The audio of one of these meetings was removed. Improving the merged meeting would erase that text.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El audio de una de estas reuniones se eliminó. Al mejorar la reunión unida se borraría su transcripción."
+          }
+        }
+      }
+    },
     "The audio was preserved, but Portavoz could not finish saving its transcript. Open the meeting in the Library to recover it.": {
       "localizations": {
         "es": {
@@ -20161,6 +20431,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "El modelo integrado no está disponible en este momento. Inténtalo de nuevo."
+          }
+        }
+      }
+    },
+    "The capture report of the second meeting is not kept.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El informe de captura de la segunda reunión no se conserva."
           }
         }
       }
@@ -20455,6 +20735,36 @@
         }
       }
     },
+    "The meeting was deleted, but it may still be in a database backup. That backup was kept because it may have meetings that aren’t in this library.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La reunión se eliminó, pero puede seguir en una copia de seguridad de la base de datos. Esa copia se conservó porque puede tener reuniones que no están en esta biblioteca."
+          }
+        }
+      }
+    },
+    "The meeting was deleted, but older database backups could not be removed. You can remove them in Settings → Data & privacy.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La reunión se eliminó, pero no se pudieron quitar las copias de seguridad anteriores de la base de datos. Puedes eliminarlas en Ajustes → Datos y privacidad."
+          }
+        }
+      }
+    },
+    "The meeting was deleted, but your library is damaged. Database backups were kept because one may be the only good version.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La reunión se eliminó, pero tu biblioteca está dañada. Las copias de seguridad de la base de datos se conservaron porque una puede ser la única versión buena."
+          }
+        }
+      }
+    },
     "The memory request was not specific enough to answer safely.": {
       "localizations": {
         "es": {
@@ -20671,6 +20981,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "No se pudo verificar la copia conservada. Importa de nuevo el original."
+          }
+        }
+      }
+    },
+    "The selected Ollama model runs on Ollama’s servers, not on your Mac, so Portavoz sent nothing. Open Intelligence Settings and choose a local model.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El modelo de Ollama elegido se ejecuta en los servidores de Ollama, no en tu Mac, así que Portavoz no envió nada. Abre Ajustes de Inteligencia y elige un modelo local."
           }
         }
       }
@@ -21416,6 +21736,16 @@
         }
       }
     },
+    "This month": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Este mes"
+          }
+        }
+      }
+    },
     "This name was already kept or undone.": {
       "localizations": {
         "es": {
@@ -21472,6 +21802,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Este borrador de recordatorio cambió o ya se ejecutó. Abre una vista previa nueva."
+          }
+        }
+      }
+    },
+    "This removes automatic pre-update copies of your database from this Mac. Your current meetings stay intact.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Esto elimina las copias automáticas anteriores a actualizaciones de tu base de datos en este Mac. Tus reuniones actuales no cambian."
           }
         }
       }
@@ -21562,6 +21902,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Esta semana"
+          }
+        }
+      }
+    },
+    "This year": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Este año"
           }
         }
       }
@@ -23076,6 +23426,16 @@
         }
       }
     },
+    "Within two hours of each upcoming calendar event, Portavoz prepares one cited brief from your local library. Nothing is sent, shared, or written to a file.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hasta dos horas antes de cada próximo evento del calendario, Portavoz prepara un brief con citas desde tu biblioteca local. Nada se envía, se comparte ni se escribe en un archivo."
+          }
+        }
+      }
+    },
     "Words": {
       "localizations": {
         "es": {
@@ -23146,6 +23506,16 @@
         }
       }
     },
+    "Yesterday": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ayer"
+          }
+        }
+      }
+    },
     "You": {
       "localizations": {
         "es": {
@@ -23202,6 +23572,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Puedes seguir grabando audio. La transcripción estará disponible cuando los modelos estén listos."
+          }
+        }
+      }
+    },
+    "You create these rules yourself. They run only reversible work on this Mac and can be paused or deleted at any time.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tú creas estas reglas. Solo ejecutan trabajo reversible en este Mac y puedes pausarlas o eliminarlas en cualquier momento."
           }
         }
       }
@@ -23393,12 +23773,42 @@
         }
       }
     },
+    "Your library could not be checked. One of these backups may be the only good version. You can’t undo this.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se pudo revisar tu biblioteca. Una de estas copias de seguridad puede ser la única versión buena. Esta acción no se puede deshacer."
+          }
+        }
+      }
+    },
     "Your library couldn't be opened": {
       "localizations": {
         "es": {
           "stringUnit": {
             "state": "translated",
             "value": "No se pudo abrir tu biblioteca"
+          }
+        }
+      }
+    },
+    "Your library is damaged, and one of these backups may be the only good version. You can’t undo this.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tu biblioteca está dañada y una de estas copias de seguridad puede ser la única versión buena. Esta acción no se puede deshacer."
+          }
+        }
+      }
+    },
+    "Your library is damaged. Backups are kept because one may be the only good version.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tu biblioteca está dañada. Las copias de seguridad se conservan porque una puede ser la única versión buena."
           }
         }
       }
@@ -24205,16 +24615,6 @@
         }
       }
     },
-    "Open to-dos": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Pendientes abiertos"
-          }
-        }
-      }
-    },
     "open, due %@": {
       "localizations": {
         "es": {
@@ -24708,6 +25108,16 @@
         }
       }
     },
+    "“%@” runs on Ollama’s servers, so Portavoz won’t send it anything. Choose a local model.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%@” se ejecuta en los servidores de Ollama, así que Portavoz no le enviará nada. Elige un modelo local."
+          }
+        }
+      }
+    },
     "→ English": {
       "localizations": {
         "es": {
@@ -24724,256 +25134,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "→ Español"
-          }
-        }
-      }
-    },
-    "“%@” runs on Ollama’s servers, so Portavoz won’t send it anything. Choose a local model.": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "“%@” se ejecuta en los servidores de Ollama, así que Portavoz no le enviará nada. Elige un modelo local."
-          }
-        }
-      }
-    },
-    "The selected Ollama model runs on Ollama’s servers, not on your Mac, so Portavoz sent nothing. Open Intelligence Settings and choose a local model.": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "El modelo de Ollama elegido se ejecuta en los servidores de Ollama, no en tu Mac, así que Portavoz no envió nada. Abre Ajustes de Inteligencia y elige un modelo local."
-          }
-        }
-      }
-    },
-    "Ollama only has cloud models, which Portavoz does not use. Download a local one with “ollama pull llama3.2”.": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ollama solo tiene modelos en la nube, que Portavoz no usa. Descarga uno local con “ollama pull llama3.2”."
-          }
-        }
-      }
-    },
-    "%d backups · %@": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%d copias de seguridad · %@"
-          }
-        }
-      }
-    },
-    "1 backup · %@": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "1 copia de seguridad · %@"
-          }
-        }
-      }
-    },
-    "Created before database updates. Removed automatically after 14 days or when you permanently delete a meeting.": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Se crean antes de actualizar la base de datos. Se eliminan automáticamente a los 14 días o al eliminar una reunión de forma permanente."
-          }
-        }
-      }
-    },
-    "Database backups": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Copias de seguridad de la base de datos"
-          }
-        }
-      }
-    },
-    "Database backups folder could not be read.": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "No se pudo leer la carpeta de copias de seguridad de la base de datos."
-          }
-        }
-      }
-    },
-    "Delete backups": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Eliminar copias de seguridad"
-          }
-        }
-      }
-    },
-    "Delete database backups?": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "¿Eliminar las copias de seguridad de la base de datos?"
-          }
-        }
-      }
-    },
-    "No database backups on disk.": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "No hay copias de seguridad de la base de datos en el disco."
-          }
-        }
-      }
-    },
-    "Some database backups could not be removed.": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "No se pudieron eliminar algunas copias de seguridad de la base de datos."
-          }
-        }
-      }
-    },
-    "Some backups may have meetings that aren’t in this library. They stay until you delete them.": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Algunas copias de seguridad pueden tener reuniones que no están en esta biblioteca. Se conservan hasta que las elimines."
-          }
-        }
-      }
-    },
-    "Some backups may have meetings that aren’t in this library. You can’t undo this.": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Algunas copias de seguridad pueden tener reuniones que no están en esta biblioteca. Esta acción no se puede deshacer."
-          }
-        }
-      }
-    },
-    "The meeting was deleted, but it may still be in a database backup. That backup was kept because it may have meetings that aren’t in this library.": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "La reunión se eliminó, pero puede seguir en una copia de seguridad de la base de datos. Esa copia se conservó porque puede tener reuniones que no están en esta biblioteca."
-          }
-        }
-      }
-    },
-    "The meeting was deleted, but your library is damaged. Database backups were kept because one may be the only good version.": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "La reunión se eliminó, pero tu biblioteca está dañada. Las copias de seguridad de la base de datos se conservaron porque una puede ser la única versión buena."
-          }
-        }
-      }
-    },
-    "Your library could not be checked. One of these backups may be the only good version. You can’t undo this.": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "No se pudo revisar tu biblioteca. Una de estas copias de seguridad puede ser la única versión buena. Esta acción no se puede deshacer."
-          }
-        }
-      }
-    },
-    "Your library is damaged. Backups are kept because one may be the only good version.": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Tu biblioteca está dañada. Las copias de seguridad se conservan porque una puede ser la única versión buena."
-          }
-        }
-      }
-    },
-    "Your library is damaged, and one of these backups may be the only good version. You can’t undo this.": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Tu biblioteca está dañada y una de estas copias de seguridad puede ser la única versión buena. Esta acción no se puede deshacer."
-          }
-        }
-      }
-    },
-    "The meeting was deleted, but older database backups could not be removed. You can remove them in Settings → Data & privacy.": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "La reunión se eliminó, pero no se pudieron quitar las copias de seguridad anteriores de la base de datos. Puedes eliminarlas en Ajustes → Datos y privacidad."
-          }
-        }
-      }
-    },
-    "This removes automatic pre-update copies of your database from this Mac. Your current meetings stay intact.": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Esto elimina las copias automáticas anteriores a actualizaciones de tu base de datos en este Mac. Tus reuniones actuales no cambian."
-          }
-        }
-      }
-    },
-    "A recovery copy is created by reading the failed library without modifying it, verified before publication, and never overwrites an existing copy.": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Se crea una copia de recuperación leyendo la biblioteca dañada sin modificarla, verificándola antes de guardarla y sin sobrescribir copias existentes."
-          }
-        }
-      }
-    },
-    "You create these rules yourself. They run only reversible work on this Mac and can be paused or deleted at any time.": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Tú creas estas reglas. Solo ejecutan trabajo reversible en este Mac y puedes pausarlas o eliminarlas en cualquier momento."
-          }
-        }
-      }
-    },
-    "Within two hours of each upcoming calendar event, Portavoz prepares one cited brief from your local library. Nothing is sent, shared, or written to a file.": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Hasta dos horas antes de cada próximo evento del calendario, Portavoz prepara un brief con citas desde tu biblioteca local. Nada se envía, se comparte ni se escribe en un archivo."
-          }
-        }
-      }
-    },
-    "Portavoz stopped before starting background work. Your original library has not been changed or deleted.": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Portavoz se detuvo antes de iniciar trabajo en segundo plano. Tu biblioteca original no se modificó ni se eliminó."
           }
         }
       }

@@ -2753,3 +2753,14 @@ should be built on `NLTagger(.lexicalClass, .lemma)` and
 `lower`/verb, to lemmatize contractions to `not`, and to segment the anchor's
 sentence — which removes the hand-kept vocabularies and token windows that
 failed three times.
+
+## Date-aware Ask grounding
+
+`RAGPassage` carries an optional `meetingDate`. `RAGAnswerPrompt.make`,
+`RAGNoteAnswerPrompt.make`, and `RAGFactAnswerPrompt.make` accept optional
+`referenceDate` and `calendar` parameters; runtime answerers (`RAGAnswerer`,
+`OpenAICompatibleRAGAnswerer`, `MLXRAGAnswerer`) inject the current date so
+prompts emit `Today's date: YYYY-MM-DD` and `date="YYYY-MM-DD"` attributes on
+`<passage>` tags (and in `RAGFollowUpPrompt.make`), while keeping deterministic
+prompt unit tests unchanged when `referenceDate` is omitted.
+

@@ -39,16 +39,39 @@ extension MeetingStore {
     public func searchNotes(
         _ query: String,
         limit: Int = 20,
-        requireAll: Bool = false
+        requireAll: Bool = false,
+        dateRange: AskDateRange? = nil
     ) async throws -> [NoteSearchHit] {
         guard limit > 0 else { return [] }
         let match = Self.ftsQuery(from: query, requireAll: requireAll)
         guard !match.isEmpty else { return [] }
         return try await database.read { database in
+            let rows: [Row]
+            if let dateRange {
+                rows = try Row.fetchAll(
+                    database,
+                    sql: Self.datedNoteSearchSQL,
+                    arguments: [match, dateRange.startInclusive, dateRange.endExclusive, limit])
+            } else {
+                rows = try Row.fetchAll(
+                    database,
+                    sql: Self.noteSearchSQL,
+                    arguments: [match, limit])
+            }
+            return try rows.map(Self.noteSearchHit)
+        }
+    }
+
+    public func recentNotes(
+        in dateRange: AskDateRange,
+        limit: Int
+    ) async throws -> [NoteSearchHit] {
+        guard limit > 0 else { return [] }
+        return try await database.read { database in
             let rows = try Row.fetchAll(
                 database,
-                sql: Self.noteSearchSQL,
-                arguments: [match, limit])
+                sql: Self.recentNotesInRangeSQL,
+                arguments: [dateRange.startInclusive, dateRange.endExclusive, limit])
             return try rows.map(Self.noteSearchHit)
         }
     }
@@ -69,6 +92,46 @@ extension MeetingStore {
           AND contextItem.deletedAt IS NULL
           AND meeting.deletedAt IS NULL
         ORDER BY rank, contextItem.timestamp, contextItem.id
+        LIMIT ?
+        """
+
+    private static let datedNoteSearchSQL = """
+        SELECT contextItem.id AS noteID,
+               contextItem.meetingID AS meetingID,
+               meeting.title AS meetingTitle,
+               meeting.startedAt AS meetingStartedAt,
+               contextItem.timestamp AS timestamp,
+               contextItem.content AS content,
+               snippet(contextItemSearch, 0, '[', ']', '…', 12) AS snippet
+        FROM contextItemSearch
+        JOIN contextItem ON contextItem.rowid = contextItemSearch.rowid
+        JOIN meeting ON meeting.id = contextItem.meetingID
+        WHERE contextItemSearch MATCH ?
+          AND contextItem.kind = 'note'
+          AND contextItem.deletedAt IS NULL
+          AND meeting.deletedAt IS NULL
+          AND meeting.startedAt >= ?
+          AND meeting.startedAt < ?
+        ORDER BY rank, contextItem.timestamp, contextItem.id
+        LIMIT ?
+        """
+
+    private static let recentNotesInRangeSQL = """
+        SELECT contextItem.id AS noteID,
+               contextItem.meetingID AS meetingID,
+               meeting.title AS meetingTitle,
+               meeting.startedAt AS meetingStartedAt,
+               contextItem.timestamp AS timestamp,
+               contextItem.content AS content,
+               contextItem.content AS snippet
+        FROM contextItem
+        JOIN meeting ON meeting.id = contextItem.meetingID
+        WHERE contextItem.kind = 'note'
+          AND contextItem.deletedAt IS NULL
+          AND meeting.deletedAt IS NULL
+          AND meeting.startedAt >= ?
+          AND meeting.startedAt < ?
+        ORDER BY meeting.startedAt DESC, contextItem.createdAt DESC, contextItem.id ASC
         LIMIT ?
         """
 
