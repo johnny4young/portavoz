@@ -14364,9 +14364,17 @@ either value, consumed on submit, and never reused. Production admits only
 remote named-host HTTPS URLs on the default port, without credentials or
 fragments; deterministic UI tests admit loopback HTTP/HTTPS. Redirects are
 never followed, so the disclosed address remains the only transport
-destination. URL syntax rejects literal IP and common private-name forms in
-production, but this is not complete DNS-rebinding or Internet-host trust
-protection.
+destination. URL syntax enforces strict ASCII LDH labels on `url.host(percentEncoded: true)`
+and rejects literal IP and common private-name forms in production. At the
+egress boundary, `URLSessionDataEgressGateway` resolves the hostname once via
+`getaddrinfo` (`ai_flags = 0`, bounded by the shared 8 s deadline), rejects
+scoped IPv6 results and the entire request before persisting a receipt if any
+resolved address is non-global under RFC 6890 or RFC 9637, and pins a direct
+non-proxied `NWConnection` HTTPS/1.1 connection (`preferNoProxies = true`,
+post-`.ready` `usedProxy` rejection, TLS 1.2+ with SNI and hostname verification)
+to the validated addresses without re-resolving DNS. Proxy-only corporate
+networks and fake-IP VPN DNS environments (`198.18.0.0/15`) intentionally fail
+closed under this guarantee.
 
 The HTTP GET contains no body, question, meeting identity, transcript, model,
 or local evidence. It crosses the receipt-before-transport gateway as
@@ -14407,7 +14415,8 @@ or private transcript is required.
 **Consequences:** direct-Web serving provides cited, freshness-aware public-
 page answers without mixing Web and meeting evidence or pretending that
 Portavoz offers broad search discovery. Explicit direct URLs can be less convenient than a
-search engine, and syntax policy cannot certify DNS resolution or page safety;
+search engine, and direct non-proxied IP-pinned connections intentionally fail
+closed on proxy-only networks and fake-IP VPN DNS environments (`198.18.0.0/15`);
 those are stated limitations, not hidden fallbacks. Physical Sequoia/Tahoe,
 installed-model quality/latency/memory, VoiceOver/Voice Control, production
 CloudKit, signed/notarized distribution, Internet variability, third-party

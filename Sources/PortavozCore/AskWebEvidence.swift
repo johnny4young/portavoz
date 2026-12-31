@@ -131,21 +131,23 @@ public enum AskWebURLValidator {
                 <= AskWebEvidenceLimits.maximumURLUTF8Bytes,
               url.user == nil,
               url.password == nil,
-              url.fragment == nil,
-              let host = normalizedHost(url.host),
-              !host.isEmpty
+              url.fragment == nil
         else { throw AskWebRetrievalError.blockedURL }
         let destination = DataEgressDestination(url: url)
         switch policy {
         case .publicHTTPS:
-            guard url.scheme?.lowercased() == "https",
+            guard let host = normalizedPublicHostname(for: url),
+                  isValidASCIILDHHost(host),
+                  url.scheme?.lowercased() == "https",
                   url.port == nil || url.port == 443,
                   destination.scope == .remote,
                   !isLiteralIPAddress(host),
                   !isPrivateName(host)
             else { throw AskWebRetrievalError.blockedURL }
         case .loopbackFixture:
-            guard destination.scope == .localDevice,
+            guard let host = normalizedHost(url.host),
+                  !host.isEmpty,
+                  destination.scope == .localDevice,
                   url.scheme?.lowercased() == "http"
                     || url.scheme?.lowercased() == "https"
             else { throw AskWebRetrievalError.blockedURL }
@@ -164,10 +166,35 @@ public enum AskWebURLValidator {
         }
     }
 
+    /// Lowercased, trailing-dot-stripped hostname preserving percent-encoding so
+    /// DNS resolution, TLS SNI, certificate verification, and `Host` share one value.
+    public static func normalizedPublicHostname(for url: URL) -> String? {
+        normalizedHost(url.host(percentEncoded: true))
+    }
+
     private static func normalizedHost(_ rawValue: String?) -> String? {
         guard var host = rawValue?.lowercased() else { return nil }
         while host.hasSuffix(".") { host.removeLast() }
         return host
+    }
+
+    /// Strict ASCII LDH rules accept punycode (`xn--...`) while rejecting `%`,
+    /// empty labels, leading/trailing hyphens, whitespace, control bytes, and raw Unicode.
+    private static func isValidASCIILDHHost(_ host: String) -> Bool {
+        guard !host.isEmpty, host.utf8.count <= 253 else { return false }
+        let labels = host.split(separator: ".", omittingEmptySubsequences: false)
+        return labels.allSatisfy { label in
+            let bytes = label.utf8
+            guard let first = bytes.first, let last = bytes.last,
+                  bytes.count <= 63,
+                  first != 0x2D, last != 0x2D
+            else { return false }
+            return bytes.allSatisfy { byte in
+                (0x61...0x7A).contains(byte)
+                    || (0x30...0x39).contains(byte)
+                    || byte == 0x2D
+            }
+        }
     }
 
     /// Suffixes reserved for, or commonly used by, private networks (RFC 6762 and RFC 8375).

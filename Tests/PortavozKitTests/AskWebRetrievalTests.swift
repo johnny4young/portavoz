@@ -30,6 +30,12 @@ final class AskWebRetrievalTests: XCTestCase {
             "https://user:password@example.com/article",
             "https://example.com/article#fragment",
             "https://example.com:8443/article",
+            "https://127.0.0.1%00.example.com/article",
+            "https://a..b.example.com/article",
+            "https://.example.com/article",
+            "https://-bad.example.com/article",
+            "https://bad-.example.com/article",
+            "https://münchen.de/article",
         ] {
             XCTAssertThrowsError(try AskWebURLValidator.validate(
                 XCTUnwrap(URL(string: value)),

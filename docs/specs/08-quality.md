@@ -2509,6 +2509,18 @@ duplicate/orphan/unscoped selector, blind-sleep, and runtime-budget policy.
 Repository hygiene, both localization catalog parses, diff whitespace checks,
 and strict SwiftLint across 720 Swift files also passed.
 
+`AskWebSSRFTests` and `DataEgressGatewayTests` additionally qualify the remote
+Web Ask SSRF/DNS-rebinding boundary: RFC 6890 and RFC 9637 IPv4/IPv6/IPv4-mapped/
+NAT64 classification and `connectionAddress` unwrapping, strict ASCII LDH host
+validation on `url.host(percentEncoded: true)`, single-resolution IP pinning with
+mixed-IP rejection before receipt persistence, shared deadline and cancellation
+behavior against a non-cancelling resolver, strict HTTP/1.1 framing/interim/
+`Content-Encoding`/smuggling/cap decoding, real `NWConnectionAskWebTransport`
+loopback TLS verification with an in-memory PKCS#12 fixture (`kSecImportToMemoryOnly`),
+SNI observation, TLS hostname-mismatch abort without failover, `[::1, 127.0.0.1]`
+same-port failover, timeout/cancellation, and `SystemAskWebHostResolver` lookup
+of `localhost`.
+
 Because localization, shared harness, and otherwise unknown production paths
 changed, `make test-ui-changed UI_BASE=HEAD` expanded fail-safe to the complete
 catalogue in both locales. One 12-second build was reused and the locales ran

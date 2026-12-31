@@ -170,6 +170,7 @@ final class ArchitectureAppCompositionTests: ArchitectureDependencyTestCase {
             securityImports,
             [
                 "IntegrationsKit/CloudKitMeetingSyncPlatform.swift",
+                "IntegrationsKit/PinnedAskWebTransport.swift",
                 "PlatformKit/KeychainSecretStore.swift",
             ])
 

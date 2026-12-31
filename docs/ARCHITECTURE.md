@@ -1178,7 +1178,13 @@ Direct Web retrieval has a separate `AskWeb` application workflow and typed cita
 identity, so a page can never masquerade as a meeting citation. It admits at
 most three explicit URLs, preserves caller order across concurrent retrieval,
 publishes partial source failures, and closes answer publication on
-cancellation or an eight-second timeout. The selected local engine receives
+cancellation or an eight-second timeout. Remote HTTPS retrieval resolves the
+validated hostname once inside `URLSessionDataEgressGateway`, rejects the
+request before recording a receipt or opening a socket when any resolved
+address is non-global under RFC 6890 or RFC 9637, and pins a direct non-proxied
+`NWConnection` HTTPS/1.1 connection to the validated addresses with TLS 1.2+,
+SNI, hostname verification, and proxy rejection while preserving the
+receipt-before-transport invariant. The selected local engine receives
 only the question and bounded page excerpts. Its provider-neutral prompt treats
 all page text as untrusted data; generated output is admitted only when it uses
 in-range `[n]` citations and contains no raw HTTP URL. Direct source links,
@@ -5320,9 +5326,13 @@ consent, no model or meeting identity, and a destination scope consistent with
 the host. It stores the host but never URL path/query, question, page text,
 prompt, answer, or citation. Remote summary and Apuntador chat requests also
 require HTTPS. The Web gateway accepts only body-free GET,
-requires HTTPS for remote destinations, blocks redirects, normalizes response
-headers, and streams to a 512 KiB ceiling; all other current gateway responses
-retain a 2 MiB ceiling. Per-meeting receipt projection remains unchanged.
+enforces public HTTPS host validation, DNS resolution, RFC 6890/9637 IP
+checking, and direct non-proxied pinned `NWConnection` HTTPS/1.1 transport for
+remote destinations (keeping loopback fixture requests on `URLSession`),
+persists the content-free receipt after validation and before transport,
+blocks redirects, normalizes response headers, rejects non-`identity`
+`Content-Encoding`, and streams to a 512 KiB ceiling; all other current gateway
+responses retain a 2 MiB ceiling. Per-meeting receipt projection remains unchanged.
 A 1.x library may hold `dictation-polish` attempts in that global journal. The
 operation, its classification and its consent source remain only so those rows
 still decode and validate; the gateway refuses every dictation polish request and the
