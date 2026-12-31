@@ -198,7 +198,7 @@ public actor CloudMeetingSyncCoordinator {
             try await transportStore.completeReplay(
                 of: envelope,
                 from: record,
-                discardOutgoing: false)
+                discardOutgoing: true)
             return .applied(result)
         case .deletionWon:
             try await transportStore.completeReplay(
@@ -243,44 +243,28 @@ public actor CloudMeetingSyncCoordinator {
     ) async throws -> CloudSyncFailureResolution {
         let envelope = try await transportStore.envelope(from: record)
         let failure = CloudSyncFailureClassifier.classify(error)
-        // A conflict record can arrive without its asset or in a newer format.
-        // Back off then, and let fetchChanges deliver the complete record.
+        if failure.recovery == .pauseForUserDeletedZone {
+            try await handleZonePurged(at: date)
+            return CloudSyncFailureResolution(
+                category: .terminal,
+                shouldRetry: false,
+                didPurgeZone: true)
+        }
+        if failure.recovery == .forgetRecordAndRetry {
+            try await transportStore.forgetRecord(record.recordID)
+            try await transportStore.markFailure(
+                for: envelope,
+                category: .transient,
+                serverRetryAfter: failure.retryAfter,
+                at: date)
+            return CloudSyncFailureResolution(
+                category: .transient,
+                shouldRetry: true)
+        }
         if failure.category == .serverConflict,
-           let serverRecord = CloudSyncFailureClassifier.serverRecord(from: error),
-           let serverEnvelope = try? await transportStore.envelope(from: serverRecord) {
-            let serverMatchesOutgoing = try Self.samePayload(
-                record: record,
-                envelope: envelope,
-                serverRecord: serverRecord,
-                serverEnvelope: serverEnvelope)
-            let fetchResult = try await handleFetchedRecord(serverRecord, at: date)
-            switch fetchResult {
-            case .applied(.deletionWon):
-                return CloudSyncFailureResolution(
-                    category: .serverConflict,
-                    shouldRetry: false)
-            case .applied(.applied):
-                try await transportStore.discardAttempt(for: envelope.meetingID)
-                return CloudSyncFailureResolution(
-                    category: .serverConflict,
-                    shouldRetry: false)
-            case .ignoredOwnDevice where serverMatchesOutgoing,
-                 .ignoredDuplicate where serverMatchesOutgoing:
-                _ = try await settleSavedRecord(serverRecord, at: date)
-                return CloudSyncFailureResolution(
-                    category: .serverConflict,
-                    shouldRetry: false)
-            case .applied(.localChangePending),
-                 .applied(.correctionConflict),
-                 .deferred,
-                 .ignoredOwnDevice,
-                 .ignoredDuplicate:
-                break
-            case .blockedCorrectionConflict:
-                return CloudSyncFailureResolution(
-                    category: .serverConflict,
-                    shouldRetry: false)
-            }
+           let resolution = try await resolveServerConflict(
+               record: record, envelope: envelope, error: error, at: date) {
+            return resolution
         }
         try await transportStore.markFailure(
             for: envelope,
@@ -290,6 +274,44 @@ public actor CloudMeetingSyncCoordinator {
         return CloudSyncFailureResolution(
             category: failure.category,
             shouldRetry: failure.category != .terminal)
+    }
+
+    private func resolveServerConflict(
+        record: CKRecord,
+        envelope: MeetingSyncEnvelope,
+        error: Error,
+        at date: Date
+    ) async throws -> CloudSyncFailureResolution? {
+        // A conflict record can arrive without its asset or in a newer format.
+        // Back off then, and let fetchChanges deliver the complete record.
+        guard let serverRecord = CloudSyncFailureClassifier.serverRecord(from: error),
+              let serverEnvelope = try? await transportStore.envelope(from: serverRecord)
+        else { return nil }
+        let serverMatchesOutgoing = try Self.samePayload(
+            record: record,
+            envelope: envelope,
+            serverRecord: serverRecord,
+            serverEnvelope: serverEnvelope)
+        let fetchResult = try await handleFetchedRecord(serverRecord, at: date)
+        switch fetchResult {
+        case .applied(.deletionWon):
+            return CloudSyncFailureResolution(category: .serverConflict, shouldRetry: false)
+        case .applied(.applied):
+            try await transportStore.discardAttempt(for: envelope.meetingID)
+            return CloudSyncFailureResolution(category: .serverConflict, shouldRetry: false)
+        case .ignoredOwnDevice where serverMatchesOutgoing,
+             .ignoredDuplicate where serverMatchesOutgoing:
+            _ = try await settleSavedRecord(serverRecord, at: date)
+            return CloudSyncFailureResolution(category: .serverConflict, shouldRetry: false)
+        case .blockedCorrectionConflict:
+            return CloudSyncFailureResolution(category: .serverConflict, shouldRetry: false)
+        case .applied(.localChangePending),
+             .applied(.correctionConflict),
+             .deferred,
+             .ignoredOwnDevice,
+             .ignoredDuplicate:
+            return nil
+        }
     }
 
     public func handleFetchedRecordDeletion(_ recordID: CKRecord.ID) async throws {
@@ -330,6 +352,7 @@ public actor CloudMeetingSyncCoordinator {
                 try await transportStore.markReplayApplied(deferred)
                 try await transportStore.discardDeferredReplay(
                     for: candidate.meetingID)
+                try await transportStore.discardAttempt(for: candidate.meetingID)
             case .localChangePending:
                 try await transportStore.releaseDeferredReplayBlock(
                     for: candidate.meetingID)
@@ -375,7 +398,7 @@ public actor CloudMeetingSyncCoordinator {
         switch retry {
         case .applied:
             try await transportStore.completeReplay(
-                of: envelope, from: record, discardOutgoing: false)
+                of: envelope, from: record, discardOutgoing: true)
             return .applied(retry)
         case .deletionWon:
             try await transportStore.completeReplay(
@@ -430,5 +453,36 @@ public actor CloudMeetingSyncCoordinator {
         let secondDigest = MeetingSyncEnvelopeCodec.sha256(
             try MeetingSyncEnvelopeCodec.encode(serverEnvelope))
         return firstDigest == secondDigest
+    }
+}
+
+extension CloudMeetingSyncCoordinator {
+    public func handleZoneDisappeared(at date: Date = Date()) async throws {
+        try await transportStore.handleZoneDisappeared(at: date)
+        try await meetingStore.resetMeetingSyncForDeletedZone(at: date)
+        try await transportStore.clearPendingZoneReset()
+    }
+
+    public func handleZonePurged(at date: Date = Date()) async throws {
+        try await transportStore.handleZonePurged(at: date)
+        try await meetingStore.resetMeetingSyncForPurgedZone(at: date)
+        try await transportStore.clearPendingZoneReset()
+    }
+
+    public func replayPendingZoneResetIfNeeded(at date: Date = Date()) async throws {
+        guard let pending = await transportStore.currentSnapshot().pendingZoneReset else {
+            return
+        }
+        switch pending {
+        case .deleted:
+            try await meetingStore.resetMeetingSyncForDeletedZone(at: date)
+        case .purged:
+            try await meetingStore.resetMeetingSyncForPurgedZone(at: date)
+        }
+        try await transportStore.clearPendingZoneReset()
+    }
+
+    public func markZoneRecreated() async throws {
+        try await transportStore.markZoneRecreated()
     }
 }

@@ -343,6 +343,31 @@ final class PrivacyReceiptTests: XCTestCase {
         XCTAssertEqual(receipt?.syncDisclosure, .acknowledgedByPrivateCloud)
     }
 
+    func testReceiptDisclosureResetsOnZoneDeletionOrPurgeAndRestoresOnAcknowledge() async throws {
+        let store = try MeetingStore.inMemory()
+        let meeting = Meeting(title: "Cloud receipt reset", startedAt: Date())
+        try await store.save(meeting)
+        let firstChange = try await store.pendingMeetingSyncChange(for: meeting.id)
+        let first = try XCTUnwrap(firstChange)
+        try await store.acknowledgeMeetingSync(first)
+        let afterAck = try await store.privacyReceipt(for: meeting.id)?.syncDisclosure
+        XCTAssertEqual(afterAck, .acknowledgedByPrivateCloud)
+
+        try await store.resetMeetingSyncForDeletedZone()
+        let afterDelete = try await store.privacyReceipt(for: meeting.id)?.syncDisclosure
+        XCTAssertEqual(afterDelete, .noCloudCopyRecorded)
+
+        let reuploadedChange = try await store.pendingMeetingSyncChange(for: meeting.id)
+        let reuploaded = try XCTUnwrap(reuploadedChange)
+        try await store.acknowledgeMeetingSync(reuploaded)
+        let afterReupload = try await store.privacyReceipt(for: meeting.id)?.syncDisclosure
+        XCTAssertEqual(afterReupload, .acknowledgedByPrivateCloud)
+
+        try await store.resetMeetingSyncForPurgedZone()
+        let afterPurge = try await store.privacyReceipt(for: meeting.id)?.syncDisclosure
+        XCTAssertEqual(afterPurge, .noCloudCopyRecorded)
+    }
+
     func testReceiptWriterRejectsUnattributedUnknownOrForgedEvidence() async throws {
         let store = try MeetingStore.inMemory()
         let meeting = Meeting(title: "Planning", startedAt: Date())

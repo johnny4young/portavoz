@@ -9,12 +9,13 @@ extension AppServices {
     static func makeMeetingSyncModel(
         store: MeetingStore,
         usesTemporaryStore: Bool,
+        arguments: [String] = [],
         telemetry: ResourceWorkloadTelemetry,
         captureState: AppResourceCaptureState
     ) -> MeetingSyncModel {
         if usesTemporaryStore {
             return MeetingSyncModel(
-                client: UITestMeetingSyncClient(),
+                client: UITestMeetingSyncClient(arguments: arguments),
                 telemetry: telemetry)
         }
 

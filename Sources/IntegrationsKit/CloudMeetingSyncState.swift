@@ -45,13 +45,24 @@ public enum CloudSyncReplayDecision: Equatable, Sendable {
     case ignoreStale
 }
 
+public enum CloudSyncPendingZoneReset: String, Codable, Equatable, Sendable {
+    case deleted
+    case purged
+}
+
 public struct CloudSyncFailureResolution: Equatable, Sendable {
     public let category: CloudSyncFailureCategory
     public let shouldRetry: Bool
+    public let didPurgeZone: Bool
 
-    public init(category: CloudSyncFailureCategory, shouldRetry: Bool) {
+    public init(
+        category: CloudSyncFailureCategory,
+        shouldRetry: Bool,
+        didPurgeZone: Bool = false
+    ) {
         self.category = category
         self.shouldRetry = shouldRetry
+        self.didPurgeZone = didPurgeZone
     }
 }
 
@@ -163,8 +174,68 @@ public struct CloudMeetingSyncSnapshot: Codable, Equatable, Sendable {
     public var deferredReplays: [CloudSyncDeferredReplay] = []
     public var replayCursors: [CloudSyncReplayCursor] = []
     public var recordMetadata: [CloudSyncRecordMetadata] = []
+    public var zonePurgedAt: Date?
+    public var pendingZoneReset: CloudSyncPendingZoneReset?
+    public var awaitingZoneRecreation = false
 
     public init() {}
+
+    private enum CodingKeys: String, CodingKey {
+        case formatVersion
+        case accountStatus
+        case currentAccountFingerprint
+        case accountScopeFingerprint
+        case consentedAccountFingerprint
+        case consentGrantedAt
+        case initialSeedRequestedAt
+        case initialSeedPreparedAt
+        case initialSeedCompletedAt
+        case initialSeedAccountFingerprint
+        case initialSeedCursorMeetingID
+        case engineStateData
+        case attempts
+        case deferredReplays
+        case replayCursors
+        case recordMetadata
+        case zonePurgedAt
+        case pendingZoneReset
+        case awaitingZoneRecreation
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        formatVersion = try container.decode(Int.self, forKey: .formatVersion)
+        accountStatus = try container.decode(CloudSyncAccountStatus.self, forKey: .accountStatus)
+        currentAccountFingerprint = try container.decodeIfPresent(
+            String.self, forKey: .currentAccountFingerprint)
+        accountScopeFingerprint = try container.decodeIfPresent(
+            String.self, forKey: .accountScopeFingerprint)
+        consentedAccountFingerprint = try container.decodeIfPresent(
+            String.self, forKey: .consentedAccountFingerprint)
+        consentGrantedAt = try container.decodeIfPresent(Date.self, forKey: .consentGrantedAt)
+        initialSeedRequestedAt = try container.decodeIfPresent(
+            Date.self, forKey: .initialSeedRequestedAt)
+        initialSeedPreparedAt = try container.decodeIfPresent(
+            Date.self, forKey: .initialSeedPreparedAt)
+        initialSeedCompletedAt = try container.decodeIfPresent(
+            Date.self, forKey: .initialSeedCompletedAt)
+        initialSeedAccountFingerprint = try container.decodeIfPresent(
+            String.self, forKey: .initialSeedAccountFingerprint)
+        initialSeedCursorMeetingID = try container.decodeIfPresent(
+            MeetingID.self, forKey: .initialSeedCursorMeetingID)
+        engineStateData = try container.decodeIfPresent(Data.self, forKey: .engineStateData)
+        attempts = try container.decode([CloudSyncAttempt].self, forKey: .attempts)
+        deferredReplays = try container.decode(
+            [CloudSyncDeferredReplay].self, forKey: .deferredReplays)
+        replayCursors = try container.decode([CloudSyncReplayCursor].self, forKey: .replayCursors)
+        recordMetadata = try container.decode(
+            [CloudSyncRecordMetadata].self, forKey: .recordMetadata)
+        zonePurgedAt = try container.decodeIfPresent(Date.self, forKey: .zonePurgedAt)
+        pendingZoneReset = try container.decodeIfPresent(
+            CloudSyncPendingZoneReset.self, forKey: .pendingZoneReset)
+        awaitingZoneRecreation = try container.decodeIfPresent(
+            Bool.self, forKey: .awaitingZoneRecreation) ?? false
+    }
 
     /// With consent any meeting may leave at any moment. Without it, these were
     /// queued, sent or received, whether or not the reply arrived.
@@ -242,6 +313,7 @@ public struct CloudMeetingSyncStatus: Equatable, Sendable {
     public let progress: CloudMeetingSyncProgress
     public let nextRetryAt: Date?
     public let failure: CloudMeetingSyncLifecycleFailure?
+    public let zoneWasPurged: Bool
 
     public init(
         phase: CloudMeetingSyncPhase,
@@ -250,7 +322,8 @@ public struct CloudMeetingSyncStatus: Equatable, Sendable {
         initialSeedState: CloudSyncInitialSeedState,
         progress: CloudMeetingSyncProgress,
         nextRetryAt: Date?,
-        failure: CloudMeetingSyncLifecycleFailure?
+        failure: CloudMeetingSyncLifecycleFailure?,
+        zoneWasPurged: Bool = false
     ) {
         self.phase = phase
         self.accountStatus = accountStatus
@@ -259,6 +332,7 @@ public struct CloudMeetingSyncStatus: Equatable, Sendable {
         self.progress = progress
         self.nextRetryAt = nextRetryAt
         self.failure = failure
+        self.zoneWasPurged = zoneWasPurged
     }
 
     /// A transcript-edit conflict clears only after the user edits, so retrying cannot help it alone.

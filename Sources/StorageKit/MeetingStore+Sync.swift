@@ -160,6 +160,61 @@ extension MeetingStore {
                 record.acknowledgedGeneration,
                 change.generation)
             try record.update(db)
+            try db.execute(
+                sql: """
+                    UPDATE meetingSyncState
+                       SET hasCloudCopy = 1,
+                           zoneResetGeneration = NULL
+                     WHERE meetingID = ?
+                    """,
+                arguments: [key])
+        }
+    }
+
+    /// Re-queues rows whose cloud copy vanished after a non-user zone deletion
+    /// or encrypted-data reset. Never resurrects purged rows (hasCloudCopy = 0),
+    /// preserves merge custody via stagedAt, and marks clean requeues with
+    /// zoneResetGeneration so a newer remote copy can still win.
+    public func resetMeetingSyncForDeletedZone(at timestamp: Date = Date()) async throws {
+        try await database.write { db in
+            try db.execute(
+                sql: """
+                    UPDATE meetingSyncState
+                       SET stagedAt = COALESCE(stagedAt, ?),
+                           zoneResetGeneration = CASE
+                               WHEN acknowledgedGeneration = localGeneration
+                               THEN localGeneration
+                               ELSE NULL
+                           END,
+                           acknowledgedGeneration = 0,
+                           hasCloudCopy = 0
+                     WHERE hasCloudCopy = 1
+                    """,
+                arguments: [timestamp])
+        }
+    }
+
+    /// Clears cloud-copy receipts and advances the ack fence for every row
+    /// after an intentional purge so re-enabling sync never silently
+    /// re-uploads old meetings. Stamps stagedAt only where hasCloudCopy = 1 so
+    /// never-uploaded local rows remain mergeable.
+    public func resetMeetingSyncForPurgedZone(at timestamp: Date = Date()) async throws {
+        try await database.write { db in
+            try db.execute(
+                sql: """
+                    UPDATE meetingSyncState
+                       SET stagedAt = CASE
+                               WHEN hasCloudCopy = 1 THEN COALESCE(stagedAt, ?)
+                               ELSE stagedAt
+                           END,
+                           acknowledgedGeneration = localGeneration,
+                           hasCloudCopy = 0,
+                           zoneResetGeneration = NULL
+                     WHERE hasCloudCopy = 1
+                        OR acknowledgedGeneration < localGeneration
+                        OR zoneResetGeneration IS NOT NULL
+                    """,
+                arguments: [timestamp])
         }
     }
 }

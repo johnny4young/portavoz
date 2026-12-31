@@ -1,7 +1,8 @@
 import Foundation
+import GRDB
 import IntegrationsKit
 import PortavozCore
-import StorageKit
+@testable import StorageKit
 import XCTest
 
 final class CloudMeetingSyncLifecycleTests: XCTestCase {
@@ -372,6 +373,94 @@ final class CloudMeetingSyncLifecycleTests: XCTestCase {
         XCTAssertTrue(status(.retrying).canRetry)
         XCTAssertFalse(status(.synchronized).canRetry)
     }
+
+    func testPurgedZoneReportsPausedWithZoneWasPurgedAndClearsOnEnableOrAccountSwitch() async throws {
+        let fixture = try makeFixture()
+        defer { fixture.cleanup() }
+        let userB = CloudMeetingSyncAccountIdentity(
+            status: .available,
+            fingerprint: CloudMeetingSyncStateStore.accountFingerprint(forCloudRecordName: "user-b"))
+
+        _ = await fixture.lifecycle.enable()
+        try await fixture.transportStore.handleZonePurged(at: Date(timeIntervalSince1970: 1_784_600_000))
+        let purgedStatus = await fixture.lifecycle.currentStatus()
+        XCTAssertEqual(purgedStatus.phase, .paused)
+        XCTAssertFalse(purgedStatus.isEnabled)
+        XCTAssertTrue(purgedStatus.zoneWasPurged)
+
+        // Account switch clears zonePurgedAt while keeping un-replayed pendingZoneReset.
+        try await fixture.transportStore.updateAccount(
+            status: .available,
+            fingerprint: userB.fingerprint)
+        let afterSwitch = await fixture.transportStore.currentSnapshot()
+        XCTAssertNil(afterSwitch.zonePurgedAt)
+        XCTAssertEqual(afterSwitch.pendingZoneReset, .purged)
+        XCTAssertFalse(afterSwitch.awaitingZoneRecreation)
+
+        // Purge again and verify enable replays pendingZoneReset, clears zonePurgedAt,
+        // and sets awaitingZoneRecreation.
+        await fixture.platform.setIdentity(userB)
+        _ = await fixture.lifecycle.enable()
+        try await fixture.transportStore.handleZonePurged(at: Date(timeIntervalSince1970: 1_784_600_100))
+        let reenabled = await fixture.lifecycle.enable()
+        XCTAssertTrue(reenabled.isEnabled)
+        XCTAssertFalse(reenabled.zoneWasPurged)
+        let reenabledSnapshot = await fixture.transportStore.currentSnapshot()
+        XCTAssertTrue(reenabledSnapshot.awaitingZoneRecreation)
+        XCTAssertNil(reenabledSnapshot.pendingZoneReset)
+    }
+
+    func testPendingZoneResetReplaysBeforeResumeAndEnableAndFailsClosedOnJournalError() async throws {
+        let fixture = try makeFixture()
+        defer { fixture.cleanup() }
+
+        let meeting = Meeting(title: "Pending replay", startedAt: Date())
+        try await fixture.meetingStore.save(meeting)
+        _ = await fixture.lifecycle.enable()
+        try await fixture.transportStore.handleZonePurged(at: Date(timeIntervalSince1970: 1_784_601_000))
+        let afterPurgeSnapshot = await fixture.transportStore.currentSnapshot()
+        XCTAssertEqual(afterPurgeSnapshot.pendingZoneReset, .purged)
+
+        // Simulate a StorageKit write failure during replay.
+        try await fixture.meetingStore.database.write { db in
+            try db.execute(sql: """
+                CREATE TRIGGER fail_sync_reset BEFORE UPDATE ON meetingSyncState
+                BEGIN SELECT RAISE(ABORT, 'simulated failure'); END
+                """)
+        }
+        let blockedEnable = await fixture.lifecycle.enable()
+        XCTAssertEqual(blockedEnable.failure, .journalUnavailable)
+        XCTAssertFalse(blockedEnable.isEnabled)
+        let stillPendingSnapshot = await fixture.transportStore.currentSnapshot()
+        XCTAssertEqual(stillPendingSnapshot.pendingZoneReset, .purged)
+
+        // Drop trigger and confirm resumeIfConsented replays even with nil consent.
+        try await fixture.meetingStore.database.write { db in
+            try db.execute(sql: "DROP TRIGGER fail_sync_reset")
+        }
+        let resumed = await fixture.lifecycle.resumeIfConsented()
+        XCTAssertEqual(resumed.phase, .paused)
+        XCTAssertTrue(resumed.zoneWasPurged)
+        let afterResumeSnapshot = await fixture.transportStore.currentSnapshot()
+        XCTAssertNil(afterResumeSnapshot.pendingZoneReset)
+        let remainingPending = try await fixture.meetingStore.pendingMeetingSyncChanges()
+        XCTAssertTrue(remainingPending.isEmpty)
+    }
+
+    func testPerformSyncDropsDriverWhenTransportBecomesNotReadyEvenIfSynchronizeThrows() async throws {
+        let fixture = try makeFixture()
+        defer { fixture.cleanup() }
+        let transportStore = fixture.transportStore
+        await fixture.driver.setOnSynchronize {
+            try? await transportStore.handleZonePurged(at: Date())
+            throw CloudMeetingSyncPlatformError.synchronizationFailed
+        }
+
+        let status = await fixture.lifecycle.enable()
+        XCTAssertEqual(status.failure, .synchronizationFailed)
+        let cancels = await fixture.driver.cancelCount()
+        XCTAssertEqual(cancels, 1)
+    }
 }
 
 private final class TestDurableMaintenanceGate: @unchecked Sendable {
@@ -440,9 +529,17 @@ private struct LifecycleFixture {
 private actor TestCloudMeetingSyncDriver: CloudMeetingSyncEngineDriving {
     private var synchronizations = 0
     private var cancellations = 0
+    private var onSynchronize: (@Sendable () async throws -> Void)?
+
+    func setOnSynchronize(_ handler: (@Sendable () async throws -> Void)?) {
+        onSynchronize = handler
+    }
 
     func synchronize() async throws {
         synchronizations += 1
+        if let onSynchronize {
+            try await onSynchronize()
+        }
     }
 
     func cancel() async {

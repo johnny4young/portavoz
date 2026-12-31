@@ -25543,3 +25543,14 @@ Turbo/Compact than as a silent default replacement.
 6. Saved people and remembered voices are not added to the naming prompt. A proposed name must already appear in the transcript or among the invitees (D107), so the prompt would carry other people's names and gain nothing. They stay in the name sheet (D699).
 
 **Rationale:** The person knows which event a call was. The link replaces a guess by time, and every name it produces can still be refused or undone.
+
+## D742 — Deleted and purged CloudKit zones reset cloud-copy receipts; encrypted-data resets re-upload while purges pause (Dec 2026)
+
+**Context:** Previously, `CloudMeetingSyncEngineDelegate` ignored `.fetchedDatabaseChanges` and `.sentDatabaseChanges`, `unknownItem`/`zoneNotFound`/`userDeletedZone` fell into `.terminal`, and privacy receipts derived `.acknowledgedByPrivateCloud` permanently from `acknowledgedGeneration > 0`. Deleting or resetting the private zone left status at "Up to date" and blocked edited meetings.
+
+**Decision:**
+1. Amend D115: privacy receipts and support diagnostics project `meetingSyncState.hasCloudCopy` (schema v76, backfilled from `acknowledgedGeneration > 0`), which resets to `0` (`.noCloudCopyRecorded`) when the private zone is deleted, reset, or purged. Disabling sync or editing locally still preserves `hasCloudCopy`.
+2. Distinguish deletion reasons: `.deleted` and `.encryptedDataReset` follow Apple's Swift API docs and `CKFetchDatabaseChangesOperation.h` guidance to minimize data loss by keeping consent and re-uploading previously synced rows (marked with `zoneResetGeneration` when clean so newer remote copies can win without overwriting local edits). `.purged`, `.userDeletedZone`, and `@unknown default` fail closed: revoke consent, clear engine state/attempts/cursors, keep all local meetings on-device (the local library is the source of truth, not a disposable cloud cache), advance `acknowledgedGeneration = localGeneration` so re-enabling never silently re-uploads, stamp `stagedAt` strictly where `hasCloudCopy = 1` to preserve merge custody while keeping never-uploaded rows mergeable, and surface `.paused` with `zoneWasPurged = true`.
+3. `CloudKitMeetingSyncDriver.synchronize()` runs fetch-first, guarded by transport readiness, blocking failures, and `pendingZoneReset`. Transport commits `pendingZoneReset` before StorageKit resets and replays it at the start of every lifecycle entry point. Re-enabling after a purge sets `awaitingZoneRecreation` until `.sentDatabaseChanges` confirms the zone was recreated.
+
+**Rationale:** Distinguishing accidental/reset deletions from intentional user purges prevents silent re-upload after a user deliberately deletes their iCloud data while keeping receipts, merge custody, and recovery truthful.

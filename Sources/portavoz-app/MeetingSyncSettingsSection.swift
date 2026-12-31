@@ -108,6 +108,7 @@ struct MeetingSyncSettingsSection: View {
                     .font(.caption)
                     .foregroundStyle(.ink3)
                     .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("settings-sync-detail")
                 if status.isEnabled {
                     Text(progressText)
                         .font(.caption.monospacedDigit())
@@ -181,6 +182,10 @@ struct MeetingSyncSettingsSection: View {
                     status.progress.conflictCount)
         }
         if !status.isEnabled {
+            if status.zoneWasPurged {
+                return L10n.text(
+                    "iCloud data was deleted in Settings. Turn sync back on to upload new changes.")
+            }
             return L10n.text("Off. Portavoz has not contacted iCloud for meeting sync.")
         }
         switch status.accountStatus {

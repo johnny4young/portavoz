@@ -458,6 +458,22 @@ extension MeetingStore {
                 in: db)
             return .applied
         }
+        if state?.isDeleted != true,
+           let state,
+           let zoneResetGeneration = try Int.fetchOne(
+               db,
+               sql: "SELECT zoneResetGeneration FROM meetingSyncState WHERE meetingID = ?",
+               arguments: [envelope.meetingID.rawValue.uuidString]),
+           zoneResetGeneration == state.localGeneration,
+           envelope.changedAt >= state.changedAt {
+            try replaceWithRemoteMeetingSyncAggregate(aggregate, in: db)
+            try settleRemoteMeetingMutation(
+                meetingID: envelope.meetingID,
+                changedAt: envelope.changedAt,
+                isDeleted: false,
+                in: db)
+            return .applied
+        }
         guard state?.isDeleted != true, aggregate.formatVersion >= 2 else {
             return .localChangePending(generation: pendingGeneration)
         }

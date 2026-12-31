@@ -142,29 +142,51 @@ public actor CloudKitMeetingSyncPlatform: CloudMeetingSyncPlatform {
     }
 }
 
-/// A bounded manual cycle for the automaticallySync=false engine. Sending
-/// first creates the custom zone and publishes already-staged work; fetching
-/// then applies remote generations, and the final send publishes any local
-/// generation produced by deterministic replay/conflict resolution.
+struct CloudKitMeetingSyncDriverSteps: Sendable {
+    var fetchChanges: @Sendable () async throws -> Void
+    var preparePendingChanges: @Sendable () async throws -> Int
+    var sendChanges: @Sendable () async throws -> Void
+    var canSend: @Sendable () async -> Bool
+    var cancel: @Sendable () async -> Void
+}
+
+/// A bounded fetch-first manual cycle for the automaticallySync=false engine.
+/// Fetching first surfaces zone deletions/purges before any zone creation or
+/// upload, then sends staged work and runs at most one bounded follow-up pass.
 public actor CloudKitMeetingSyncDriver: CloudMeetingSyncEngineDriving {
-    private let engine: CKSyncEngine
-    private let delegate: CloudMeetingSyncEngineDelegate
+    private let steps: CloudKitMeetingSyncDriverSteps
 
     public init(
         engine: CKSyncEngine,
         delegate: CloudMeetingSyncEngineDelegate
     ) {
-        self.engine = engine
-        self.delegate = delegate
+        steps = CloudKitMeetingSyncDriverSteps(
+            fetchChanges: { try await engine.fetchChanges() },
+            preparePendingChanges: { try await delegate.preparePendingChanges(in: engine) },
+            sendChanges: { try await engine.sendChanges() },
+            canSend: {
+                guard await delegate.isTransportReady() else { return false }
+                guard !(await delegate.hasBlockingFailure()) else { return false }
+                return !(await delegate.hasPendingZoneReset())
+            },
+            cancel: { await engine.cancelOperations() })
+    }
+
+    init(steps: CloudKitMeetingSyncDriverSteps) {
+        self.steps = steps
     }
 
     public func synchronize() async throws {
         do {
-            _ = try await delegate.preparePendingChanges(in: engine)
-            try await engine.sendChanges()
-            try await engine.fetchChanges()
-            _ = try await delegate.preparePendingChanges(in: engine)
-            try await engine.sendChanges()
+            try await steps.fetchChanges()
+            guard await steps.canSend() else { return }
+            _ = try await steps.preparePendingChanges()
+            try await steps.sendChanges()
+            guard await steps.canSend() else { return }
+            let followUpPrepared = try await steps.preparePendingChanges()
+            if followUpPrepared > 0 {
+                try await steps.sendChanges()
+            }
         } catch is CancellationError {
             throw CancellationError()
         } catch {
@@ -173,7 +195,7 @@ public actor CloudKitMeetingSyncDriver: CloudMeetingSyncEngineDriving {
     }
 
     public func cancel() async {
-        await engine.cancelOperations()
+        await steps.cancel()
     }
 }
 

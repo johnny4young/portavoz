@@ -1744,7 +1744,7 @@ Band 6 slice 6C2 adds five pure signed-capability tests, nine process-model
 tests, one architecture/release ratchet, and one XCUITest Settings flow. They
 prove the platform is inert until lifecycle consent, requires the exact named
 container/CloudKit/environment/push/profile evidence, checks the account before
-identity, uses the private database, and drives bounded manual send/fetch/send.
+identity, uses the private database, and drives bounded manual fetch-first sync (fetch, send, bounded follow-up send).
 The process model performs no observer/APNs work in local-only state, arms and
 disarms content-free wakeups with consent, coalesces journal bursts, responds to
 account and silent-push wakes, preserves explicit user actions FIFO during

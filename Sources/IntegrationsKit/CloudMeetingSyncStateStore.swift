@@ -84,6 +84,8 @@ public actor CloudMeetingSyncStateStore {
                 snapshot.initialSeedCompletedAt = nil
                 snapshot.initialSeedAccountFingerprint = nil
                 snapshot.initialSeedCursorMeetingID = nil
+                snapshot.zonePurgedAt = nil
+                snapshot.awaitingZoneRecreation = false
             }
             snapshot.accountStatus = status
             snapshot.currentAccountFingerprint = availableFingerprint
@@ -105,6 +107,10 @@ public actor CloudMeetingSyncStateStore {
         try commitSnapshot {
             snapshot.consentedAccountFingerprint = fingerprint
             snapshot.consentGrantedAt = date
+            if snapshot.zonePurgedAt != nil {
+                snapshot.zonePurgedAt = nil
+                snapshot.awaitingZoneRecreation = true
+            }
         }
     }
 
@@ -404,6 +410,62 @@ public actor CloudMeetingSyncStateStore {
 }
 
 extension CloudMeetingSyncStateStore {
+    /// Commits transport-side reset for a non-user zone deletion or encrypted
+    /// data reset while preserving consent, existing attempts, and engine state.
+    public func handleZoneDisappeared(at date: Date = Date()) throws {
+        let deferredFiles = snapshot.deferredReplays.map(\.payloadFileName)
+        try commitSnapshot {
+            snapshot.recordMetadata = []
+            snapshot.replayCursors = []
+            snapshot.deferredReplays = []
+            reopenAttemptsFencedByClearedReplays(at: date)
+            if snapshot.pendingZoneReset != .purged {
+                snapshot.pendingZoneReset = .deleted
+            }
+        }
+        removePayloadFiles(deferredFiles)
+    }
+
+    /// Fails closed after an intentional user purge or unknown deletion reason:
+    /// revokes consent, drops remote/engine state and queued uploads, and marks
+    /// a durable reset so StorageKit receipts converge even across crashes.
+    public func handleZonePurged(at date: Date = Date()) throws {
+        let payloadFiles = snapshot.attempts.map(\.payloadFileName)
+            + snapshot.deferredReplays.map(\.payloadFileName)
+        try commitSnapshot {
+            snapshot.consentedAccountFingerprint = nil
+            snapshot.consentGrantedAt = nil
+            snapshot.initialSeedRequestedAt = nil
+            snapshot.initialSeedPreparedAt = nil
+            snapshot.initialSeedCompletedAt = nil
+            snapshot.initialSeedAccountFingerprint = nil
+            snapshot.initialSeedCursorMeetingID = nil
+            snapshot.recordMetadata = []
+            snapshot.replayCursors = []
+            snapshot.deferredReplays = []
+            snapshot.attempts = []
+            snapshot.engineStateData = nil
+            snapshot.awaitingZoneRecreation = false
+            snapshot.zonePurgedAt = date
+            snapshot.pendingZoneReset = .purged
+        }
+        removePayloadFiles(payloadFiles)
+    }
+
+    public func clearPendingZoneReset() throws {
+        guard snapshot.pendingZoneReset != nil else { return }
+        try commitSnapshot {
+            snapshot.pendingZoneReset = nil
+        }
+    }
+
+    public func markZoneRecreated() throws {
+        guard snapshot.awaitingZoneRecreation else { return }
+        try commitSnapshot {
+            snapshot.awaitingZoneRecreation = false
+        }
+    }
+
     public func replayDecision(
         for envelope: MeetingSyncEnvelope,
         localDeviceID: UUID

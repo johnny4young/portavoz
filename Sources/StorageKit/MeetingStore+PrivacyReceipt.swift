@@ -91,23 +91,22 @@ extension MeetingStore: DataEgressEventRecorder {
     }
 
     /// The journal is the meeting database's own content-free record of sync
-    /// standing: an acknowledged generation means the private cloud database
-    /// confirmed storing this meeting's text at least once. Disabling sync
-    /// keeps journal rows intact on purpose — an acknowledged upload happened,
-    /// and the receipt keeps saying so.
+    /// standing: `hasCloudCopy` records whether the private cloud database
+    /// currently holds an acknowledged copy of this meeting's text. Disabling
+    /// sync keeps journal rows intact; zone deletion or purge clears the flag.
     static func fetchSyncDisclosure(
         for meetingID: MeetingID,
         in db: Database
     ) throws -> PrivacyReceiptSyncDisclosure {
-        let acknowledged = try Int.fetchOne(
+        let hasCloudCopy = try Bool.fetchOne(
             db,
-            sql: "SELECT acknowledgedGeneration FROM meetingSyncState WHERE meetingID = ?",
+            sql: "SELECT hasCloudCopy FROM meetingSyncState WHERE meetingID = ?",
             arguments: [meetingID.rawValue.uuidString])
-        return syncDisclosure(acknowledgedGeneration: acknowledged ?? 0)
+        return syncDisclosure(hasCloudCopy: hasCloudCopy ?? false)
     }
 
-    static func syncDisclosure(acknowledgedGeneration: Int) -> PrivacyReceiptSyncDisclosure {
-        acknowledgedGeneration > 0
+    static func syncDisclosure(hasCloudCopy: Bool) -> PrivacyReceiptSyncDisclosure {
+        hasCloudCopy
             ? .acknowledgedByPrivateCloud
             : .noCloudCopyRecorded
     }

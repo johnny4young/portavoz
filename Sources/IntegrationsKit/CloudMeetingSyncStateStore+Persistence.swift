@@ -155,6 +155,9 @@ extension CloudMeetingSyncStateStore {
             || !snapshot.deferredReplays.isEmpty
             || snapshot.consentedAccountFingerprint != nil
             || snapshot.initialSeedAccountFingerprint != nil
+            || snapshot.zonePurgedAt != nil
+            || snapshot.pendingZoneReset != nil
+            || snapshot.awaitingZoneRecreation
         guard !hasAccountScopedState || snapshot.accountScopeFingerprint != nil else {
             throw CloudMeetingTransportError.invalidState("account-scoped state has no account")
         }

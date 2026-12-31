@@ -1693,7 +1693,12 @@ Persisted identifiers are never replaced with random fallback values. Deleted
 meetings are excluded from live aggregate reads, and child records cannot make
 a tombstoned root visible again.
 
-The current schema version is 75. Version 75
+The current schema version is 76. Version 76 adds
+device-local `meetingSyncState.hasCloudCopy` (backfilled from positive
+`acknowledgedGeneration`) and nullable `zoneResetGeneration` so cloud-copy
+receipts stay distinct from the acknowledgement fence and deleted or purged
+private zones recover safely without losing local edits or merge custody.
+Version 75
 supports meeting merges: device-local `meetingMergeDismissal`,
 `audioDirectoryHold` and `meetingMergeRelink` tables, `meeting.lastSessionEndedAt`,
 device-local `meeting.contentStoredSince` for the privacy receipt,

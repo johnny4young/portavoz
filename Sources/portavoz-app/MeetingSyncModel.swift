@@ -520,8 +520,18 @@ final class LifecycleMeetingSyncClient: MeetingSyncModelClient {
 /// transport is involved while Settings behavior remains fully testable.
 @MainActor
 final class UITestMeetingSyncClient: MeetingSyncModelClient {
-    private var status = CloudMeetingSyncStatus.localOnly
+    private var status: CloudMeetingSyncStatus
     private var journalContinuations: [AsyncThrowingStream<MeetingSyncJournalStatus, Error>.Continuation] = []
+
+    init(arguments: [String] = []) {
+        if let index = arguments.firstIndex(of: "-sync-test-state"),
+           arguments.indices.contains(index + 1),
+           arguments[index + 1] == "purged" {
+            status = Self.purgedStatus()
+        } else {
+            status = .localOnly
+        }
+    }
 
     func resumeIfConsented() async -> CloudMeetingSyncStatus { status }
 
@@ -587,5 +597,21 @@ final class UITestMeetingSyncClient: MeetingSyncModelClient {
                 failedTransfers: 0),
             nextRetryAt: nil,
             failure: nil)
+    }
+
+    private static func purgedStatus() -> CloudMeetingSyncStatus {
+        CloudMeetingSyncStatus(
+            phase: .paused,
+            accountStatus: .available,
+            isEnabled: false,
+            initialSeedState: .blocked,
+            progress: CloudMeetingSyncProgress(
+                pendingLocalChanges: 0,
+                queuedTransfers: 0,
+                retryingTransfers: 0,
+                failedTransfers: 0),
+            nextRetryAt: nil,
+            failure: nil,
+            zoneWasPurged: true)
     }
 }

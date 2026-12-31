@@ -4,6 +4,10 @@ Public releases are summarized first; the dated ledger keeps every
 user-visible change in the order it landed. Contributors: add one short,
 catchy entry for every user-visible change — feature name + what it gives you.
 
+## December 30, 2026
+
+- **☁️ Clear recovery when iCloud data is deleted** — detects deleted, reset, or purged iCloud sync zones, retries stale records cleanly, updates cloud-copy privacy receipts, and pauses instead of silently re-uploading after an intentional purge.
+
 ## 2.6.0 — December 24, 2026
 
 **Merge split calls, lighter audio, and macOS 15 Sequoia.**

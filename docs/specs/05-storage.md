@@ -292,7 +292,7 @@ Singular camelCase tables, 1:1 with Codable records:
 | `summaryActionItemEvidenceSegment` (v12) | id, evidenceID (FK CASCADE), segmentID? (FK SET NULL), ordinal, createdAt; unique evidence+ordinal and evidence+live-segment |
 | `companionCardEvidence` (v13) | id, cardID (unique FK CASCADE), sourceTranscriptRevision, createdAt; one immutable evidence aggregate per Apuntador card |
 | `companionCardEvidenceSegment` (v13) | id, evidenceID (FK CASCADE), role (`question` or `answer`), segmentID? (FK SET NULL), ordinal, createdAt; unique evidence+role+ordinal and evidence+role+live-segment |
-| `meetingSyncState` (v14) | meetingID (TEXT PK, deliberately no FK), localGeneration, acknowledgedGeneration, changedAt, isDeleted; content-free coalesced mutation state with pending index and purge-surviving deletion evidence |
+| `meetingSyncState` (v14/v75/v76) | meetingID (TEXT PK, deliberately no FK), localGeneration, acknowledgedGeneration, changedAt, isDeleted, stagedAt (v75), hasCloudCopy (v76), zoneResetGeneration (v76); content-free coalesced mutation state with pending index and purge-surviving deletion evidence |
 | `segmentSearch` | FTS5 external-content over segment.text, synchronized by ai/ad/au triggers |
 | `segmentCorrectedText` (v33/v37) | segmentID (TEXT PK, FK cascade), meetingID (FK cascade, indexed), correctionID (UNIQUE, FK cascade), baseTranscriptRevision, non-empty text, optional language, updatedAt, optional embedding BLOB and embeddingFingerprint; disposable one-row-per-segment projection of the active `replaceText` correction (D313), rebuilt transactionally with every correction/revision write and backfilled at migration; v37's derived vector belongs only to the exact current corrected source (D330) |
 | `segmentCorrectedSearch` (v33) | FTS5 external-content over segmentCorrectedText.text, synchronized by GRDB triggers exactly like `segmentSearch` |
@@ -1564,11 +1564,21 @@ Privacy evidence adds `recordDataEgressEvent(_:)`,
 fail-closed `DataEgressEventRecorder` implementation used by production network
 composition. Receipt reads include live generation runs but expose only their
 purpose-built provider/model/time/outcome projection, never raw config,
-fingerprints, metrics, or meeting content. The same read transaction also
-projects `meetingSyncState.acknowledgedGeneration`: only a positive
-acknowledgement records an encrypted private-iCloud copy. The disclosure never
-reverts after later local edits or sync pause, while a pending or absent journal
-row makes no cloud claim (D115).
+fingerprints, metrics, or meeting content. The same read transaction also projects `meetingSyncState.hasCloudCopy` (v76,
+backfilled from positive `acknowledgedGeneration`): only a live acknowledged
+copy records an encrypted private-iCloud copy. Local edits and pausing sync
+leave `hasCloudCopy` intact, while a deleted, reset, or purged private zone
+resets it to `.noCloudCopyRecorded` (D115 amended by D742). `resetMeetingSyncForDeletedZone(at:)`
+updates strictly `WHERE hasCloudCopy = 1`, stamps `stagedAt`, sets
+`zoneResetGeneration` only for clean rows (`acknowledgedGeneration = localGeneration`)
+so a newer remote copy can fast-apply without overwriting local edits, and
+zeroes `acknowledgedGeneration` and `hasCloudCopy`. `resetMeetingSyncForPurgedZone(at:)`
+stamps `stagedAt` strictly where `hasCloudCopy = 1`, sets
+`acknowledgedGeneration = localGeneration` across pending rows so re-enabling
+never silently re-uploads, and clears `hasCloudCopy` and `zoneResetGeneration`.
+`wasHandedToSync` checks `hasCloudCopy = 1 OR stagedAt IS NOT NULL`, preserving
+merge custody for previously synced rows while keeping never-uploaded local rows
+mergeable even after a purged-zone reset replays twice.
 
 `supportDiagnosticsSnapshot()` reads every support-safe live meeting, privacy
 coverage boundary, durable job, generation run, egress event, content-free

@@ -538,5 +538,13 @@ extension MeetingStore {
                 isDeleted: isDeleted)
                 .insert(db)
         }
+        try db.execute(
+            sql: """
+                UPDATE meetingSyncState
+                   SET hasCloudCopy = 1,
+                       zoneResetGeneration = NULL
+                 WHERE meetingID = ?
+                """,
+            arguments: [key])
     }
 }

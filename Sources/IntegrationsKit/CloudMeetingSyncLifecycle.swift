@@ -78,6 +78,9 @@ public actor CloudMeetingSyncLifecycle {
     /// exists. This is the sole automatic process-launch entry point.
     @discardableResult
     public func resumeIfConsented() async -> CloudMeetingSyncStatus {
+        guard await replayPendingZoneResetIfNeeded() else {
+            return await currentStatus()
+        }
         let snapshot = await transportStore.currentSnapshot()
         guard snapshot.consentedAccountFingerprint != nil else {
             return await currentStatus()
@@ -89,13 +92,19 @@ public actor CloudMeetingSyncLifecycle {
     /// `includeExistingLibrary()` is a separate, equally explicit action.
     @discardableResult
     public func enable() async -> CloudMeetingSyncStatus {
-        await refreshAccountAndSynchronize(grantConsent: true)
+        guard await replayPendingZoneResetIfNeeded() else {
+            return await currentStatus()
+        }
+        return await refreshAccountAndSynchronize(grantConsent: true)
     }
 
     /// Re-checks an already-consented account after CKAccountChanged. A real
     /// account switch clears consent in D95 and cannot silently opt in again.
     @discardableResult
     public func accountDidChange() async -> CloudMeetingSyncStatus {
+        guard await replayPendingZoneResetIfNeeded() else {
+            return await currentStatus()
+        }
         let snapshot = await transportStore.currentSnapshot()
         guard snapshot.consentedAccountFingerprint != nil else {
             return await currentStatus()
@@ -105,6 +114,9 @@ public actor CloudMeetingSyncLifecycle {
 
     @discardableResult
     public func synchronizeNow() async -> CloudMeetingSyncStatus {
+        guard await replayPendingZoneResetIfNeeded() else {
+            return await currentStatus()
+        }
         guard (await transportStore.currentSnapshot()).isTransportReady else {
             return await currentStatus()
         }
@@ -207,7 +219,8 @@ public actor CloudMeetingSyncLifecycle {
             initialSeedState: snapshot.initialSeedState,
             progress: progress,
             nextRetryAt: retrying.compactMap(\.nextRetryAt).min(),
-            failure: failure ?? (delegateFailure == nil ? nil : .synchronizationFailed))
+            failure: failure ?? (delegateFailure == nil ? nil : .synchronizationFailed),
+            zoneWasPurged: !enabled && snapshot.zonePurgedAt != nil && failure == nil)
     }
 
     public func journalUpdates() -> AsyncThrowingStream<MeetingSyncJournalStatus, Error> {
@@ -216,6 +229,19 @@ public actor CloudMeetingSyncLifecycle {
 }
 
 private extension CloudMeetingSyncLifecycle {
+    func replayPendingZoneResetIfNeeded() async -> Bool {
+        do {
+            try await coordinator.replayPendingZoneResetIfNeeded()
+            if lifecycleFailure == .journalUnavailable {
+                lifecycleFailure = nil
+            }
+            return true
+        } catch {
+            lifecycleFailure = .journalUnavailable
+            return false
+        }
+    }
+
     func refreshAccountAndSynchronize(grantConsent: Bool) async -> CloudMeetingSyncStatus {
         let identity: CloudMeetingSyncAccountIdentity
         do {
@@ -311,6 +337,12 @@ private extension CloudMeetingSyncLifecycle {
             lifecycleFailure = Self.failure(for: error, fallback: .synchronizationFailed)
         }
         await transportStore.endSendCycle()
+        let transportReady = await delegate.isTransportReady()
+        let databaseChangeFailed = await delegate.isDatabaseChangeFailure()
+        if !transportReady || databaseChangeFailed {
+            await driver.cancel()
+            self.driver = nil
+        }
         return await currentStatus()
     }
 
@@ -322,7 +354,10 @@ private extension CloudMeetingSyncLifecycle {
         delegateFailed: Bool,
         lifecycleFailure: CloudMeetingSyncLifecycleFailure?
     ) -> CloudMeetingSyncPhase {
-        guard enabled else { return lifecycleFailure == nil ? .localOnly : .failed }
+        guard enabled else {
+            if lifecycleFailure != nil { return .failed }
+            return snapshot.zonePurgedAt == nil ? .localOnly : .paused
+        }
         guard snapshot.accountStatus == .available,
               snapshot.currentAccountFingerprint == snapshot.consentedAccountFingerprint
         else { return .paused }

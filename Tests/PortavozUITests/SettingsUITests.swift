@@ -485,6 +485,28 @@ final class SettingsUITests: PortavozUITestCase {
     }
 
     @MainActor
+    func testSyncPaneShowsPurgedZoneRecoveryState() throws {
+        let app = try XCUIApplication.portavoz(openSettings: true)
+        app.launchArguments.append(contentsOf: ["-sync-test-state", "purged"])
+        app.launchPortavoz()
+        defer { finishUITestApplication(app) }
+
+        openCategory(
+            "settings-category-data",
+            revealing: "settings-sync-status",
+            in: app)
+
+        let status = app.staticTexts["settings-sync-status"]
+        XCTAssertTrue(status.waitForExistenceFast(timeout: 5))
+        XCTAssertEqual(status.label, "Paused")
+        let detail = app.staticTexts["settings-sync-detail"]
+        XCTAssertTrue(detail.waitForExistenceFast(timeout: 5))
+        XCTAssertTrue(detail.label.contains("iCloud data was deleted in Settings"))
+        XCTAssertTrue(app.buttons["settings-sync-enable"].waitForExistenceFast(timeout: 5))
+        attachScreenshot(of: app, named: "pr-app-sync-purged")
+    }
+
+    @MainActor
     func testDataPaneExportsARedactedSupportFileAndAReadableBackup() throws {
         let destination = try UITestStorage.makeDirectory().appendingPathComponent("support.json")
         let app = try XCUIApplication.portavoz(seedDemo: true, openSettings: true)

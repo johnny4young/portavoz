@@ -4,6 +4,7 @@ import Foundation
 public enum CloudMeetingDelegateFailure: String, Equatable, Sendable {
     case statePersistence
     case accountTransition
+    case databaseChange
     case recordPreparation
     case fetchedRecord
     case sentRecord
@@ -17,6 +18,7 @@ public actor CloudMeetingSyncEngineDelegate: CKSyncEngineDelegate {
     private let coordinator: CloudMeetingSyncCoordinator
     private let transportStore: CloudMeetingSyncStateStore
     private var latestFailure: CloudMeetingDelegateFailure?
+    private var blockingFailure: CloudMeetingDelegateFailure?
 
     public init(
         coordinator: CloudMeetingSyncCoordinator,
@@ -27,11 +29,28 @@ public actor CloudMeetingSyncEngineDelegate: CKSyncEngineDelegate {
     }
 
     public func lastFailure() -> CloudMeetingDelegateFailure? {
-        latestFailure
+        blockingFailure ?? latestFailure
+    }
+
+    public func hasBlockingFailure() -> Bool {
+        blockingFailure != nil
+    }
+
+    public func isDatabaseChangeFailure() -> Bool {
+        blockingFailure == .databaseChange
+    }
+
+    public func isTransportReady() async -> Bool {
+        await transportStore.currentSnapshot().isTransportReady
+    }
+
+    public func hasPendingZoneReset() async -> Bool {
+        await transportStore.currentSnapshot().pendingZoneReset != nil
     }
 
     public func clearLastFailure() {
         latestFailure = nil
+        blockingFailure = nil
     }
 
     public func restoredEngineState() async throws -> CKSyncEngine.State.Serialization? {
@@ -62,6 +81,7 @@ public actor CloudMeetingSyncEngineDelegate: CKSyncEngineDelegate {
         limit: Int = 100,
         at date: Date = Date()
     ) async throws -> Int {
+        guard await isTransportReady() else { return 0 }
         let recordIDs = try await coordinator.stagePendingChanges(limit: limit, at: date)
         let zone = CKRecordZone(zoneID: CloudMeetingRecordCodec.zoneID)
         let zoneChange = CKSyncEngine.PendingDatabaseChange.saveZone(zone)
@@ -106,20 +126,27 @@ public actor CloudMeetingSyncEngineDelegate: CKSyncEngineDelegate {
     ) async {
         switch event {
         case .stateUpdate(let update):
+            let snapshot = await transportStore.currentSnapshot()
+            guard snapshot.isTransportReady,
+                  snapshot.zonePurgedAt == nil,
+                  blockingFailure != .databaseChange
+            else { return }
             do {
                 try await transportStore.persistEngineState(update.stateSerialization)
             } catch {
-                latestFailure = .statePersistence
+                blockingFailure = .statePersistence
             }
         case .accountChange(let change):
             await handleAccountChange(change)
+        case .fetchedDatabaseChanges(let changes):
+            await handleFetchedDatabaseChanges(changes, syncEngine: syncEngine)
+        case .sentDatabaseChanges(let changes):
+            await handleSentDatabaseChanges(changes, syncEngine: syncEngine)
         case .fetchedRecordZoneChanges(let changes):
             await handleFetchedChanges(changes)
         case .sentRecordZoneChanges(let changes):
             await handleSentChanges(changes, syncEngine: syncEngine)
-        case .fetchedDatabaseChanges,
-             .sentDatabaseChanges,
-             .willFetchChanges,
+        case .willFetchChanges,
              .willFetchRecordZoneChanges,
              .didFetchRecordZoneChanges,
              .didFetchChanges,
@@ -179,7 +206,83 @@ private extension CloudMeetingSyncEngineDelegate {
                     fingerprint: nil)
             }
         } catch {
-            latestFailure = .accountTransition
+            blockingFailure = .accountTransition
+        }
+    }
+
+    func handleFetchedDatabaseChanges(
+        _ changes: CKSyncEngine.Event.FetchedDatabaseChanges,
+        syncEngine: CKSyncEngine
+    ) async {
+        let relevantDeletions = changes.deletions.filter {
+            $0.zoneID == CloudMeetingRecordCodec.zoneID
+        }
+        guard !relevantDeletions.isEmpty else { return }
+        let snapshot = await transportStore.currentSnapshot()
+        guard !snapshot.awaitingZoneRecreation else { return }
+        let shouldPurge = relevantDeletions.contains { deletion in
+            switch deletion.reason {
+            case .purged:
+                true
+            case .deleted, .encryptedDataReset:
+                false
+            @unknown default:
+                true
+            }
+        }
+        do {
+            if shouldPurge {
+                try await coordinator.handleZonePurged()
+                clearPendingEngineChanges(in: syncEngine)
+            } else {
+                try await coordinator.handleZoneDisappeared()
+            }
+        } catch {
+            blockingFailure = .databaseChange
+            if shouldPurge, await transportStore.currentSnapshot().zonePurgedAt != nil {
+                clearPendingEngineChanges(in: syncEngine)
+            }
+        }
+    }
+
+    func handleSentDatabaseChanges(
+        _ changes: CKSyncEngine.Event.SentDatabaseChanges,
+        syncEngine: CKSyncEngine
+    ) async {
+        if changes.savedZones.contains(where: {
+            $0.zoneID == CloudMeetingRecordCodec.zoneID
+        }) {
+            do {
+                try await coordinator.markZoneRecreated()
+            } catch {
+                blockingFailure = .databaseChange
+            }
+        }
+        for failure in changes.failedZoneSaves
+        where failure.zone.zoneID == CloudMeetingRecordCodec.zoneID {
+            let classified = CloudSyncFailureClassifier.classify(failure.error)
+            guard classified.recovery == .pauseForUserDeletedZone else { continue }
+            do {
+                try await coordinator.handleZonePurged()
+                clearPendingEngineChanges(in: syncEngine)
+            } catch {
+                blockingFailure = .databaseChange
+                if await transportStore.currentSnapshot().zonePurgedAt != nil {
+                    clearPendingEngineChanges(in: syncEngine)
+                }
+            }
+            break
+        }
+    }
+
+    func clearPendingEngineChanges(in syncEngine: CKSyncEngine) {
+        let dbChanges = syncEngine.state.pendingDatabaseChanges
+        if !dbChanges.isEmpty {
+            syncEngine.state.remove(pendingDatabaseChanges: dbChanges)
+        }
+        let recordChanges = syncEngine.state.pendingRecordZoneChanges
+        if !recordChanges.isEmpty {
+            syncEngine.state.remove(pendingRecordZoneChanges: recordChanges)
         }
     }
 
@@ -229,11 +332,21 @@ private extension CloudMeetingSyncEngineDelegate {
                 ])
             }
         }
+        var purgedInBatch = false
         for failure in changes.failedRecordSaves {
+            if purgedInBatch {
+                await transportStore.settleOutgoingAsset(of: failure.record)
+                continue
+            }
             do {
                 let resolution = try await coordinator.handleFailedRecord(
                     failure.record,
                     error: failure.error)
+                if resolution.didPurgeZone {
+                    purgedInBatch = true
+                    clearPendingEngineChanges(in: syncEngine)
+                    continue
+                }
                 let change = CKSyncEngine.PendingRecordZoneChange.saveRecord(
                     failure.record.recordID)
                 if resolution.shouldRetry {
