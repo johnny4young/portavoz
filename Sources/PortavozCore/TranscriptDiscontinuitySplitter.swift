@@ -395,17 +395,23 @@ extension TranscriptDiscontinuitySplitter {
         var pendingPrefix = ""
         var cursor = text.startIndex
         tokenizer.enumerateTokens(in: text.startIndex..<text.endIndex) { range, _ in
-            if range.lowerBound > cursor {
-                let gap = String(text[cursor..<range.lowerBound])
+            guard !range.isEmpty else { return true }
+            let charLower = text.rangeOfComposedCharacterSequence(at: range.lowerBound).lowerBound
+            let lastScalar = text.unicodeScalars.index(before: range.upperBound)
+            let charUpper = text.rangeOfComposedCharacterSequence(at: lastScalar).upperBound
+            let safeLower = max(charLower, cursor)
+            guard charUpper > safeLower else { return true }
+            if safeLower > cursor {
+                let gap = String(text[cursor..<safeLower])
                 if !tokens.isEmpty {
                     tokens[tokens.count - 1] += gap
                 } else {
                     pendingPrefix += gap
                 }
             }
-            tokens.append(pendingPrefix + String(text[range]))
+            tokens.append(pendingPrefix + String(text[safeLower..<charUpper]))
             pendingPrefix = ""
-            cursor = range.upperBound
+            cursor = charUpper
             return true
         }
         if cursor < text.endIndex {

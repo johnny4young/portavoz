@@ -480,8 +480,9 @@ private enum MeetingDocumentProjection {
             let translated = translation?.lines[row.id]
             let words: [TimedWord]?
             if translated == nil,
-               row.sourceSegmentIDs == [row.id],
-               let source = sourceByID[row.id],
+               row.sourceSegmentIDs.count == 1,
+               let sourceID = row.sourceSegmentIDs.first,
+               let source = sourceByID[sourceID],
                source.rawText == nil,
                row.startTime == source.startTime,
                row.endTime == source.endTime,

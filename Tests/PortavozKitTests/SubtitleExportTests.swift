@@ -512,4 +512,101 @@ final class SubtitleExportTests: XCTestCase {
         XCTAssertGreaterThan(cues.count, 100)
         XCTAssertEqual(cues.map(\.text).joined(separator: " "), text)
     }
+
+    func testMixedSpacedAndUnspacedCueWrapsBalancedWithinLineCap() {
+        let text = "OK 今日は新しい会議の予定を確認します。明日の朝にまた確認しましょう。今日の会議は以上です。"
+        XCTAssertGreaterThan(text.count, SubtitleExport.maximumLineCharacters)
+        let cues = SubtitleExport.cues(
+            segments: [segment(text, start: 0, end: 5)],
+            speakers: [])
+
+        XCTAssertEqual(cues.count, 1)
+        let lines = cues[0].displayText.components(separatedBy: "\n")
+        XCTAssertEqual(lines.count, 2)
+        for line in lines {
+            XCTAssertLessThanOrEqual(line.count, SubtitleExport.maximumLineCharacters)
+        }
+        XCTAssertEqual(lines.joined(), text)
+    }
+
+    func testFollowingShortRowNeverMergesIntoSplitContinuationAndRepeatsSpeaker() {
+        let ana = Speaker(meetingID: meeting, label: "S1", displayName: "Ana")
+        let longText = "Esta fila es suficientemente larga para dividirse en dos subtitulos distintos y claros ahora."
+        let cues = SubtitleExport.cues(
+            segments: [
+                segment(longText, start: 0, end: 7, speaker: ana.id),
+                segment("si", start: 7, end: 7.5, speaker: ana.id),
+            ],
+            speakers: [ana])
+
+        XCTAssertGreaterThanOrEqual(cues.count, 3)
+        XCTAssertEqual(cues[0].speaker, "Ana")
+        XCTAssertNil(cues[cues.count - 2].speaker)
+        XCTAssertEqual(cues.last?.speaker, "Ana")
+        XCTAssertEqual(cues.last?.text, "si")
+    }
+
+    func testOverlappingAndUnsortedAlignedWordsFallBackWithoutTruncatingDuration() {
+        let nestedWords = [
+            TimedWord(text: "longword", startTime: 0.0, endTime: 10.0),
+            TimedWord(text: "nested", startTime: 0.5, endTime: 1.5),
+            TimedWord(text: "after", startTime: 1.6, endTime: 2.5),
+        ]
+        let nested = TranscriptSegment(
+            meetingID: meeting, channel: .system, text: TimedWord.joinedText(nestedWords),
+            startTime: 0.0, endTime: 10.0, isFinal: true, words: nestedWords)
+        let nestedCues = SubtitleExport.cues(segments: [nested], speakers: [])
+        XCTAssertEqual(nestedCues.first?.start, 0.0)
+        XCTAssertEqual(nestedCues.last?.end, 10.0)
+        for cue in nestedCues {
+            XCTAssertLessThanOrEqual(cue.end - cue.start, SubtitleExport.maximumCueSeconds + 0.0001)
+        }
+
+        let unsortedWords = [
+            TimedWord(text: "one", startTime: 0.0, endTime: 3.0),
+            TimedWord(text: "two", startTime: 3.0, endTime: 6.0),
+            TimedWord(text: "three", startTime: 6.0, endTime: 9.0),
+            TimedWord(text: "late", startTime: 2.0, endTime: 4.0),
+        ]
+        let unsorted = TranscriptSegment(
+            meetingID: meeting, channel: .system, text: TimedWord.joinedText(unsortedWords),
+            startTime: 0.0, endTime: 9.0, isFinal: true, words: unsortedWords)
+        let unsortedCues = SubtitleExport.cues(segments: [unsorted], speakers: [])
+        XCTAssertEqual(unsortedCues.first?.start, 0.0)
+        XCTAssertEqual(unsortedCues.last?.end, 9.0)
+        for cue in unsortedCues {
+            XCTAssertLessThanOrEqual(cue.end - cue.start, SubtitleExport.maximumCueSeconds + 0.0001)
+        }
+    }
+
+    func testPauseBreakInFirstSecondRespectsMinimumCueFloor() {
+        let words = [
+            TimedWord(text: "a", startTime: 0.0, endTime: 0.2),
+            TimedWord(text: "b", startTime: 0.2, endTime: 0.4),
+            TimedWord(text: "c", startTime: 0.8, endTime: 3.5),
+            TimedWord(text: "d", startTime: 3.5, endTime: 6.2),
+        ]
+        let seg = TranscriptSegment(
+            meetingID: meeting, channel: .system, text: TimedWord.joinedText(words),
+            startTime: 0.0, endTime: 6.2, isFinal: true, words: words)
+
+        let cues = SubtitleExport.cues(segments: [seg], speakers: [])
+        XCTAssertGreaterThanOrEqual(cues[0].end - cues[0].start, SubtitleExport.minimumCueSeconds)
+        XCTAssertEqual(cues[0].text, "a b c")
+    }
+
+    func testHugeFiniteDurationOverflowNeverEmitsNaNTimestamps() {
+        let text = String(repeating: "palabra ", count: 14).trimmingCharacters(in: .whitespaces)
+        let seg = segment(
+            text,
+            start: -Double.greatestFiniteMagnitude,
+            end: Double.greatestFiniteMagnitude)
+
+        let cues = SubtitleExport.cues(segments: [seg], speakers: [])
+        XCTAssertGreaterThanOrEqual(cues.count, 2)
+        for cue in cues {
+            XCTAssertFalse(cue.start.isNaN)
+            XCTAssertFalse(cue.end.isNaN)
+        }
+    }
 }

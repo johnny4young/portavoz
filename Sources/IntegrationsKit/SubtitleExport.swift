@@ -245,7 +245,11 @@ private enum SubtitleCueSplitter {
             self.isTimed = isTimed
             self.clampedStart = request.clampedStart
             self.clampedEnd = request.clampedEnd
-            self.totalDuration = max(0, request.clampedEnd - request.clampedStart)
+            let rawDuration = request.clampedEnd - request.clampedStart
+            let finiteBounds = request.clampedStart.isFinite
+                && request.clampedEnd.isFinite
+                && rawDuration.isFinite
+            self.totalDuration = finiteBounds ? max(0, rawDuration) : 0
             self.rawPrefix = rawPrefix
             self.cumChars = cumChars
             self.totalChars = cumChars[tokens.count]
@@ -341,7 +345,8 @@ private enum SubtitleCueSplitter {
             let start = previousEnd.map { max($0, rawStart) } ?? rawStart
             return (start, max(start, metrics.tokens[range.upperBound - 1].endTime))
         }
-        guard metrics.totalChars > 0, metrics.totalDuration > 0 else {
+        guard metrics.totalChars > 0, metrics.totalDuration > 0, metrics.totalDuration.isFinite,
+              metrics.clampedStart.isFinite, metrics.clampedEnd.isFinite else {
             return (metrics.clampedStart, metrics.clampedEnd)
         }
         let start = metrics.clampedStart
@@ -350,7 +355,10 @@ private enum SubtitleCueSplitter {
             ? metrics.clampedEnd
             : metrics.clampedStart
                 + metrics.totalDuration * Double(metrics.cumChars[range.upperBound]) / Double(metrics.totalChars)
-        return (start, end)
+        guard start.isFinite, end.isFinite else {
+            return (metrics.clampedStart, metrics.clampedEnd)
+        }
+        return (start, max(start, end))
     }
 
     private static func timedTokens(for request: SplitRequest) -> [Token]? {
@@ -359,11 +367,18 @@ private enum SubtitleCueSplitter {
         else { return nil }
         var tokens: [Token] = []
         tokens.reserveCapacity(words.count)
+        var previousEnd: TimeInterval?
         for word in words {
             let cleaned = SubtitleExport.inlineText(word.text)
-            guard !cleaned.isEmpty, cleaned == word.text else { return nil }
+            guard !cleaned.isEmpty, cleaned == word.text,
+                  word.startTime.isFinite, word.endTime.isFinite,
+                  word.endTime >= word.startTime
+            else { return nil }
             let start = min(max(word.startTime, request.clampedStart), request.clampedEnd)
             let end = min(max(word.endTime, start), request.clampedEnd)
+            // Fall back to proportional timing when words overlap or go backward.
+            if let previousEnd, start < previousEnd { return nil }
+            previousEnd = end
             tokens.append(Token(
                 text: cleaned,
                 hasLeadingSpace: word.hasLeadingSpace,
@@ -467,7 +482,7 @@ private enum SubtitleCueSplitter {
                     bestClause = end
                 }
             }
-            if metrics.isTimed, end >= lastThirdStart, end < metrics.tokens.count {
+            if meetsFloor, metrics.isTimed, end >= lastThirdStart, end < metrics.tokens.count {
                 let gap = metrics.tokens[end].startTime - metrics.tokens[end - 1].endTime
                 if gap >= pauseBreakThreshold,
                    bestPause.map({ gap > $0.gap }) ?? true {
@@ -525,16 +540,19 @@ private enum SubtitleCueSplitter {
     static func wrapTwoLines(prefix: String, text: String) -> String {
         let full = prefix + text
         guard full.count > SubtitleExport.maximumLineCharacters else { return full }
-        if text.contains(" ") {
-            return wrapSpaced(prefix: prefix, text: text, totalLen: full.count) ?? full
-        }
+        let spaced = text.contains(" ")
+            ? wrapSpaced(prefix: prefix, text: text, totalLen: full.count)
+            : nil
+        if let spaced, spaced.fits { return spaced.value }
         if TranscriptDiscontinuitySplitter.containsUnspacedScript(text) {
-            return wrapUnspaced(prefix: prefix, text: text, totalLen: full.count) ?? full
+            let unspaced = wrapUnspaced(prefix: prefix, text: text, totalLen: full.count)
+            if let unspaced, unspaced.fits { return unspaced.value }
+            return spaced?.value ?? unspaced?.value ?? full
         }
-        return full
+        return spaced?.value ?? full
     }
 
-    private static func wrapSpaced(prefix: String, text: String, totalLen: Int) -> String? {
+    private static func wrapSpaced(prefix: String, text: String, totalLen: Int) -> (value: String, fits: Bool)? {
         var tracker = BalancedBreak<String.Index>(target: totalLen / 2)
         let prefixLen = prefix.count
         var charsBefore = 0
@@ -548,21 +566,25 @@ private enum SubtitleCueSplitter {
             idx = text.index(after: idx)
         }
         guard let chosen = tracker.chosen else { return nil }
-        return prefix + text[..<chosen] + "\n" + text[text.index(after: chosen)...]
+        return (prefix + text[..<chosen] + "\n" + text[text.index(after: chosen)...], tracker.bestFit != nil)
     }
 
-    private static func wrapUnspaced(prefix: String, text: String, totalLen: Int) -> String? {
+    private static func wrapUnspaced(prefix: String, text: String, totalLen: Int) -> (value: String, fits: Bool)? {
         let units = TranscriptDiscontinuitySplitter.unspacedUnits(for: text)
         guard units.count >= 2 else { return nil }
         var tracker = BalancedBreak<Int>(target: totalLen / 2)
         let prefixLen = prefix.count
         var charsBefore = 0
         for unitIndex in 1..<units.count {
-            charsBefore += units[unitIndex - 1].count
-            let line1 = prefixLen + charsBefore
-            tracker.consider(unitIndex, line1: line1, line2: totalLen - line1)
+            let previous = units[unitIndex - 1]
+            charsBefore += previous.count
+            let dropped = previous.hasSuffix(" ") ? 1 : 0
+            let line1 = prefixLen + charsBefore - dropped
+            tracker.consider(unitIndex, line1: line1, line2: totalLen - charsBefore)
         }
         guard let chosen = tracker.chosen else { return nil }
-        return prefix + units[..<chosen].joined() + "\n" + units[chosen...].joined()
+        let left = units[..<chosen].joined()
+        let trimmedLeft = left.hasSuffix(" ") ? String(left.dropLast()) : left
+        return (prefix + trimmedLeft + "\n" + units[chosen...].joined(), tracker.bestFit != nil)
     }
 }

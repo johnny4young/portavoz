@@ -475,92 +475,7 @@ final class PublishMeetingContentUseCaseTests: XCTestCase {
         let missingPreparationCount = await publisher.preparationCount
         XCTAssertEqual(missingPreparationCount, 0)
     }
-}
 
-private func correctionMeeting() -> Meeting {
-    Meeting(
-        id: MeetingID(rawValue: correctionID(1)),
-        title: "Correction export",
-        startedAt: Date(timeIntervalSince1970: 1_800_000_000),
-        endedAt: Date(timeIntervalSince1970: 1_800_000_030),
-        language: "es",
-        transcriptRevision: 4)
-}
-
-private func correctionSegment(meeting: Meeting, id: UUID) -> TranscriptSegment {
-    TranscriptSegment(
-        id: id,
-        meetingID: meeting.id,
-        channel: .system,
-        text: "Original words",
-        language: "en",
-        startTime: 12,
-        endTime: 18,
-        confidence: 0.8,
-        isFinal: true)
-}
-
-private func correctionEvent(
-    meeting: Meeting,
-    id: UUID,
-    sourceID: UUID,
-    kind: TranscriptCorrectionKind
-) -> TranscriptCorrectionEvent {
-    TranscriptCorrectionEvent(
-        id: id,
-        meetingID: meeting.id,
-        baseTranscriptRevision: meeting.transcriptRevision,
-        targetSegmentIDs: [sourceID],
-        kind: kind,
-        sourceDeviceID: correctionID(999),
-        createdAt: Date(timeIntervalSince1970: 1_800_000_010))
-}
-
-private func correctionID(_ value: Int) -> UUID {
-    UUID(uuidString: String(format: "00000000-0000-4000-8000-%012d", value))!
-}
-
-private struct PublishingFixture {
-    let meetingID = MeetingID(rawValue: UUID(
-        uuidString: "00000000-0000-0000-0000-000000000421")!)
-    let library: QueryMeetingLibrary
-
-    init(
-        title: String = "Weekly Sync",
-        includeSummary: Bool = false,
-        allDone: Bool = false
-    ) {
-        let meeting = Meeting(
-            id: meetingID,
-            title: title,
-            startedAt: Date(timeIntervalSince1970: 10),
-            endedAt: Date(timeIntervalSince1970: 20),
-            language: "en")
-        let speaker = Speaker(
-            meetingID: meetingID,
-            label: "S1",
-            displayName: "Ana")
-        let summary = includeSummary ? SummaryDraft(
-            meetingID: meetingID,
-            recipeID: "general",
-            language: "en",
-            markdown: "# Weekly Sync",
-            actionItems: [
-                ActionItem(
-                    text: "Ship build",
-                    ownerSpeakerID: speaker.id,
-                    isDone: allDone),
-                ActionItem(text: "Write notes", isDone: allDone),
-                ActionItem(text: "Already done", isDone: true),
-            ]) : nil
-        let detail = MeetingLibraryDetail(
-            meeting: meeting,
-            speakers: [speaker],
-            segments: [],
-            summary: summary,
-            summaryVersion: summary == nil ? nil : 2)
-        library = QueryMeetingLibrary(reader: PublishingReaderFake(detail: detail))
-    }
     func testSegmentWordsAreRequestedOnlyForUntranslatedSubtitles() async throws {
         let meeting = correctionMeeting()
         let seg = correctionSegment(meeting: meeting, id: correctionID(3))
@@ -648,8 +563,12 @@ private struct PublishingFixture {
         let newSpeaker = SpeakerID()
 
         let events = [
-            correctionEvent(meeting: meeting, id: correctionID(101), sourceID: speakerOnly.id, kind: .changeSpeaker(newSpeaker)),
-            correctionEvent(meeting: meeting, id: correctionID(102), sourceID: replaced.id, kind: .replaceText(text: "Changed words", language: "en")),
+            correctionEvent(
+                meeting: meeting, id: correctionID(101), sourceID: speakerOnly.id,
+                kind: .changeSpeaker(newSpeaker)),
+            correctionEvent(
+                meeting: meeting, id: correctionID(102), sourceID: replaced.id,
+                kind: .replaceText(text: "Changed words", language: "en")),
             correctionEvent(
                 meeting: meeting,
                 id: correctionID(103),
@@ -692,7 +611,7 @@ private struct PublishingFixture {
         let content = try XCTUnwrap(lastContent)
         let byID = Dictionary(uniqueKeysWithValues: content.segments.map { ($0.id, $0) })
         XCTAssertEqual(byID[unchanged.id]?.words, words)
-        XCTAssertEqual(byID[speakerOnly.id]?.words, words)
+        XCTAssertEqual(byID[correctionID(101)]?.words, words)
         XCTAssertNil(byID[replaced.id]?.words)
         XCTAssertNil(byID[correctionID(201)]?.words)
         XCTAssertNil(byID[correctionID(202)]?.words)
@@ -728,6 +647,92 @@ private struct PublishingFixture {
         let translatedByID = Dictionary(uniqueKeysWithValues: translatedContent.segments.map { ($0.id, $0) })
         XCTAssertEqual(translatedByID[unchanged.id]?.words, words)
         XCTAssertNil(translatedByID[translatedSeg.id]?.words)
+    }
+}
+
+private func correctionMeeting() -> Meeting {
+    Meeting(
+        id: MeetingID(rawValue: correctionID(1)),
+        title: "Correction export",
+        startedAt: Date(timeIntervalSince1970: 1_800_000_000),
+        endedAt: Date(timeIntervalSince1970: 1_800_000_030),
+        language: "es",
+        transcriptRevision: 4)
+}
+
+private func correctionSegment(meeting: Meeting, id: UUID) -> TranscriptSegment {
+    TranscriptSegment(
+        id: id,
+        meetingID: meeting.id,
+        channel: .system,
+        text: "Original words",
+        language: "en",
+        startTime: 12,
+        endTime: 18,
+        confidence: 0.8,
+        isFinal: true)
+}
+
+private func correctionEvent(
+    meeting: Meeting,
+    id: UUID,
+    sourceID: UUID,
+    kind: TranscriptCorrectionKind
+) -> TranscriptCorrectionEvent {
+    TranscriptCorrectionEvent(
+        id: id,
+        meetingID: meeting.id,
+        baseTranscriptRevision: meeting.transcriptRevision,
+        targetSegmentIDs: [sourceID],
+        kind: kind,
+        sourceDeviceID: correctionID(999),
+        createdAt: Date(timeIntervalSince1970: 1_800_000_010))
+}
+
+private func correctionID(_ value: Int) -> UUID {
+    UUID(uuidString: String(format: "00000000-0000-4000-8000-%012d", value))!
+}
+
+private struct PublishingFixture {
+    let meetingID = MeetingID(rawValue: UUID(
+        uuidString: "00000000-0000-0000-0000-000000000421")!)
+    let library: QueryMeetingLibrary
+
+    init(
+        title: String = "Weekly Sync",
+        includeSummary: Bool = false,
+        allDone: Bool = false
+    ) {
+        let meeting = Meeting(
+            id: meetingID,
+            title: title,
+            startedAt: Date(timeIntervalSince1970: 10),
+            endedAt: Date(timeIntervalSince1970: 20),
+            language: "en")
+        let speaker = Speaker(
+            meetingID: meetingID,
+            label: "S1",
+            displayName: "Ana")
+        let summary = includeSummary ? SummaryDraft(
+            meetingID: meetingID,
+            recipeID: "general",
+            language: "en",
+            markdown: "# Weekly Sync",
+            actionItems: [
+                ActionItem(
+                    text: "Ship build",
+                    ownerSpeakerID: speaker.id,
+                    isDone: allDone),
+                ActionItem(text: "Write notes", isDone: allDone),
+                ActionItem(text: "Already done", isDone: true),
+            ]) : nil
+        let detail = MeetingLibraryDetail(
+            meeting: meeting,
+            speakers: [speaker],
+            segments: [],
+            summary: summary,
+            summaryVersion: summary == nil ? nil : 2)
+        library = QueryMeetingLibrary(reader: PublishingReaderFake(detail: detail))
     }
 }
 
