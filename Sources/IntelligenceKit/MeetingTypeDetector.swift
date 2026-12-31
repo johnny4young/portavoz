@@ -82,6 +82,40 @@ public enum MeetingTypeDetector {
         title: String? = nil,
         attendeeCount: Int? = nil
     ) async -> Recipe? {
+        #if canImport(FoundationModels)
+        guard #available(macOS 26.0, iOS 26.0, *) else {
+            return classifyDeterministically(
+                title: title,
+                attendeeCount: attendeeCount,
+                segments: segments,
+                speakerCount: speakerCount)
+        }
+        return await detect(
+            segments: segments,
+            speakerCount: speakerCount,
+            title: title,
+            attendeeCount: attendeeCount,
+            sessionFactory: .system)
+        #else
+        return classifyDeterministically(
+            title: title,
+            attendeeCount: attendeeCount,
+            segments: segments,
+            speakerCount: speakerCount)
+        #endif
+    }
+
+    #if canImport(FoundationModels)
+    /// Explicit-factory overload kept without a default argument so macOS 15
+    /// callers resolve unambiguously to the base `detect` entry point.
+    @available(macOS 26.0, iOS 26.0, *)
+    public static func detect(
+        segments: [TranscriptSegment],
+        speakerCount: Int,
+        title: String? = nil,
+        attendeeCount: Int? = nil,
+        sessionFactory: LanguageModelSessionFactory
+    ) async -> Recipe? {
         if let deterministic = classifyDeterministically(
             title: title,
             attendeeCount: attendeeCount,
@@ -89,15 +123,14 @@ public enum MeetingTypeDetector {
             speakerCount: speakerCount) {
             return deterministic
         }
-        #if canImport(FoundationModels)
-        guard #available(macOS 26.0, iOS 26.0, *),
-              segments.count >= 4,
-              FoundationModelSummaryProvider.unavailabilityReason() == nil
+        guard segments.count >= 4,
+              sessionFactory.unavailabilityReason() == nil,
+              let session = try? sessionFactory.makeSession(
+                purpose: .meetingTypeDetection,
+                instructions: PromptFactory.meetingTypeInstructions)
         else { return nil }
         let prompt = excerpt(segments: segments, speakerCount: speakerCount)
-        let session = LanguageModelSession(
-            instructions: PromptFactory.meetingTypeInstructions)
-        let detected: DetectedMeetingType? = try? await IntelligenceScheduler.shared
+        let detected: DetectedMeetingType? = try? await sessionFactory
             .run(.background) {
                 try await session.respond(
                     to: prompt,
@@ -109,10 +142,8 @@ public enum MeetingTypeDetector {
         let id = detected.type.lowercased().trimmingCharacters(in: .whitespaces)
         guard id != Recipe.general.id, let recipe = Recipe.byID(id) else { return nil }
         return recipe
-        #else
-        return nil
-        #endif
     }
+    #endif
 
     private static func classifyByTitle(
         _ rawTitle: String,

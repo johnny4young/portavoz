@@ -287,10 +287,15 @@ import FoundationModels
 @available(macOS 26.0, iOS 26.0, *)
 public struct SpeakerNamer: Sendable {
     private let priority: IntelligenceScheduler.Priority
+    private let sessionFactory: LanguageModelSessionFactory
 
     /// Post-capture naming passes `.background`, so a person waiting never queues behind it.
-    public init(priority: IntelligenceScheduler.Priority = .interactive) {
+    public init(
+        priority: IntelligenceScheduler.Priority = .interactive,
+        sessionFactory: LanguageModelSessionFactory = .system
+    ) {
         self.priority = priority
+        self.sessionFactory = sessionFactory
     }
 
     /// `attendeeCandidates` (M6/EventKit): names from calendar events around
@@ -301,7 +306,7 @@ public struct SpeakerNamer: Sendable {
         speakers: [Speaker],
         attendeeCandidates: [String] = []
     ) async throws -> [NameSuggestion] {
-        if let reason = FoundationModelSummaryProvider.unavailabilityReason() {
+        if let reason = sessionFactory.unavailabilityReason() {
             throw IntelligenceError.modelUnavailable(reason)
         }
         let unnamed = Set(
@@ -318,6 +323,10 @@ public struct SpeakerNamer: Sendable {
         let suggestions: [NameSuggestion]
         do {
             suggestions = try await propose(excerpt: excerpt, attendees: attendeeCandidates)
+        } catch is CancellationError {
+            throw CancellationError()
+        } catch let egressError as DataEgressGatewayError {
+            throw egressError
         } catch {
             suggestions = try await propose(
                 excerpt: String(excerpt.prefix(excerpt.count / 2)),
@@ -343,9 +352,11 @@ public struct SpeakerNamer: Sendable {
         prompt += "Suggest only labels supported by the transcript or calendar candidates."
         let finalPrompt = prompt
 
-        let session = LanguageModelSession(instructions: PromptFactory.namingInstructions())
+        let session = try sessionFactory.makeSession(
+            purpose: .speakerNaming,
+            instructions: PromptFactory.namingInstructions())
         // Mapped INSIDE the slot: Response<T> isn't Sendable.
-        return try await IntelligenceScheduler.shared.run(priority) {
+        return try await sessionFactory.run(priority) {
             let response = try await session.respond(
                 to: finalPrompt,
                 generating: GeneratedNameSuggestions.self,

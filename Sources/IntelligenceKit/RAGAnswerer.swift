@@ -413,10 +413,14 @@ import FoundationModels
 /// not in the passages is "no lo encuentro".
 @available(macOS 26.0, iOS 26.0, *)
 public struct RAGAnswerer: RAGTextAnswering {
-    public init() {}
+    private let sessionFactory: LanguageModelSessionFactory
+
+    public init(sessionFactory: LanguageModelSessionFactory = .system) {
+        self.sessionFactory = sessionFactory
+    }
 
     public func answer(question: String, passages: [RAGPassage]) async throws -> String {
-        if let reason = FoundationModelSummaryProvider.unavailabilityReason() {
+        if let reason = sessionFactory.unavailabilityReason() {
             throw IntelligenceError.modelUnavailable(reason)
         }
         guard !passages.isEmpty else {
@@ -427,9 +431,10 @@ public struct RAGAnswerer: RAGTextAnswering {
             question: question,
             passages: passages)
 
-        let session = LanguageModelSession(
+        let session = try sessionFactory.makeSession(
+            purpose: .askAnswerGeneration,
             instructions: RAGAnswerPrompt.instructions)
-        return try await IntelligenceScheduler.shared.run(.interactive) {
+        return try await sessionFactory.run(.interactive) {
             try await session.respond(
                 to: prompt.user,
                 options: .greedy(maximumResponseTokens: RAGAnswerPrompt.maximumResponseTokens)
@@ -444,7 +449,7 @@ public struct RAGAnswerer: RAGTextAnswering {
         passages: [RAGPassage],
         onSnapshot: @escaping @Sendable (String) async -> Void
     ) async throws -> String {
-        if let reason = FoundationModelSummaryProvider.unavailabilityReason() {
+        if let reason = sessionFactory.unavailabilityReason() {
             throw IntelligenceError.modelUnavailable(reason)
         }
         guard !passages.isEmpty else {
@@ -454,9 +459,10 @@ public struct RAGAnswerer: RAGTextAnswering {
         let prompt = try RAGAnswerPrompt.make(
             question: question,
             passages: passages)
-        let session = LanguageModelSession(
+        let session = try sessionFactory.makeSession(
+            purpose: .askAnswerGeneration,
             instructions: RAGAnswerPrompt.instructions)
-        return try await IntelligenceScheduler.shared.run(.interactive) {
+        return try await sessionFactory.run(.interactive) {
             let stream = session.streamResponse(
                 to: prompt.user,
                 options: .greedy(maximumResponseTokens: RAGAnswerPrompt.maximumResponseTokens))
@@ -475,15 +481,16 @@ public struct RAGAnswerer: RAGTextAnswering {
         question: String,
         webPassages: [RAGWebPassage]
     ) async throws -> String {
-        if let reason = FoundationModelSummaryProvider.unavailabilityReason() {
+        if let reason = sessionFactory.unavailabilityReason() {
             throw IntelligenceError.modelUnavailable(reason)
         }
         let prompt = try RAGWebAnswerPrompt.make(
             question: question,
             passages: webPassages)
-        let session = LanguageModelSession(
+        let session = try sessionFactory.makeSession(
+            purpose: .askAnswerGeneration,
             instructions: RAGWebAnswerPrompt.instructions)
-        return try await IntelligenceScheduler.shared.run(.interactive) {
+        return try await sessionFactory.run(.interactive) {
             try await session.respond(
                 to: prompt.user,
                 options: .greedy(maximumResponseTokens: RAGAnswerPrompt.maximumResponseTokens)
@@ -496,15 +503,16 @@ public struct RAGAnswerer: RAGTextAnswering {
         webPassages: [RAGWebPassage],
         onSnapshot: @escaping @Sendable (String) async -> Void
     ) async throws -> String {
-        if let reason = FoundationModelSummaryProvider.unavailabilityReason() {
+        if let reason = sessionFactory.unavailabilityReason() {
             throw IntelligenceError.modelUnavailable(reason)
         }
         let prompt = try RAGWebAnswerPrompt.make(
             question: question,
             passages: webPassages)
-        let session = LanguageModelSession(
+        let session = try sessionFactory.makeSession(
+            purpose: .askAnswerGeneration,
             instructions: RAGWebAnswerPrompt.instructions)
-        return try await IntelligenceScheduler.shared.run(.interactive) {
+        return try await sessionFactory.run(.interactive) {
             let stream = session.streamResponse(
                 to: prompt.user,
                 options: .greedy(maximumResponseTokens: RAGAnswerPrompt.maximumResponseTokens))
@@ -523,15 +531,16 @@ public struct RAGAnswerer: RAGTextAnswering {
         question: String,
         notePassages: [RAGNotePassage]
     ) async throws -> String {
-        if let reason = FoundationModelSummaryProvider.unavailabilityReason() {
+        if let reason = sessionFactory.unavailabilityReason() {
             throw IntelligenceError.modelUnavailable(reason)
         }
         let prompt = try RAGNoteAnswerPrompt.make(
             question: question,
             passages: notePassages)
-        let session = LanguageModelSession(
+        let session = try sessionFactory.makeSession(
+            purpose: .askAnswerGeneration,
             instructions: RAGNoteAnswerPrompt.instructions)
-        return try await IntelligenceScheduler.shared.run(.interactive) {
+        return try await sessionFactory.run(.interactive) {
             try await session.respond(
                 to: prompt.user,
                 options: .greedy(maximumResponseTokens: RAGAnswerPrompt.maximumResponseTokens)
@@ -546,7 +555,7 @@ public struct RAGAnswerer: RAGTextAnswering {
         question: String,
         context: RAGAnswerContext
     ) async throws -> String {
-        if let reason = FoundationModelSummaryProvider.unavailabilityReason() {
+        if let reason = sessionFactory.unavailabilityReason() {
             throw IntelligenceError.modelUnavailable(reason)
         }
         guard !context.transcriptPassages.isEmpty,
@@ -562,9 +571,10 @@ public struct RAGAnswerer: RAGTextAnswering {
         let prompt = RAGFactAnswerPrompt.make(
             question: question,
             context: context)
-        let session = LanguageModelSession(
+        let session = try sessionFactory.makeSession(
+            purpose: .askAnswerGeneration,
             instructions: RAGFactAnswerPrompt.instructions)
-        return try await IntelligenceScheduler.shared.run(.interactive) {
+        return try await sessionFactory.run(.interactive) {
             try await session.respond(
                 to: prompt,
                 options: .greedy(maximumResponseTokens: 500)
@@ -577,16 +587,17 @@ public struct RAGAnswerer: RAGTextAnswering {
         answer: String,
         passages: [RAGPassage]
     ) async throws -> [String] {
-        if let reason = FoundationModelSummaryProvider.unavailabilityReason() {
+        if let reason = sessionFactory.unavailabilityReason() {
             throw IntelligenceError.modelUnavailable(reason)
         }
         let prompt = try RAGFollowUpPrompt.make(
             question: question,
             answer: answer,
             passages: passages)
-        let session = LanguageModelSession(
+        let session = try sessionFactory.makeSession(
+            purpose: .askAnswerGeneration,
             instructions: RAGFollowUpPrompt.instructions)
-        let text = try await IntelligenceScheduler.shared.run(
+        let text = try await sessionFactory.run(
             RAGFollowUpPrompt.priority, key: RAGFollowUpPrompt.schedulerKey
         ) {
             try await session.respond(
@@ -602,7 +613,8 @@ public struct RAGAnswerer: RAGTextAnswering {
     /// vice versa). Returns the original question plus up to two terse
     /// paraphrases; on any failure, just the original.
     public func expandQuery(_ question: String) async throws -> [String] {
-        let session = LanguageModelSession(
+        let session = try sessionFactory.makeSession(
+            purpose: .askAnswerGeneration,
             instructions: """
                 Rewrite the user's question as exactly two terse keyword search queries \
                 for a meeting transcript index: one in English and one in Spanish. \
@@ -610,7 +622,7 @@ public struct RAGAnswerer: RAGTextAnswering {
                 """)
         let content: String
         do {
-            content = try await IntelligenceScheduler.shared.run(
+            content = try await sessionFactory.run(
                 .interactive,
                 operation: {
                     try await session.respond(

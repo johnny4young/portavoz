@@ -79,13 +79,17 @@ public enum ObjectiveCheckDetector {
     /// caller keeps its pending list untouched.
     public static func addressedIndexes(
         objectives: [String],
-        window: [TranscriptSegment]
+        window: [TranscriptSegment],
+        sessionFactory: LanguageModelSessionFactory = .system
     ) async -> [Int] {
         guard !objectives.isEmpty, !window.isEmpty else { return [] }
-        let session = LanguageModelSession(instructions: instructions)
+        guard let session = try? sessionFactory.makeSession(
+            purpose: .objectiveCheck,
+            instructions: instructions)
+        else { return [] }
         let prompt = prompt(objectives: objectives, window: window)
-        let detected: DetectedObjectiveCoverage? = try? await IntelligenceScheduler
-            .shared.run(.background) {
+        let detected: DetectedObjectiveCoverage? = try? await sessionFactory
+            .run(.background) {
                 try await session.respond(
                     to: prompt,
                     generating: DetectedObjectiveCoverage.self,

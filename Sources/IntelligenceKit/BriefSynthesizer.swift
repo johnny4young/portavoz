@@ -24,16 +24,20 @@ public enum BriefSynthesizer {
 
     /// nil/empty = nothing worth showing; the section simply hides.
     public static func whatToKnow(
-        eventTitle: String, passages: [RAGPassage]
+        eventTitle: String,
+        passages: [RAGPassage],
+        sessionFactory: LanguageModelSessionFactory = .system
     ) async -> [Point] {
         guard !passages.isEmpty else { return [] }
         let context = passages.enumerated().map { index, passage in
             "[\(index + 1)] (\(passage.meetingTitle)) \(passage.text)"
         }.joined(separator: "\n")
 
-        let session = LanguageModelSession(
+        guard let session = try? sessionFactory.makeSession(
+            purpose: .briefSynthesis,
             instructions: PromptFactory.briefInstructions)
-        let generated: GeneratedBrief? = try? await IntelligenceScheduler.shared
+        else { return [] }
+        let generated: GeneratedBrief? = try? await sessionFactory
             .run(.interactive) {
                 try await session.respond(
                     to: "Context:\n\(context)\n\nUpcoming meeting: \(eventTitle)",

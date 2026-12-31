@@ -221,7 +221,11 @@ import FoundationModels
 /// owned by the bundled bilingual classifier and does not depend on this path.
 @available(macOS 26.0, iOS 26.0, *)
 public struct FoundationModelLiveQuestionDetector: Sendable {
-    public init() {}
+    private let sessionFactory: LanguageModelSessionFactory
+
+    public init(sessionFactory: LanguageModelSessionFactory = .system) {
+        self.sessionFactory = sessionFactory
+    }
 
     public func detect(
         candidate: String,
@@ -229,14 +233,15 @@ public struct FoundationModelLiveQuestionDetector: Sendable {
     ) async throws -> LiveQuestionDetection {
         let detected = try await LiveCompanion.classifyCandidate(
             candidate,
-            ownerName: ownerName)
+            ownerName: ownerName,
+            sessionFactory: sessionFactory)
         return LiveQuestionDetection(
             decision: detected.isQuestion ? .question : .notQuestion,
             question: detected.isQuestion ? detected.question : "",
             kind: LiveQuestionKind(rawValue: detected.kind.lowercased()) ?? .logistics,
             confidence: 1,
-            providerID: CompanionGenerationAttempt.foundationProviderID,
-            modelID: CompanionGenerationAttempt.foundationModelID)
+            providerID: sessionFactory.providerID,
+            modelID: sessionFactory.modelID ?? sessionFactory.providerID)
     }
 }
 
@@ -312,9 +317,14 @@ public struct LiveCompanion: Sendable {
     /// companion (D8/D26). Only the detected question text ever leaves the
     /// device — never audio, never the rest of the meeting.
     private let byok: CompanionBYOKClient?
+    private let sessionFactory: LanguageModelSessionFactory
 
-    public init(byok: CompanionBYOKClient? = nil) {
+    public init(
+        byok: CompanionBYOKClient? = nil,
+        sessionFactory: LanguageModelSessionFactory = .system
+    ) {
         self.byok = byok
+        self.sessionFactory = sessionFactory
     }
 
     /// Full pipeline for one candidate row. Returns nil when there is no
@@ -358,14 +368,14 @@ public struct LiveCompanion: Sendable {
         guard QuestionHeuristic.looksLikeQuestion(candidate) || mentioned else {
             return CompanionProcessResult(card: nil, trace: CompanionProcessTrace())
         }
-        if let reason = FoundationModelSummaryProvider.unavailabilityReason() {
+        if let reason = sessionFactory.unavailabilityReason() {
             throw IntelligenceError.modelUnavailable(reason)
         }
 
         var trace = CompanionProcessTrace(
             classifierInvoked: true,
-            classifierProviderID: CompanionGenerationAttempt.foundationProviderID,
-            classifierModelID: CompanionGenerationAttempt.foundationModelID)
+            classifierProviderID: sessionFactory.providerID,
+            classifierModelID: sessionFactory.modelID)
         do {
             return try await processCandidate(
                 candidate,
@@ -426,16 +436,16 @@ public struct LiveCompanion: Sendable {
                     throw CancellationError()
                 } catch {
                     try Task.checkCancellation()
-                    trace.answerProviderID = CompanionGenerationAttempt.foundationProviderID
-                    trace.answerModelID = CompanionGenerationAttempt.foundationModelID
+                    trace.answerProviderID = sessionFactory.providerID
+                    trace.answerModelID = sessionFactory.modelID
                     rawAnswer = try await answerKnowledge(question)
-                    source = "on-device"
+                    source = sessionFactory.cardSourceLabel
                 }
             } else {
-                trace.answerProviderID = CompanionGenerationAttempt.foundationProviderID
-                trace.answerModelID = CompanionGenerationAttempt.foundationModelID
+                trace.answerProviderID = sessionFactory.providerID
+                trace.answerModelID = sessionFactory.modelID
                 rawAnswer = try await answerKnowledge(question)
-                source = "on-device"
+                source = sessionFactory.cardSourceLabel
             }
             let card = Self.card(
                 question: question, rawAnswer: rawAnswer, kind: .knowledge,
@@ -453,7 +463,9 @@ public struct LiveCompanion: Sendable {
             // failure mode of this feature class — UNLESS it was aimed at
             // the owner by name ("Johnny, ¿nos acompañas mañana?"). Then
             // the ping IS the value: question only, no invented answer.
-            let card = directed ? Self.pingCard(question, askedAt: askedAt) : nil
+            let card = directed
+                ? Self.pingCard(question, askedAt: askedAt, source: sessionFactory.cardSourceLabel)
+                : nil
             return CompanionProcessResult(card: card, trace: trace)
         }
     }
@@ -466,12 +478,15 @@ public struct LiveCompanion: Sendable {
         trace: inout CompanionProcessTrace
     ) async throws -> CompanionProcessResult {
         guard !passages.isEmpty else {
-            let card = directed ? Self.pingCard(question, askedAt: askedAt) : nil
+            let card = directed
+                ? Self.pingCard(question, askedAt: askedAt, source: sessionFactory.cardSourceLabel)
+                : nil
             return CompanionProcessResult(card: card, trace: trace)
         }
-        trace.answerProviderID = CompanionGenerationAttempt.foundationProviderID
-        trace.answerModelID = CompanionGenerationAttempt.foundationModelID
-        let answer = try await RAGAnswerer().answer(question: question, passages: passages)
+        trace.answerProviderID = sessionFactory.providerID
+        trace.answerModelID = sessionFactory.modelID
+        let answer = try await RAGAnswerer(sessionFactory: sessionFactory)
+            .answer(question: question, passages: passages)
         let evidence = CompanionAnswer.citedPassageIndexes(
             answer,
             passageCount: passages.count)
@@ -479,7 +494,7 @@ public struct LiveCompanion: Sendable {
             question: question,
             rawAnswer: answer,
             kind: .context,
-            source: "on-device",
+            source: sessionFactory.cardSourceLabel,
             directed: directed,
             askedAt: askedAt)
         return CompanionProcessResult(
@@ -502,13 +517,17 @@ public struct LiveCompanion: Sendable {
                 question: question, answer: answer, kind: kind, source: source,
                 directed: directed, askedAt: askedAt)
         }
-        return directed ? pingCard(question, askedAt: askedAt) : nil
+        return directed ? pingCard(question, askedAt: askedAt, source: source) : nil
     }
 
     /// A directed "asked you" ping: the question is the whole value, no answer.
-    static func pingCard(_ question: String, askedAt: TimeInterval) -> CompanionCard {
+    static func pingCard(
+        _ question: String,
+        askedAt: TimeInterval,
+        source: String = "on-device"
+    ) -> CompanionCard {
         CompanionCard(
-            question: question, answer: "", kind: .context, source: "on-device",
+            question: question, answer: "", kind: .context, source: source,
             directed: true, askedAt: askedAt)
     }
 
@@ -546,11 +565,14 @@ public struct LiveCompanion: Sendable {
     }
 
     static func classifyCandidate(
-        _ candidate: String, ownerName: String?
+        _ candidate: String,
+        ownerName: String?,
+        sessionFactory: LanguageModelSessionFactory = .system
     ) async throws -> DetectedQuestion {
-        let session = LanguageModelSession(
+        let session = try sessionFactory.makeSession(
+            purpose: .companionClassification,
             instructions: Self.classifierInstructions(ownerName: ownerName))
-        return try await IntelligenceScheduler.shared.run(.live, key: "companion-detect") {
+        return try await sessionFactory.run(.live, key: "companion-detect") {
             let response = try await session.respond(
                 to: "Caption: \"\(candidate)\"",
                 generating: DetectedQuestion.self,
@@ -563,7 +585,10 @@ public struct LiveCompanion: Sendable {
         _ candidate: String,
         ownerName: String?
     ) async throws -> DetectedQuestion? {
-        try await Self.classifyCandidate(candidate, ownerName: ownerName)
+        try await Self.classifyCandidate(
+            candidate,
+            ownerName: ownerName,
+            sessionFactory: sessionFactory)
     }
 
     /// Shared by the on-device and BYOK paths, so switching provider never
@@ -579,8 +604,10 @@ public struct LiveCompanion: Sendable {
         """
 
     private func answerKnowledge(_ question: String) async throws -> String {
-        let session = LanguageModelSession(instructions: Self.knowledgeInstructions)
-        return try await IntelligenceScheduler.shared.run(.interactive) {
+        let session = try sessionFactory.makeSession(
+            purpose: .companionKnowledgeAnswer,
+            instructions: Self.knowledgeInstructions)
+        return try await sessionFactory.run(.interactive) {
             try await session.respond(
                 to: question,
                 options: .greedy(maximumResponseTokens: 220)

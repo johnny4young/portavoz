@@ -13,12 +13,18 @@ import FoundationModels
 public enum TitleSuggester {
     /// nil when the model is unavailable, unsure, or suggests something
     /// unusable (empty, too long, or the same title).
-    public static func suggest(summaryMarkdown: String, currentTitle: String) async -> String? {
+    public static func suggest(
+        summaryMarkdown: String,
+        currentTitle: String,
+        sessionFactory: LanguageModelSessionFactory = .system
+    ) async -> String? {
         let excerpt = String(summaryMarkdown.prefix(1200))
         guard excerpt.count >= 40 else { return nil }
-        let session = LanguageModelSession(
+        guard let session = try? sessionFactory.makeSession(
+            purpose: .titleSuggestion,
             instructions: PromptFactory.titleInstructions)
-        let suggested: SuggestedTitle? = try? await IntelligenceScheduler.shared
+        else { return nil }
+        let suggested: SuggestedTitle? = try? await sessionFactory
             .run(.background) {
                 try await session.respond(
                     to: "Summary:\n\(excerpt)",
