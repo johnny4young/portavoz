@@ -115,24 +115,82 @@ const fs = require("node:fs");
 const errors = [];
 const fail = (msg) => errors.push(msg);
 
-function skipString(src, i) {
+function scanString(src, i, stripComments) {
   let hashes = 0;
   while (src[i + hashes] === "#") hashes++;
   const start = i + hashes;
-  if (src[start] !== "\"") return -1;
+  if (src[start] !== "\"") return null;
   const multi = src.startsWith("\"\"\"", start);
   const openLen = multi ? 3 : 1;
-  const close = (multi ? "\"\"\"" : "\"") + "#".repeat(hashes);
+  const hashPad = "#".repeat(hashes);
+  const close = (multi ? "\"\"\"" : "\"") + hashPad;
+  const interpOpen = "\\" + hashPad + "(";
   let j = start + openLen;
+  let out = stripComments ? src.slice(i, j) : "";
   while (j < src.length) {
-    if (src[j] === "\\" && src.startsWith("#".repeat(hashes), j + 1)) {
-      j += 2 + hashes;
+    if (src.startsWith(interpOpen, j)) {
+      if (stripComments) out += interpOpen;
+      j += interpOpen.length;
+      const interp = scanInterpolation(src, j, stripComments);
+      if (stripComments) out += interp.text;
+      j = interp.end;
       continue;
     }
-    if (src.startsWith(close, j)) return j + close.length;
+    if (src[j] === "\\" && src.startsWith(hashPad, j + 1)) {
+      const next = j + 2 + hashes;
+      if (stripComments) out += src.slice(j, next);
+      j = next;
+      continue;
+    }
+    if (src.startsWith(close, j)) {
+      const end = j + close.length;
+      if (stripComments) out += close;
+      return { end, text: out };
+    }
+    if (stripComments) out += src[j];
     j++;
   }
-  return src.length;
+  return { end: src.length, text: out };
+}
+
+function scanInterpolation(src, i, stripComments) {
+  let depth = 1;
+  let out = "";
+  let j = i;
+  while (j < src.length && depth > 0) {
+    const ch = src[j];
+    if (ch === "#" || ch === "\"") {
+      const s = scanString(src, j, stripComments);
+      if (s !== null) { if (stripComments) out += s.text; j = s.end; continue; }
+    }
+    if (ch === "/" && src[j + 1] === "/") {
+      j += 2;
+      while (j < src.length && src[j] !== "\n") j++;
+      if (stripComments) out += "\n";
+      continue;
+    }
+    if (ch === "/" && src[j + 1] === "*") {
+      let cdepth = 1;
+      j += 2;
+      while (j < src.length && cdepth > 0) {
+        if (src[j] === "/" && src[j + 1] === "*") { cdepth++; j += 2; }
+        else if (src[j] === "*" && src[j + 1] === "/") { cdepth--; j += 2; }
+        else j++;
+      }
+      if (stripComments) out += " ";
+      continue;
+    }
+    if (ch === "(") depth++;
+    else if (ch === ")") depth--;
+    if (stripComments) out += ch;
+    j++;
+  }
+  return { end: j, text: out };
+}
+
+function skipString(src, i) {
+  const s = scanString(src, i, false);
+  return s ? s.end : -1;
 }
 
 function stripSwiftComments(src) {
@@ -141,8 +199,8 @@ function stripSwiftComments(src) {
   while (i < src.length) {
     const ch = src[i];
     if (ch === "#" || ch === "\"") {
-      const end = skipString(src, i);
-      if (end !== -1) { out += src.slice(i, end); i = end; continue; }
+      const s = scanString(src, i, true);
+      if (s !== null) { out += s.text; i = s.end; continue; }
     }
     if (ch === "/" && src[i + 1] === "/") {
       i += 2;
@@ -247,8 +305,8 @@ if (loopback !== null) {
 const ollamaPath = "Sources/IntelligenceKit/OllamaService.swift";
 const ollama = readClean(ollamaPath, "loopback Ollama session guard could not run.");
 if (ollama !== null) {
-  if (/\bURLSession\s*\(/.test(ollama)) {
-    fail(`${ollamaPath} must not construct URLSession(...); use LoopbackURLSession.shared.`);
+  if (/\bURLSession\s*(?:\.\s*init\s*)?\(/.test(ollama)) {
+    fail(`${ollamaPath} must not construct URLSession(...) or URLSession.init(...); use LoopbackURLSession.shared.`);
   }
   if (/\bURLSession\s*\.\s*shared\b/.test(ollama)) {
     fail(`${ollamaPath} must not reference URLSession.shared; use LoopbackURLSession.shared.`);
@@ -287,8 +345,10 @@ if (gateway !== null) {
       fail(`${gatewayPath} session(for:) must switch on scope with .localDevice and .remote arms.`);
     } else {
       if (!/\breturn\s+LoopbackURLSession\s*\.\s*shared\b/.test(arms.localDevice) ||
+          /\b(?:Foundation\s*\.\s*)?URLSession\s*\.\s*shared\b/.test(arms.localDevice) ||
+          /=\s*\.\s*shared\b/.test(arms.localDevice) ||
           /\breturn\s+(?:(?:Foundation\s*\.\s*)?URLSession)?\s*\.\s*shared\b/.test(arms.localDevice)) {
-        fail(`${gatewayPath} must return LoopbackURLSession.shared (not .shared) for case .localDevice.`);
+        fail(`${gatewayPath} must return LoopbackURLSession.shared (not URLSession.shared or .shared) for case .localDevice.`);
       }
       if (!/\breturn\s+(?:(?:Foundation\s*\.\s*)?URLSession)?\s*\.\s*shared\b/.test(arms.remote) ||
           /\bLoopbackURLSession\s*\.\s*shared\b/.test(arms.remote)) {
