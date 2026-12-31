@@ -81,6 +81,41 @@ final class InsightsReadModelTests: XCTestCase {
 
         XCTAssertTrue(model.topics.isEmpty)
     }
+
+    func testMultiWordAndAccentedParticipantNamesExcludeTokensWithoutDroppingFunctionWordAcronyms() {
+        let fixture = InsightsReadModelFixture()
+        let first = fixture.meeting(daysFromNow: -1, duration: 1_800)
+        let second = fixture.meeting(daysFromNow: -2, duration: 900)
+        let input = InsightsFindingInput(
+            transcript: "con Marta Gómez y Jose Cruz revisamos Zephyr en DE y LA",
+            summaryMarkdown: nil,
+            actionItemCount: 0)
+        let facts = InsightsLibraryFacts(
+            topParticipants: [InsightsParticipant(name: "Marta Gómez", meetings: 2)],
+            openActionItems: 0,
+            doneActionItems: 0)
+        let balance = InsightsVoiceBalance(
+            participants: [
+                InsightsParticipantVoice(
+                    name: "José de la Cruz",
+                    meetings: 2,
+                    theirSeconds: 600,
+                    myShareWithThem: 0.5),
+            ],
+            myOverallShare: 0.5,
+            hasData: true)
+
+        let model = InsightsReadModel.compute(
+            meetings: [first, second],
+            facts: facts,
+            balance: balance,
+            findingInputs: [first.id: input, second.id: input],
+            scope: .week,
+            now: fixture.now,
+            calendar: fixture.calendar)
+
+        XCTAssertEqual(Set(model.topics.map(\.term)), ["DE", "LA", "Zephyr"])
+    }
 }
 
 private struct InsightsReadModelFixture {

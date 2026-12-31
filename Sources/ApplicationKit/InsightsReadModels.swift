@@ -189,11 +189,14 @@ private extension InsightsReadModel {
         balance: InsightsVoiceBalance?
     ) -> Set<String> {
         var names = InsightsLexicon.selfNames
-        for person in balance?.participants ?? [] {
-            names.insert(person.name.lowercased())
-        }
-        for person in facts?.topParticipants ?? [] {
-            names.insert(person.name.lowercased())
+        let people = (balance?.participants.map(\.name) ?? [])
+            + (facts?.topParticipants.map(\.name) ?? [])
+        for name in people {
+            // Skip function words so names like "de la Cruz" never hide "DE"/"LA" acronyms.
+            for token in BilingualFunctionWords.foldedTokens(in: name)
+            where token.count >= 2 && !BilingualFunctionWords.all.contains(token) {
+                names.insert(token)
+            }
         }
         return names
     }
