@@ -5,10 +5,10 @@ final class HuggingFaceDependencyArchitectureTests: ArchitectureDependencyTestCa
     /// Statement-anchored and word-bounded so `import MLXHuggingFace` and
     /// commented or quoted mentions never register as direct imports.
     static let huggingFaceImportPattern =
-        #"(?m)^[^\S\n]*(?:@[A-Za-z_][A-Za-z0-9_]*[^\S\n]+)*"#
-        + #"(?:(?:public|package|internal|fileprivate|private)[^\S\n]+)?"#
-        + #"import[^\S\n]+(?:(?:typealias|struct|class|enum|protocol|let|var|func)[^\S\n]+)?"#
-        + #"(?:HuggingFaceOAuth|HuggingFace|Hub)\b"#
+        #"(?m)(?:^|;)[^\S\n]*(?:@[A-Za-z_][A-Za-z0-9_]*(?:\([^)\n]*\))?\s+)*"#
+        + #"(?:(?:public|package|internal|fileprivate|private)\s+)?"#
+        + #"import\s+(?:(?:typealias|struct|class|enum|protocol|let|var|func)\s+)?"#
+        + #"(?:`(?:HuggingFaceOAuth|HuggingFace|Hub)`|(?:HuggingFaceOAuth|HuggingFace|Hub)\b)"#
 
     static let huggingFaceClientPattern =
         #"\b(?:HubApi|HubClient|InferenceClient|OAuthClient)\b"#
@@ -31,6 +31,10 @@ final class HuggingFaceDependencyArchitectureTests: ArchitectureDependencyTestCa
             "import struct Hub.HubApi",
             "private import class HuggingFace.HubClient",
             "import Foundation\n@preconcurrency import HuggingFaceOAuth\n",
+            "import Foundation; import HuggingFace",
+            "@_spi(Internal) import HuggingFace",
+            "import\nHuggingFace",
+            "import `HuggingFace`",
         ] {
             XCTAssertTrue(matches(source), source)
         }
@@ -38,6 +42,7 @@ final class HuggingFaceDependencyArchitectureTests: ArchitectureDependencyTestCa
         for source in [
             "import MLXHuggingFace",
             "import HuggingFaceExtras",
+            "import `HuggingFaceExtras`",
             "import HubExtensions",
             "// import HuggingFace",
             "/// Prose citing import Hub",

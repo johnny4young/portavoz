@@ -20,10 +20,19 @@ updates:
       # from the grouped refresh keeps an unrelated security update mergeable.
       - dependency-name: "*FluidAudio*"
       # D742: hold swift-transformers and swift-jinja out of grouped refreshes
-      # until chat-template output is qualified with golden tests; security
-      # updates still apply, and dependency_pins.test.mjs enforces the bounds.
+      # until chat-template output is qualified with golden tests; ignoring only
+      # semver version updates keeps security updates active, and
+      # dependency_pins.test.mjs enforces the bounds.
       - dependency-name: "*swift-jinja*"
+        update-types:
+          - "version-update:semver-major"
+          - "version-update:semver-minor"
+          - "version-update:semver-patch"
       - dependency-name: "*swift-transformers*"
+        update-types:
+          - "version-update:semver-major"
+          - "version-update:semver-minor"
+          - "version-update:semver-patch"
     labels:
       - dependencies
       - swift
