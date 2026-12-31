@@ -258,9 +258,10 @@ export function sanitizeMarkdown(value, maxLength = 200) {
     .trim();
   const truncated = normalized.length > maxLength ? `${normalized.slice(0, maxLength)}...` : normalized;
   return truncated
+    .replace(/\\/g, '\\\\')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
-    .replace(/([[\]()\`])/g, '\\$1')
+    .replace(/([[\]()`])/g, '\\$1')
     .replace(/@([A-Za-z0-9_-])/g, '@\u200b$1');
 }
 
@@ -615,22 +616,29 @@ export function issueBody(summary, {runUrl = ''} = {}) {
   const parts = [header];
   let usedBytes = Buffer.byteLength(header + footer, 'utf8');
 
-  for (const [heading, items] of sections) {
-    const sectionHeader = `\n\n### ${heading}\n\n`;
+  for (let s = 0; s < sections.length; s++) {
+    const [heading, items] = sections[s];
+    const sectionHeader = `\n\n### ${heading}\n`;
     const reserveNotice = `\n- ... and ${items.length} more`;
-    if (usedBytes + Buffer.byteLength(sectionHeader + reserveNotice, 'utf8') > MAX_ISSUE_BODY_BYTES) {
+    let reservedLaterBytes = 0;
+    for (let k = s + 1; k < sections.length; k++) {
+      const [laterHeading, laterItems] = sections[k];
+      reservedLaterBytes += Buffer.byteLength(`\n\n### ${laterHeading}\n\n- ... and ${laterItems.length} more`, 'utf8');
+    }
+    if (usedBytes + Buffer.byteLength(sectionHeader + reserveNotice, 'utf8') + reservedLaterBytes > MAX_ISSUE_BODY_BYTES) {
       break;
     }
-    parts.push(`\n\n### ${heading}\n`);
-    usedBytes += Buffer.byteLength(`\n\n### ${heading}\n`, 'utf8');
+    parts.push(sectionHeader);
+    usedBytes += Buffer.byteLength(sectionHeader, 'utf8');
     let omitted = 0;
     for (let i = 0; i < items.length; i++) {
       const item = items[i];
-      const line = `\n- \`${sanitizeMarkdown(item.modelId, 120)}\` (${sanitizeMarkdown(item.reason, 200)}): ${sanitizeMarkdown(item.url, 500)}`;
+      const safeModelId = sanitizeMarkdown(String(item.modelId).replace(/`/g, "'"), 120);
+      const line = `\n- \`${safeModelId}\` (${sanitizeMarkdown(item.reason, 200)}): ${sanitizeMarkdown(item.url, 500)}`;
       const remainingAfter = items.length - i - 1;
       const noticeBytes = remainingAfter > 0 ? Buffer.byteLength(`\n- ... and ${remainingAfter} more`, 'utf8') : 0;
       const lineBytes = Buffer.byteLength(line, 'utf8');
-      if (usedBytes + lineBytes + noticeBytes > MAX_ISSUE_BODY_BYTES) {
+      if (usedBytes + lineBytes + noticeBytes + reservedLaterBytes > MAX_ISSUE_BODY_BYTES) {
         omitted = items.length - i;
         break;
       }

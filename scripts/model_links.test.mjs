@@ -423,10 +423,10 @@ test('model-links workflow follows least-privilege Linux-only SHA-pinned contrac
 });
 
 test('sanitizeMarkdown, escapeWorkflowCommand, and issueBody cap prevent injection and oversized issues', () => {
-  const dirty = 'bad\nreason [click](https://evil.test) `@admin` <script> %0A\r\n' + 'x'.repeat(300);
+  const dirty = 'bad\nreason \\[click\\](https://evil.test) `@admin` <script> %0A\r\n' + 'x'.repeat(300);
   const clean = sanitizeMarkdown(dirty);
   assert.doesNotMatch(clean, /[\r\n]/);
-  assert.doesNotMatch(clean, /(?<!\\)[\[\]()<>`]/);
+  assert.doesNotMatch(clean, /(?:^|[^\\])(?:\\\\)*[\[\]()<>`]/);
   assert.doesNotMatch(clean, /@admin\b/);
   assert.ok(clean.length <= 450);
 
@@ -435,10 +435,11 @@ test('sanitizeMarkdown, escapeWorkflowCommand, and issueBody cap prevent injecti
   const injected = {
     total: 1,
     ok: [],
-    broken: [{modelId: 'm1', statusCode: 302, reason: 'gated/login redirect (/login)[x](https://e) @owner <img src=x>', url: 'https://huggingface.co/m1/a'}],
+    broken: [{modelId: 'm1`evil', statusCode: 302, reason: 'gated/login redirect \\(/login)[x](https://e) @owner <img src=x>', url: 'https://huggingface.co/m1/a'}],
     inconclusive: [],
   };
   const body = issueBody(injected, {runUrl: 'https://github.com/owner/repo/actions/runs/1'});
+  assert.match(body, /- `m1'evil` /);
   assert.doesNotMatch(body, /@owner\b/);
   assert.doesNotMatch(body, /<img/);
 
@@ -460,7 +461,8 @@ test('sanitizeMarkdown, escapeWorkflowCommand, and issueBody cap prevent injecti
   };
   const capped = issueBody(huge, {runUrl: 'https://github.com/owner/repo/actions/runs/999'});
   assert.ok(Buffer.byteLength(capped, 'utf8') <= MAX_ISSUE_BODY_BYTES);
-  assert.match(capped, /\.\.\. and \d+ more/);
+  assert.match(capped, /### Broken\n[\s\S]*\.\.\. and \d+ more/);
+  assert.match(capped, /### Inconclusive\n[\s\S]*\.\.\. and \d+ more/);
   assert.match(capped, /https:\/\/github\.com\/owner\/repo\/actions\/runs\/999$/);
 });
 
