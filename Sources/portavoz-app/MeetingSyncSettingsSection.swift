@@ -173,6 +173,10 @@ struct MeetingSyncSettingsSection: View {
            status.progress.conflictCount == 0,
            status.progress.unsupportedFormatCount > 0 {
             label.accessibilityIdentifier("settings-sync-unsupported-format")
+        } else if status.failure == nil,
+                  status.progress.conflictCount == 0,
+                  status.progress.failedRecoveryCount > 0 {
+            label.accessibilityIdentifier("settings-sync-failed-recovery")
         } else {
             label
         }
@@ -198,6 +202,14 @@ struct MeetingSyncSettingsSection: View {
                 : L10n.format(
                     "%d synced meetings need another version of Portavoz to open.",
                     status.progress.unsupportedFormatCount)
+        }
+        if status.progress.failedRecoveryCount > 0 {
+            return status.progress.failedRecoveryCount == 1
+                ? L10n.text(
+                    "1 synced meeting could not be downloaded or decoded. Try again later or tap Retry now.")
+                : L10n.format(
+                    "%d synced meetings could not be downloaded or decoded. Try again later or tap Retry now.",
+                    status.progress.failedRecoveryCount)
         }
         if !status.isEnabled {
             return L10n.text("Off. Portavoz has not contacted iCloud for meeting sync.")
@@ -256,6 +268,11 @@ struct MeetingSyncSettingsSection: View {
             parts.append(status.progress.unsupportedFormatCount == 1
                 ? L10n.text("1 needs update")
                 : L10n.format("%d need update", status.progress.unsupportedFormatCount))
+        }
+        if status.progress.failedRecoveryCount > 0 {
+            parts.append(status.progress.failedRecoveryCount == 1
+                ? L10n.text("1 recovery issue")
+                : L10n.format("%d recovery issues", status.progress.failedRecoveryCount))
         }
         return parts.joined(separator: " · ")
     }

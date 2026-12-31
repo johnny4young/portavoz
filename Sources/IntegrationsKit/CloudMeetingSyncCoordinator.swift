@@ -185,6 +185,12 @@ public actor CloudMeetingSyncCoordinator {
         let outcome: DecodedFetchOutcome
         do {
             outcome = try await decodeAndApplyFetchedRecord(record)
+        } catch is CancellationError {
+            throw CancellationError()
+        } catch let error as StorageError {
+            throw error
+        } catch CloudMeetingTransportError.generationCollision {
+            throw CloudMeetingTransportError.generationCollision
         } catch {
             return try await recordUndecodable(
                 meetingID: meetingID,
@@ -207,11 +213,11 @@ public actor CloudMeetingSyncCoordinator {
     }
 
     private func decodeAndApplyFetchedRecord(_ record: CKRecord) async throws -> DecodedFetchOutcome {
-        let envelope = try await transportStore.envelope(from: record)
-        let encryption = Self.recordEncryption(of: record)
         guard CloudMeetingRecordCodec.payloadProtection(of: record) != .unsupportedFormat else {
             throw CloudMeetingRecordCodecError.unsupportedFormat
         }
+        let envelope = try await transportStore.envelope(from: record)
+        let encryption = Self.recordEncryption(of: record)
         switch try await transportStore.replayDecision(
             for: envelope,
             localDeviceID: localDeviceID) {

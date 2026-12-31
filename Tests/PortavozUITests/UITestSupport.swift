@@ -144,6 +144,7 @@ extension XCUIApplication {
         includeWebFixture: Bool = false,
         seedSyncReceiptUnverified: Bool = false,
         simulateSyncUnsupportedFormat: Bool = false,
+        simulateSyncFailedRecovery: Bool = false,
         launchLocale: String? = UITestLocale.environmentLocale,
         makeTemporaryDirectory: @MainActor () throws -> URL = UITestStorage.makeDirectory
     ) throws -> XCUIApplication {
@@ -266,6 +267,9 @@ extension XCUIApplication {
         }
         if simulateSyncUnsupportedFormat {
             app.launchArguments.append("-uitest-sync-unsupported-format")
+        }
+        if simulateSyncFailedRecovery {
+            app.launchArguments.append("-uitest-sync-failed-recovery")
         }
         // AppKit and fixtures share this app-owned child of the test's
         // explicit scratch, never a path inside the runner's app container.

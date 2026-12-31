@@ -1577,7 +1577,7 @@ generation's encryption, and remote applies write encryption transactionally
 `isDeleted = 0`, `acknowledgedGeneration > 0`, `localGeneration = acknowledgedGeneration`,
 and `acknowledgedEncryption = 'unencrypted-asset'`, making replay idempotent;
 a real remote edit supersedes a pure rewrite (`.rewriteSuperseded`).
-`CloudMeetingSyncSnapshot` persists `undecodableRecords`,
+`CloudMeetingSyncSnapshot` persists `activeRecords`, `undecodableRecords`,
 `fullFetchCompletedVersion`, and `pendingLegacyAssetRewriteIDs` to drive a
 one-time paged upgrade full fetch (maintenance- and account-fingerprint-gated
 per page), targeted recovery retries, and gated format-1 asset rewrite draining

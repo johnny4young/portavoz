@@ -662,7 +662,8 @@ extension AppServices {
                 return
             }
             let encryption: MeetingSyncRecordEncryption =
-                ProcessInfo.processInfo.arguments.contains("-uitest-sync-receipt-unverified")
+                usesTemporaryMeetingStore
+                    && ProcessInfo.processInfo.arguments.contains("-uitest-sync-receipt-unverified")
                 ? .unknown
                 : .clientEncrypted
             try await store.acknowledgeMeetingSync(change, encryption: encryption)

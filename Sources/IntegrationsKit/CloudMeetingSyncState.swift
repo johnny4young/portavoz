@@ -207,6 +207,7 @@ public struct CloudMeetingSyncSnapshot: Codable, Equatable, Sendable {
     public var attempts: [CloudSyncAttempt] = []
     public var deferredReplays: [CloudSyncDeferredReplay] = []
     public var replayCursors: [CloudSyncReplayCursor] = []
+    public var activeRecords: [CloudSyncReplayCursor] = []
     public var recordMetadata: [CloudSyncRecordMetadata] = []
     public var undecodableRecords: [CloudSyncUndecodableRecord] = []
     public var fullFetchCompletedVersion: Int?
@@ -230,6 +231,7 @@ public struct CloudMeetingSyncSnapshot: Codable, Equatable, Sendable {
         case attempts
         case deferredReplays
         case replayCursors
+        case activeRecords
         case recordMetadata
         case undecodableRecords
         case fullFetchCompletedVersion
@@ -263,6 +265,9 @@ public struct CloudMeetingSyncSnapshot: Codable, Equatable, Sendable {
         replayCursors = try container.decodeIfPresent(
             [CloudSyncReplayCursor].self,
             forKey: .replayCursors) ?? []
+        activeRecords = try container.decodeIfPresent(
+            [CloudSyncReplayCursor].self,
+            forKey: .activeRecords) ?? []
         recordMetadata = try container.decodeIfPresent(
             [CloudSyncRecordMetadata].self,
             forKey: .recordMetadata) ?? []
@@ -286,6 +291,7 @@ public struct CloudMeetingSyncSnapshot: Codable, Equatable, Sendable {
                 + recordMetadata.map(\.meetingID)
                 + deferredReplays.map(\.meetingID)
                 + replayCursors.map(\.meetingID)
+                + activeRecords.map(\.meetingID)
                 + undecodableRecords.map(\.meetingID)
                 + pendingLegacyAssetRewriteIDs))
     }

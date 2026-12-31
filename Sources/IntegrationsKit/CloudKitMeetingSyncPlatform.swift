@@ -188,6 +188,12 @@ public actor CloudKitMeetingSyncDriver: CloudMeetingSyncEngineDriving {
             guard let page = try await fetchZoneChangePage(since: token) else {
                 return .completed
             }
+            try Task.checkCancellation()
+            guard await delegate.canContinueRecoveryPage(
+                expectedAccountFingerprint: expectedAccountFingerprint
+            ) else {
+                return .paused
+            }
             for (recordID, result) in page.modificationResultsByID {
                 switch result {
                 case .success(let modification):

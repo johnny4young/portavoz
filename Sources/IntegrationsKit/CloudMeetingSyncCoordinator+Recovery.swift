@@ -90,10 +90,12 @@ extension CloudMeetingSyncCoordinator {
         let isUnsupported = error is MeetingSyncUnsupportedVersionError
             || (error as? CloudMeetingRecordCodecError) == .unsupportedFormat
         let reason: CloudSyncUndecodableReason = isUnsupported ? .unsupportedVersion : .other
+        let remoteFormatVersion = (error as? MeetingSyncUnsupportedVersionError)?.formatVersion
+            ?? CloudMeetingRecordCodec.formatVersion(of: record)
         try await transportStore.recordUndecodableRecord(
             meetingID: meetingID,
             reason: reason,
-            remoteFormatVersion: CloudMeetingRecordCodec.formatVersion(of: record),
+            remoteFormatVersion: remoteFormatVersion,
             observedAppVersion: currentAppVersion,
             observedCodecVersion: CloudMeetingRecordCodec.maxSupportedFormatVersion,
             at: date)
@@ -150,21 +152,36 @@ extension CloudMeetingSyncCoordinator {
         switch outcome {
         case .ignoredOwnDevice(let envelope, let encryption):
             try await transportStore.rememberRecord(record)
-            try await meetingStore.recordMeetingSyncEncryption(
-                envelope.meetingID,
-                encryption: encryption,
-                expectedOwnGeneration: envelope.generation)
-            try await updateLegacyRewriteQueue(for: envelope.meetingID, encryption: encryption)
+            let match = try await transportStore.activeRecordMatch(for: envelope)
+            if match != .mismatch {
+                let updated = try await meetingStore.recordMeetingSyncEncryption(
+                    envelope.meetingID,
+                    encryption: encryption,
+                    expectedOwnGeneration: envelope.generation,
+                    onlyIfUnknown: match == .unknown)
+                if updated {
+                    try await updateLegacyRewriteQueue(
+                        for: envelope.meetingID,
+                        encryption: encryption)
+                }
+            }
             try await transportStore.clearUndecodableRecord(for: envelope.meetingID)
             return .ignoredOwnDevice
         case .ignoredDuplicate(let envelope, let encryption):
             try await transportStore.rememberRecord(record)
-            if try await transportStore.matchesAppliedReplayCursor(for: envelope) {
-                try await meetingStore.recordMeetingSyncEncryption(
+            let match = try await transportStore.activeRecordMatch(for: envelope)
+            let cursorMatches = try await transportStore.matchesAppliedReplayCursor(for: envelope)
+            if match == .matches || (match == .unknown && cursorMatches) {
+                let updated = try await meetingStore.recordMeetingSyncEncryption(
                     envelope.meetingID,
                     encryption: encryption,
-                    expectedOwnGeneration: nil)
-                try await updateLegacyRewriteQueue(for: envelope.meetingID, encryption: encryption)
+                    expectedOwnGeneration: nil,
+                    onlyIfUnknown: match == .unknown)
+                if updated {
+                    try await updateLegacyRewriteQueue(
+                        for: envelope.meetingID,
+                        encryption: encryption)
+                }
             }
             try await transportStore.clearUndecodableRecord(for: envelope.meetingID)
             return .ignoredDuplicate

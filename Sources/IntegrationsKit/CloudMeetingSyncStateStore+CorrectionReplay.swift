@@ -67,7 +67,8 @@ extension CloudMeetingSyncStateStore {
         envelope: MeetingSyncEnvelope,
         payloadDigest: String,
         record: CKRecord,
-        blocksOutgoing: Bool
+        blocksOutgoing: Bool,
+        encryption: MeetingSyncRecordEncryption = .unknown
     ) throws -> Bool {
         guard let prior else { return false }
         guard envelope.generation >= prior.generation else {
@@ -78,10 +79,17 @@ extension CloudMeetingSyncStateStore {
             throw CloudMeetingTransportError.generationCollision
         }
         try commitSnapshot {
-            if blocksOutgoing, !prior.blocksOutgoing,
-               let index = matchingDeferredReplayIndex(for: envelope) {
-                snapshot.deferredReplays[index] = prior.withBlocksOutgoing(true)
-                blockOutgoingAttempt(for: envelope.meetingID)
+            if let index = matchingDeferredReplayIndex(for: envelope) {
+                let nextBlocks = prior.blocksOutgoing || blocksOutgoing
+                let nextEncryption = encryption != .unknown ? encryption : prior.encryption
+                if nextBlocks != prior.blocksOutgoing || nextEncryption != prior.encryption {
+                    snapshot.deferredReplays[index] = prior.updating(
+                        blocksOutgoing: nextBlocks,
+                        encryption: nextEncryption)
+                }
+                if blocksOutgoing, !prior.blocksOutgoing {
+                    blockOutgoingAttempt(for: envelope.meetingID)
+                }
             }
             try storeRecordMetadata(record, meetingID: envelope.meetingID)
         }
@@ -181,6 +189,13 @@ private extension CloudSyncAttempt {
 
 private extension CloudSyncDeferredReplay {
     func withBlocksOutgoing(_ blocksOutgoing: Bool) -> Self {
+        updating(blocksOutgoing: blocksOutgoing, encryption: encryption)
+    }
+
+    func updating(
+        blocksOutgoing: Bool,
+        encryption: MeetingSyncRecordEncryption
+    ) -> Self {
         CloudSyncDeferredReplay(
             meetingID: meetingID,
             sourceDeviceID: sourceDeviceID,

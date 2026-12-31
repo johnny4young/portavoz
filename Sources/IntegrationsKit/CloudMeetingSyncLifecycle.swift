@@ -392,6 +392,7 @@ private extension CloudMeetingSyncLifecycle {
         let outcome = try await driver.recoverAllRecords(
             expectedAccountFingerprint: expectedAccountFingerprint)
         guard outcome == .completed else { return (false, true) }
+        guard await delegate.lastFailure() == nil else { return (false, false) }
         let afterFetch = await transportStore.currentSnapshot()
         guard afterFetch.isTransportReady,
               afterFetch.currentAccountFingerprint == expectedAccountFingerprint

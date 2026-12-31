@@ -70,6 +70,7 @@ public actor CloudMeetingSyncStateStore {
                 snapshot.engineStateData = nil
                 snapshot.recordMetadata = []
                 snapshot.replayCursors = []
+                snapshot.activeRecords = []
                 snapshot.deferredReplays = []
                 snapshot.undecodableRecords = []
                 snapshot.fullFetchCompletedVersion = nil
@@ -316,6 +317,7 @@ public actor CloudMeetingSyncStateStore {
         try commitSnapshot {
             if !preservesConflict {
                 try storeRecordMetadata(savedRecord, meetingID: envelope.meetingID)
+                try setActiveRecord(envelope)
             }
             if let currentIndex = matchingAttemptIndex(for: envelope) {
                 if preservesConflict {
@@ -471,7 +473,8 @@ extension CloudMeetingSyncStateStore {
             envelope: envelope,
             payloadDigest: digest,
             record: record,
-            blocksOutgoing: blocksOutgoing
+            blocksOutgoing: blocksOutgoing,
+            encryption: encryption
         ) {
             return
         }
@@ -546,6 +549,7 @@ extension CloudMeetingSyncStateStore {
     public func markReplayApplied(_ envelope: MeetingSyncEnvelope) throws {
         try commitSnapshot {
             try setReplayCursor(envelope)
+            try setActiveRecord(envelope)
         }
     }
 
@@ -563,6 +567,7 @@ extension CloudMeetingSyncStateStore {
             .map(\.payloadFileName)
         try commitSnapshot {
             try setReplayCursor(envelope)
+            try setActiveRecord(envelope)
             try storeRecordMetadata(record, meetingID: envelope.meetingID)
             snapshot.deferredReplays.removeAll {
                 $0.meetingID == envelope.meetingID
@@ -588,6 +593,7 @@ extension CloudMeetingSyncStateStore {
         guard let meetingID = Self.meetingID(for: recordID) else { return }
         try commitSnapshot {
             snapshot.recordMetadata.removeAll { $0.meetingID == meetingID }
+            snapshot.activeRecords.removeAll { $0.meetingID == meetingID }
             snapshot.undecodableRecords.removeAll { $0.meetingID == meetingID }
             snapshot.pendingLegacyAssetRewriteIDs.removeAll { $0 == meetingID }
         }
@@ -671,6 +677,17 @@ extension CloudMeetingSyncStateStore {
             payloadSHA256: digest))
     }
 
+    func setActiveRecord(_ envelope: MeetingSyncEnvelope) throws {
+        let digest = MeetingSyncEnvelopeCodec.sha256(
+            try MeetingSyncEnvelopeCodec.encode(envelope))
+        snapshot.activeRecords.removeAll { $0.meetingID == envelope.meetingID }
+        snapshot.activeRecords.append(CloudSyncReplayCursor(
+            meetingID: envelope.meetingID,
+            sourceDeviceID: envelope.sourceDeviceID,
+            generation: envelope.generation,
+            payloadSHA256: digest))
+    }
+
     func existingRecord(for meetingID: MeetingID) throws -> CKRecord? {
         guard let metadata = snapshot.recordMetadata.first(where: {
             $0.meetingID == meetingID
@@ -716,6 +733,9 @@ extension CloudMeetingSyncStateStore {
             return left < right
         }
         snapshot.recordMetadata.sort {
+            $0.meetingID.rawValue.uuidString < $1.meetingID.rawValue.uuidString
+        }
+        snapshot.activeRecords.sort {
             $0.meetingID.rawValue.uuidString < $1.meetingID.rawValue.uuidString
         }
         snapshot.undecodableRecords.sort {

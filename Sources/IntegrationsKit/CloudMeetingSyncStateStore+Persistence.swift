@@ -99,6 +99,15 @@ extension CloudMeetingSyncStateStore {
         }) else {
             throw CloudMeetingTransportError.invalidState("invalid replay cursor")
         }
+        let activeIDs = snapshot.activeRecords.map(\.meetingID)
+        guard Set(activeIDs).count == activeIDs.count else {
+            throw CloudMeetingTransportError.invalidState("duplicate active record")
+        }
+        guard snapshot.activeRecords.allSatisfy({
+            $0.generation > 0 && $0.payloadSHA256.count == 64
+        }) else {
+            throw CloudMeetingTransportError.invalidState("invalid active record")
+        }
         let metadataIDs = snapshot.recordMetadata.map(\.meetingID)
         guard Set(metadataIDs).count == metadataIDs.count else {
             throw CloudMeetingTransportError.invalidState("duplicate record metadata")
@@ -169,6 +178,7 @@ extension CloudMeetingSyncStateStore {
         let hasAccountScopedState = snapshot.engineStateData != nil
             || !snapshot.recordMetadata.isEmpty
             || !snapshot.replayCursors.isEmpty
+            || !snapshot.activeRecords.isEmpty
             || !snapshot.deferredReplays.isEmpty
             || !snapshot.undecodableRecords.isEmpty
             || snapshot.fullFetchCompletedVersion != nil

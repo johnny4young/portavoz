@@ -2945,7 +2945,8 @@ Protection setting. Accessibility boundaries are `detail-privacy-receipt`,
 iCloud sync reports unsupported remote formats with
 `settings-sync-unsupported-format` (“1 synced meeting needs another version of
 Portavoz to open.” / plural) and keeps retry hidden when only unsupported
-formats exist. English and Spanish catalog entries preserve the same evidence
+formats exist; recoverable fetch/decode failures show
+`settings-sync-failed-recovery` with Retry now. English and Spanish catalog entries preserve the same evidence
 meaning. The sync element exposes its localized status as the accessibility
 label and the complete disclosure as its value, so assistive technology
 receives the same evidence as the visual card.

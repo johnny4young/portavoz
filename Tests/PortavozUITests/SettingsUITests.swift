@@ -509,6 +509,28 @@ final class SettingsUITests: PortavozUITestCase {
     }
 
     @MainActor
+    func testDataPaneShowsFailedRecoveryMessageWithRetryButton() throws {
+        let app = try XCUIApplication.portavoz(
+            seedDemo: true,
+            openSettings: true,
+            simulateSyncFailedRecovery: true)
+        app.launchPortavoz()
+        defer { finishUITestApplication(app) }
+
+        openCategory(
+            "settings-category-data",
+            revealing: "settings-sync-failed-recovery",
+            in: app)
+
+        XCTAssertTrue(
+            app.staticTexts["settings-sync-failed-recovery"].waitForExistenceFast(timeout: 5),
+            "recoverable fetch/decode failures must show a clear explanation")
+        XCTAssertTrue(
+            app.buttons["settings-sync-retry"].waitForExistenceFast(timeout: 5),
+            "recoverable fetch/decode failures must offer Retry now")
+    }
+
+    @MainActor
     func testDataPaneExportsARedactedSupportFileAndAReadableBackup() throws {
         let destination = try UITestStorage.makeDirectory().appendingPathComponent("support.json")
         let app = try XCUIApplication.portavoz(seedDemo: true, openSettings: true)

@@ -259,6 +259,33 @@ final class MeetingSyncModelTests: XCTestCase {
         XCTAssertEqual(client.synchronizeCount, 3)
     }
 
+    func testModelSchedulesNoExtraCyclesWhenRecoveryCannotContinue() async throws {
+        let client = TestMeetingSyncModelClient()
+        client.onSynchronize = {
+            CloudMeetingSyncStatus(
+                phase: .pending,
+                accountStatus: .available,
+                isEnabled: true,
+                initialSeedState: .complete,
+                progress: CloudMeetingSyncProgress(
+                    pendingLocalChanges: 0,
+                    queuedTransfers: 0,
+                    retryingTransfers: 0,
+                    failedTransfers: 0,
+                    pendingLegacyAssetRewrites: 3),
+                nextRetryAt: nil,
+                failure: nil,
+                hasPendingRecovery: true,
+                canContinueRecovery: false)
+        }
+        let model = MeetingSyncModel(client: client)
+        await model.start()
+        await model.send(.enable)
+        await model.send(.synchronize)
+        try await Task.sleep(for: .milliseconds(100))
+        XCTAssertEqual(client.synchronizeCount, 1)
+    }
+
     func testUserActionQueuedWhileBusyIsNotReplacedBySynchronization() async throws {
         let client = TestMeetingSyncModelClient()
         client.suspendEnable = true

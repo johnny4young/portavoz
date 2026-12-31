@@ -157,6 +157,26 @@ extension CloudMeetingSyncStateStore {
         return Array(snapshot.pendingLegacyAssetRewriteIDs.prefix(limit))
     }
 
+    public enum ActiveRecordMatch: Equatable, Sendable {
+        case matches
+        case mismatch
+        case unknown
+    }
+
+    public func activeRecordMatch(
+        for envelope: MeetingSyncEnvelope
+    ) throws -> ActiveRecordMatch {
+        guard let active = snapshot.activeRecords.first(where: {
+            $0.meetingID == envelope.meetingID
+        }) else { return .unknown }
+        let digest = MeetingSyncEnvelopeCodec.sha256(
+            try MeetingSyncEnvelopeCodec.encode(envelope))
+        let isSame = active.sourceDeviceID == envelope.sourceDeviceID
+            && active.generation == envelope.generation
+            && active.payloadSHA256 == digest
+        return isSame ? .matches : .mismatch
+    }
+
     public func matchesAppliedReplayCursor(for envelope: MeetingSyncEnvelope) throws -> Bool {
         guard let cursor = replayCursor(for: envelope),
               cursor.generation == envelope.generation

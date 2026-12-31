@@ -64,6 +64,26 @@ final class CloudMeetingSyncRecoveryTests: XCTestCase {
 
         let envResult = try await fixture.coordinator.handleFetchedRecord(envRecord, at: fixture.now)
         XCTAssertEqual(envResult, .undecodable(.unsupportedVersion))
+        var snapshot = await fixture.transportStore.currentSnapshot()
+        XCTAssertEqual(
+            snapshot.undecodableRecords.first { $0.meetingID == envID }?.remoteFormatVersion,
+            2)
+
+        // Format-2 inline record must also classify as unsupportedVersion, not .other.
+        let inlineV2ID = MeetingID()
+        let inlineV2Record = CKRecord(
+            recordType: CloudMeetingRecordCodec.recordType,
+            recordID: CloudMeetingRecordCodec.recordID(for: inlineV2ID))
+        inlineV2Record["formatVersion"] = 2
+        inlineV2Record["payloadStorage"] = "inline"
+        let inlineV2Result = try await fixture.coordinator.handleFetchedRecord(
+            inlineV2Record,
+            at: fixture.now)
+        XCTAssertEqual(inlineV2Result, .undecodable(.unsupportedVersion))
+        snapshot = await fixture.transportStore.currentSnapshot()
+        XCTAssertEqual(
+            snapshot.undecodableRecords.first { $0.meetingID == inlineV2ID }?.remoteFormatVersion,
+            2)
 
         // Aggregate formatVersion = 3 inside inline envelope formatVersion = 1
         let aggMeeting = Meeting(title: "Future aggregate", startedAt: fixture.now)
@@ -100,6 +120,10 @@ final class CloudMeetingSyncRecoveryTests: XCTestCase {
 
         let aggResult = try await fixture.coordinator.handleFetchedRecord(aggRecord, at: fixture.now)
         XCTAssertEqual(aggResult, .undecodable(.unsupportedVersion))
+        snapshot = await fixture.transportStore.currentSnapshot()
+        XCTAssertEqual(
+            snapshot.undecodableRecords.first { $0.meetingID == aggMeeting.id }?.remoteFormatVersion,
+            3)
     }
 
     func testOtherUndecodableRecordBacksOffStaysRetryableAndResetsOnRetryNow() async throws {
@@ -231,8 +255,8 @@ final class CloudMeetingSyncRecoveryTests: XCTestCase {
         snapshot = await fixture.transportStore.currentSnapshot()
         XCTAssertTrue(snapshot.pendingLegacyAssetRewriteIDs.contains(ownMeeting.id))
 
-        // Client-encrypted format-2 record removes meeting from pending rewrite queue.
-        let rewritten = try fixture.makeRemoteRecord(
+        // Real format-2 encrypted asset record removes meeting from pending rewrite queue.
+        let rewritten = try fixture.makeFormatTwoAssetRecord(
             meeting: ownMeeting,
             sourceDeviceID: fixture.remoteDeviceID,
             generation: 1)
@@ -416,6 +440,196 @@ final class CloudMeetingSyncRecoveryTests: XCTestCase {
         let snapshot = await fixture.transportStore.currentSnapshot()
         XCTAssertNil(snapshot.fullFetchCompletedVersion)
     }
+
+    func testStaleDuplicateAndOwnDeviceRecordsCannotOverwriteActiveEncryptionOrQueue() async throws {
+        let fixture = try await RecoveryFixture.make()
+        defer { fixture.cleanup() }
+        let thirdDeviceID = UUID(uuidString: "70000000-0000-0000-0000-000000000003")!
+
+        // Scenario A: (A, g1, unencrypted) applied -> (B, g2, clientEncrypted) applied -> stale (A, g1) redelivered.
+        let meetingA = Meeting(title: "Scenario A", startedAt: fixture.now)
+        let assetA = try fixture.makeFormatOneAssetRecord(
+            meeting: meetingA,
+            sourceDeviceID: fixture.remoteDeviceID,
+            generation: 1)
+        _ = try await fixture.coordinator.handleFetchedRecord(assetA, at: fixture.now)
+        let encryptedB = try fixture.makeFormatTwoAssetRecord(
+            meeting: meetingA,
+            sourceDeviceID: thirdDeviceID,
+            generation: 2)
+        _ = try await fixture.coordinator.handleFetchedRecord(encryptedB, at: fixture.now)
+        try await fixture.transportStore.removeLegacyAssetRewrites([meetingA.id])
+        _ = try await fixture.coordinator.handleFetchedRecord(assetA, at: fixture.now)
+        var receipt = try await fixture.meetingStore.privacyReceipt(for: meetingA.id)
+        XCTAssertEqual(receipt?.syncEncryption, .clientEncrypted)
+        var snapshot = await fixture.transportStore.currentSnapshot()
+        XCTAssertFalse(snapshot.pendingLegacyAssetRewriteIDs.contains(meetingA.id))
+
+        // Scenario B: (A, g1, clientEncrypted) applied -> (C, g1, unencrypted) applied -> stale (A, g1) redelivered.
+        let meetingB = Meeting(title: "Scenario B", startedAt: fixture.now)
+        let encryptedA = try fixture.makeFormatTwoAssetRecord(
+            meeting: meetingB,
+            sourceDeviceID: fixture.remoteDeviceID,
+            generation: 1)
+        _ = try await fixture.coordinator.handleFetchedRecord(encryptedA, at: fixture.now)
+        let assetC = try fixture.makeFormatOneAssetRecord(
+            meeting: meetingB,
+            sourceDeviceID: thirdDeviceID,
+            generation: 1)
+        _ = try await fixture.coordinator.handleFetchedRecord(assetC, at: fixture.now)
+        _ = try await fixture.coordinator.handleFetchedRecord(encryptedA, at: fixture.now)
+        receipt = try await fixture.meetingStore.privacyReceipt(for: meetingB.id)
+        XCTAssertEqual(receipt?.syncEncryption, .unencryptedAsset)
+        snapshot = await fixture.transportStore.currentSnapshot()
+        XCTAssertTrue(snapshot.pendingLegacyAssetRewriteIDs.contains(meetingB.id))
+
+        // Scenario C: own (local, g2, clientEncrypted) overwritten by remote unencrypted -> replay own g2.
+        let meetingC = Meeting(title: "Scenario C", startedAt: fixture.now)
+        try await fixture.meetingStore.save(meetingC)
+        let firstVal = try await fixture.meetingStore.pendingMeetingSyncChange(for: meetingC.id)
+        let first = try XCTUnwrap(firstVal)
+        try await fixture.meetingStore.acknowledgeMeetingSync(first, encryption: .clientEncrypted)
+        let ownRecord = try fixture.makeRemoteRecord(
+            meeting: meetingC,
+            sourceDeviceID: fixture.localDeviceID,
+            generation: first.generation)
+        try await fixture.transportStore.completeSend(
+            of: try await fixture.transportStore.envelope(from: ownRecord),
+            savedRecord: ownRecord)
+        let remoteAssetC = try fixture.makeFormatOneAssetRecord(
+            meeting: meetingC,
+            sourceDeviceID: thirdDeviceID,
+            generation: 1)
+        _ = try await fixture.coordinator.handleFetchedRecord(remoteAssetC, at: fixture.now)
+        _ = try await fixture.coordinator.handleFetchedRecord(ownRecord, at: fixture.now)
+        receipt = try await fixture.meetingStore.privacyReceipt(for: meetingC.id)
+        XCTAssertEqual(receipt?.syncEncryption, .unencryptedAsset)
+        snapshot = await fixture.transportStore.currentSnapshot()
+        XCTAssertTrue(snapshot.pendingLegacyAssetRewriteIDs.contains(meetingC.id))
+
+        // Scenario D: stale own-device gen 2 against acknowledged gen 3 must not mutate rewrite queue.
+        var meetingD = Meeting(title: "Scenario D", startedAt: fixture.now)
+        try await fixture.meetingStore.save(meetingD)
+        let g1Val = try await fixture.meetingStore.pendingMeetingSyncChange(for: meetingD.id)
+        let g1 = try XCTUnwrap(g1Val)
+        try await fixture.meetingStore.acknowledgeMeetingSync(g1, encryption: .clientEncrypted)
+        meetingD.title = "Scenario D v2"
+        try await fixture.meetingStore.save(meetingD)
+        let g2Val = try await fixture.meetingStore.pendingMeetingSyncChange(for: meetingD.id)
+        let g2 = try XCTUnwrap(g2Val)
+        try await fixture.meetingStore.acknowledgeMeetingSync(g2, encryption: .unencryptedAsset)
+        try await fixture.transportStore.enqueueLegacyAssetRewrites([meetingD.id])
+        let staleOwnEncrypted = try fixture.makeRemoteRecord(
+            meeting: meetingD,
+            sourceDeviceID: fixture.localDeviceID,
+            generation: g1.generation)
+        _ = try await fixture.coordinator.handleFetchedRecord(staleOwnEncrypted, at: fixture.now)
+        receipt = try await fixture.meetingStore.privacyReceipt(for: meetingD.id)
+        XCTAssertEqual(receipt?.syncEncryption, .unencryptedAsset)
+        snapshot = await fixture.transportStore.currentSnapshot()
+        XCTAssertTrue(snapshot.pendingLegacyAssetRewriteIDs.contains(meetingD.id))
+    }
+
+    func testRefreshMatchingDeferredReplayUpdatesEncryptionFromUnknownToProven() async throws {
+        let fixture = try await RecoveryFixture.make()
+        defer { fixture.cleanup() }
+
+        let localMeeting = Meeting(title: "Local pending", startedAt: fixture.now)
+        try await fixture.meetingStore.save(localMeeting)
+        var remoteMeeting = localMeeting
+        remoteMeeting.title = "Remote encrypted"
+        let record = try fixture.makeFormatTwoAssetRecord(
+            meeting: remoteMeeting,
+            sourceDeviceID: fixture.remoteDeviceID,
+            generation: 1)
+        let envelope = try await fixture.transportStore.envelope(from: record)
+
+        try await fixture.transportStore.stageDeferredReplay(
+            envelope,
+            from: record,
+            encryption: .unknown)
+        try await fixture.transportStore.stageDeferredReplay(
+            envelope,
+            from: record,
+            encryption: .clientEncrypted)
+        let entry = try await fixture.transportStore.deferredReplayEntry(for: localMeeting.id)
+        XCTAssertEqual(entry?.encryption, .clientEncrypted)
+    }
+
+    func testGenerationCollisionPropagatesInsteadOfBeingFiledAsUndecodable() async throws {
+        let fixture = try await RecoveryFixture.make()
+        defer { fixture.cleanup() }
+
+        var meeting = Meeting(title: "Original", startedAt: fixture.now)
+        let first = try fixture.makeRemoteRecord(
+            meeting: meeting,
+            sourceDeviceID: fixture.remoteDeviceID,
+            generation: 1)
+        _ = try await fixture.coordinator.handleFetchedRecord(first, at: fixture.now)
+
+        meeting.title = "Mutated same generation"
+        let colliding = try fixture.makeRemoteRecord(
+            meeting: meeting,
+            sourceDeviceID: fixture.remoteDeviceID,
+            generation: 1)
+        do {
+            _ = try await fixture.coordinator.handleFetchedRecord(colliding, at: fixture.now)
+            XCTFail("expected generationCollision to propagate")
+        } catch CloudMeetingTransportError.generationCollision {
+            // Expected.
+        }
+        let snapshot = await fixture.transportStore.currentSnapshot()
+        XCTAssertTrue(snapshot.undecodableRecords.isEmpty)
+    }
+
+    func testEnsureFullFetchWithholdsVersionOnDelegateFailureAndMidFetchAccountSwitch() async throws {
+        let firstFixture = try await RecoveryFixture.make()
+        defer { firstFixture.cleanup() }
+        let badRecord = CKRecord(
+            recordType: "WrongType",
+            recordID: CloudMeetingRecordCodec.recordID(for: MeetingID()))
+        await firstFixture.driver.setOnRecoverAll { delegate, _ in
+            await delegate.handleRecoveredRecord(badRecord)
+            return .completed
+        }
+        _ = await firstFixture.lifecycle.synchronizeNow()
+        let firstSnapshot = await firstFixture.transportStore.currentSnapshot()
+        XCTAssertNil(firstSnapshot.fullFetchCompletedVersion)
+
+        let secondFixture = try await RecoveryFixture.make()
+        defer { secondFixture.cleanup() }
+        let otherFingerprint = CloudMeetingSyncStateStore.accountFingerprint(
+            forCloudRecordName: "switched-account")
+        let transportStore = secondFixture.transportStore
+        await secondFixture.driver.setOnRecoverAll { _, _ in
+            try? await transportStore.updateAccount(
+                status: .available,
+                fingerprint: otherFingerprint)
+            return .completed
+        }
+        _ = await secondFixture.lifecycle.synchronizeNow()
+        let secondSnapshot = await secondFixture.transportStore.currentSnapshot()
+        XCTAssertNil(secondSnapshot.fullFetchCompletedVersion)
+    }
+
+    func testLifecycleCallsRecoverRecordsAfterVersionBump() async throws {
+        let fixture = try await RecoveryFixture.make(appVersion: "2.7.0")
+        defer { fixture.cleanup() }
+
+        let badID = MeetingID()
+        try await fixture.transportStore.markFullFetchCompleted(version: 1)
+        try await fixture.transportStore.recordUndecodableRecord(
+            meetingID: badID,
+            reason: .unsupportedVersion,
+            remoteFormatVersion: 3,
+            observedAppVersion: "2.6.0",
+            observedCodecVersion: CloudMeetingRecordCodec.maxSupportedFormatVersion,
+            at: fixture.now)
+
+        _ = await fixture.lifecycle.synchronizeNow()
+        let recovered = await fixture.driver.recoveredMeetingIDs()
+        XCTAssertEqual(recovered, [[badID]])
+    }
 }
 
 private struct RecoveryFixture {
@@ -492,6 +706,29 @@ private struct RecoveryFixture {
             assetDirectory: root.appendingPathComponent("assets", isDirectory: true)).record
     }
 
+    func makeFormatTwoAssetRecord(
+        meeting: Meeting,
+        sourceDeviceID: UUID,
+        generation: Int
+    ) throws -> CKRecord {
+        let envelope = MeetingSyncEnvelope(
+            meetingID: meeting.id,
+            sourceDeviceID: sourceDeviceID,
+            generation: generation,
+            changedAt: now,
+            mutation: .upsert(MeetingSyncAggregate(
+                meeting: MeetingSyncTimed(value: meeting, createdAt: now, updatedAt: now),
+                speakers: [],
+                segments: [],
+                summaries: [],
+                contextItems: [],
+                companionCards: [])))
+        let codec = CloudMeetingRecordCodec(inlinePayloadLimit: 1)
+        return try codec.encode(
+            envelope,
+            assetDirectory: root.appendingPathComponent("format2-assets", isDirectory: true)).record
+    }
+
     func makeFormatOneAssetRecord(
         meeting: Meeting,
         sourceDeviceID: UUID,
@@ -532,13 +769,27 @@ private struct RecoveryFixture {
 private actor RecoveryTestDriver: CloudMeetingSyncEngineDriving {
     private var recoverAllCalls = 0
     private var recoverAllOutcome: CloudMeetingRecoveryFetchOutcome = .completed
+    private var onRecoverAll: (@Sendable (CloudMeetingSyncEngineDelegate, String) async -> CloudMeetingRecoveryFetchOutcome)?
+    private weak var delegate: CloudMeetingSyncEngineDelegate?
+    private var recoveredIDs: [[MeetingID]] = []
     private var synchronizeCalls = 0
+
+    func setDelegate(_ delegate: CloudMeetingSyncEngineDelegate) {
+        self.delegate = delegate
+    }
 
     func setRecoverAllOutcome(_ outcome: CloudMeetingRecoveryFetchOutcome) {
         recoverAllOutcome = outcome
     }
 
+    func setOnRecoverAll(
+        _ handler: @escaping @Sendable (CloudMeetingSyncEngineDelegate, String) async -> CloudMeetingRecoveryFetchOutcome
+    ) {
+        onRecoverAll = handler
+    }
+
     func recoverAllCount() -> Int { recoverAllCalls }
+    func recoveredMeetingIDs() -> [[MeetingID]] { recoveredIDs }
 
     func synchronize() async throws {
         synchronizeCalls += 1
@@ -547,13 +798,15 @@ private actor RecoveryTestDriver: CloudMeetingSyncEngineDriving {
     func recoverAllRecords(
         expectedAccountFingerprint: String
     ) async throws -> CloudMeetingRecoveryFetchOutcome {
-        _ = expectedAccountFingerprint
         recoverAllCalls += 1
+        if let onRecoverAll, let delegate {
+            return await onRecoverAll(delegate, expectedAccountFingerprint)
+        }
         return recoverAllOutcome
     }
 
     func recoverRecords(for meetingIDs: [MeetingID]) async throws {
-        _ = meetingIDs
+        recoveredIDs.append(meetingIDs)
     }
 
     func cancel() async {}
@@ -570,7 +823,7 @@ private struct RecoveryTestPlatform: CloudMeetingSyncPlatform {
     func makeDriver(
         delegate: CloudMeetingSyncEngineDelegate
     ) async throws -> any CloudMeetingSyncEngineDriving {
-        _ = delegate
+        await driver.setDelegate(delegate)
         return driver
     }
 }

@@ -194,34 +194,33 @@ extension MeetingStore {
 
     /// Updates the proven encryption format when inspecting an already-applied
     /// or self-authored remote record without bumping local generations.
+    /// Returns true when the row matched the guard and may update the rewrite queue.
+    @discardableResult
     public func recordMeetingSyncEncryption(
         _ meetingID: MeetingID,
         encryption: MeetingSyncRecordEncryption,
-        expectedOwnGeneration: Int? = nil
-    ) async throws {
+        expectedOwnGeneration: Int? = nil,
+        onlyIfUnknown: Bool = false
+    ) async throws -> Bool {
         try await database.write { db in
-            let key = meetingID.rawValue.uuidString
+            var clauses = [
+                "meetingID = ?",
+                "acknowledgedGeneration > 0",
+                "localGeneration = acknowledgedGeneration"
+            ]
+            var arguments: StatementArguments = [encryption.rawValue, meetingID.rawValue.uuidString]
             if let expectedOwnGeneration {
-                try db.execute(
-                    sql: """
-                        UPDATE meetingSyncState
-                           SET acknowledgedEncryption = ?
-                         WHERE meetingID = ?
-                           AND acknowledgedGeneration = ?
-                           AND localGeneration = acknowledgedGeneration
-                        """,
-                    arguments: [encryption.rawValue, key, expectedOwnGeneration])
-            } else {
-                try db.execute(
-                    sql: """
-                        UPDATE meetingSyncState
-                           SET acknowledgedEncryption = ?
-                         WHERE meetingID = ?
-                           AND acknowledgedGeneration > 0
-                           AND localGeneration = acknowledgedGeneration
-                        """,
-                    arguments: [encryption.rawValue, key])
+                clauses.append("acknowledgedGeneration = ?")
+                arguments += [expectedOwnGeneration]
             }
+            if onlyIfUnknown {
+                clauses.append("acknowledgedEncryption = ?")
+                arguments += [MeetingSyncRecordEncryption.unknown.rawValue]
+            }
+            try db.execute(
+                sql: "UPDATE meetingSyncState SET acknowledgedEncryption = ? WHERE \(clauses.joined(separator: " AND "))",
+                arguments: arguments)
+            return db.changesCount > 0
         }
     }
 
