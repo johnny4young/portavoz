@@ -580,7 +580,7 @@ private enum SubtitleCueSplitter {
             charsBefore += previous.count
             let dropped = previous.hasSuffix(" ") ? 1 : 0
             let line1 = prefixLen + charsBefore - dropped
-            tracker.consider(unitIndex, line1: line1, line2: totalLen - charsBefore)
+            tracker.consider(unitIndex, line1: line1, line2: totalLen - prefixLen - charsBefore)
         }
         guard let chosen = tracker.chosen else { return nil }
         let left = units[..<chosen].joined()

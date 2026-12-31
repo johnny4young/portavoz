@@ -529,6 +529,23 @@ final class SubtitleExportTests: XCTestCase {
         XCTAssertEqual(lines.joined(), text)
     }
 
+    func testMixedSpacedAndUnspacedCueWithSpeakerPrefixFitsBothLinesWithinLineCap() {
+        let fernando = Speaker(meetingID: meeting, label: "S1", displayName: "Fernando")
+        let text = "OK 今日は新しい会議の予定を確認します。明日の朝にまた確認しましょう。今日の会議は以上です。来週の準備と資料の確認お願いします。"
+        XCTAssertEqual(text.count, 65)
+        let cues = SubtitleExport.cues(
+            segments: [segment(text, start: 0, end: 5, speaker: fernando.id)],
+            speakers: [fernando])
+
+        XCTAssertEqual(cues.count, 1)
+        let lines = cues[0].displayText.components(separatedBy: "\n")
+        XCTAssertEqual(lines.count, 2)
+        for line in lines {
+            XCTAssertLessThanOrEqual(line.count, SubtitleExport.maximumLineCharacters)
+        }
+        XCTAssertEqual(lines.joined(), "Fernando: \(text)")
+    }
+
     func testFollowingShortRowNeverMergesIntoSplitContinuationAndRepeatsSpeaker() {
         let ana = Speaker(meetingID: meeting, label: "S1", displayName: "Ana")
         let longText = "Esta fila es suficientemente larga para dividirse en dos subtitulos distintos y claros ahora."
