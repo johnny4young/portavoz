@@ -25008,16 +25008,6 @@
         }
       }
     },
-    "Include recent recordings…": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Incluir grabaciones recientes…"
-          }
-        }
-      }
-    },
     "Compress recent recordings?": {
       "localizations": {
         "es": {

@@ -219,9 +219,7 @@ struct SettingsRecordingsSection: View {
                     .accessibilityIdentifier("settings-recordings-compress-existing")
                 }
                 if footprint.recentUncompressedMeetingCount > 0 {
-                    Button(footprint.compressibleMeetingCount > 0
-                        ? "Include recent recordings…"
-                        : "Compress recent recordings…") {
+                    Button("Compress recent recordings…") {
                         model.requestRecentBatchCompression()
                     }
                     .disabled(model.isBusy || footprint.isCustomRootUnavailable)

@@ -206,7 +206,6 @@ final class AudioStorageSettingsModel {
               footprint.recentUncompressedMeetingCount > 0,
               !footprint.recentUncompressedDirectories.isEmpty
         else { return }
-        batchStatus = nil
         recentBatchOffer = footprint
         isShowingRecentBatchConfirmation = true
     }
@@ -361,10 +360,11 @@ final class AudioStorageSettingsModel {
     }
 
     private func withdrawStaleRecentBatchOffer() {
-        if let footprint,
+        if let offer = recentBatchOffer,
+           let footprint,
            !footprint.isCustomRootUnavailable,
            footprint.recentUncompressedMeetingCount > 0,
-           !footprint.recentUncompressedDirectories.isEmpty {
+           !Set(offer.recentUncompressedDirectories).isDisjoint(with: footprint.recentUncompressedDirectories) {
             return
         }
         isShowingRecentBatchConfirmation = false

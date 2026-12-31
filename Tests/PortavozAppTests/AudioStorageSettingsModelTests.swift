@@ -709,7 +709,74 @@ struct AudioStorageSettingsModelTests {
         #expect(model.batchStatus?.contains("2") == true)
     }
 
-    @Test(arguments: [0, 1, 2])
+    @Test
+    func recentBatchCompressionPreservesStatusOnCancelAndCompressesOnlyRecentWhenMixed() async {
+        var calls = 0
+        let client = StubAudioStorageClient(
+            initialFootprint: RecordingStorageFootprint(
+                totalAudioBytes: 200_000_000,
+                compressibleMeetingCount: 1,
+                compressibleRawBytes: 100_000_000,
+                estimatedReclaimableBytes: 90_000_000,
+                recentUncompressedMeetingCount: 1,
+                recentUncompressedRawBytes: 100_000_000,
+                recentEstimatedReclaimableBytes: 90_000_000,
+                recentUncompressedDirectories: ["Audio/r1"]),
+            postBatchFootprint: RecordingStorageFootprint(
+                totalAudioBytes: 110_000_000,
+                compressibleMeetingCount: 0,
+                compressibleRawBytes: 0,
+                estimatedReclaimableBytes: 0,
+                recentUncompressedMeetingCount: 1,
+                recentUncompressedRawBytes: 100_000_000,
+                recentEstimatedReclaimableBytes: 90_000_000,
+                recentUncompressedDirectories: ["Audio/r1"]),
+            batchHandler: { _ in
+                calls += 1
+                return AudioBatchCompressionResult(
+                    compressedCount: 1, skippedCount: 0, failedCount: 0,
+                    totalCandidates: 1, bytesFreed: 90_000_000,
+                    wasCancelled: false, stoppedForRecording: false)
+            })
+        let model = AudioStorageSettingsModel(client: client)
+        await model.refresh()
+
+        model.startBatchCompression()
+        await model.waitForBatch()
+        let priorStatus = model.batchStatus
+        #expect(priorStatus?.contains("1") == true)
+
+        model.requestRecentBatchCompression()
+        #expect(model.isShowingRecentBatchConfirmation)
+        #expect(model.batchStatus == priorStatus)
+
+        model.cancelRecentBatchCompression()
+        #expect(model.batchStatus == priorStatus)
+        #expect(calls == 1)
+
+        // With both aged and recent present before any batch runs, confirming recent still targets only recent.
+        client.footprintOverride = RecordingStorageFootprint(
+            totalAudioBytes: 200_000_000,
+            compressibleMeetingCount: 1,
+            compressibleRawBytes: 100_000_000,
+            estimatedReclaimableBytes: 90_000_000,
+            recentUncompressedMeetingCount: 1,
+            recentUncompressedRawBytes: 100_000_000,
+            recentEstimatedReclaimableBytes: 90_000_000,
+            recentUncompressedDirectories: ["Audio/r1"])
+        await model.refresh()
+        client.footprintOverride = nil
+
+        model.requestRecentBatchCompression()
+        model.confirmRecentBatchCompression()
+        await model.waitForBatch()
+
+        #expect(calls == 2)
+        #expect(client.lastBatchDirectories == ["Audio/r1"])
+        #expect(client.lastBatchIncludeRecent == true)
+    }
+
+    @Test(arguments: [0, 1, 2, 3])
     func staleRecentBatchOfferIsWithdrawnWhenFootprintHasNoRecentOrFails(mode: Int) async {
         let initial = RecordingStorageFootprint(
             totalAudioBytes: 50_000_000,
@@ -749,8 +816,17 @@ struct AudioStorageSettingsModelTests {
                 recentUncompressedRawBytes: 50_000_000,
                 recentEstimatedReclaimableBytes: 45_000_000,
                 recentUncompressedDirectories: ["Audio/r1"])
-        default:
+        case 2:
             client.footprintFailure = CocoaError(.fileReadNoPermission)
+        default:
+            // Replaced with a different recent meeting; the snapshotted offer has zero overlap.
+            client.footprintOverride = RecordingStorageFootprint(
+                totalAudioBytes: 50_000_000, compressibleMeetingCount: 0,
+                compressibleRawBytes: 0, estimatedReclaimableBytes: 0,
+                recentUncompressedMeetingCount: 1,
+                recentUncompressedRawBytes: 50_000_000,
+                recentEstimatedReclaimableBytes: 45_000_000,
+                recentUncompressedDirectories: ["Audio/r2"])
         }
         await model.refresh()
         #expect(!model.isShowingRecentBatchConfirmation)
