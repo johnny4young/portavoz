@@ -91,7 +91,7 @@ private struct AppMeetingDocumentRenderer: MeetingDocumentRendering {
             speakers: content.speakers,
             correctionProvenance: content.correctionProvenance,
             translationLanguage: content.translationLanguage,
-            language: content.summary?.language ?? content.meeting.language)
+            language: content.exportLanguage)
     }
 }
 

@@ -288,5 +288,51 @@ final class MarkdownVaultExporterTests: XCTestCase {
             summary: nil)
         XCTAssertTrue(englishBlock.contains("## Transcript"))
         XCTAssertFalse(englishBlock.contains("## Transcripción"))
+
+        let item = ActionItem(text: "Enviar", deadlineText: "Lunes")
+        let blankOnSpanish = SummaryDraft(
+            meetingID: spanishMeeting.id,
+            recipeID: Recipe.general.id,
+            language: "und",
+            markdown: "Resumen.",
+            actionItems: [item])
+        let blankBlock = MarkdownVaultExporter.renderManagedBlock(
+            meeting: spanishMeeting,
+            speakers: [],
+            transcriptLines: [line],
+            summary: blankOnSpanish)
+        XCTAssertTrue(blankBlock.contains("## Pendientes"))
+        XCTAssertTrue(blankBlock.contains("## Transcripción"))
+        XCTAssertFalse(blankBlock.contains("due:"))
+
+        let untrimmedSpanish = SummaryDraft(
+            meetingID: englishMeeting.id,
+            recipeID: Recipe.general.id,
+            language: "  es-CO",
+            markdown: "Resumen.",
+            actionItems: [item])
+        let untrimmedBlock = MarkdownVaultExporter.renderManagedBlock(
+            meeting: englishMeeting,
+            speakers: [],
+            transcriptLines: [line],
+            summary: untrimmedSpanish)
+        XCTAssertTrue(untrimmedBlock.contains("## Pendientes"))
+        XCTAssertTrue(untrimmedBlock.contains("## Transcripción"))
+        XCTAssertFalse(untrimmedBlock.contains("due:"))
+
+        let estonianSummary = SummaryDraft(
+            meetingID: englishMeeting.id,
+            recipeID: Recipe.general.id,
+            language: "est",
+            markdown: "Kokkuvõte.",
+            actionItems: [item])
+        let estonianBlock = MarkdownVaultExporter.renderManagedBlock(
+            meeting: englishMeeting,
+            speakers: [],
+            transcriptLines: [line],
+            summary: estonianSummary)
+        XCTAssertTrue(estonianBlock.contains("## Action Items"))
+        XCTAssertTrue(estonianBlock.contains("(due: Lunes)"))
+        XCTAssertFalse(estonianBlock.contains("## Pendientes"))
     }
 }

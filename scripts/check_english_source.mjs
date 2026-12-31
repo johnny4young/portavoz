@@ -196,18 +196,21 @@ function isAllowedSpanishDomainData(relative, line) {
     return line.includes('Tarea de reunión de') || line.includes('revisión explícita');
   }
   if (relative === 'Sources/IntegrationsKit/MeetingExporter.swift') {
-    return [
-      ' hablante',
-      'español',
-      'inglés',
-      'traducción al ',
-      'Transcripción',
-      'correcciones de transcripción',
-      'La transcripción aceptada',
-      'Revisión de la transcripción',
-      'Revisión de correcciones',
-      'líneas corregidas',
-    ].some(needle => line.includes(needle));
+    const allowedLines = new Set([
+      '/// the document\'s summary heading ("## Summary" / "## Resumen").',
+      'return count == 1 ? "1 hablante" : "\\(count) hablantes"',
+      'case .spanish: language == .spanish ? "español" : "Spanish"',
+      'case .english: language == .spanish ? "inglés" : "English"',
+      'return "traducción al \\(languageName(code)), hecha en este Mac"',
+      'transcriptHeading: "Transcripción",',
+      'provenanceHeading: "Procedencia de las correcciones de transcripción",',
+      '"El texto corregido es una capa local. La transcripción aceptada y el audio original no cambian.",',
+      'acceptedTranscriptRevision: "Revisión de la transcripción aceptada",',
+      'correctionRevision: "Revisión de correcciones",',
+      'correctedRowSources: "Fuentes de las líneas corregidas",',
+      'vttProvenanceTitle: "NOTE Portavoz procedencia de las correcciones de transcripción",',
+    ]);
+    return allowedLines.has(line.trim());
   }
   if (relative === 'Sources/IntelligenceKit/Companion.swift') {
     return ['qué', 'cómo', '¿', 'quién', 'cuál', 'cuánto', 'ana maría', 'podrías'].some(needle => line.includes(needle));

@@ -45,7 +45,7 @@ public enum MeetingExporter {
                 : removingActionItemsBlock(from: summary.markdown)
             block += demoteHeadings(in: summaryMarkdown)
             if !summary.actionItems.isEmpty {
-                block += "\n\n### \(SummaryActionItemsHeading.text(for: summary.language))\n"
+                block += "\n\n### \(SummaryActionItemsHeading.text(for: labels.language.identifier))\n"
                 let labelsByID = Dictionary(
                     uniqueKeysWithValues: (actionItemOwners ?? speakers).map { ($0.id, displayName($0)) })
                 for item in summary.actionItems {
@@ -106,7 +106,7 @@ public enum MeetingExporter {
     }
 
     /// The summary's own `##` headings become `###` so they nest under
-    /// the document's "## Summary" section instead of colliding with it.
+    /// the document's summary heading ("## Summary" / "## Resumen").
     static func demoteHeadings(in markdown: String) -> String {
         let lines = MarkdownDocument.normalizedLines(markdown)
         var activeFence: MarkdownDocument.CodeFence?

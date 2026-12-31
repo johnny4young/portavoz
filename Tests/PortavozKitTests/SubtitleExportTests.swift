@@ -1,3 +1,4 @@
+import ApplicationKit
 import Foundation
 import XCTest
 
@@ -244,5 +245,49 @@ final class SubtitleExportTests: XCTestCase {
         XCTAssertTrue(srt.contains("[Corregido] texto corregido"), srt)
         XCTAssertFalse(srt.contains("[Corrected]"), srt)
         XCTAssertFalse(srt.contains("NOTE Portavoz"), srt)
+    }
+
+    func testMeetingDocumentContentExportLanguageFallsBackPastInvalidSummaryTags() {
+        let spanishMeeting = Meeting(
+            id: meeting, title: "Sync", startedAt: Date(timeIntervalSince1970: 0), language: "es")
+        let englishMeeting = Meeting(
+            id: meeting, title: "Sync", startedAt: Date(timeIntervalSince1970: 0), language: "en")
+        let corrected = segment("texto corregido", start: 0, end: 1)
+
+        for rawSummaryLanguage in ["und", "", "   "] {
+            let summary = SummaryDraft(
+                meetingID: meeting, recipeID: "general", language: rawSummaryLanguage,
+                markdown: "Resumen.", actionItems: [])
+            let content = MeetingDocumentContent(
+                meeting: spanishMeeting, speakers: [], segments: [corrected],
+                summary: summary, summaryVersion: 1, correctionProvenance: nil,
+                translationLanguage: "en")
+            XCTAssertEqual(content.exportLanguage, "es", "raw=\(rawSummaryLanguage)")
+            let vtt = SubtitleExport.render(
+                .vtt,
+                segments: content.segments,
+                speakers: content.speakers,
+                correctionProvenance: content.correctionProvenance,
+                translationLanguage: content.translationLanguage,
+                language: content.exportLanguage)
+            XCTAssertTrue(
+                vtt.hasPrefix("WEBVTT\n\nNOTE Portavoz traducción al inglés, hecha en este Mac\n\n"),
+                "raw=\(rawSummaryLanguage): \(vtt)")
+        }
+
+        let untrimmedSpanish = SummaryDraft(
+            meetingID: meeting, recipeID: "general", language: "  es-CO",
+            markdown: "Resumen.", actionItems: [])
+        XCTAssertEqual(
+            MeetingDocumentContent(
+                meeting: englishMeeting, speakers: [], segments: [],
+                summary: untrimmedSpanish, summaryVersion: 1, correctionProvenance: nil
+            ).exportLanguage,
+            "es")
+
+        let noLanguage = MeetingDocumentContent(
+            meeting: Meeting(id: meeting, title: "Sync", startedAt: Date(timeIntervalSince1970: 0)),
+            speakers: [], segments: [], summary: nil, summaryVersion: nil, correctionProvenance: nil)
+        XCTAssertNil(noLanguage.exportLanguage)
     }
 }

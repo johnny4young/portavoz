@@ -95,6 +95,11 @@ public struct MeetingDocumentContent: Sendable {
         self.correctionProvenance = correctionProvenance
         self.translationLanguage = translationLanguage
     }
+
+    /// Resolved document language: summary first, then meeting, leaving nil for English fallback.
+    public var exportLanguage: String? {
+        LanguageCode(summary?.language)?.identifier ?? LanguageCode(meeting.language)?.identifier
+    }
 }
 
 public protocol ApplicationOutputFileWriting: Sendable {
