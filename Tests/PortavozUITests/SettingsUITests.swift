@@ -528,6 +528,7 @@ final class SettingsUITests: PortavozUITestCase {
         XCTAssertTrue(
             app.buttons["settings-sync-retry"].waitForExistenceFast(timeout: 5),
             "recoverable fetch/decode failures must offer Retry now")
+        attachScreenshot(of: app, named: "pr-sync-failed-recovery")
     }
 
     @MainActor
