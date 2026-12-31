@@ -444,6 +444,9 @@ test('validateCaskAppcast rejects invalid versions, metadata, signatures, URLs, 
   const otherKey = createEd25519KeyPair();
   const cases = [
     [{version: 'v1.0.0'}, /release version must match/],
+    [{version: '01.0.0'}, /release version must match/],
+    [{version: '1.00.0'}, /release version must match/],
+    [{version: '1.0.01'}, /release version must match/],
     [{xmlVersion: '9.9.9'}, /version\/build does not match/],
     [{xmlBuild: ''}, /missing sparkle:version/],
     [{xmlBuild: '   '}, /missing sparkle:version/],
@@ -565,6 +568,22 @@ test('CLI supports explicit fail-closed --cask mode without weakening release mo
         /missing required option --build/,
       ],
       [
+        [...baseArgs, '--cask'],
+        /duplicate option --cask/,
+      ],
+      [
+        [...baseArgs, '--version', '9.9.9'],
+        /duplicate option --version/,
+      ],
+      [
+        [...baseArgs, '--version=9.9.9'],
+        /duplicate option --version/,
+      ],
+      [
+        [SCRIPT, '--appcast', fx.appcastPath, `--appcast=${fx.appcastPath}`, '--version', fx.version, '--build', fx.build, '--dmg', fx.dmgPath, '--notes', fx.notesPath, '--public-key', fx.publicKeyPath],
+        /duplicate option --appcast/,
+      ],
+      [
         [SCRIPT, '--appcast', fx.appcastPath, '--version', fx.version, '--build', fx.build, '--dmg', fx.dmgPath, '--public-key', fx.publicKeyPath],
         /missing required option --notes/,
       ],
@@ -595,19 +614,16 @@ test('update-cask workflow verifies the signed DMG before hashing or accessing t
   assert.match(workflow, /^\s*set -euo pipefail$/m);
   assert.doesNotMatch(workflow, /continue-on-error/);
   assert.doesNotMatch(workflow, /verify_release_appcast\.mjs[^\n]*\|\|\s*true/);
-  assert.match(workflow, /\^v\[0-9\]\+\\\.\[0-9\]\+\\\.\[0-9\]\+\$/);
+  assert.match(workflow, /LC_ALL=C\b/);
+  assert.match(workflow, /\^v\(0\|\[1-9\]\[0-9\]\*\)\\\.\(0\|\[1-9\]\[0-9\]\*\)\\\.\(0\|\[1-9\]\[0-9\]\*\)\$/);
   assert.match(workflow, /\^\[0-9a-f\]\{64\}\$/);
-  assert.match(workflow, /--proto '=https'/);
-  assert.match(workflow, /--proto-redir '=https'/);
-  assert.match(workflow, /--tlsv1\.2/);
-  assert.match(workflow, /-fsSL/);
 
   const portavozCheckoutStart = workflow.indexOf('- name: Check out portavoz');
   const setupNodeStart = workflow.indexOf('actions/setup-node@');
   assert.notEqual(portavozCheckoutStart, -1);
   assert.notEqual(setupNodeStart, -1);
   const portavozCheckoutBlock = workflow.slice(portavozCheckoutStart, setupNodeStart);
-  assert.match(portavozCheckoutBlock, /^\s*ref:\s*main$/m);
+  assert.match(portavozCheckoutBlock, /^\s*ref:\s*\$\{\{\s*github\.sha\s*\}\}$/m);
   assert.match(portavozCheckoutBlock, /^\s*fetch-depth:\s*1$/m);
   assert.match(portavozCheckoutBlock, /^\s*persist-credentials:\s*false$/m);
 
@@ -620,7 +636,25 @@ test('update-cask workflow verifies the signed DMG before hashing or accessing t
 
   const appcastCurl = workflow.indexOf('"${BASE_URL}/appcast.xml" -o "$APPCAST"');
   const dmgCurl = workflow.indexOf('"${BASE_URL}/Portavoz-${VERSION}.dmg" -o "$DMG"');
+  const appcastCurlStart = workflow.lastIndexOf('curl ', appcastCurl);
+  const dmgCurlStart = workflow.lastIndexOf('curl ', dmgCurl);
+  assert.notEqual(appcastCurlStart, -1);
+  assert.notEqual(dmgCurlStart, -1);
+  assert.ok(appcastCurlStart < appcastCurl && appcastCurl < dmgCurlStart, 'appcast curl block must precede DMG curl block');
+  const appcastCurlBlock = workflow.slice(appcastCurlStart, dmgCurlStart);
   const verifyCall = workflow.indexOf('node scripts/verify_release_appcast.mjs');
+  const dmgCurlBlock = workflow.slice(dmgCurlStart, verifyCall);
+  for (const [label, block] of [['appcast curl', appcastCurlBlock], ['DMG curl', dmgCurlBlock]]) {
+    assert.match(block, /--proto '=https'/, `${label} must pin --proto '=https'`);
+    assert.match(block, /--proto-redir '=https'/, `${label} must pin --proto-redir '=https'`);
+    assert.match(block, /--tlsv1\.2/, `${label} must require --tlsv1.2`);
+    assert.match(block, /-fsSL/, `${label} must pass -fsSL`);
+  }
+  assert.match(
+    appcastCurlBlock,
+    new RegExp(`--max-filesize\\s+${MAXIMUM_APPCAST_BYTES}\\b`),
+    'appcast curl must cap transfer at MAXIMUM_APPCAST_BYTES',
+  );
   const caskFlag = workflow.indexOf('--cask', verifyCall);
   const publicKeyFlag = workflow.indexOf('--public-key assets/sparkle-public-key', verifyCall);
   const shaCall = workflow.indexOf('shasum -a 256 "$DMG"');

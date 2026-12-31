@@ -377,7 +377,13 @@ function validateSignedAppcast({
   publicKeyPath,
   cask,
 }) {
-  if (cask && (typeof version !== 'string' || !/^[0-9]+\.[0-9]+\.[0-9]+$/.test(version))) {
+  if (
+    cask
+    && (
+      typeof version !== 'string'
+      || !/^(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)$/.test(version)
+    )
+  ) {
     throw new AppcastValidationError('release version must match <major>.<minor>.<patch>');
   }
   const appcastStat = requireRegularFile(appcastPath, 'release appcast');
@@ -511,25 +517,31 @@ export function validateCaskAppcast(appcastPath, version, dmgPath, publicKeyPath
 }
 
 export function parseArgs(argv) {
-  const options = {};
+  const options = Object.create(null);
   const flags = ['--appcast', '--version', '--build', '--dmg', '--notes', '--public-key'];
+  const setOption = (key, value) => {
+    if (Object.hasOwn(options, key)) {
+      throw new AppcastValidationError(`duplicate option --${key}`);
+    }
+    options[key] = value;
+  };
   for (let i = 0; i < argv.length; i += 1) {
     const token = argv[i];
     if (token === '--cask') {
-      options.cask = true;
+      setOption('cask', true);
       continue;
     }
     if (flags.includes(token)) {
       if (i + 1 >= argv.length) {
         throw new AppcastValidationError(`missing value for ${token}`);
       }
-      options[token.slice(2)] = argv[i + 1];
+      setOption(token.slice(2), argv[i + 1]);
       i += 1;
       continue;
     }
     const matched = flags.find(flag => token.startsWith(`${flag}=`));
     if (matched) {
-      options[matched.slice(2)] = token.slice(matched.length + 1);
+      setOption(matched.slice(2), token.slice(matched.length + 1));
       continue;
     }
     throw new AppcastValidationError(`unexpected argument: ${token}`);

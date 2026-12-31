@@ -40,7 +40,7 @@ jobs:
       - name: Check out portavoz (for the cask template and verifier)
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: main
+          ref: ${{ github.sha }}
           fetch-depth: 1
           persist-credentials: false
 
@@ -56,7 +56,8 @@ jobs:
           TAG: ${{ github.event.inputs.tag }}
         run: |
           set -euo pipefail
-          if [[ ! "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+          export LC_ALL=C
+          if [[ ! "$TAG" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
             echo "::error::tag must match v<major>.<minor>.<patch>" >&2
             exit 64
           fi
@@ -67,7 +68,7 @@ jobs:
           APPCAST="${WORK_DIR}/appcast.xml"
           DMG="${WORK_DIR}/Portavoz-${VERSION}.dmg"
           curl --proto '=https' --proto-redir '=https' --tlsv1.2 -fsSL \
-            --connect-timeout 30 --max-time 300 \
+            --connect-timeout 30 --max-time 300 --max-filesize 1048576 \
             "${BASE_URL}/appcast.xml" -o "$APPCAST" \
             || { echo "::error::failed to download signed appcast.xml for ${TAG}" >&2; exit 1; }
           curl --proto '=https' --proto-redir '=https' --tlsv1.2 -fsSL \
