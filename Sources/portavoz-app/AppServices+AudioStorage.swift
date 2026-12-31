@@ -146,7 +146,8 @@ extension AppServices {
                 usesTemporaryStore: usesTemporaryMeetingStore,
                 location: recordingsLocation)
                 ? AppOrphanAudioFiles(location: recordingsLocation) : nil,
-            now: { [orphanAuditDate] in orphanAuditDate }
+            now: { [orphanAuditDate] in orphanAuditDate },
+            compressionNow: { [compressionAuditDate] in compressionAuditDate }
         ).execute(())
     }
 
@@ -156,6 +157,14 @@ extension AppServices {
         let ages = usesTemporaryMeetingStore
             && ProcessInfo.processInfo.arguments.contains("-age-leftover-audio")
         return Date().addingTimeInterval(ages ? 2 * RecordingsLocation.defaultOrphanGraceInterval : 0)
+    }
+
+    /// Kept separate from `orphanAuditDate` so aging seeded audio never shifts orphan grace.
+    private var compressionAuditDate: Date {
+        let ages = usesTemporaryMeetingStore
+            && ProcessInfo.processInfo.arguments.contains("-age-demo-audio")
+        return Date().addingTimeInterval(
+            ages ? InspectRecordingStorageFootprint.minimumSafetyAgeSeconds + 86_400 : 0)
     }
 
     func cleanOrphanAudioDirectories(_ confirmed: Set<String>) async throws -> CleanOrphanAudioResult {
@@ -185,6 +194,8 @@ extension AppServices {
     }
 
     func compressMeetingLibraryBatch(
+        directories: [String]? = nil,
+        includeRecent: Bool = false,
         progress: @escaping @MainActor (AudioBatchCompressionProgress) -> Void
     ) async throws -> AudioBatchCompressionResult {
         try await CompressMeetingLibraryBatch(
@@ -199,6 +210,9 @@ extension AppServices {
             storageMutex: recordingStorageMutex,
             telemetry: workloadTelemetry
         ).execute(CompressMeetingLibraryBatchRequest(
+            directories: directories,
+            includeRecent: includeRecent,
+            now: compressionAuditDate,
             workloadClass: .userInitiated,
             progress: { update in
                 await MainActor.run { progress(update) }
@@ -397,9 +411,14 @@ struct AppAudioStorageSettingsClient: AudioStorageSettingsClient {
     }
 
     func compressBatch(
+        directories: [String]?,
+        includeRecent: Bool,
         progress: @escaping @MainActor (AudioBatchCompressionProgress) -> Void
     ) async throws -> AudioBatchCompressionResult {
-        try await services.compressMeetingLibraryBatch(progress: progress)
+        try await services.compressMeetingLibraryBatch(
+            directories: directories,
+            includeRecent: includeRecent,
+            progress: progress)
     }
 
     func cleanOrphanAudioDirectories(_ confirmed: Set<String>) async throws -> CleanOrphanAudioResult {

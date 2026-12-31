@@ -25543,3 +25543,16 @@ Turbo/Compact than as a silent default replacement.
 6. Saved people and remembered voices are not added to the naming prompt. A proposed name must already appear in the transcript or among the invitees (D107), so the prompt would carry other people's names and gain nothing. They stay in the name sheet (D699).
 
 **Rationale:** The person knows which event a call was. The link replaces a guess by time, and every name it produces can still be refused or undone.
+
+## D742 — Batch audio compression enforces the 7-day safety window and replaces "no audible loss" copy (Dec 2026)
+
+**Context:** Automatic audio compression already waited at least 7 days because the single Spanish multi-speaker benchmark regressed under 64 kbps mono AAC (ΔWER 2.87%, ΔDER +31.8 pp, 2 → 3 speakers). Manual batch compression ignored that window and compressed newly settled meetings immediately without confirmation, and the per-meeting tooltip promised "no audible loss for speech".
+
+**Decision:**
+1. `InspectRecordingStorageFootprint` and `CompressMeetingLibraryBatch` reuse `AudioAutoCompressionSetting.after7Days.minimumAgeSeconds` as the single source of truth for the default 7-day window over `audioSettledAnchorDate`, failing closed when a meeting anchor is missing.
+2. Default reclaimable counts and byte estimates include only eligible (`>= 7 days`) meetings; recent uncompressed meetings are tracked separately and exposed with an exclusion notice (`settings-recordings-recent-excluded`).
+3. On the default path (`includeRecent: false`), per-meeting anti-TOCTOU admission reuses `canAutoCompressMeetingAudio(relativeAudioDirectory:olderThan:)` so explicit recent directories or meetings re-settled after listing stay lossless.
+4. Opting into recent meetings requires confirmation (`settings-recordings-compress-recent`, `-confirm`, `-cancel`) using a snapshotted directory list withdrawn by refreshes that clear the offer, warning that originals cannot be restored and refining later may separate speakers less accurately (especially in Spanish).
+5. The per-meeting AAC tooltip drops the "no audible loss for speech" claim and states the irreversible trade-off and speaker-separation risk.
+
+**Rationale:** Manual batch compression must match the safety boundary of automatic compression and keep Settings reclaimable estimates honest about what the default action touches, while leaving an informed opt-in for users who explicitly want to free space sooner.

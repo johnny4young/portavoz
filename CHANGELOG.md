@@ -4,6 +4,10 @@ Public releases are summarized first; the dated ledger keeps every
 user-visible change in the order it landed. Contributors: add one short,
 catchy entry for every user-visible change — feature name + what it gives you.
 
+## December 30, 2026
+
+- **🛡️ Safer batch audio compression** — batch compression now keeps recent recordings (settled within the last 7 days) lossless by default, excludes them from reclaimable estimates with a clear notice, requires confirmation before compressing recent audio, and replaces the "no audible loss" AAC tooltip with the real speaker-separation trade-off.
+
 ## 2.6.0 — December 24, 2026
 
 **Merge split calls, lighter audio, and macOS 15 Sequoia.**

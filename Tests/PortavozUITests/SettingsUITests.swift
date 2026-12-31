@@ -1107,6 +1107,7 @@ final class SettingsUITests: PortavozUITestCase {
     @MainActor
     func testRecordingsPaneShowsAudioUsageAndCompressesExistingRecordings() throws {
         let app = try XCUIApplication.portavoz(seedDemo: true)
+        app.launchArguments.append("-age-demo-audio")
         app.launchPortavoz()
         defer { finishUITestApplication(app) }
 
@@ -1142,8 +1143,48 @@ final class SettingsUITests: PortavozUITestCase {
     }
 
     @MainActor
+    func testRecordingsPaneExcludesRecentMeetingAndConfirmsBeforeCompressing() throws {
+        let app = try XCUIApplication.portavoz(seedDemo: true)
+        app.launchPortavoz()
+        defer { finishUITestApplication(app) }
+
+        XCTAssertTrue(app.waitForSeededLibraryToSettle())
+        XCTAssertTrue(app.openSettingsWindow())
+        openCategory(
+            "settings-category-data",
+            revealing: "settings-recordings-recent-excluded",
+            in: app)
+
+        let excluded = app.control(withIdentifier: "settings-recordings-recent-excluded")
+        XCTAssertTrue(excluded.waitForExistenceFast(timeout: 10))
+        XCTAssertFalse(app.buttons["settings-recordings-compress-existing"].exists)
+        let recentButton = app.buttons["settings-recordings-compress-recent"]
+        XCTAssertTrue(recentButton.waitForExistenceFast(timeout: 10))
+
+        recentButton.click()
+        let confirm = app.buttons["settings-recordings-compress-recent-confirm"]
+        let cancel = app.buttons["settings-recordings-compress-recent-cancel"]
+        XCTAssertTrue(confirm.waitForExistenceFast(timeout: 5))
+        XCTAssertTrue(cancel.exists)
+        attachScreenshot(of: app, named: "pr-settings-recordings-recent-confirm")
+
+        cancel.click()
+        XCTAssertTrue(confirm.waitForDisappearance(timeout: 5))
+        XCTAssertTrue(excluded.exists)
+
+        recentButton.click()
+        XCTAssertTrue(confirm.waitForExistenceFast(timeout: 5))
+        confirm.click()
+        let status = app.staticTexts["settings-recordings-compress-status"]
+        XCTAssertTrue(status.waitForExistenceFast(timeout: 20))
+        XCTAssertTrue(excluded.waitForDisappearance(timeout: 10))
+        attachScreenshot(of: app, named: "pr-settings-recordings-recent-compressed")
+    }
+
+    @MainActor
     func testRecordingsPaneWarnsWhenConfiguredCustomRootIsUnavailable() throws {
         let app = try XCUIApplication.portavoz(seedDemo: true)
+        app.launchArguments.append("-age-demo-audio")
         let audioRoot = URL(
             fileURLWithPath: try XCTUnwrap(app.launchEnvironment["PORTAVOZ_AUDIO_ROOT"]))
         try FileManager.default.createDirectory(at: audioRoot, withIntermediateDirectories: true)

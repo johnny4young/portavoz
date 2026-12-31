@@ -230,6 +230,7 @@ export const FEATURE_TESTS = Object.freeze({
     testId('SettingsUITests', 'testDataPaneKeepsDatabaseBackupsWhileTheLibraryIsDamaged'),
     testId('SettingsUITests', 'testDataPaneSearchHistoryToggleAndClear'),
     testId('SettingsUITests', 'testRecordingsPaneShowsAudioUsageAndCompressesExistingRecordings'),
+    testId('SettingsUITests', 'testRecordingsPaneExcludesRecentMeetingAndConfirmsBeforeCompressing'),
     testId('SettingsUITests', 'testRecordingsPaneWarnsWhenConfiguredCustomRootIsUnavailable'),
     testId('SettingsUITests', 'testRecordingsPaneConfirmsShorteningRetentionAndAppliesLengtheningImmediately'),
     testId('SettingsUITests', 'testRecordingsPaneAuditsAndCleansUpOldOrphanAudioFolder'),

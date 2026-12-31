@@ -569,7 +569,9 @@ resolution, and pending seeks.
 "n automations" pill (`skill-offer-menu`, hidden without offers), Re-transcribe
 (`detail-refine`), Share (`detail-export-menu`: recap, exports, Gist) and More
 (`detail-more-menu`: Rename… `detail-rename`, the silent-tail trim, Compress
-audio (AAC) `detail-compress-audio`, and Move to Recently deleted
+audio (AAC) `detail-compress-audio` (with a tooltip describing the irreversible
+AAC trade-off and possible speaker-separation impact on later Refine), and Move
+to Recently deleted
 `detail-delete`). `MeetingDetailRailSection` is the always-present margin beside the summary
 and transcript, or above the transcript in one column (D658, D670): three text tabs, the
 selected one in ink over a 1.5 pt rule, of which exactly one lens shows at its full height in
@@ -2762,12 +2764,20 @@ start) and retries for up to 2 seconds before reporting busy; the sweep resumes
 30 seconds later. Capture start cancels a running
 sweep; an AAC encode in progress stops before publication and keeps its
 lossless originals.
-Open-time reconciliation skips while the mutex is held. Each meeting's re-check
-during the batch is `ready`-only, so a meeting that needs attention after listing
-is skipped. The batch only lists `ready` meetings and runs sequentially with
+Open-time reconciliation skips while the mutex is held. Each meeting's re-check during the batch is `ready`-only and enforces the
+7-day `audioSettledAnchorDate` safety window by default (reusing
+`canAutoCompressMeetingAudio`), so a meeting that needs attention or is
+re-settled after listing is skipped. The default batch lists only eligible
+`ready` meetings settled at least 7 days ago and runs sequentially with
 cancellable progress (`settings-recordings-compress-existing` /
 `settings-recordings-compress-cancel`) and stops before the next meeting when
-capture starts; the meeting in progress finishes. The result line counts
+capture starts; the meeting in progress finishes. Recent uncompressed meetings
+appear under `settings-recordings-recent-excluded` and can be compressed only
+via `settings-recordings-compress-recent`, which snapshots the offer and asks
+for confirmation (`settings-recordings-compress-recent-confirm` /
+`settings-recordings-compress-recent-cancel`) warning that originals cannot be
+restored and refining later may separate speakers less accurately (especially
+in Spanish). The result line counts
 compressed, skipped (open in a player, no longer admitted, or nothing to
 compress) and failed meetings. A failed footprint scan replaces the spinner with
 *Couldn't measure audio on disk.* until the pane reopens.

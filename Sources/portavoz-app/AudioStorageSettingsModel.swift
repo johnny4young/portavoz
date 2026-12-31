@@ -13,6 +13,8 @@ protocol AudioStorageSettingsClient: Sendable {
     ) async throws -> (location: RecordingStorageLocation, recordingCount: Int)
     func forgetUnavailableRoot() async throws -> RecordingStorageLocation
     func compressBatch(
+        directories: [String]?,
+        includeRecent: Bool,
         progress: @escaping @MainActor (AudioBatchCompressionProgress) -> Void
     ) async throws -> AudioBatchCompressionResult
     func cleanOrphanAudioDirectories(_ confirmed: Set<String>) async throws -> CleanOrphanAudioResult
@@ -49,6 +51,9 @@ final class AudioStorageSettingsModel {
     private(set) var isCompressingBatch = false
     private(set) var batchProgress: AudioBatchCompressionProgress?
     private(set) var batchStatus: String?
+    private(set) var isShowingRecentBatchConfirmation = false
+    /// Snapshot of the recent meetings the confirmation dialog described.
+    private(set) var recentBatchOffer: RecordingStorageFootprint?
     private(set) var autoCompression: AudioAutoCompressionSetting
     private(set) var retention: AudioRetentionSetting
     private(set) var pendingRetentionConfirmation: RetentionConfirmationRequest?
@@ -190,7 +195,42 @@ final class AudioStorageSettingsModel {
 
         batchTask = Task { @MainActor [weak self] in
             guard let self else { return }
-            await self.performBatchCompression()
+            await self.performBatchCompression(directories: nil, includeRecent: false)
+        }
+    }
+
+    func requestRecentBatchCompression() {
+        guard !isBusy else { return }
+        guard let footprint,
+              !footprint.isCustomRootUnavailable,
+              footprint.recentUncompressedMeetingCount > 0,
+              !footprint.recentUncompressedDirectories.isEmpty
+        else { return }
+        batchStatus = nil
+        recentBatchOffer = footprint
+        isShowingRecentBatchConfirmation = true
+    }
+
+    func cancelRecentBatchCompression() {
+        isShowingRecentBatchConfirmation = false
+        recentBatchOffer = nil
+    }
+
+    func confirmRecentBatchCompression() {
+        isShowingRecentBatchConfirmation = false
+        guard !isBusy, let offer = recentBatchOffer else { return }
+        recentBatchOffer = nil
+        if footprint?.isCustomRootUnavailable == true { return }
+        let directories = offer.recentUncompressedDirectories
+        guard !directories.isEmpty else { return }
+        isCompressingBatch = true
+        batchStatus = nil
+        batchProgress = AudioBatchCompressionProgress(
+            completed: 0, total: directories.count, compressedCount: 0, bytesFreed: 0)
+
+        batchTask = Task { @MainActor [weak self] in
+            guard let self else { return }
+            await self.performBatchCompression(directories: directories, includeRecent: true)
         }
     }
 
@@ -309,6 +349,7 @@ final class AudioStorageSettingsModel {
             footprintFailed = true
         }
         withdrawStaleOrphanOffer()
+        withdrawStaleRecentBatchOffer()
     }
 
     /// An open confirmation must not outlive the leftovers it describes, nor
@@ -319,14 +360,28 @@ final class AudioStorageSettingsModel {
         orphanCleanupOffer = nil
     }
 
-    private func performBatchCompression() async {
+    private func withdrawStaleRecentBatchOffer() {
+        if let footprint,
+           !footprint.isCustomRootUnavailable,
+           footprint.recentUncompressedMeetingCount > 0,
+           !footprint.recentUncompressedDirectories.isEmpty {
+            return
+        }
+        isShowingRecentBatchConfirmation = false
+        recentBatchOffer = nil
+    }
+
+    private func performBatchCompression(directories: [String]?, includeRecent: Bool) async {
         defer {
             isCompressingBatch = false
             batchProgress = nil
             batchTask = nil
         }
         do {
-            let result = try await client.compressBatch { [weak self] update in
+            let result = try await client.compressBatch(
+                directories: directories,
+                includeRecent: includeRecent
+            ) { [weak self] update in
                 self?.batchProgress = update
             }
             batchStatus = Self.formatBatchResult(result)
@@ -355,36 +410,6 @@ final class AudioStorageSettingsModel {
         } catch {
             orphanCleanupStatus = UseCaseErrorMessages.describe(error)
         }
-    }
-
-    static func formatOrphanCleanupResult(_ result: CleanOrphanAudioResult) -> String {
-        var parts: [String] = []
-        let size = ByteCountFormatter.string(fromByteCount: result.trashedBytes, countStyle: .file)
-        if result.trashedCount == 1 {
-            parts.append(L10n.format(
-                "Moved 1 leftover audio folder (%@) to the macOS Trash. Empty it to free the space.", size))
-        } else if result.trashedCount > 1 {
-            parts.append(L10n.format(
-                "Moved %d leftover audio folders (%@) to the macOS Trash. Empty it to free the space.",
-                result.trashedCount,
-                size))
-        }
-        if result.skippedCount == 1 {
-            parts.append(L10n.text("1 folder skipped."))
-        } else if result.skippedCount > 1 {
-            parts.append(L10n.format("%d folders skipped.", result.skippedCount))
-        }
-        if result.failedCount == 1 {
-            parts.append(L10n.text(
-                "1 folder couldn't be moved to the macOS Trash and stays where it was."))
-        } else if result.failedCount > 1 {
-            parts.append(L10n.format(
-                "%d folders couldn't be moved to the macOS Trash and stay where they were.",
-                result.failedCount))
-        }
-        return parts.isEmpty
-            ? L10n.text("No leftover audio folders to clean up.")
-            : parts.joined(separator: " ")
     }
 
     private func performMigration(to destination: URL?) async {
@@ -433,6 +458,38 @@ final class AudioStorageSettingsModel {
         } catch {
             migrationStatus = UseCaseErrorMessages.describe(error)
         }
+    }
+}
+
+extension AudioStorageSettingsModel {
+    static func formatOrphanCleanupResult(_ result: CleanOrphanAudioResult) -> String {
+        var parts: [String] = []
+        let size = ByteCountFormatter.string(fromByteCount: result.trashedBytes, countStyle: .file)
+        if result.trashedCount == 1 {
+            parts.append(L10n.format(
+                "Moved 1 leftover audio folder (%@) to the macOS Trash. Empty it to free the space.", size))
+        } else if result.trashedCount > 1 {
+            parts.append(L10n.format(
+                "Moved %d leftover audio folders (%@) to the macOS Trash. Empty it to free the space.",
+                result.trashedCount,
+                size))
+        }
+        if result.skippedCount == 1 {
+            parts.append(L10n.text("1 folder skipped."))
+        } else if result.skippedCount > 1 {
+            parts.append(L10n.format("%d folders skipped.", result.skippedCount))
+        }
+        if result.failedCount == 1 {
+            parts.append(L10n.text(
+                "1 folder couldn't be moved to the macOS Trash and stays where it was."))
+        } else if result.failedCount > 1 {
+            parts.append(L10n.format(
+                "%d folders couldn't be moved to the macOS Trash and stay where they were.",
+                result.failedCount))
+        }
+        return parts.isEmpty
+            ? L10n.text("No leftover audio folders to clean up.")
+            : parts.joined(separator: " ")
     }
 
     static func forgetRootMessage(path: String, retention: AudioRetentionSetting) -> String {

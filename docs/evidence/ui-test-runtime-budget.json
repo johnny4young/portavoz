@@ -1,10 +1,10 @@
 {
   "catalog": {
-    "expectedCaseCount": 194
+    "expectedCaseCount": 195
   },
   "fullSuite": {
     "maximumP95Seconds": 30.0,
-    "maximumTestDurationSecondsPerLocale": 2050.0
+    "maximumTestDurationSecondsPerLocale": 2060.0
   },
   "historicalBaseline": {
     "caseCount": 109,
@@ -155,6 +155,7 @@
     "SettingsUITests/testSettingsSidebarKeyboardNavigationAndVoiceOverLabels()": 25.0,
     "SettingsUITests/testLocalDataLedgerShowsExactCountsAndHonestNetworkPolicy()": 20.0,
     "SettingsUITests/testRecordingsPaneShowsAudioUsageAndCompressesExistingRecordings()": 25.0,
+    "SettingsUITests/testRecordingsPaneExcludesRecentMeetingAndConfirmsBeforeCompressing()": 25.0,
     "SettingsUITests/testRecordingsPaneWarnsWhenConfiguredCustomRootIsUnavailable()": 25.0,
     "SettingsUITests/testRecordingsPaneConfirmsShorteningRetentionAndAppliesLengtheningImmediately()": 25.0,
     "SettingsUITests/testRecordingsPaneAuditsAndCleansUpOldOrphanAudioFolder()": 25.0,

@@ -651,6 +651,118 @@ struct AudioStorageSettingsModelTests {
         #expect(client.orphanCleanupCalls == 0)
     }
 
+    @Test
+    func recentBatchCompressionRequiresConfirmationAndUsesSnapshotDirectories() async {
+        let client = StubAudioStorageClient(
+            initialFootprint: RecordingStorageFootprint(
+                totalAudioBytes: 120_000_000,
+                compressibleMeetingCount: 0,
+                compressibleRawBytes: 0,
+                estimatedReclaimableBytes: 0,
+                recentUncompressedMeetingCount: 2,
+                recentUncompressedRawBytes: 120_000_000,
+                recentEstimatedReclaimableBytes: 108_000_000,
+                recentUncompressedDirectories: ["Audio/r1", "Audio/r2"]),
+            postBatchFootprint: RecordingStorageFootprint(
+                totalAudioBytes: 12_000_000,
+                compressibleMeetingCount: 0,
+                compressibleRawBytes: 0,
+                estimatedReclaimableBytes: 0),
+            batchHandler: { _ in
+                AudioBatchCompressionResult(
+                    compressedCount: 2, skippedCount: 0, failedCount: 0,
+                    totalCandidates: 2, bytesFreed: 108_000_000,
+                    wasCancelled: false, stoppedForRecording: false)
+            })
+        let model = AudioStorageSettingsModel(client: client)
+        await model.refresh()
+
+        model.requestRecentBatchCompression()
+        #expect(model.isShowingRecentBatchConfirmation)
+        #expect(client.batchCallCount == 0)
+
+        model.cancelRecentBatchCompression()
+        #expect(!model.isShowingRecentBatchConfirmation)
+        #expect(model.recentBatchOffer == nil)
+        #expect(client.batchCallCount == 0)
+
+        model.requestRecentBatchCompression()
+        // A new recent meeting appearing behind the open dialog was never confirmed.
+        client.footprintOverride = RecordingStorageFootprint(
+            totalAudioBytes: 180_000_000,
+            compressibleMeetingCount: 0,
+            compressibleRawBytes: 0,
+            estimatedReclaimableBytes: 0,
+            recentUncompressedMeetingCount: 3,
+            recentUncompressedRawBytes: 180_000_000,
+            recentEstimatedReclaimableBytes: 162_000_000,
+            recentUncompressedDirectories: ["Audio/r1", "Audio/r2", "Audio/r3"])
+        await model.refresh()
+        client.footprintOverride = nil
+
+        model.confirmRecentBatchCompression()
+        await model.waitForBatch()
+
+        #expect(client.batchCallCount == 1)
+        #expect(client.lastBatchDirectories == ["Audio/r1", "Audio/r2"])
+        #expect(client.lastBatchIncludeRecent == true)
+        #expect(model.batchStatus?.contains("2") == true)
+    }
+
+    @Test(arguments: [0, 1, 2])
+    func staleRecentBatchOfferIsWithdrawnWhenFootprintHasNoRecentOrFails(mode: Int) async {
+        let initial = RecordingStorageFootprint(
+            totalAudioBytes: 50_000_000,
+            compressibleMeetingCount: 0,
+            compressibleRawBytes: 0,
+            estimatedReclaimableBytes: 0,
+            recentUncompressedMeetingCount: 1,
+            recentUncompressedRawBytes: 50_000_000,
+            recentEstimatedReclaimableBytes: 45_000_000,
+            recentUncompressedDirectories: ["Audio/r1"])
+        let client = StubAudioStorageClient(
+            initialFootprint: initial,
+            postBatchFootprint: RecordingStorageFootprint(
+                totalAudioBytes: 0, compressibleMeetingCount: 0,
+                compressibleRawBytes: 0, estimatedReclaimableBytes: 0),
+            batchHandler: { _ in
+                AudioBatchCompressionResult(
+                    compressedCount: 0, skippedCount: 0, failedCount: 0,
+                    totalCandidates: 0, bytesFreed: 0, wasCancelled: false, stoppedForRecording: false)
+            })
+        let model = AudioStorageSettingsModel(client: client)
+        await model.refresh()
+        model.requestRecentBatchCompression()
+        #expect(model.isShowingRecentBatchConfirmation)
+
+        switch mode {
+        case 0:
+            client.footprintOverride = RecordingStorageFootprint(
+                totalAudioBytes: 0, compressibleMeetingCount: 0,
+                compressibleRawBytes: 0, estimatedReclaimableBytes: 0)
+        case 1:
+            client.footprintOverride = RecordingStorageFootprint(
+                totalAudioBytes: 50_000_000, compressibleMeetingCount: 0,
+                compressibleRawBytes: 0, estimatedReclaimableBytes: 0,
+                unavailableCustomRootPath: "/Volumes/Unplugged/Portavoz",
+                recentUncompressedMeetingCount: 1,
+                recentUncompressedRawBytes: 50_000_000,
+                recentEstimatedReclaimableBytes: 45_000_000,
+                recentUncompressedDirectories: ["Audio/r1"])
+        default:
+            client.footprintFailure = CocoaError(.fileReadNoPermission)
+        }
+        await model.refresh()
+        #expect(!model.isShowingRecentBatchConfirmation)
+        #expect(model.recentBatchOffer == nil)
+
+        client.footprintOverride = nil
+        client.footprintFailure = nil
+        model.confirmRecentBatchCompression()
+        await model.waitForBatch()
+        #expect(client.batchCallCount == 0)
+    }
+
     // MARK: - Default folder while the custom root comes and goes
 
     /// A custom root holding one recording, plus a model that reads the real disk.
@@ -817,6 +929,9 @@ private final class StubAudioStorageClient: AudioStorageSettingsClient {
     private(set) var orphanCleanupCalls = 0
     private(set) var confirmedOrphans: Set<String> = []
     private(set) var maintenanceSchedules = 0
+    private(set) var batchCallCount = 0
+    private(set) var lastBatchDirectories: [String]?
+    private(set) var lastBatchIncludeRecent: Bool?
 
     init(
         initialFootprint: RecordingStorageFootprint,
@@ -871,8 +986,13 @@ private final class StubAudioStorageClient: AudioStorageSettingsClient {
     }
 
     func compressBatch(
+        directories: [String]?,
+        includeRecent: Bool,
         progress: @escaping @MainActor (AudioBatchCompressionProgress) -> Void
     ) async throws -> AudioBatchCompressionResult {
+        batchCallCount += 1
+        lastBatchDirectories = directories
+        lastBatchIncludeRecent = includeRecent
         let result = try await batchHandler(progress)
         completedBatch = true
         return result
