@@ -59,6 +59,22 @@ extension RecordingsLocation {
         guard foundReachable else { throw AudioDirectoryRemovalError.rootUnavailable(unavailable.path) }
     }
 
+    /// Read-only preflight matching `removeAudioDirectory`: validates segments
+    /// and rejects symlinks/non-directories across every active root without
+    /// deleting anything, throwing `rootUnavailable` only when no active root
+    /// holds the directory while a custom root is missing.
+    public func validateAudioDirectoryRemoval(_ relativePath: String) throws {
+        let segments = try Self.validatedAudioDirectorySegments(relativePath)
+        var foundReachable = false
+        for root in Self.deduplicated(activeRoots())
+        where try Self.existingDirectory(segments: segments, in: root) != nil {
+            foundReachable = true
+        }
+        if !foundReachable, let unavailable = unavailableConfiguredRoot() {
+            throw AudioDirectoryRemovalError.rootUnavailable(unavailable.path)
+        }
+    }
+
     /// True when any active root has an entry at `relativePath`, without
     /// following symlinks. Inaccessible entries count as reachable so they are
     /// never misclassified as waiting on a missing external volume.

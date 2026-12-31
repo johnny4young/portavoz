@@ -778,12 +778,19 @@ struct AudioStorageSettingsModelTests {
             path: "/Volumes/X", retention: .keep, pendingRemovalCount: 1)
         let withPendingMany = AudioStorageSettingsModel.forgetRootMessage(
             path: "/Volumes/X", retention: .keep, pendingRemovalCount: 3)
+        let withTrashOne = AudioStorageSettingsModel.forgetRootMessage(
+            path: "/Volumes/X", retention: .keep, expiredTrashWaitingCount: 1)
+        let withTrashMany = AudioStorageSettingsModel.forgetRootMessage(
+            path: "/Volumes/X", retention: .keep, expiredTrashWaitingCount: 2)
         #expect(kept.contains("/Volumes/X"))
         #expect(expiring.hasPrefix(kept))
         #expect(expiring.count > kept.count)
         #expect(withPendingOne.hasPrefix(kept))
         #expect(withPendingOne.contains("1 audio folder waiting"))
         #expect(withPendingMany.contains("3 audio folders waiting"))
+        #expect(withTrashOne.hasPrefix(kept))
+        #expect(withTrashOne.contains("1 expired meeting in Recently deleted"))
+        #expect(withTrashMany.contains("2 expired meetings in Recently deleted"))
     }
 
     @Test
@@ -792,12 +799,14 @@ struct AudioStorageSettingsModelTests {
         defer { try? FileManager.default.removeItem(at: base) }
         try FileManager.default.moveItem(at: custom, to: unplugged)
         client.pendingRemovalCount = 2
+        client.expiredTrashWaiting = 1
 
         await model.refresh()
         model.requestDefaultFolder()
         await model.waitForMigration()
         #expect(model.disconnectedRootToForget == custom.path)
         #expect(model.pendingAudioRemovalCount == 2)
+        #expect(model.expiredTrashWaitingCount == 1)
 
         model.confirmDefaultFolder()
         await model.waitForMigration()
@@ -839,6 +848,7 @@ private final class StubAudioStorageClient: AudioStorageSettingsClient {
     var savedRetention: AudioRetentionSetting = .keep
     var affectedRetentionCount = 0
     var pendingRemovalCount = 0
+    var expiredTrashWaiting = 0
     var orphanCleanupResult = CleanOrphanAudioResult()
     private(set) var orphanCleanupCalls = 0
     private(set) var confirmedOrphans: Set<String> = []
@@ -933,6 +943,10 @@ private final class StubAudioStorageClient: AudioStorageSettingsClient {
 
     func pendingAudioRemovalCount() async -> Int {
         pendingRemovalCount
+    }
+
+    func expiredTrashWaitingCount() async -> Int {
+        expiredTrashWaiting
     }
 
     func scheduleMaintenanceSweep() {

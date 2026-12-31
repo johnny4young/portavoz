@@ -317,7 +317,8 @@ extension AppServices {
     /// deferred audio removals whose custom root has returned.
     func purgeExpiredTrash() async {
         await Self.removeAbandonedBundleStages()
-        _ = await runPendingAudioRemovalAndExpiredPurgePass()
+        pendingAudioRemovalCoordinator.trigger()
+        await pendingAudioRemovalCoordinator.waitForIdle()
     }
 
     @discardableResult
@@ -325,7 +326,7 @@ extension AppServices {
         let drain = try? await drainPendingAudioRemovals()
         let wasBusy = drain?.wasBusy ?? false
         let cutoff = Date().addingTimeInterval(-30 * 86_400)
-        if !wasBusy, drain?.unavailableRootPath == nil,
+        if !wasBusy,
            let result = try? await meetingPurge.expired(cutoff),
            result.purgedCount > 0 {
             requestSearchReconciliation()

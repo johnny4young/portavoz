@@ -9,7 +9,17 @@ extension LocalAudioImportFiles {
         try Task.checkCancellation()
         let task = Task.detached(priority: .utility) {
             try Task.checkCancellation()
-            try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+            // Never recreate an unmounted custom root on the boot volume.
+            if fallbackRoot == nil {
+                try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+            } else {
+                var isDirectory: ObjCBool = false
+                guard FileManager.default.fileExists(atPath: root.path, isDirectory: &isDirectory),
+                      isDirectory.boolValue
+                else {
+                    throw AudioImportFileError.sourceUnavailable
+                }
+            }
             // This content-free inode deliberately survives release. Unlinking
             // a held lock would let another process lock a different inode.
             let url = root.appendingPathComponent(".audio-import.lock")

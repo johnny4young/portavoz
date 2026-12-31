@@ -1860,13 +1860,18 @@ table. `MeetingStore.purge(_:deferringAudioDirectories:)` guards
 `deletedAt != nil`, clears `audioDirectoryHold` rows for the purged meeting,
 inserts deferred relative paths with `INSERT OR IGNORE`, and deletes the
 `meeting` row last so `changesCount > 0` still triggers the WAL erasure
-checkpoint. `PurgeMeeting` returns typed `PurgeMeetingOutcome` values,
+checkpoint. `PurgeMeeting` preflights every audio and held directory via
+`RecordingRootAvailability.validateAudioDirectoryRemoval(_:)` before deleting
+any reachable folder, returns typed `PurgeMeetingOutcome` values,
 refuses text-only deferral whenever any directory fails with a
 non-`rootUnavailable` error, and `PurgeExpiredTrash` returns real
 `purgedCount`, `blockedByUnavailableRootCount`, `unavailableRootPath`, and
-`failedCount`. `DrainPendingAudioRemovals` holds the storage mutex per
-directory plus the acquisition lock, skips referenced paths, and re-checks root
-reachability after each removal before deleting the pending row. Since Band 0 slice 0A, trash cannot
+`failedCount` (still purging audio-less and default-root tombstones while a
+custom root is missing). `DrainPendingAudioRemovals` holds the storage mutex per
+directory plus the acquisition lock (never recreating a missing custom root
+when `fallbackRoot != nil`), skips referenced paths case-insensitively
+including ancestor matches, and re-checks root reachability after each removal
+before deleting the pending row. Since Band 0 slice 0A, trash cannot
 affect live summaries, findings, participants, actions, voice mixes, or talk
 balance; restoring a meeting exposes its untouched children again. Since Band
 2 slice 2B, app delete and restore mutations enter through ApplicationKit's

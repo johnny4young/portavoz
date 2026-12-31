@@ -1,3 +1,4 @@
+import Foundation
 import PortavozCore
 import StorageKit
 
@@ -8,6 +9,7 @@ import StorageKit
 /// store remains the only production adapter.
 public protocol MeetingLifecycleStore: Sendable {
     func delete(_ id: MeetingID) async throws
+    func delete(_ id: MeetingID, at deletedAt: Date) async throws
     func restore(_ id: MeetingID) async throws
 }
 
@@ -34,6 +36,10 @@ public struct DeleteMeeting: ApplicationUseCase {
 
     public func execute(_ request: MeetingID) async throws {
         try await store.delete(request)
+    }
+
+    public func callAsFunction(_ id: MeetingID, at deletedAt: Date) async throws {
+        try await store.delete(id, at: deletedAt)
     }
 }
 

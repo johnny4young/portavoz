@@ -79,13 +79,4 @@ extension MeetingStore {
                 arguments: [relativeDirectory])
         }
     }
-
-    /// Moves an existing tombstone's timestamp (for disposable UI test fixtures).
-    public func backdateDeletedMeeting(_ id: MeetingID, to deletedAt: Date) async throws {
-        try await database.write { db in
-            try db.execute(
-                sql: "UPDATE meeting SET deletedAt = ? WHERE id = ? AND deletedAt IS NOT NULL",
-                arguments: [deletedAt, id.rawValue.uuidString])
-        }
-    }
 }

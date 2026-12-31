@@ -9293,7 +9293,8 @@ most likely. Automatic compression offers only `.manual` (default),
 `-seed-missing-drive-trash` (combined with `-use-temp-store` and a missing
 custom-root marker written before launch) seeds one expired tombstone (>30 days)
 and one recent tombstone whose `audioDirectory` is absent from the active root,
-using `MeetingStore.delete(_:at:)` instead of raw SQL. `LibraryUITests` uses it
+using `meetingLifecycle.delete(_:at:)` (backed by `MeetingStore.delete(_:at:)`)
+instead of raw SQL. `LibraryUITests` uses it
 to verify `trash-waiting-count`, `trash-waiting-for-drive`, and the text-only
 purge confirmation dialog (`trash-purge-text-only-confirm` /
 `trash-purge-text-only-cancel`).

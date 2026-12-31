@@ -43,6 +43,9 @@ struct TrashSection: View {
                             .padding(.horizontal, 5)
                             .padding(.vertical, 1)
                             .background(PVDesign.caution.opacity(0.14), in: Capsule())
+                            .accessibilityLabel(Self.waitingForDriveText(
+                                count: waitingForDriveCount,
+                                rootPath: unavailableRootPath))
                             .accessibilityIdentifier("trash-waiting-count")
                     }
                 }

@@ -99,6 +99,10 @@ private actor MeetingLifecycleStoreSpy: MeetingLifecycleStore {
         operations.append(.delete(id))
     }
 
+    func delete(_ id: MeetingID, at deletedAt: Date) {
+        operations.append(.delete(id))
+    }
+
     func restore(_ id: MeetingID) {
         operations.append(.restore(id))
     }
@@ -112,6 +116,10 @@ private struct FailingMeetingLifecycleStore: MeetingLifecycleStore {
     struct Failure: Error {}
 
     func delete(_ id: MeetingID) throws {
+        throw Failure()
+    }
+
+    func delete(_ id: MeetingID, at deletedAt: Date) throws {
         throw Failure()
     }
 

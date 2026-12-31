@@ -1919,10 +1919,16 @@ final class LibraryUITests: PortavozUITestCase {
         XCTAssertTrue(trashHeader.waitForExistenceFast(timeout: 10))
         let waitingCount = app.control(withIdentifier: "trash-waiting-count")
         XCTAssertTrue(waitingCount.waitForExistenceFast(timeout: 10))
+        XCTAssertTrue(waitingCount.label.contains("1"))
+        XCTAssertTrue(waitingCount.label.contains("disconnected-external-drive"))
         trashHeader.click()
 
+        XCTAssertTrue(app.staticTexts["Kept for 30 days, then removed for good."].waitForExistenceFast(timeout: 10))
         let waitingFooter = app.control(withIdentifier: "trash-waiting-for-drive")
         XCTAssertTrue(waitingFooter.waitForExistenceFast(timeout: 10))
+        let footerText = "\(waitingFooter.label) \(waitingFooter.value as? String ?? "")"
+        XCTAssertTrue(footerText.contains("1"))
+        XCTAssertTrue(footerText.contains("disconnected-external-drive"))
         attachScreenshot(of: app, named: "pr-trash-missing-drive")
 
         let expiredID = "56100000-0000-4000-8000-000000000001"

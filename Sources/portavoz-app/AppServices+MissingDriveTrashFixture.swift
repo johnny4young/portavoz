@@ -32,10 +32,8 @@ extension AppServices {
             audioDirectory: "Audio/\(Self.seedMissingDriveRecentMeetingID.rawValue.uuidString)")
         try? await store.save(expired)
         try? await store.save(recent)
-        try? await meetingLifecycle.delete(expired.id)
-        try? await meetingLifecycle.delete(recent.id)
-        try? await store.backdateDeletedMeeting(expired.id, to: now.addingTimeInterval(-35 * 86_400))
-        try? await store.backdateDeletedMeeting(recent.id, to: now.addingTimeInterval(-2 * 86_400))
+        try? await meetingLifecycle.delete(expired.id, at: now.addingTimeInterval(-35 * 86_400))
+        try? await meetingLifecycle.delete(recent.id, at: now.addingTimeInterval(-2 * 86_400))
     }
 
     static let seedMissingDriveExpiredMeetingID = MeetingID(

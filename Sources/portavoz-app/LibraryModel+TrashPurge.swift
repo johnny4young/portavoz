@@ -43,8 +43,10 @@ extension LibraryModel {
     }
 
     func refreshTrashDriveStatus() async {
+        trashDriveStatusRequest &+= 1
+        let requestID = trashDriveStatusRequest
         let status = await client.trashDriveStatus()
-        guard !Task.isCancelled else { return }
+        guard !Task.isCancelled, requestID == trashDriveStatusRequest else { return }
         applyTrashDriveStatus(status)
     }
 }

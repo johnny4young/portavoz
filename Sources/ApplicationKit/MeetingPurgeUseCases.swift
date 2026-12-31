@@ -50,6 +50,18 @@ public protocol PendingAudioRemovalStore: Sendable {
 public protocol RecordingRootAvailability: Sendable {
     func unavailableConfiguredRootPath() async -> String?
     func hasReachableAudioDirectory(_ relativePath: String) async -> Bool
+    func validateAudioDirectoryRemoval(_ relativePath: String) async throws
+}
+
+/// Matches relative audio directories case-insensitively (default APFS) and
+/// treats any referenced descendant path as protecting its ancestor directory.
+public func isAudioDirectoryReferenced(_ relativeDirectory: String, in referenced: Set<String>) -> Bool {
+    let candidate = relativeDirectory.lowercased()
+    let prefix = candidate + "/"
+    return referenced.contains { entry in
+        let lower = entry.lowercased()
+        return lower == candidate || lower.hasPrefix(prefix)
+    }
 }
 
 extension MeetingStore: MeetingPurgeStore {
@@ -231,15 +243,18 @@ public struct PurgeMeeting: ApplicationUseCase {
     private let store: any MeetingPurgeStore
     private let audioFiles: any MeetingAudioFiles
     private let acquisition: (any AudioImportFiles)?
+    private let availability: (any RecordingRootAvailability)?
 
     public init(
         store: any MeetingPurgeStore,
         audioFiles: any MeetingAudioFiles,
-        acquisition: (any AudioImportFiles)? = nil
+        acquisition: (any AudioImportFiles)? = nil,
+        availability: (any RecordingRootAvailability)? = nil
     ) {
         self.store = store
         self.audioFiles = audioFiles
         self.acquisition = acquisition
+        self.availability = availability
     }
 
     public func execute(_ request: PurgeMeetingRequest) async throws -> PurgeMeetingResult {
@@ -274,9 +289,27 @@ public struct PurgeMeeting: ApplicationUseCase {
               request.deletedBefore.map({ candidate.deletedAt < $0 }) ?? true else {
             return .nothingToPurge
         }
+        let directories = candidate.allAudioDirectories
+        if let availability {
+            // Preflight all directories before deleting any reachable folder so a
+            // missing-drive prompt or symlink error never destroys merge backups.
+            var preflightUnavailableRoot: String?
+            for relativePath in directories {
+                do {
+                    try await availability.validateAudioDirectoryRemoval(relativePath)
+                } catch AudioDirectoryRemovalError.rootUnavailable(let path) {
+                    preflightUnavailableRoot = preflightUnavailableRoot ?? path
+                } catch {
+                    return .audioRemovalFailed
+                }
+            }
+            if let preflightUnavailableRoot, !request.allowTextOnlyWhenRootUnavailable {
+                return .audioRootUnavailable(path: preflightUnavailableRoot)
+            }
+        }
         var unavailablePaths: [String] = []
         var unavailableRootPath: String?
-        for relativePath in candidate.allAudioDirectories {
+        for relativePath in directories {
             do {
                 try await audioFiles.removeAudioDirectory(relativePath)
             } catch AudioDirectoryRemovalError.rootUnavailable(let path) {
@@ -314,10 +347,12 @@ public struct PurgeExpiredTrash: ApplicationUseCase {
     public init(
         store: any MeetingPurgeStore,
         audioFiles: any MeetingAudioFiles,
-        acquisition: (any AudioImportFiles)? = nil
+        acquisition: (any AudioImportFiles)? = nil,
+        availability: (any RecordingRootAvailability)? = nil
     ) {
         self.store = store
-        purgeMeeting = PurgeMeeting(store: store, audioFiles: audioFiles, acquisition: acquisition)
+        purgeMeeting = PurgeMeeting(
+            store: store, audioFiles: audioFiles, acquisition: acquisition, availability: availability)
     }
 
     public func execute(_ cutoff: Date) async throws -> PurgeExpiredTrashResult {
@@ -456,7 +491,7 @@ public struct DrainPendingAudioRemovals: ApplicationUseCase {
     private func drainOneUnderMutex(_ relativeDirectory: String) async throws -> StepResult {
         let work: @Sendable () async throws -> StepResult = {
             let referenced = try await store.referencedAudioDirectories()
-            if referenced.contains(relativeDirectory) {
+            if isAudioDirectoryReferenced(relativeDirectory, in: referenced) {
                 return .skippedReferenced
             }
             if let unavailable = await availability.unavailableConfiguredRootPath() {
@@ -481,6 +516,11 @@ public struct DrainPendingAudioRemovals: ApplicationUseCase {
             return try await acquisition.withAcquisitionAccess(work)
         } catch AudioImportFileError.acquisitionBusy {
             return .busy
+        } catch AudioImportFileError.sourceUnavailable {
+            if let unavailable = await availability.unavailableConfiguredRootPath() {
+                return .rootUnavailable(unavailable)
+            }
+            return .failed
         }
     }
 }
@@ -493,9 +533,12 @@ public struct MeetingPurgeUseCases: Sendable {
     public init(
         store: any MeetingPurgeStore,
         audioFiles: any MeetingAudioFiles,
-        acquisition: (any AudioImportFiles)? = nil
+        acquisition: (any AudioImportFiles)? = nil,
+        availability: (any RecordingRootAvailability)? = nil
     ) {
-        purge = PurgeMeeting(store: store, audioFiles: audioFiles, acquisition: acquisition)
-        expired = PurgeExpiredTrash(store: store, audioFiles: audioFiles, acquisition: acquisition)
+        purge = PurgeMeeting(
+            store: store, audioFiles: audioFiles, acquisition: acquisition, availability: availability)
+        expired = PurgeExpiredTrash(
+            store: store, audioFiles: audioFiles, acquisition: acquisition, availability: availability)
     }
 }

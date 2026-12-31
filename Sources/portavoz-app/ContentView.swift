@@ -290,6 +290,7 @@ struct ContentView: View {
     private func observeRecordingRootEvents() async {
         let workspaceCenter = NSWorkspace.shared.notificationCenter
         let appCenter = NotificationCenter.default
+        services.pendingAudioRemovalCoordinator.beginObserving()
         let handle: @Sendable () -> Void = { [weak services] in
             Task { @MainActor in
                 services?.pendingAudioRemovalCoordinator.trigger()
@@ -310,7 +311,7 @@ struct ContentView: View {
             workspaceCenter.removeObserver(tokens[0])
             workspaceCenter.removeObserver(tokens[1])
             appCenter.removeObserver(tokens[2])
-            services.pendingAudioRemovalCoordinator.stop()
+            services.pendingAudioRemovalCoordinator.endObserving()
         }
         while !Task.isCancelled {
             try? await Task.sleep(for: .seconds(3_600))

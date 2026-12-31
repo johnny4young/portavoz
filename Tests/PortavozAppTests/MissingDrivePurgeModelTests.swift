@@ -1,6 +1,7 @@
 import ApplicationKit
 import Foundation
 import PortavozCore
+@testable import StorageKit
 import Testing
 @testable import portavoz_app
 
@@ -52,15 +53,17 @@ struct MissingDrivePurgeModelTests {
     func coordinatorCoalescesOverlappingTriggersAndRetriesWhenBusy() async throws {
         var runCount = 0
         var gate: CheckedContinuation<Void, Never>?
-        let shouldReturnBusy = false
+        let (startedStream, startedContinuation) = AsyncStream<Void>.makeStream()
 
         let coordinator = PendingAudioRemovalCoordinator(retryDelay: .milliseconds(40)) {
             runCount += 1
             if runCount == 1 {
                 await withCheckedContinuation { continuation in
                     gate = continuation
+                    startedContinuation.yield()
+                    startedContinuation.finish()
                 }
-                return .init(wasBusy: shouldReturnBusy)
+                return .init(wasBusy: false)
             }
             if runCount == 2 {
                 return .init(wasBusy: true)
@@ -70,7 +73,7 @@ struct MissingDrivePurgeModelTests {
         defer { coordinator.stop() }
 
         coordinator.trigger()
-        await Task.yield()
+        for await _ in startedStream { break }
         coordinator.trigger()
         coordinator.trigger()
         gate?.resume()
@@ -85,11 +88,147 @@ struct MissingDrivePurgeModelTests {
         await coordinator.waitForIdle()
         #expect(runCount == 3)
     }
+
+    @Test
+    func staleTrashDriveStatusDoesNotOverwriteNewerStatus() async {
+        let client = MissingDriveLibraryClientStub()
+        let firstStarted = AsyncStream<Void>.makeStream()
+        let firstGate = AsyncStream<Void>.makeStream()
+        var callIndex = 0
+        client.statusHandler = {
+            callIndex += 1
+            if callIndex == 1 {
+                firstStarted.continuation.yield()
+                firstStarted.continuation.finish()
+                for await _ in firstGate.stream { break }
+                return TrashDriveStatus(waitingForDriveCount: 3, unavailableRootPath: "/Volumes/Old")
+            }
+            return TrashDriveStatus(waitingForDriveCount: 0, unavailableRootPath: nil)
+        }
+        let model = LibraryModel(client: client, searchDelay: .zero)
+
+        let first = Task { _ = await model.send(.refreshTrashDriveStatus) }
+        for await _ in firstStarted.stream { break }
+        await model.send(.refreshTrashDriveStatus)
+        #expect(model.state.trashWaitingForDriveCount == 0)
+
+        firstGate.continuation.finish()
+        await first.value
+        #expect(model.state.trashWaitingForDriveCount == 0)
+        #expect(model.state.trashUnavailableRootPath == nil)
+    }
+
+    @Test
+    func expiredAudiolessAndFallbackMeetingsPurgeWhileCustomRootIsMissing() async throws {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("portavoz-561-app-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let defaultRoot = root.appendingPathComponent("default", isDirectory: true)
+        let missingCustom = root.appendingPathComponent("disconnected-drive", isDirectory: true)
+        try FileManager.default.createDirectory(at: defaultRoot, withIntermediateDirectories: true)
+        let location = RecordingsLocation(defaultRoot: defaultRoot, markerURL: defaultRoot.appendingPathComponent("recordings-root.txt"))
+        try missingCustom.path.write(to: location.markerURL, atomically: true, encoding: .utf8)
+
+        let services = try AppServices(
+            arguments: ["-use-temp-store"],
+            environment: [
+                "PORTAVOZ_UI_TEST_DATABASE_PATH": defaultRoot.appendingPathComponent("library.sqlite").path,
+                "PORTAVOZ_AUDIO_ROOT": defaultRoot.path
+            ])
+        let store = services.store
+        let old = Date().addingTimeInterval(-35 * 86_400)
+        let audioless = Meeting(title: "No Audio", startedAt: old, audioDirectory: nil)
+        let fallback = Meeting(title: "On Default", startedAt: old, audioDirectory: "Audio/fallback")
+        let blocked = Meeting(title: "On Drive", startedAt: old, audioDirectory: "Audio/on-drive")
+        let fallbackDir = defaultRoot.appendingPathComponent("Audio/fallback", isDirectory: true)
+        try FileManager.default.createDirectory(at: fallbackDir, withIntermediateDirectories: true)
+        try Data("caf".utf8).write(to: fallbackDir.appendingPathComponent("mic.caf"))
+        for meeting in [audioless, fallback, blocked] {
+            try await store.save(meeting)
+            try await store.delete(meeting.id, at: old)
+        }
+
+        let outcome = await services.runPendingAudioRemovalAndExpiredPurgePass()
+        let remaining = try await store.meetings(includeDeleted: true).map(\.id)
+        #expect(remaining == [blocked.id])
+        #expect(!FileManager.default.fileExists(atPath: fallbackDir.path))
+        #expect(outcome.trashStatus?.waitingForDriveCount == 1)
+    }
+
+    @Test
+    func coordinatorCapsRetriesWithBackoffAndRefCountsObservers() async throws {
+        var runCount = 0
+        let coordinator = PendingAudioRemovalCoordinator(
+            retryDelay: .milliseconds(10),
+            maxRetryDelay: .milliseconds(40),
+            maxRetries: 3
+        ) {
+            runCount += 1
+            return .init(wasBusy: true)
+        }
+        defer { coordinator.stop() }
+
+        coordinator.trigger()
+        try await Task.sleep(for: .milliseconds(250))
+        await coordinator.waitForIdle()
+        #expect(coordinator.lastRetryScheduledCount == 3)
+        #expect(runCount == 4)
+
+        let (started, startedCont) = AsyncStream<Void>.makeStream()
+        let (finished, finishedCont) = AsyncStream<Void>.makeStream()
+        var cancelled = false
+        let observed = PendingAudioRemovalCoordinator {
+            startedCont.yield()
+            startedCont.finish()
+            do {
+                try await Task.sleep(for: .seconds(5))
+            } catch {
+                cancelled = true
+            }
+            finishedCont.yield()
+            finishedCont.finish()
+            return .init(wasBusy: false)
+        }
+        observed.beginObserving()
+        observed.beginObserving()
+        observed.trigger()
+        for await _ in started { break }
+        observed.endObserving()
+        #expect(!cancelled)
+        observed.endObserving()
+        for await _ in finished { break }
+        #expect(cancelled)
+    }
+
+    @Test
+    func pendingAudioRemovalCountExcludesReferencedPathsCaseInsensitively() async throws {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("portavoz-561-count-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        let services = try AppServices(
+            arguments: ["-use-temp-store"],
+            environment: [
+                "PORTAVOZ_UI_TEST_DATABASE_PATH": root.appendingPathComponent("library.sqlite").path,
+                "PORTAVOZ_AUDIO_ROOT": root.path
+            ])
+        let live = Meeting(title: "Live", startedAt: Date(), audioDirectory: "Audio/KEEP-ME")
+        try await services.store.save(live)
+        try await services.store.database.write { db in
+            for path in ["Audio/keep-me", "Audio/truly-pending"] {
+                try db.execute(
+                    sql: "INSERT INTO pendingAudioRemoval (relativeDirectory, requestedAt) VALUES (?, ?)",
+                    arguments: [path, Date()])
+            }
+        }
+        #expect(await services.pendingAudioRemovalCount() == 1)
+    }
 }
 
 @MainActor
 private final class MissingDriveLibraryClientStub: LibraryModelClient {
     var status: TrashDriveStatus = .clear
+    var statusHandler: (@MainActor () async -> TrashDriveStatus)?
     var purgeResults: [Result<PurgeMeetingOutcome, Error>] = []
     private(set) var purgeCalls: [Bool] = []
 
@@ -109,7 +248,10 @@ private final class MissingDriveLibraryClientStub: LibraryModelClient {
         guard !purgeResults.isEmpty else { return .purged }
         return try purgeResults.removeFirst().get()
     }
-    func trashDriveStatus() async -> TrashDriveStatus { status }
+    func trashDriveStatus() async -> TrashDriveStatus {
+        if let statusHandler { return await statusHandler() }
+        return status
+    }
     func enqueueLibraryAudio(_ urls: [URL]) async throws {}
     func importLibraryFile(
         _ url: URL,

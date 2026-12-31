@@ -106,7 +106,8 @@ struct SettingsRecordingsSection: View {
             Text(AudioStorageSettingsModel.forgetRootMessage(
                 path: path,
                 retention: model.retention,
-                pendingRemovalCount: model.pendingAudioRemovalCount))
+                pendingRemovalCount: model.pendingAudioRemovalCount,
+                expiredTrashWaitingCount: model.expiredTrashWaitingCount))
         }
         .task {
             await model.refresh()

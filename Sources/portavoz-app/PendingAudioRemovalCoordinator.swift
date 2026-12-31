@@ -32,26 +32,52 @@ final class PendingAudioRemovalCoordinator {
     }
 
     private let retryDelay: Duration
+    private let maxRetryDelay: Duration
+    private let maxRetries: Int
     private let runPass: @MainActor () async -> Outcome
     private let onStatusUpdate: (@MainActor (TrashDriveStatus) -> Void)?
     private var inFlightTask: Task<Void, Never>?
     private var retryTask: Task<Void, Never>?
     private var needsRerun = false
+    private var consecutiveBusyRetries = 0
+    private var activeObserverCount = 0
     private(set) var lastRetryScheduledCount = 0
 
     init(
         retryDelay: Duration = .seconds(5),
+        maxRetryDelay: Duration = .seconds(60),
+        maxRetries: Int = 5,
         runPass: @escaping @MainActor () async -> Outcome,
         onStatusUpdate: (@MainActor (TrashDriveStatus) -> Void)? = nil
     ) {
         self.retryDelay = retryDelay
+        self.maxRetryDelay = maxRetryDelay
+        self.maxRetries = maxRetries
         self.runPass = runPass
         self.onStatusUpdate = onStatusUpdate
     }
 
+    func beginObserving() {
+        activeObserverCount += 1
+    }
+
+    func endObserving() {
+        activeObserverCount = max(0, activeObserverCount - 1)
+        if activeObserverCount == 0 {
+            stop()
+        }
+    }
+
     func trigger() {
+        trigger(isRetry: false)
+    }
+
+    private func trigger(isRetry: Bool) {
         retryTask?.cancel()
         retryTask = nil
+        if !isRetry {
+            consecutiveBusyRetries = 0
+        }
         guard inFlightTask == nil else {
             needsRerun = true
             return
@@ -68,6 +94,9 @@ final class PendingAudioRemovalCoordinator {
                     self.onStatusUpdate?(status)
                 }
                 lastWasBusy = outcome.wasBusy
+                if !outcome.wasBusy {
+                    self.consecutiveBusyRetries = 0
+                }
             } while self.needsRerun && !Task.isCancelled
             if lastWasBusy && !Task.isCancelled {
                 self.scheduleRetry()
@@ -83,6 +112,7 @@ final class PendingAudioRemovalCoordinator {
 
     func stop() {
         needsRerun = false
+        consecutiveBusyRetries = 0
         retryTask?.cancel()
         retryTask = nil
         inFlightTask?.cancel()
@@ -90,9 +120,11 @@ final class PendingAudioRemovalCoordinator {
     }
 
     private func scheduleRetry() {
+        guard consecutiveBusyRetries < maxRetries else { return }
         retryTask?.cancel()
+        let delay = retryDelayForAttempt(consecutiveBusyRetries)
+        consecutiveBusyRetries += 1
         lastRetryScheduledCount += 1
-        let delay = retryDelay
         retryTask = Task { @MainActor [weak self] in
             do {
                 try await Task.sleep(for: delay)
@@ -101,7 +133,12 @@ final class PendingAudioRemovalCoordinator {
             }
             guard let self, !Task.isCancelled else { return }
             self.retryTask = nil
-            self.trigger()
+            self.trigger(isRetry: true)
         }
+    }
+
+    private func retryDelayForAttempt(_ attempt: Int) -> Duration {
+        let multiplier = 1 << min(attempt, 10)
+        return min(retryDelay * multiplier, maxRetryDelay)
     }
 }

@@ -20,9 +20,12 @@ extension AppServices {
         .init(root: audioRoot, fallbackRoot: recordingsLocation.defaultRoot)
     }
     var meetingPurge: MeetingPurgeUseCases {
-        let root = audioRoot
-        return .init(store: store, audioFiles: AppMeetingAudioFiles(location: recordingsLocation),
-                     acquisition: LocalAudioImportFiles(root: root))
+        let files = AppMeetingAudioFiles(location: recordingsLocation)
+        return .init(
+            store: store,
+            audioFiles: files,
+            acquisition: LocalAudioImportFiles(root: audioRoot, fallbackRoot: recordingsLocation.defaultRoot),
+            availability: files)
     }
 
     func drainPendingAudioRemovals() async throws -> DrainPendingAudioRemovalsResult {
@@ -32,7 +35,8 @@ extension AppServices {
             audioFiles: files,
             availability: files,
             storageMutex: recordingStorageMutex,
-            acquisition: LocalAudioImportFiles(root: recordingsLocation.currentRoot())
+            acquisition: LocalAudioImportFiles(
+                root: recordingsLocation.currentRoot(), fallbackRoot: recordingsLocation.defaultRoot)
         ).execute(())
     }
 
@@ -372,6 +376,10 @@ private struct AppMeetingAudioFiles: MeetingAudioFiles, RecordingRootAvailabilit
 
     func hasReachableAudioDirectory(_ relativePath: String) -> Bool {
         location.hasReachableAudioDirectory(relativePath)
+    }
+
+    func validateAudioDirectoryRemoval(_ relativePath: String) throws {
+        try location.validateAudioDirectoryRemoval(relativePath)
     }
 }
 

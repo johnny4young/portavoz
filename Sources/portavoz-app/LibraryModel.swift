@@ -305,6 +305,8 @@ final class LibraryModel {
     private var briefSourceObservation: (event: UpcomingEvent, task: Task<Void, Never>)?
     private var todayVoicesRequest = 0
     private var todayWorkTask: Task<Void, Never>?
+    private var trashDriveStatusTask: Task<Void, Never>?
+    var trashDriveStatusRequest = 0
     private var suggestionsRequest = 0
     private var meetingSignatures: [MeetingSignature] = []
     private var openItemSignatures: [OpenItemSignature] = []
@@ -321,6 +323,7 @@ final class LibraryModel {
 
     isolated deinit {
         briefSourceObservation?.task.cancel()
+        trashDriveStatusTask?.cancel()
     }
 
     @discardableResult
@@ -526,7 +529,8 @@ private extension LibraryModel {
         case .trash(let items):
             state.trashed = items
             markObserved(.trash)
-            Task { @MainActor [weak self] in
+            trashDriveStatusTask?.cancel()
+            trashDriveStatusTask = Task { @MainActor [weak self] in
                 await self?.refreshTrashDriveStatus()
             }
         case .failed(let section):

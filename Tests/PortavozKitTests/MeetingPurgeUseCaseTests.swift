@@ -119,7 +119,7 @@ final class MeetingPurgeUseCaseTests: XCTestCase {
     func testDrainKeepsPendingRowWhenDriveDisconnectsMidRemoval() async throws {
         let pendingStore = PendingAudioRemovalStoreSpy(
             pending: ["Audio/mid-disconnect"], referenced: [])
-        let availability = RootAvailabilitySpy(sequence: [nil, "/Volumes/External"])
+        let availability = RootAvailabilitySpy(sequence: [nil, nil, nil, "/Volumes/External"])
         let files = MeetingAudioFilesSpy()
 
         let result = try await DrainPendingAudioRemovals(
@@ -131,8 +131,30 @@ final class MeetingPurgeUseCaseTests: XCTestCase {
 
         XCTAssertEqual(result.removedCount, 0)
         XCTAssertEqual(result.unavailableRootPath, "/Volumes/External")
+        let recordedPaths = await files.recordedPaths()
+        XCTAssertEqual(recordedPaths, ["Audio/mid-disconnect"])
         let removedRows = await pendingStore.removedRows()
         XCTAssertEqual(removedRows, [])
+    }
+
+    func testDrainSkipsCaseInsensitiveAndAncestorReferencedDirectories() async throws {
+        let pendingStore = PendingAudioRemovalStoreSpy(
+            pending: ["Audio/abc-123", "Audio/def-456"],
+            referenced: ["Audio/ABC-123", "Audio/def-456/Imports/sub"])
+        let availability = RootAvailabilitySpy(sequence: [nil])
+        let files = MeetingAudioFilesSpy()
+
+        let result = try await DrainPendingAudioRemovals(
+            store: pendingStore,
+            audioFiles: files,
+            availability: availability,
+            storageMutex: RecordingStorageOperationMutex()
+        ).execute(())
+
+        XCTAssertEqual(result.removedCount, 0)
+        XCTAssertEqual(result.skippedReferencedCount, 2)
+        let recordedPaths = await files.recordedPaths()
+        XCTAssertEqual(recordedPaths, [])
     }
 
     func testTrashDriveStatusCountsExpiredMergedMeetingWhoseHeldFolderIsMissing() async throws {
@@ -407,6 +429,12 @@ private actor RootAvailabilitySpy: RecordingRootAvailability {
 
     func hasReachableAudioDirectory(_ relativePath: String) -> Bool {
         reachable.contains(relativePath)
+    }
+
+    func validateAudioDirectoryRemoval(_ relativePath: String) throws {
+        if !reachable.contains(relativePath), let unavailable = sequence.first ?? nil {
+            throw AudioDirectoryRemovalError.rootUnavailable(unavailable)
+        }
     }
 }
 

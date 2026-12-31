@@ -145,6 +145,41 @@ final class PendingAudioRemovalStorageTests: XCTestCase {
         let remainingPending = try await store.pendingAudioRemovals()
         XCTAssertEqual(Set(remainingPending), ["Audio/referenced", "Audio/sym"])
     }
+
+    func testPurgePreservesReachableHeldAudioWhenAnotherDirectoryIsOnMissingDrive() async throws {
+        let base = FileManager.default.temporaryDirectory
+            .appendingPathComponent("portavoz-purge-m1-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: base) }
+        let defaultRoot = base.appendingPathComponent("default", isDirectory: true)
+        let missingCustom = base.appendingPathComponent("unmounted-drive", isDirectory: true)
+        let marker = base.appendingPathComponent("root-marker.txt")
+        try FileManager.default.createDirectory(at: defaultRoot, withIntermediateDirectories: true)
+        let location = RecordingsLocation(defaultRoot: defaultRoot, markerURL: marker)
+        try missingCustom.path.write(to: marker, atomically: true, encoding: .utf8)
+
+        let heldDir = defaultRoot.appendingPathComponent("Audio/held-backup", isDirectory: true)
+        try FileManager.default.createDirectory(at: heldDir, withIntermediateDirectories: true)
+        try Data("caf".utf8).write(to: heldDir.appendingPathComponent("mic.caf"))
+
+        let store = try MeetingStore(databaseURL: base.appendingPathComponent("library.sqlite"))
+        let merged = Meeting(title: "Merged", startedAt: Date(), audioDirectory: "Audio/on-missing-drive")
+        try await store.save(merged)
+        try await store.delete(merged.id)
+        try await store.database.write { db in
+            try db.execute(
+                sql: "INSERT INTO audioDirectoryHold (relativeDirectory, meetingID, expiresAt) VALUES (?, ?, ?)",
+                arguments: ["Audio/held-backup", merged.id.rawValue.uuidString, Date().addingTimeInterval(3_600)])
+        }
+
+        let files = LocationAudioFiles(location: location)
+        let result = try await PurgeMeeting(store: store, audioFiles: files, availability: files)
+            .execute(PurgeMeetingRequest(meetingID: merged.id, allowTextOnlyWhenRootUnavailable: false))
+
+        XCTAssertEqual(result.outcome, .audioRootUnavailable(path: missingCustom.path))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: heldDir.path))
+        let remaining = try await store.meetings(includeDeleted: true)
+        XCTAssertEqual(remaining.map(\.id), [merged.id])
+    }
 }
 
 private struct LocationAudioFiles: MeetingAudioFiles, RecordingRootAvailability {
@@ -160,5 +195,9 @@ private struct LocationAudioFiles: MeetingAudioFiles, RecordingRootAvailability 
 
     func hasReachableAudioDirectory(_ relativePath: String) -> Bool {
         location.hasReachableAudioDirectory(relativePath)
+    }
+
+    func validateAudioDirectoryRemoval(_ relativePath: String) throws {
+        try location.validateAudioDirectoryRemoval(relativePath)
     }
 }

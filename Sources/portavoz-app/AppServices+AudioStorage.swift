@@ -210,7 +210,9 @@ extension AppServices {
     }
 
     func pendingAudioRemovalCount() async -> Int {
-        (try? await store.pendingAudioRemovalCount()) ?? 0
+        guard let pending = try? await store.pendingAudioRemovals() else { return 0 }
+        guard let referenced = try? await store.referencedAudioDirectories() else { return pending.count }
+        return pending.count { !isAudioDirectoryReferenced($0, in: referenced) }
     }
 
     func makePendingAudioRemovalCoordinator() -> PendingAudioRemovalCoordinator {
@@ -451,6 +453,10 @@ struct AppAudioStorageSettingsClient: AudioStorageSettingsClient {
 
     func pendingAudioRemovalCount() async -> Int {
         await services.pendingAudioRemovalCount()
+    }
+
+    func expiredTrashWaitingCount() async -> Int {
+        await services.loadTrashDriveStatus().waitingForDriveCount
     }
 
     func notifyStorageChanged() {

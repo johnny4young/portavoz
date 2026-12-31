@@ -419,6 +419,16 @@
         }
       }
     },
+    "%d expired meetings in Recently deleted will lose their transcripts, notes, and summaries now; their audio on that drive won't be removed automatically.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%d reuniones vencidas en Eliminadas recientemente perderán sus transcripciones, sus notas y sus resúmenes ahora; su audio en esa unidad no se eliminará automáticamente."
+          }
+        }
+      }
+    },
     "%d expired meetings waiting for %@.": {
       "localizations": {
         "es": {
@@ -1039,6 +1049,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "1 conflicto"
+          }
+        }
+      }
+    },
+    "1 expired meeting in Recently deleted will lose its transcript, notes, and summary now; its audio on that drive won't be removed automatically.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 reunión vencida en Eliminadas recientemente perderá su transcripción, sus notas y su resumen ahora; su audio en esa unidad no se eliminará automáticamente."
           }
         }
       }
