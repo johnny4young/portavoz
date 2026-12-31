@@ -3383,9 +3383,13 @@ under the temporary store.
 
 **Early-user grant (D712).** `ProEntitlementModel.live` asks `EarlyUserGrantRecord`
 once per Mac: a meeting library whose file was created before
-`ProEntitlementPolicy.proFirstReleased` (2026-12-15T00:00:00Z,
-`qualifiesAsEarlyUser`) is an early user, and the answer is stored in `portavoz.proEarlyUserGranted`, so
-deleting meetings or a later build never changes it. Without a stored, unrevoked
+`ProEntitlementPolicy.proFirstReleased` (2026-12-17T19:21:57Z, when v2.5.0 was
+published, `qualifiesAsEarlyUser`) is an early user, and the answer is stored in
+`portavoz.proEarlyUserGranted`, so deleting meetings or a later build never
+changes it. A stored `false` written before that cutoff correction is
+re-evaluated once before `earlyAdopterEnds` (tracked by
+`portavoz.proEarlyUserV250CutoffReevaluated`), leaving a missing library date
+pending for the next launch and never re-evaluating a stored `true`. Without a stored, unrevoked
 license the plan is `.earlyUserGrant(until:)` until
 `ProEntitlementPolicy.earlyAdopterEnds` (`ProPricing` reads the same constant):
 every check is `.allowedPro`, no taste is spent, revalidation contacts nobody,

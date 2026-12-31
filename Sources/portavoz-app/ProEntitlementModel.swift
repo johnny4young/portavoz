@@ -79,6 +79,7 @@ final class UserDefaultsInstanceLabelStore: @unchecked Sendable {
 @MainActor
 final class EarlyUserGrantRecord {
     static let grantedKey = "portavoz.proEarlyUserGranted"
+    static let cutoffReevaluatedKey = "portavoz.proEarlyUserV250CutoffReevaluated"
     static let noticeShownKey = "portavoz.proEarlyUserNoticeShown"
     static let endedNoticeShownKey = "portavoz.proEarlyUserEndedNoticeShown"
     static let grantEndHandledKey = "portavoz.proEarlyUserGrantEndHandled"
@@ -93,14 +94,20 @@ final class EarlyUserGrantRecord {
         self.defaults = defaults
     }
 
-    /// The first decision stands, so deleting meetings or a later build never changes it.
-    func resolve(libraryCreatedAt: () -> Date?) -> Bool {
+    /// The first decision stands, except a stored `false` from before the v2.5.0 cutoff is checked once.
+    func resolve(libraryCreatedAt: () -> Date?, now: Date = Date()) -> Bool {
         guard let defaults else { return false }
-        if let decided = defaults.object(forKey: Self.grantedKey) as? Bool { return decided }
+        let decided = defaults.object(forKey: Self.grantedKey) as? Bool
+        if decided == true { return true }
+        if decided == false,
+           defaults.bool(forKey: Self.cutoffReevaluatedKey) || now >= ProEntitlementPolicy.earlyAdopterEnds {
+            return false
+        }
         // Without the library's date there is no evidence either way, so the next launch decides.
-        guard let created = libraryCreatedAt() else { return false }
+        guard let created = libraryCreatedAt() else { return decided ?? false }
         let granted = ProEntitlementPolicy.qualifiesAsEarlyUser(libraryCreatedAt: created)
         defaults.set(granted, forKey: Self.grantedKey)
+        defaults.set(true, forKey: Self.cutoffReevaluatedKey)
         return granted
     }
 
@@ -679,7 +686,7 @@ extension ProEntitlementModel {
         } else if usesTemporaryStore {
             endedSeed || arguments.contains(EarlyUserGrantRecord.seedArgument)
         } else {
-            earlyUserRecord.resolve(libraryCreatedAt: libraryCreatedAt)
+            earlyUserRecord.resolve(libraryCreatedAt: libraryCreatedAt, now: clock())
         }
         let service = ProEntitlementService(
             authority: PolarValidator(
