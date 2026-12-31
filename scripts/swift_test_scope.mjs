@@ -24,6 +24,7 @@ export const NO_SWIFT_REQUIRED_FILES = new Set([
   '.github/workflows/centinela-execute.yml',
   '.github/workflows/centinela.yml',
   '.github/workflows/ci-time-slo.yml',
+  '.github/workflows/model-links.yml',
   '.github/workflows/pages.yml',
   '.github/workflows/update-cask.yml',
   'AGENTS.md',
