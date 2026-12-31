@@ -76,6 +76,46 @@ if [[ -n "$mutable_actions" ]]; then
   failures=1
 fi
 
+inherited_secrets=""
+if ! inherited_secrets="$(
+  shopt -s nullglob
+  workflows=(.github/workflows/*.yml .github/workflows/*.yaml)
+  (( ${#workflows[@]} )) || exit 0
+  awk '
+    FNR == 1 { pending = -1 }
+    {
+      line = tolower($0)
+      sub(/\r$/, "", line)
+      if (line ~ /^([[:space:]]*|[^#]*[{,][[:space:]]*)["\047]?secrets["\047]?[[:space:]]*:[[:space:]]*["\047]?inherit["\047]?([[:space:],}#]|$)/) {
+        printf "%s:%d:%s\n", FILENAME, FNR, $0
+        pending = -1
+        next
+      }
+      if (pending >= 0) {
+        if (line ~ /^[[:space:]]*(#.*)?$/) next
+        match(line, /^[[:space:]]*/)
+        indent = RLENGTH
+        if (indent > pending && line ~ /^[[:space:]]*["\047]?inherit["\047]?([[:space:]]|#|$)/) {
+          printf "%s:%d:%s\n", FILENAME, FNR, $0
+        }
+        pending = -1
+      }
+      if (line ~ /^[[:space:]]*["\047]?secrets["\047]?[[:space:]]*:[[:space:]]*([>|][0-9+-]*)?[[:space:]]*(#.*)?$/) {
+        match(line, /^[[:space:]]*/)
+        pending = RLENGTH
+      }
+    }
+  ' "${workflows[@]}"
+)"; then
+  echo "Could not scan GitHub Actions workflows for inherited secrets." >&2
+  failures=1
+fi
+if [[ -n "$inherited_secrets" ]]; then
+  echo "GitHub Actions workflows must not inherit all repository secrets (use explicit secrets):" >&2
+  echo "$inherited_secrets" >&2
+  failures=1
+fi
+
 # A UI run started from prebuilt products does not give the XCTest process the
 # app's language: `-testLanguage` reaches the app, `Locale.current` in the test
 # does not follow. Locale-aware expectations must read the locale the run declared
