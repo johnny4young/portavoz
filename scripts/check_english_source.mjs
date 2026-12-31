@@ -195,6 +195,20 @@ function isAllowedSpanishDomainData(relative, line) {
   if (relative === 'Sources/ApplicationKit/GitHubIssueSkill.swift') {
     return line.includes('Tarea de reunión de') || line.includes('revisión explícita');
   }
+  if (relative === 'Sources/IntegrationsKit/MeetingExporter.swift') {
+    return [
+      ' hablante',
+      'español',
+      'inglés',
+      'traducción al ',
+      'Transcripción',
+      'correcciones de transcripción',
+      'La transcripción aceptada',
+      'Revisión de la transcripción',
+      'Revisión de correcciones',
+      'líneas corregidas',
+    ].some(needle => line.includes(needle));
+  }
   if (relative === 'Sources/IntelligenceKit/Companion.swift') {
     return ['qué', 'cómo', '¿', 'quién', 'cuál', 'cuánto', 'ana maría', 'podrías'].some(needle => line.includes(needle));
   }

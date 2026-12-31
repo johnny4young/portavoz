@@ -19,23 +19,27 @@ public enum MeetingExporter {
         actionItemOwners: [Speaker]? = nil,
         summaryVersion: Int? = nil,
         correctionProvenance: TranscriptCorrectionExportProvenance? = nil,
-        translationLanguage: String? = nil
+        translationLanguage: String? = nil,
+        timeZone: TimeZone = .current
     ) -> String {
+        let labels = MeetingExportLabels.forDocument(
+            summaryLanguage: summary?.language,
+            meetingLanguage: meeting.language)
         var parts: [String] = ["# \(meeting.title)"]
 
-        var facts = [meeting.startedAt.formatted(date: .abbreviated, time: .shortened)]
+        var facts = [meeting.startedAt.formatted(labels.dateStyle(timeZone: timeZone))]
         if let ended = meeting.endedAt {
             facts.append("\(max(1, Int(ended.timeIntervalSince(meeting.startedAt) / 60))) min")
         }
         if !speakers.isEmpty {
-            facts.append("\(speakers.count) speaker(s)")
+            facts.append(labels.speakerCount(speakers.count))
         }
-        facts.append("transcrito localmente por Portavoz")
+        facts.append(labels.transcribedLocally)
         parts.append("> " + facts.joined(separator: " · "))
 
         if let summary {
             let versionTag = summaryVersion.map { " (v\($0) · \(summary.language))" } ?? " (\(summary.language))"
-            var block = "## Summary\(versionTag)\n\n"
+            var block = "## \(labels.summaryHeading)\(versionTag)\n\n"
             let summaryMarkdown = summary.actionItems.isEmpty
                 ? summary.markdown
                 : removingActionItemsBlock(from: summary.markdown)
@@ -58,8 +62,8 @@ public enum MeetingExporter {
         if !segments.isEmpty {
             let labelsByID = Dictionary(
                 uniqueKeysWithValues: speakers.map { ($0.id, displayName($0)) })
-            var block = "## Transcript" + (translationLanguage.map {
-                " (\(languageName($0)) translation, made on this Mac)"
+            var block = "## \(labels.transcriptHeading)" + (translationLanguage.map {
+                " (\(labels.translationNote($0)))"
             } ?? "") + "\n"
             for segment in segments {
                 let label = segment.speakerID.flatMap { labelsByID[$0] } ?? "?"
@@ -69,33 +73,30 @@ public enum MeetingExporter {
         }
 
         if let correctionProvenance {
-            parts.append(correctionProvenanceMarkdown(correctionProvenance))
+            parts.append(correctionProvenanceMarkdown(correctionProvenance, labels: labels))
         }
 
         return parts.joined(separator: "\n\n") + "\n"
     }
 
-    static func languageName(_ code: String) -> String {
-        code == "es" ? "Spanish" : code == "en" ? "English" : code
-    }
-
     private static func correctionProvenanceMarkdown(
-        _ provenance: TranscriptCorrectionExportProvenance
+        _ provenance: TranscriptCorrectionExportProvenance,
+        labels: MeetingExportLabels
     ) -> String {
         var lines = [
-            "## Transcript correction provenance",
+            "## \(labels.provenanceHeading)",
             "",
-            "> Corrected text is a local overlay. The accepted transcript and original audio remain unchanged.",
+            "> \(labels.provenanceDisclosure)",
             "",
-            "- Accepted transcript revision: \(provenance.baseTranscriptRevision)",
-            "- Correction revision: `\(provenance.correctionRevision.rawValue)`",
-            "- Applied corrections: \(provenance.activeCorrectionIDs.count)"
+            "- \(labels.acceptedTranscriptRevision): \(provenance.baseTranscriptRevision)",
+            "- \(labels.correctionRevision): `\(provenance.correctionRevision.rawValue)`",
+            "- \(labels.appliedCorrections): \(provenance.activeCorrectionIDs.count)"
         ]
         let mappings = provenance.sourceSegmentIDsByExportedSegmentID.sorted {
             $0.key.uuidString < $1.key.uuidString
         }
         if !mappings.isEmpty {
-            lines.append("- Corrected row sources:")
+            lines.append("- \(labels.correctedRowSources):")
             for (rowID, sourceIDs) in mappings {
                 let sources = sourceIDs.map(\.uuidString).joined(separator: ", ")
                 lines.append("  - `\(rowID.uuidString)` ← `\(sources)`")
@@ -168,20 +169,24 @@ public enum MeetingExporter {
                 markdown += "- [\(mark)] \(item.text)\(owner)\(deadline)\n"
             }
         }
-        return render(markdown, format: format)
+        return render(markdown, format: format, language: summary.language)
     }
 
     /// Shapes any Portavoz-authored Markdown — a summary, a recap — for one
     /// channel. One renderer keeps every shared surface using the same
     /// conventions instead of each growing its own Slack dialect.
-    public static func render(_ markdown: String, format: SummaryFormat) -> String {
+    public static func render(
+        _ markdown: String,
+        format: SummaryFormat,
+        language: String? = nil
+    ) -> String {
         let trimmed = markdown.trimmingCharacters(in: .whitespacesAndNewlines)
         switch format {
         case .markdown: return trimmed + "\n"
         case .plainText: return renderLines(trimmed, slack: false)
         case .slack: return renderLines(trimmed, slack: true)
         case .notion: return renderNotion(trimmed)
-        case .email: return renderEmail(trimmed)
+        case .email: return renderEmail(trimmed, labels: .forLanguage(language))
         }
     }
 
@@ -232,7 +237,10 @@ public enum MeetingExporter {
     }
 
     /// Formats a clean, syntax-free email digest ready to paste into Mail/Gmail.
-    private static func renderEmail(_ markdown: String) -> String {
+    private static func renderEmail(
+        _ markdown: String,
+        labels: MeetingExportLabels
+    ) -> String {
         let lines = MarkdownDocument.normalizedLines(markdown)
         var out: [String] = []
         var activeFence: MarkdownDocument.CodeFence?
@@ -260,13 +268,16 @@ public enum MeetingExporter {
                 index = nextIndex
                 continue
             }
-            out.append(renderEmailLine(line))
+            out.append(renderEmailLine(line, labels: labels))
             index += 1
         }
         return out.joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines) + "\n"
     }
 
-    private static func renderEmailLine(_ line: String) -> String {
+    private static func renderEmailLine(
+        _ line: String,
+        labels: MeetingExportLabels
+    ) -> String {
         let trimmed = line.trimmingCharacters(in: .whitespaces)
         if let hashes = trimmed.firstIndex(where: { $0 != "#" }), trimmed.hasPrefix("#") {
             let heading = inlines(
@@ -277,7 +288,7 @@ public enum MeetingExporter {
         if let range = trimmed.range(of: #"^[-*] \[( |x)\] "#, options: .regularExpression) {
             let done = trimmed[range].contains("x")
             let text = inlines(String(trimmed[range.upperBound...]), slack: false)
-            return done ? "- [Done] \(text)" : "- [ ] \(text)"
+            return done ? "- [\(labels.emailDoneLabel)] \(text)" : "- [ ] \(text)"
         }
         if let range = trimmed.range(of: #"^([-*] |▸ )"#, options: .regularExpression) {
             let text = inlines(String(trimmed[range.upperBound...]), slack: false)
@@ -387,4 +398,94 @@ extension MeetingExporter {
         lines.removeSubrange(start..<end)
         return lines.joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
     }
+}
+
+/// Export scaffolding follows the summary language, then the meeting language,
+/// falling back to English so shared documents stay in one language.
+struct MeetingExportLabels: Sendable {
+    let language: LanguageCode
+    let transcribedLocally: String
+    let summaryHeading: String
+    let transcriptHeading: String
+    let provenanceHeading: String
+    let provenanceDisclosure: String
+    let acceptedTranscriptRevision: String
+    let correctionRevision: String
+    let appliedCorrections: String
+    let correctedRowSources: String
+    let emailDoneLabel: String
+    let vttProvenanceTitle: String
+    let subtitleCorrectedTag: String
+
+    static func forDocument(summaryLanguage: String?, meetingLanguage: String?) -> Self {
+        let resolved = LanguageCode(summaryLanguage) ?? LanguageCode(meetingLanguage) ?? .english
+        return resolved == .spanish ? .spanish : .english
+    }
+
+    static func forLanguage(_ rawValue: String?) -> Self {
+        LanguageCode(rawValue) == .spanish ? .spanish : .english
+    }
+
+    func speakerCount(_ count: Int) -> String {
+        if language == .spanish {
+            return count == 1 ? "1 hablante" : "\(count) hablantes"
+        }
+        return count == 1 ? "1 speaker" : "\(count) speakers"
+    }
+
+    func languageName(_ code: String) -> String {
+        switch LanguageCode(code) {
+        case .spanish: language == .spanish ? "español" : "Spanish"
+        case .english: language == .spanish ? "inglés" : "English"
+        default: code
+        }
+    }
+
+    func translationNote(_ code: String) -> String {
+        if language == .spanish {
+            return "traducción al \(languageName(code)), hecha en este Mac"
+        }
+        return "\(languageName(code)) translation, made on this Mac"
+    }
+
+    func dateStyle(timeZone: TimeZone) -> Date.FormatStyle {
+        var style = Date.FormatStyle(
+            date: .abbreviated,
+            time: .shortened,
+            locale: Locale(identifier: language.identifier))
+        style.timeZone = timeZone
+        return style
+    }
+
+    static let english = Self(
+        language: .english,
+        transcribedLocally: "transcribed locally by Portavoz",
+        summaryHeading: "Summary",
+        transcriptHeading: "Transcript",
+        provenanceHeading: "Transcript correction provenance",
+        provenanceDisclosure:
+            "Corrected text is a local overlay. The accepted transcript and original audio remain unchanged.",
+        acceptedTranscriptRevision: "Accepted transcript revision",
+        correctionRevision: "Correction revision",
+        appliedCorrections: "Applied corrections",
+        correctedRowSources: "Corrected row sources",
+        emailDoneLabel: "Done",
+        vttProvenanceTitle: "NOTE Portavoz transcript correction provenance",
+        subtitleCorrectedTag: "[Corrected]")
+
+    static let spanish = Self(
+        language: .spanish,
+        transcribedLocally: "transcrito localmente por Portavoz",
+        summaryHeading: "Resumen",
+        transcriptHeading: "Transcripción",
+        provenanceHeading: "Procedencia de las correcciones de transcripción",
+        provenanceDisclosure:
+            "El texto corregido es una capa local. La transcripción aceptada y el audio original no cambian.",
+        acceptedTranscriptRevision: "Revisión de la transcripción aceptada",
+        correctionRevision: "Revisión de correcciones",
+        appliedCorrections: "Correcciones aplicadas",
+        correctedRowSources: "Fuentes de las líneas corregidas",
+        emailDoneLabel: "Hecho",
+        vttProvenanceTitle: "NOTE Portavoz procedencia de las correcciones de transcripción",
+        subtitleCorrectedTag: "[Corregido]")
 }

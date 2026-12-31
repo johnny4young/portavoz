@@ -138,7 +138,10 @@ public enum MarkdownVaultExporter {
             }
         }
         if !transcriptLines.isEmpty {
-            var renderedTranscript = ["## Transcript"]
+            let labels = MeetingExportLabels.forDocument(
+                summaryLanguage: summary?.language,
+                meetingLanguage: meeting.language)
+            var renderedTranscript = ["## \(labels.transcriptHeading)"]
             for line in transcriptLines
             where !line.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                 let safeSpeaker = neutralizeMarkers(line.speaker)

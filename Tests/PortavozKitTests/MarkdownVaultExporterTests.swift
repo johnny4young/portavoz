@@ -244,4 +244,49 @@ final class MarkdownVaultExporterTests: XCTestCase {
         XCTAssertTrue(spanishBlock.contains("- [x] Ship vault dedup — *Ana* (Monday)"))
         XCTAssertFalse(spanishBlock.contains("due:"))
     }
+
+    func testTranscriptHeadingFollowsSummaryThenMeetingLanguage() {
+        let spanishMeeting = Meeting(
+            title: "Planificación",
+            startedAt: Date(timeIntervalSince1970: 1_760_000_000),
+            language: "es")
+        let englishMeeting = Meeting(
+            title: "Planning",
+            startedAt: Date(timeIntervalSince1970: 1_760_000_000),
+            language: "en")
+        let line = MarkdownVaultTranscriptLine(
+            startTime: 12,
+            speaker: "Ana",
+            text: "Listo.")
+
+        let spanishFromMeeting = MarkdownVaultExporter.renderManagedBlock(
+            meeting: spanishMeeting,
+            speakers: [],
+            transcriptLines: [line],
+            summary: nil)
+        XCTAssertTrue(spanishFromMeeting.contains("## Transcripción"))
+        XCTAssertFalse(spanishFromMeeting.contains("## Transcript"))
+
+        let spanishSummary = SummaryDraft(
+            meetingID: englishMeeting.id,
+            recipeID: Recipe.general.id,
+            language: "es-CO",
+            markdown: "Resumen.",
+            actionItems: [])
+        let spanishFromSummary = MarkdownVaultExporter.renderManagedBlock(
+            meeting: englishMeeting,
+            speakers: [],
+            transcriptLines: [line],
+            summary: spanishSummary)
+        XCTAssertTrue(spanishFromSummary.contains("## Transcripción"))
+        XCTAssertFalse(spanishFromSummary.contains("## Transcript"))
+
+        let englishBlock = MarkdownVaultExporter.renderManagedBlock(
+            meeting: englishMeeting,
+            speakers: [],
+            transcriptLines: [line],
+            summary: nil)
+        XCTAssertTrue(englishBlock.contains("## Transcript"))
+        XCTAssertFalse(englishBlock.contains("## Transcripción"))
+    }
 }

@@ -23,8 +23,10 @@ public enum SubtitleExport {
         segments: [TranscriptSegment],
         speakers: [Speaker],
         correctionProvenance: TranscriptCorrectionExportProvenance? = nil,
-        translationLanguage: String? = nil
+        translationLanguage: String? = nil,
+        language: String? = nil
     ) -> String {
+        let labels = MeetingExportLabels.forLanguage(language)
         let correctedSegmentIDs = correctionProvenance.map {
             Set($0.sourceSegmentIDsByExportedSegmentID.keys)
         } ?? []
@@ -32,23 +34,23 @@ public enum SubtitleExport {
             segments: segments,
             speakers: speakers,
             correctedSegmentIDs: correctedSegmentIDs)
-        let provenanceNote = correctionProvenance.map(provenanceNote)
+        let provenanceNote = correctionProvenance.map { provenanceNote($0, labels: labels) }
         switch format {
         case .srt:
             return cues.enumerated().map { index, cue in
                 "\(index + 1)\n"
                     + "\(timestamp(cue.start, separator: ",")) --> "
                     + "\(timestamp(cue.end, separator: ","))\n"
-                    + cue.displayText
+                    + cue.displayText(correctedTag: labels.subtitleCorrectedTag)
             }.joined(separator: "\n\n") + "\n"
         case .vtt:
             let body = cues.map { cue in
                 "\(timestamp(cue.start, separator: ".")) --> "
                     + "\(timestamp(cue.end, separator: "."))\n"
-                    + escapeWebVTT(cue.displayText)
+                    + escapeWebVTT(cue.displayText(correctedTag: labels.subtitleCorrectedTag))
             }.joined(separator: "\n\n")
             let translationNote = translationLanguage.map {
-                "NOTE Portavoz \(MeetingExporter.languageName($0)) translation, made on this Mac\n\n"
+                "NOTE Portavoz \(labels.translationNote($0))\n\n"
             } ?? ""
             let note = translationNote + (provenanceNote.map { $0 + "\n\n" } ?? "")
             return "WEBVTT\n\n" + note + body + "\n"
@@ -56,13 +58,14 @@ public enum SubtitleExport {
     }
 
     private static func provenanceNote(
-        _ provenance: TranscriptCorrectionExportProvenance
+        _ provenance: TranscriptCorrectionExportProvenance,
+        labels: MeetingExportLabels
     ) -> String {
-        "NOTE Portavoz transcript correction provenance\n"
-            + "Accepted transcript revision: \(provenance.baseTranscriptRevision)\n"
-            + "Correction revision: \(provenance.correctionRevision.rawValue)\n"
-            + "Applied corrections: \(provenance.activeCorrectionIDs.count)\n"
-            + "Corrected text is an overlay; original transcript and audio are unchanged."
+        "\(labels.vttProvenanceTitle)\n"
+            + "\(labels.acceptedTranscriptRevision): \(provenance.baseTranscriptRevision)\n"
+            + "\(labels.correctionRevision): \(provenance.correctionRevision.rawValue)\n"
+            + "\(labels.appliedCorrections): \(provenance.activeCorrectionIDs.count)\n"
+            + labels.provenanceDisclosure
     }
 
     struct Cue: Equatable {
@@ -74,8 +77,12 @@ public enum SubtitleExport {
         var isCorrected: Bool
 
         var displayText: String {
+            displayText(correctedTag: MeetingExportLabels.english.subtitleCorrectedTag)
+        }
+
+        func displayText(correctedTag: String) -> String {
             let spokenText = speaker.map { "\($0): \(text)" } ?? text
-            return isCorrected ? "[Corrected] \(spokenText)" : spokenText
+            return isCorrected ? "\(correctedTag) \(spokenText)" : spokenText
         }
     }
 

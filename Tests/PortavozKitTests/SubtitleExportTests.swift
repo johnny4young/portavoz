@@ -203,4 +203,46 @@ final class SubtitleExportTests: XCTestCase {
 
         XCTAssertTrue(rendered.contains("00:00:05.000 --> 00:00:05.000"))
     }
+
+    func testSpanishVTTAndSRTLocalizeNotesAndCorrectedTag() throws {
+        let accepted = segment("texto original", start: 0, end: 1)
+        let corrected = segment("texto corregido", start: 1, end: 2)
+        let revision = try XCTUnwrap(TranscriptCorrectionRevision(
+            rawValue: String(repeating: "e", count: 64)))
+        let provenance = TranscriptCorrectionExportProvenance(
+            baseTranscriptRevision: 9,
+            correctionRevision: revision,
+            activeCorrectionIDs: [UUID()],
+            sourceSegmentIDsByExportedSegmentID: [corrected.id: [accepted.id]])
+
+        let vtt = SubtitleExport.render(
+            .vtt,
+            segments: [accepted, corrected],
+            speakers: [],
+            correctionProvenance: provenance,
+            translationLanguage: "en",
+            language: "es-CO")
+        XCTAssertTrue(vtt.hasPrefix("WEBVTT\n\nNOTE Portavoz traducción al inglés, hecha en este Mac\n\n"), vtt)
+        XCTAssertTrue(vtt.contains("NOTE Portavoz procedencia de las correcciones de transcripción"), vtt)
+        XCTAssertTrue(vtt.contains("Revisión de la transcripción aceptada: 9"), vtt)
+        XCTAssertTrue(vtt.contains("Revisión de correcciones: \(revision.rawValue)"), vtt)
+        XCTAssertTrue(vtt.contains("Correcciones aplicadas: 1"), vtt)
+        XCTAssertTrue(vtt.contains(
+            "El texto corregido es una capa local. La transcripción aceptada y el audio original no cambian."), vtt)
+        XCTAssertTrue(vtt.contains("[Corregido] texto corregido"), vtt)
+        for leaked in ["[Corrected]", "translation, made on this Mac", "Accepted transcript revision"] {
+            XCTAssertFalse(vtt.contains(leaked), "Spanish VTT leaked \(leaked)")
+        }
+
+        let srt = SubtitleExport.render(
+            .srt,
+            segments: [accepted, corrected],
+            speakers: [],
+            correctionProvenance: provenance,
+            language: "es")
+        XCTAssertTrue(srt.hasPrefix("1\n00:00:00,000 --> 00:00:01,000\ntexto original"), srt)
+        XCTAssertTrue(srt.contains("[Corregido] texto corregido"), srt)
+        XCTAssertFalse(srt.contains("[Corrected]"), srt)
+        XCTAssertFalse(srt.contains("NOTE Portavoz"), srt)
+    }
 }

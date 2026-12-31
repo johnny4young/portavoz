@@ -11,9 +11,9 @@ final class PostMeetingMarkdownTests: XCTestCase {
     func testTheShortcutCountsAndNamesWhoeverSaysACorrectedLine() async throws {
         // Lines 0 to 3 are said by Me, Ana, Ana and S2; each case reassigns some of them.
         for (why, moves, facts, voices) in [
-            ("as captured", [:], "3 speaker(s)", ["Me", "Ana", "Ana", "S2"]),
-            ("merged into Ana", [3: 1], "2 speaker(s)", ["Me", "Ana", "Ana", "Ana"]),
-            ("merged, but given one of Ana's lines", [3: 1, 2: 2], "3 speaker(s)", ["Me", "Ana", "S2", "Ana"]),
+            ("as captured", [:], "3 speakers", ["Me", "Ana", "Ana", "S2"]),
+            ("merged into Ana", [3: 1], "2 speakers", ["Me", "Ana", "Ana", "Ana"]),
+            ("merged, but given one of Ana's lines", [3: 1, 2: 2], "3 speakers", ["Me", "Ana", "S2", "Ana"]),
         ] as [(String, [Int: Int], String, [String])] {
             let store = try MeetingStore.inMemory()
             let meeting = Meeting(title: "1:1", startedAt: Date(timeIntervalSince1970: 1_000))
@@ -55,10 +55,10 @@ final class PostMeetingMarkdownTests: XCTestCase {
     func testTheShortcutReadsTheLinesItsSummaryWasWrittenFrom() async throws {
         enum Source { case accepted, firstCorrection, removedCorrection }
         for (source, facts, voices) in [
-            (.accepted, "2 speaker(s)", ["Bob", "Bob"]),
-            (.firstCorrection, "2 speaker(s)", ["Ana", "Bob"]),
+            (.accepted, "2 speakers", ["Bob", "Bob"]),
+            (.firstCorrection, "2 speakers", ["Ana", "Bob"]),
             // That state is gone: the summary still goes out, with the current lines.
-            (.removedCorrection, "1 speaker(s)", ["Ana", "Ana"]),
+            (.removedCorrection, "1 speaker", ["Ana", "Ana"]),
         ] as [(Source, String, [String])] {
             let store = try MeetingStore.inMemory()
             let meeting = Meeting(title: "Sync", startedAt: Date(timeIntervalSince1970: 1_000))
