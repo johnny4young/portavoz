@@ -5,15 +5,19 @@ import {tmpdir} from 'node:os';
 import {join, resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {
+  buildGhIssueArgs,
   checkCatalog,
   checkUrl,
+  escapeWorkflowCommand,
   exitCodeFor,
   issueAction,
   issueBody,
   ISSUE_TITLE,
+  MAX_ISSUE_BODY_BYTES,
   modelLinksArguments,
   parseCatalog,
   ROOT,
+  sanitizeMarkdown,
 } from './model_links.mjs';
 
 const SHA_A = 'a'.repeat(40);
@@ -416,4 +420,188 @@ test('model-links workflow follows least-privilege Linux-only SHA-pinned contrac
       assert.doesNotMatch(line, /\$\{\{/);
     }
   }
+});
+
+test('sanitizeMarkdown, escapeWorkflowCommand, and issueBody cap prevent injection and oversized issues', () => {
+  const dirty = 'bad\nreason [click](https://evil.test) `@admin` <script> %0A\r\n' + 'x'.repeat(300);
+  const clean = sanitizeMarkdown(dirty);
+  assert.doesNotMatch(clean, /[\r\n]/);
+  assert.doesNotMatch(clean, /(?<!\\)[\[\]()<>`]/);
+  assert.doesNotMatch(clean, /@admin\b/);
+  assert.ok(clean.length <= 450);
+
+  assert.equal(escapeWorkflowCommand('50% done\r\nnext'), '50%25 done%0D%0Anext');
+
+  const injected = {
+    total: 1,
+    ok: [],
+    broken: [{modelId: 'm1', statusCode: 302, reason: 'gated/login redirect (/login)[x](https://e) @owner <img src=x>', url: 'https://huggingface.co/m1/a'}],
+    inconclusive: [],
+  };
+  const body = issueBody(injected, {runUrl: 'https://github.com/owner/repo/actions/runs/1'});
+  assert.doesNotMatch(body, /@owner\b/);
+  assert.doesNotMatch(body, /<img/);
+
+  const huge = {
+    total: 1200,
+    ok: [],
+    broken: Array.from({length: 700}, (_, i) => ({
+      modelId: `model-${i}`,
+      statusCode: 404,
+      reason: 'HTTP 404 ' + 'r'.repeat(80),
+      url: `https://huggingface.co/org/repo-${i}/resolve/${SHA_A}/file-${i}.bin`,
+    })),
+    inconclusive: Array.from({length: 500}, (_, i) => ({
+      modelId: `inc-${i}`,
+      statusCode: 503,
+      reason: 'HTTP 503 ' + 'q'.repeat(80),
+      url: `https://huggingface.co/org/inc-${i}/resolve/${SHA_A}/file-${i}.bin`,
+    })),
+  };
+  const capped = issueBody(huge, {runUrl: 'https://github.com/owner/repo/actions/runs/999'});
+  assert.ok(Buffer.byteLength(capped, 'utf8') <= MAX_ISSUE_BODY_BYTES);
+  assert.match(capped, /\.\.\. and \d+ more/);
+  assert.match(capped, /https:\/\/github\.com\/owner\/repo\/actions\/runs\/999$/);
+});
+
+test('checkUrl treats HTTP 408 as transient and retries before inconclusive', async () => {
+  const sleeps = [];
+  const seq = [response(408), response(200)];
+  const recovered = await checkUrl('https://huggingface.co/org/m/resolve/a/f.bin', {
+    fetchImpl: async () => seq.shift(),
+    sleep: async ms => { sleeps.push(ms); },
+  });
+  assert.equal(recovered.status, 'ok');
+  assert.equal(sleeps.length, 1);
+
+  let calls = 0;
+  const exhausted = await checkUrl('https://huggingface.co/org/m/resolve/a/f.bin', {
+    fetchImpl: async () => { calls++; return response(408); },
+    sleep: async () => {},
+  });
+  assert.equal(exhausted.status, 'inconclusive');
+  assert.equal(calls, 3);
+});
+
+test('parseCatalog and checkUrl reject credentials and internal/loopback/metadata redirect hosts', async () => {
+  const withCreds = `
+    public static let m = ModelDescriptor(
+      id: "creds",
+      resolveBase: URL(string: "https://user:pass@huggingface.co/org/m/resolve/${SHA_A}")!,
+      revision: "${SHA_A}",
+      artifacts: [ModelArtifact(path: "a.bin", sha256: "0", sizeBytes: 1)],
+      minimumRAMGB: 1,
+      license: "MIT"
+    )
+  `;
+  assert.throws(() => withTempCatalog({'Creds.swift': withCreds}, dir => parseCatalog(dir)), /credential/i);
+
+  const blocked = [
+    'https://user:pass@cdn.example.com/file.bin',
+    'https://localhost/secret',
+    'https://sub.localhost/secret',
+    'https://127.0.0.1/secret',
+    'https://10.0.0.1/secret',
+    'https://172.16.0.1/secret',
+    'https://172.31.255.254/secret',
+    'https://192.168.1.1/secret',
+    'https://169.254.169.254/latest/meta-data/',
+    'https://[::1]/secret',
+    'https://[fc00::1]/secret',
+    'https://[fd12::1]/secret',
+    'https://[fe80::1]/secret',
+    'https://[::ffff:127.0.0.1]/secret',
+    'https://[::ffff:169.254.169.254]/secret',
+    'https://[::ffff:10.0.0.5]/secret',
+    'https://[::ffff:192.168.0.1]/secret',
+  ];
+  for (const location of blocked) {
+    let calls = 0;
+    const r = await checkUrl('https://huggingface.co/org/m/resolve/a/f.bin', {
+      fetchImpl: async () => { calls++; return response(302, {headers: {location}}); },
+    });
+    assert.equal(r.status, 'broken', `expected broken for ${location}`);
+    assert.equal(calls, 1, `should not follow ${location}`);
+  }
+});
+
+test('checkUrl trims Location header before validation and resolution', async () => {
+  const seen = [];
+  const seq = [
+    response(302, {headers: {location: '  https://cdn.example.com/blob  '}}),
+    response(200),
+  ];
+  const ok = await checkUrl('https://huggingface.co/org/m/resolve/a/f.bin', {
+    fetchImpl: async url => { seen.push(url); return seq.shift(); },
+  });
+  assert.equal(ok.status, 'ok');
+  assert.deepEqual(seen, ['https://huggingface.co/org/m/resolve/a/f.bin', 'https://cdn.example.com/blob']);
+
+  const blank = await checkUrl('https://huggingface.co/org/m/resolve/a/f.bin', {
+    fetchImpl: async () => response(302, {headers: {location: '   '}}),
+  });
+  assert.equal(blank.status, 'broken');
+  assert.match(blank.reason, /missing Location/i);
+});
+
+test('checkUrl matches login/auth host prefixes and full path segments without false positives', async () => {
+  for (const location of [
+    'https://login.huggingface.co/',
+    'https://auth.example.com/step',
+    'https://signin.example.com/',
+    'https://oauth.example.com/token',
+    'https://huggingface.co/login',
+    'https://huggingface.co/oauth/authorize',
+  ]) {
+    const r = await checkUrl('https://huggingface.co/org/m/resolve/a/f.bin', {
+      fetchImpl: async () => response(302, {headers: {location}}),
+    });
+    assert.equal(r.status, 'broken', location);
+    assert.match(r.reason, /gated|login|auth/i);
+  }
+
+  const seq = [
+    response(302, {headers: {location: 'https://huggingface.co/org/auth-v2/model.bin'}}),
+    response(200),
+  ];
+  const benign = await checkUrl('https://huggingface.co/org/m/resolve/a/f.bin', {
+    fetchImpl: async () => seq.shift(),
+  });
+  assert.equal(benign.status, 'ok');
+});
+
+test('buildGhIssueArgs always passes --repo explicitly', () => {
+  const repo = 'owner/portavoz';
+  const listArgs = buildGhIssueArgs({kind: 'list'}, {repository: repo});
+  const createArgs = buildGhIssueArgs({kind: 'create'}, {repository: repo, body: 'b'});
+  const editArgs = buildGhIssueArgs({kind: 'edit', number: 12}, {repository: repo, body: 'b'});
+  const closeArgs = buildGhIssueArgs({kind: 'close', number: 12}, {repository: repo, total: 5, runUrl: 'https://github.com/owner/portavoz/actions/runs/1'});
+  for (const args of [listArgs, createArgs, editArgs, closeArgs]) {
+    const idx = args.indexOf('--repo');
+    assert.ok(idx >= 0, `missing --repo in ${args.join(' ')}`);
+    assert.equal(args[idx + 1], repo);
+  }
+});
+
+test('checkUrl accepts 416 with Content-Range bytes */0 on ranged GET fallback only', async () => {
+  const okEmpty = await checkUrl('https://huggingface.co/org/m/resolve/a/empty.bin', {
+    fetchImpl: async (_url, init) => {
+      if (init.method === 'HEAD') return response(405);
+      return response(416, {headers: {'content-range': 'bytes */0'}});
+    },
+  });
+  assert.equal(okEmpty.status, 'ok');
+
+  const badRange = await checkUrl('https://huggingface.co/org/m/resolve/a/file.bin', {
+    fetchImpl: async (_url, init) => {
+      if (init.method === 'HEAD') return response(405);
+      return response(416, {headers: {'content-range': 'bytes */42'}});
+    },
+  });
+  assert.equal(badRange.status, 'broken');
+
+  const head416 = await checkUrl('https://huggingface.co/org/m/resolve/a/empty.bin', {
+    fetchImpl: async () => response(416, {headers: {'content-range': 'bytes */0'}}),
+  });
+  assert.equal(head416.status, 'broken');
 });

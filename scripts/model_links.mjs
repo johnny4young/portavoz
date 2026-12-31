@@ -9,10 +9,14 @@ import {promisify} from 'node:util';
 
 export const ROOT = resolve(fileURLToPath(new URL('..', import.meta.url)));
 export const ISSUE_TITLE = 'Pinned ML model links are unreachable';
+export const MAX_ISSUE_BODY_BYTES = 60_000;
 const ISSUE_AUTHOR = 'github-actions[bot]';
 const MODEL_DIR_REL = join('Sources', 'ModelStoreKit');
 const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308]);
-const LOGIN_PATH_RE = /\/(login|signin|oauth|auth)\b/i;
+const LOGIN_HOST_RE = /^(login|auth|signin|oauth)\./i;
+const LOGIN_PATH_RE = /\/(login|signin|oauth|auth)(?:\/|$)/i;
+const EMPTY_CONTENT_RANGE_RE = /^bytes\s+\*\/0$/i;
+const IPV4_RE = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/;
 const HEX_SHA_RE = /^[0-9a-f]{40}$/;
 const REPO_RE = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
 const RESOLVE_LITERAL_RE = /https?:\/\/[^"\s]+\/resolve\/[0-9a-f]{40}[^"\s]*/g;
@@ -182,6 +186,88 @@ function extractArtifacts(body, constants, context) {
   });
 }
 
+function isForbiddenIpv4(octets) {
+  const [a, b] = octets;
+  return a === 0
+    || a === 10
+    || a === 127
+    || (a === 169 && b === 254)
+    || (a === 172 && b >= 16 && b <= 31)
+    || (a === 192 && b === 168);
+}
+
+function parseIpv4(host) {
+  const match = IPV4_RE.exec(host);
+  if (!match) return null;
+  const octets = match.slice(1).map(Number);
+  return octets.every(octet => octet >= 0 && octet <= 255) ? octets : null;
+}
+
+function parseIpv6Groups(host) {
+  if (!host.includes(':')) return null;
+  const halves = host.split('::');
+  if (halves.length > 2) return null;
+  const parsePart = part => {
+    if (!part) return [];
+    const tokens = part.split(':');
+    const out = [];
+    for (let i = 0; i < tokens.length; i++) {
+      const token = tokens[i];
+      if (token.includes('.') && i === tokens.length - 1) {
+        const v4 = parseIpv4(token);
+        if (!v4) return null;
+        out.push((v4[0] << 8) | v4[1], (v4[2] << 8) | v4[3]);
+      } else if (/^[0-9a-f]{1,4}$/i.test(token)) {
+        out.push(parseInt(token, 16));
+      } else {
+        return null;
+      }
+    }
+    return out;
+  };
+  const left = parsePart(halves[0]);
+  const right = halves.length === 2 ? parsePart(halves[1]) : [];
+  if (!left || !right) return null;
+  if (halves.length === 1) return left.length === 8 ? left : null;
+  const missing = 8 - left.length - right.length;
+  if (missing < 0) return null;
+  return [...left, ...Array(missing).fill(0), ...right];
+}
+
+function isForbiddenRedirectHost(hostname) {
+  const host = hostname.toLowerCase().replace(/^\[|\]$/g, '').replace(/\.+$/, '');
+  if (host === 'localhost' || host.endsWith('.localhost')) return true;
+  const v4 = parseIpv4(host);
+  if (v4) return isForbiddenIpv4(v4);
+  const v6 = parseIpv6Groups(host);
+  if (!v6) return false;
+  if (v6.every(group => group === 0)) return true;
+  if (v6.slice(0, 7).every(group => group === 0) && v6[7] === 1) return true;
+  if ((v6[0] & 0xfe00) === 0xfc00 || (v6[0] & 0xffc0) === 0xfe80) return true;
+  if (v6.slice(0, 5).every(group => group === 0) && v6[5] === 0xffff) {
+    return isForbiddenIpv4([v6[6] >> 8, v6[6] & 0xff, v6[7] >> 8, v6[7] & 0xff]);
+  }
+  return false;
+}
+
+export function sanitizeMarkdown(value, maxLength = 200) {
+  const normalized = String(value)
+    .replace(/[\r\n\t]+/g, ' ')
+    .replace(/[\u0000-\u001f\u007f]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+  const truncated = normalized.length > maxLength ? `${normalized.slice(0, maxLength)}...` : normalized;
+  return truncated
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/([[\]()\`])/g, '\\$1')
+    .replace(/@([A-Za-z0-9_-])/g, '@\u200b$1');
+}
+
+export function escapeWorkflowCommand(value) {
+  return String(value).replace(/%/g, '%25').replace(/\r/g, '%0D').replace(/\n/g, '%0A');
+}
+
 export function parseCatalog(root = ROOT) {
   const modelDir = join(root, MODEL_DIR_REL);
   const files = readdirSync(modelDir).filter(name => name.endsWith('.swift')).sort();
@@ -224,8 +310,17 @@ export function parseCatalog(root = ROOT) {
       if (seenIds.has(id)) throw new Error(`Duplicate model id: ${id}`);
       seenIds.add(id);
       const resolveBase = extractResolveBase(body, constants, context);
-      if (!resolveBase.startsWith('https://')) {
+      let parsedBase;
+      try {
+        parsedBase = new URL(resolveBase);
+      } catch {
+        throw new Error(`Invalid resolveBase in ${context}: ${resolveBase}`);
+      }
+      if (parsedBase.protocol !== 'https:') {
         throw new Error(`Non-HTTPS resolveBase in ${context}: ${resolveBase}`);
+      }
+      if (parsedBase.username || parsedBase.password) {
+        throw new Error(`resolveBase must not include credentials in ${context}`);
       }
       const revision = extractStringArg(body, 'revision', constants, context);
       if (!HEX_SHA_RE.test(revision)) {
@@ -326,7 +421,9 @@ export async function checkUrl(url, {
 
       const status = res.status;
       lastStatus = status;
-      const location = REDIRECT_STATUSES.has(status) ? res.headers?.get?.('location') : null;
+      const rawLocation = REDIRECT_STATUSES.has(status) ? res.headers?.get?.('location') : null;
+      const location = rawLocation === null || rawLocation === undefined ? '' : rawLocation.trim();
+      const contentRange = status === 416 ? (res.headers?.get?.('content-range')?.trim() ?? '') : '';
       await cancelBody(res);
 
       if (REDIRECT_STATUSES.has(status)) {
@@ -342,7 +439,13 @@ export async function checkUrl(url, {
         if (nextUrl.protocol !== 'https:') {
           return {url, status: 'broken', statusCode: status, reason: `non-HTTPS redirect (${nextUrl.protocol})`};
         }
-        if (LOGIN_PATH_RE.test(nextUrl.pathname)) {
+        if (nextUrl.username || nextUrl.password) {
+          return {url, status: 'broken', statusCode: status, reason: 'redirect URL contains credentials'};
+        }
+        if (isForbiddenRedirectHost(nextUrl.hostname)) {
+          return {url, status: 'broken', statusCode: status, reason: `forbidden redirect host (${nextUrl.hostname})`};
+        }
+        if (LOGIN_HOST_RE.test(nextUrl.hostname) || LOGIN_PATH_RE.test(nextUrl.pathname)) {
           return {url, status: 'broken', statusCode: status, reason: `gated/login redirect (${nextUrl.pathname})`};
         }
         if (hops >= maxRedirects) {
@@ -354,7 +457,7 @@ export async function checkUrl(url, {
         continue;
       }
 
-      if (status === 200 || (method === 'GET' && status === 206)) {
+      if (status === 200 || (method === 'GET' && (status === 206 || (status === 416 && EMPTY_CONTENT_RANGE_RE.test(contentRange))))) {
         return {url, status: 'ok', statusCode: status, reason: `HTTP ${status}`};
       }
 
@@ -366,7 +469,7 @@ export async function checkUrl(url, {
         break;
       }
 
-      if (status === 429 || status >= 500) {
+      if (status === 408 || status === 429 || status >= 500) {
         failureReason = `HTTP ${status}`;
         retryWait = retryDelayMs(res, attempt);
         break;
@@ -503,23 +606,63 @@ export function exitCodeFor(summary) {
 }
 
 export function issueBody(summary, {runUrl = ''} = {}) {
-  const lines = [
-    `Checked ${summary.total} pinned model artifact URLs: ${summary.ok.length} ok, ${summary.broken.length} broken, ${summary.inconclusive.length} inconclusive.`,
-  ];
-  if (summary.broken.length > 0) {
-    lines.push('', '### Broken', '');
-    for (const item of summary.broken) {
-      lines.push(`- \`${item.modelId}\` (${item.reason}): ${item.url}`);
+  const header = `Checked ${summary.total} pinned model artifact URLs: ${summary.ok.length} ok, ${summary.broken.length} broken, ${summary.inconclusive.length} inconclusive.`;
+  const footer = runUrl ? `\n\nRun: ${sanitizeMarkdown(runUrl, 500)}` : '';
+  const sections = [
+    ['Broken', summary.broken],
+    ['Inconclusive', summary.inconclusive],
+  ].filter(([, items]) => items.length > 0);
+  const parts = [header];
+  let usedBytes = Buffer.byteLength(header + footer, 'utf8');
+
+  for (const [heading, items] of sections) {
+    const sectionHeader = `\n\n### ${heading}\n\n`;
+    const reserveNotice = `\n- ... and ${items.length} more`;
+    if (usedBytes + Buffer.byteLength(sectionHeader + reserveNotice, 'utf8') > MAX_ISSUE_BODY_BYTES) {
+      break;
+    }
+    parts.push(`\n\n### ${heading}\n`);
+    usedBytes += Buffer.byteLength(`\n\n### ${heading}\n`, 'utf8');
+    let omitted = 0;
+    for (let i = 0; i < items.length; i++) {
+      const item = items[i];
+      const line = `\n- \`${sanitizeMarkdown(item.modelId, 120)}\` (${sanitizeMarkdown(item.reason, 200)}): ${sanitizeMarkdown(item.url, 500)}`;
+      const remainingAfter = items.length - i - 1;
+      const noticeBytes = remainingAfter > 0 ? Buffer.byteLength(`\n- ... and ${remainingAfter} more`, 'utf8') : 0;
+      const lineBytes = Buffer.byteLength(line, 'utf8');
+      if (usedBytes + lineBytes + noticeBytes > MAX_ISSUE_BODY_BYTES) {
+        omitted = items.length - i;
+        break;
+      }
+      parts.push(line);
+      usedBytes += lineBytes;
+    }
+    if (omitted > 0) {
+      const notice = `\n- ... and ${omitted} more`;
+      parts.push(notice);
+      usedBytes += Buffer.byteLength(notice, 'utf8');
     }
   }
-  if (summary.inconclusive.length > 0) {
-    lines.push('', '### Inconclusive', '');
-    for (const item of summary.inconclusive) {
-      lines.push(`- \`${item.modelId}\` (${item.reason}): ${item.url}`);
-    }
+  if (footer) parts.push(footer);
+  return parts.join('');
+}
+
+export function buildGhIssueArgs(action, {repository, body = '', total = 0, runUrl = ''} = {}) {
+  if (action.kind === 'list') {
+    return ['issue', 'list', '--repo', repository, '--state', 'open', '--author', ISSUE_AUTHOR,
+      '--limit', '100', '--json', 'number,title'];
   }
-  if (runUrl) lines.push('', `Run: ${runUrl}`);
-  return lines.join('\n');
+  if (action.kind === 'create') {
+    return ['issue', 'create', '--repo', repository, '--title', ISSUE_TITLE, '--body', body];
+  }
+  if (action.kind === 'edit') {
+    return ['issue', 'edit', String(action.number), '--repo', repository, '--body', body];
+  }
+  if (action.kind === 'close') {
+    return ['issue', 'close', String(action.number), '--repo', repository, '--comment',
+      `All ${total} pinned model artifact URLs are reachable again. ${runUrl}`];
+  }
+  throw new Error(`Unsupported gh issue action: ${action.kind}`);
 }
 
 const execFileAsync = promisify(execFile);
@@ -528,9 +671,8 @@ async function gh(args) {
   return stdout;
 }
 
-async function openIssueNumber() {
-  const found = JSON.parse(await gh(['issue', 'list', '--state', 'open', '--author', ISSUE_AUTHOR,
-    '--limit', '100', '--json', 'number,title']));
+async function openIssueNumber(repository) {
+  const found = JSON.parse(await gh(buildGhIssueArgs({kind: 'list'}, {repository})));
   return found.find(issue => issue.title === ISSUE_TITLE)?.number ?? null;
 }
 
@@ -542,23 +684,25 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     const body = issueBody(summary, {runUrl: options.runUrl});
     process.stdout.write(`${body}\n`);
     if (!options.dryRun) {
-      const action = issueAction(summary, await openIssueNumber());
-      if (action.kind === 'create') await gh(['issue', 'create', '--title', ISSUE_TITLE, '--body', body]);
-      if (action.kind === 'edit') await gh(['issue', 'edit', String(action.number), '--body', body]);
-      if (action.kind === 'close') {
-        await gh(['issue', 'close', String(action.number), '--comment',
-          `All ${summary.total} pinned model artifact URLs are reachable again. ${options.runUrl}`]);
+      const action = issueAction(summary, await openIssueNumber(options.repository));
+      if (action.kind !== 'none') {
+        await gh(buildGhIssueArgs(action, {
+          repository: options.repository,
+          body,
+          total: summary.total,
+          runUrl: options.runUrl,
+        }));
       }
       process.stdout.write(`Issue action: ${action.kind}\n`);
     }
     if (summary.broken.length > 0) {
-      process.stderr.write(`::error::${ISSUE_TITLE} (${summary.broken.length} broken, ${summary.inconclusive.length} inconclusive)\n`);
+      process.stderr.write(`::error::${escapeWorkflowCommand(`${ISSUE_TITLE} (${summary.broken.length} broken, ${summary.inconclusive.length} inconclusive)`)}\n`);
     } else if (summary.inconclusive.length > 0) {
-      process.stderr.write(`::error::Pinned ML model link check is inconclusive (${summary.inconclusive.length} inconclusive)\n`);
+      process.stderr.write(`::error::${escapeWorkflowCommand(`Pinned ML model link check is inconclusive (${summary.inconclusive.length} inconclusive)`)}\n`);
     }
     process.exitCode = exitCodeFor(summary);
   } catch (error) {
-    process.stderr.write(`::error::Pinned ML model link check failed: ${error.message}\n`);
+    process.stderr.write(`::error::${escapeWorkflowCommand(`Pinned ML model link check failed: ${error.message}`)}\n`);
     process.exitCode = 1;
   }
 }
