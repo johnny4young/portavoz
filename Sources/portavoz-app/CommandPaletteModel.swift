@@ -44,6 +44,7 @@ final class CommandPaletteModel {
         fileprivate(set) var hits: [AskSearchResult] = []
         fileprivate(set) var answer: PaletteAnswer?
         fileprivate(set) var isAnswering = false
+        fileprivate(set) var dateFilterError: String?
         fileprivate(set) var searchHistory = SearchQueryHistoryState.empty
         fileprivate(set) var recall: SearchQueryRecallState?
 
@@ -204,6 +205,7 @@ final class CommandPaletteModel {
         state.query = text
         state.answer = nil
         state.isAnswering = false
+        state.dateFilterError = nil
         let query = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !query.isEmpty else {
             state.hits = []
@@ -230,6 +232,7 @@ final class CommandPaletteModel {
         searchTask = nil
         state.isAnswering = true
         state.answer = nil
+        state.dateFilterError = nil
         answerTask = Task { [weak self] in
             await self?.answer(question, generation: requestGeneration, dateScope: .auto)
         }
@@ -247,6 +250,7 @@ final class CommandPaletteModel {
         answerTask?.cancel()
         searchTask = nil
         state.isAnswering = true
+        state.dateFilterError = nil
         answerTask = Task { [weak self] in
             await self?.answer(current.question, generation: requestGeneration, dateScope: .allTime)
         }
@@ -309,6 +313,7 @@ final class CommandPaletteModel {
         } catch {
             guard !Task.isCancelled, generation == requestGeneration else { return }
             guard dateScope == .auto else {
+                state.dateFilterError = L10n.format("Search failed: %@", error.localizedDescription)
                 answerTask = nil
                 return
             }

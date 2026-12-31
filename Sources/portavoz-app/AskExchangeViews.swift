@@ -73,6 +73,8 @@ struct AskAnswerCard: View {
     let onCopy: () -> Void
     let onOpenCommitments: ([CommitmentID]) -> Void
     var onSearchAllDates: (() -> Void)?
+    var isSearchingAllDates = false
+    var dateFilterError: String?
     /// Why the engine did not write the answer, with its identifier.
     let status: (text: String, identifier: String)?
 
@@ -95,6 +97,12 @@ struct AskAnswerCard: View {
                     .font(.caption)
                     .foregroundStyle(PVDesign.ink2)
                     .accessibilityIdentifier(status.identifier)
+            }
+            if let dateFilterError {
+                Label(dateFilterError, systemImage: PVSymbol.error)
+                    .font(.caption)
+                    .foregroundStyle(PVDesign.ink2)
+                    .accessibilityIdentifier("ask-date-filter-error-\(identifier)")
             }
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: 8) {
@@ -126,6 +134,7 @@ struct AskAnswerCard: View {
         if let onSearchAllDates {
             Button(L10n.text("Search all dates"), action: onSearchAllDates)
                 .buttonStyle(AskRaisedChipStyle())
+                .disabled(isSearchingAllDates)
                 .accessibilityIdentifier("ask-date-filter-search-all-\(identifier)")
         }
         if !openCommitments.isEmpty {

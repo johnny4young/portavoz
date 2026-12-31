@@ -6,6 +6,7 @@ struct AskDateFilterChip: View {
     let range: AskDateRange
     let chipIdentifier: String
     let removeIdentifier: String
+    var isBusy = false
     let onRemove: () -> Void
 
     var body: some View {
@@ -18,12 +19,20 @@ struct AskDateFilterChip: View {
                 .font(.caption.weight(.semibold))
                 .lineLimit(1)
             Button(action: onRemove) {
-                Image(systemName: "xmark")
-                    .font(.caption2.weight(.bold))
-                    .frame(width: 14, height: 14)
-                    .contentShape(Circle())
+                Group {
+                    if isBusy {
+                        ProgressView()
+                            .controlSize(.mini)
+                    } else {
+                        Image(systemName: "xmark")
+                            .font(.caption2.weight(.bold))
+                    }
+                }
+                .frame(width: 14, height: 14)
+                .contentShape(Circle())
             }
             .buttonStyle(.plain)
+            .disabled(isBusy)
             .help(L10n.text("Remove date filter and search all dates"))
             .accessibilityLabel(L10n.format("Remove date filter: %@", text))
             .accessibilityIdentifier(removeIdentifier)

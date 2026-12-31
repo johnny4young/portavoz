@@ -229,10 +229,17 @@ final class AskModel {
     func cancelAllWork() {
         cancelPendingAnswer()
         cancelFollowUps()
+        for id in evidenceTasks.keys {
+            evidenceGenerations[id, default: 0] += 1
+        }
         evidenceTasks.values.forEach { $0.cancel() }
         evidenceTasks = [:]
+        for id in rerunTasks.keys {
+            rerunGenerations[id, default: 0] += 1
+        }
         rerunTasks.values.forEach { $0.cancel() }
         rerunTasks = [:]
+        state.rerunningExchangeIDs = []
         sourceLoadGeneration += 1
         sourceLoadTask?.cancel()
         sourceLoadTask = nil
@@ -553,6 +560,18 @@ extension AskModel {
     /// citations show until the rows arrive, and stay if the read fails.
     func setExchange(_ exchange: Exchange, at index: Int) {
         state.exchanges[index] = exchange
+    }
+
+    func setDateFilterRerunning(_ isRunning: Bool, for exchangeID: UUID) {
+        if isRunning {
+            state.rerunningExchangeIDs.insert(exchangeID)
+        } else {
+            state.rerunningExchangeIDs.remove(exchangeID)
+        }
+    }
+
+    func setDateFilterError(_ message: String?, for exchangeID: UUID) {
+        state.dateFilterErrorByExchangeID[exchangeID] = message
     }
 
     func loadEvidence(for exchange: Exchange, answer: String?) {

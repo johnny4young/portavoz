@@ -99,7 +99,9 @@ extension AskModelClient {
         dateScope: AskDateScope,
         onEvidence: @escaping AskNoteEvidenceReceiver
     ) async throws -> AskNoteAnswer {
-        _ = dateScope
+        if case .range = dateScope {
+            throw AskDateFilterPolicyError.dateRangeUnavailable
+        }
         return try await answerAskNotes(question, limit: limit, onEvidence: onEvidence)
     }
 
@@ -157,7 +159,9 @@ extension AskModelClient {
         onEvidence: @escaping AskEvidenceReceiver,
         onAnswer: @escaping AskAnswerReceiver
     ) async throws -> AskMeetingAnswer {
-        _ = dateScope
+        if case .range = dateScope {
+            throw AskDateFilterPolicyError.dateRangeUnavailable
+        }
         return try await answerAskMeetings(
             question,
             source: source,

@@ -5,7 +5,8 @@ import PortavozCore
 extension AskModel {
     /// Re-runs one exchange with `.allTime` in place without charging Pro or mutating `state.draft`.
     func removeDateFilter(for exchangeID: UUID) {
-        guard let exchange = state.exchanges.first(where: { $0.id == exchangeID }),
+        guard !state.rerunningExchangeIDs.contains(exchangeID),
+              let exchange = state.exchanges.first(where: { $0.id == exchangeID }),
               exchange.appliedDateRange != nil,
               let scope = Self.dateFilterScope(for: exchange.source)
         else { return }
@@ -13,6 +14,8 @@ extension AskModel {
         rerunTasks[exchangeID]?.cancel()
         let nextGeneration = (rerunGenerations[exchangeID] ?? 0) + 1
         rerunGenerations[exchangeID] = nextGeneration
+        setDateFilterRerunning(true, for: exchangeID)
+        setDateFilterError(nil, for: exchangeID)
         let askClient = client
         let asked = Asked()
         rerunTasks[exchangeID] = Task { [weak self, askClient] in
@@ -26,8 +29,18 @@ extension AskModel {
                 return
             }
             self.rerunTasks[exchangeID] = nil
-            guard let outcome else { return }
-            self.replaceExchange(outcome.exchange, generatedText: outcome.generatedText)
+            self.setDateFilterRerunning(false, for: exchangeID)
+            switch outcome {
+            case .success(let replacement):
+                self.setDateFilterError(nil, for: exchangeID)
+                self.replaceExchange(replacement.exchange, generatedText: replacement.generatedText)
+            case .failure(let error):
+                self.setDateFilterError(
+                    L10n.format("Search failed: %@", error.localizedDescription),
+                    for: exchangeID)
+            case nil:
+                break
+            }
         }
     }
 
@@ -45,7 +58,7 @@ extension AskModel {
         scope: AskSourceScope,
         asked: Asked,
         client: any AskModelClient
-    ) async -> (exchange: Exchange, generatedText: String?)? {
+    ) async -> Result<(exchange: Exchange, generatedText: String?), Error>? {
         do {
             switch scope {
             case .notes:
@@ -55,7 +68,7 @@ extension AskModel {
                     dateScope: .allTime,
                     onEvidence: { _ in })
                 guard !Task.isCancelled else { return nil }
-                return (
+                return .success((
                     Exchange(
                         id: exchange.id,
                         question: exchange.question,
@@ -67,7 +80,7 @@ extension AskModel {
                         askedAt: exchange.askedAt,
                         answeredIn: asked.elapsed,
                         appliedDateRange: result.appliedDateRange),
-                    nil)
+                    nil))
             case .library, .meeting:
                 let result = try await client.answerAskMeetings(
                     exchange.question,
@@ -77,7 +90,7 @@ extension AskModel {
                     onEvidence: { _ in },
                     onAnswer: { _ in })
                 guard !Task.isCancelled else { return nil }
-                return (
+                return .success((
                     Exchange(
                         id: exchange.id,
                         question: exchange.question,
@@ -88,13 +101,15 @@ extension AskModel {
                         askedAt: exchange.askedAt,
                         answeredIn: asked.elapsed,
                         appliedDateRange: result.appliedDateRange),
-                    result.generatedText)
+                    result.generatedText))
             case .web:
                 return nil
             }
-        } catch {
-            // Keep the original exchange intact if the rerun fails or is cancelled.
+        } catch is CancellationError {
             return nil
+        } catch {
+            guard !Task.isCancelled else { return nil }
+            return .failure(error)
         }
     }
 

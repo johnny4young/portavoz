@@ -146,6 +146,33 @@ final class AskQueryTimeParserTests: XCTestCase {
         XCTAssertNil(compoundRes.dateRange)
         XCTAssertEqual(compoundRes.cleanedQuery, compound)
 
+        let compoundES = "entre marzo y junio"
+        let compoundESRes = AskQueryTimeParser.resolve(compoundES, now: now, calendar: cal)
+        XCTAssertNil(compoundESRes.dateRange)
+        XCTAssertEqual(compoundESRes.cleanedQuery, compoundES)
+
+        let compoundISO = "between 2026-01-01 and 2026-02-01"
+        XCTAssertNil(AskQueryTimeParser.resolve(compoundISO, now: now, calendar: cal).dateRange)
+
+        // Non-temporal "between ... and ..." / "entre ... y ..." must not drop valid date phrases
+        let thisWeek = AskDateRange(kind: .thisWeek, startInclusive: date(2026, 12, 28, 0), endExclusive: date(2027, 1, 4, 0))
+        XCTAssertEqual(
+            AskQueryTimeParser.resolve("What is the difference between revenue and cost this week?", now: now, calendar: cal).dateRange,
+            thisWeek)
+        XCTAssertEqual(
+            AskQueryTimeParser.resolve("¿Qué acordamos entre Ana y Luis esta semana?", now: now, calendar: cal).dateRange,
+            thisWeek)
+
+        // Length-changing Unicode folding (ß -> ss, ﬁ -> fi) preserves date parsing and cleaned text
+        let lastWeek = AskDateRange(kind: .lastWeek, startInclusive: date(2026, 12, 21, 0), endExclusive: date(2026, 12, 28, 0))
+        let strasse = AskQueryTimeParser.resolve("What happened in Berlin Straße last week?", now: now, calendar: cal)
+        XCTAssertEqual(strasse.dateRange, lastWeek)
+        XCTAssertEqual(strasse.cleanedQuery, "What happened in Berlin Straße")
+
+        let ligature = AskQueryTimeParser.resolve("fi ﬁlter last week", now: now, calendar: cal)
+        XCTAssertEqual(ligature.dateRange, lastWeek)
+        XCTAssertEqual(ligature.cleanedQuery, "fi ﬁlter")
+
         let conflicting = "yesterday or today"
         let conflictingRes = AskQueryTimeParser.resolve(conflicting, now: now, calendar: cal)
         XCTAssertNil(conflictingRes.dateRange)
@@ -164,6 +191,7 @@ final class AskQueryTimeParserTests: XCTestCase {
 
         XCTAssertEqual(AskQueryTimeParser.detectIntent(in: "What did I agree to yesterday?"), .commitments)
         XCTAssertEqual(AskQueryTimeParser.detectIntent(in: "What are my to-do items?"), .commitments)
+        XCTAssertEqual(AskQueryStopwords.topicTerms(from: "What are my to-do items"), [])
         XCTAssertEqual(AskQueryTimeParser.detectIntent(in: "¿Todo bien ayer?"), .general)
         XCTAssertEqual(AskQueryTimeParser.detectIntent(in: "What did we agree on this week?"), .decisions)
         XCTAssertEqual(AskQueryTimeParser.detectIntent(in: "Which decisions were made this week?"), .decisions)
@@ -182,5 +210,17 @@ final class AskQueryTimeParserTests: XCTestCase {
         let allTimeOnlyDate = AskQueryTimeParser.resolve("this week", scope: .allTime, now: now, calendar: cal)
         XCTAssertNil(allTimeOnlyDate.dateRange)
         XCTAssertEqual(allTimeOnlyDate.cleanedQuery, "this week")
+    }
+
+    func testLargeRepeatedInputStaysLinearAndFast() {
+        let now = date(2026, 12, 30)
+        let cal = calendar()
+        let huge = String(repeating: "today ", count: 10_666)
+        let clock = ContinuousClock()
+        let start = clock.now
+        let resolved = AskQueryTimeParser.resolve(huge, now: now, calendar: cal)
+        let elapsed = start.duration(to: clock.now)
+        XCTAssertNil(resolved.dateRange)
+        XCTAssertLessThan(elapsed, .milliseconds(50), "64 KB repeated input took \(elapsed)")
     }
 }

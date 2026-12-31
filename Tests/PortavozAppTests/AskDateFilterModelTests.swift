@@ -28,6 +28,7 @@ final class AskDateFilterModelTests: XCTestCase {
         let staleCommitment = CommitmentID()
         let freshCommitment = CommitmentID()
         var evidenceDelay: Duration = .zero
+        var allTimeDelay: Duration = .zero
         var evidenceCallCount = 0
 
         let range = AskDateRange(
@@ -50,6 +51,9 @@ final class AskDateFilterModelTests: XCTestCase {
             onAnswer: @escaping AskAnswerReceiver
         ) async throws -> AskMeetingAnswer {
             meetingScopes.append(dateScope)
+            if dateScope == .allTime && allTimeDelay > .zero {
+                try? await Task.sleep(for: allTimeDelay)
+            }
             if dateScope == .allTime && shouldFailAllTime {
                 throw NSError(domain: "test", code: 1)
             }
@@ -157,7 +161,7 @@ final class AskDateFilterModelTests: XCTestCase {
         try await Task.sleep(for: .milliseconds(300))
         XCTAssertEqual(model.state.exchanges[0].evidence?.openCommitments, [client.freshCommitment])
 
-        // Failed rerun keeps old exchange intact.
+        // Failed rerun keeps old exchange intact and surfaces error.
         let failClient = StubClient()
         failClient.shouldFailAllTime = true
         let failModel = AskModel(client: failClient)
@@ -169,6 +173,25 @@ final class AskDateFilterModelTests: XCTestCase {
         try await Task.sleep(for: .milliseconds(60))
         XCTAssertEqual(failModel.state.exchanges[0].answer, original.answer)
         XCTAssertEqual(failModel.state.exchanges[0].appliedDateRange, original.appliedDateRange)
+        XCTAssertFalse(failModel.state.rerunningExchangeIDs.contains(original.id))
+        XCTAssertNotNil(failModel.state.dateFilterErrorByExchangeID[original.id])
+
+        // Busy state is exposed while rerun is in flight and cleared on completion.
+        let slowClient = StubClient()
+        slowClient.allTimeDelay = .milliseconds(120)
+        let slowModel = AskModel(client: slowClient)
+        slowModel.updateDraft("This week?")
+        slowModel.submit()
+        try await Task.sleep(for: .milliseconds(40))
+        let slowID = slowModel.state.exchanges[0].id
+        slowModel.removeDateFilter(for: slowID)
+        XCTAssertTrue(slowModel.state.rerunningExchangeIDs.contains(slowID))
+        // Duplicate call while running is ignored.
+        slowModel.removeDateFilter(for: slowID)
+        try await Task.sleep(for: .milliseconds(200))
+        XCTAssertFalse(slowModel.state.rerunningExchangeIDs.contains(slowID))
+        XCTAssertNil(slowModel.state.dateFilterErrorByExchangeID[slowID])
+        XCTAssertEqual(slowClient.meetingScopes, [.auto, .allTime])
     }
 
     func testCommandPaletteRemoveDateFilterDoesNotRechargePro() async throws {
@@ -186,6 +209,48 @@ final class AskDateFilterModelTests: XCTestCase {
         XCTAssertEqual(pro.checkAccessCalls, 1)
         XCTAssertNil(palette.state.answer?.appliedDateRange)
         XCTAssertEqual(palette.state.answer?.text, "All dates answer [1].")
+        XCTAssertNil(palette.state.dateFilterError)
         XCTAssertEqual(client.meetingScopes, [.auto, .allTime])
+
+        // Failed palette .allTime rerun preserves filtered answer and surfaces error.
+        let failClient = StubClient()
+        failClient.shouldFailAllTime = true
+        let failPalette = CommandPaletteModel(client: failClient, proAccess: pro)
+        failPalette.updateQuery("This week?")
+        failPalette.submit()
+        try await Task.sleep(for: .milliseconds(60))
+        let originalPalette = failPalette.state.answer
+        failPalette.removeDateFilter()
+        try await Task.sleep(for: .milliseconds(60))
+        XCTAssertEqual(failPalette.state.answer, originalPalette)
+        XCTAssertFalse(failPalette.state.isAnswering)
+        XCTAssertNotNil(failPalette.state.dateFilterError)
+    }
+
+    func testLegacyAskModelClientDefaultsFailClosedForExplicitRange() async throws {
+        final class LegacyStub: AskModelClient {
+            func searchAskMeetings(_ query: String, source: AskSourceScope, limit: Int) async throws -> [AskSearchResult] { [] }
+            func answerAskMeetings(_ question: String, source: AskSourceScope, limit: Int) async throws -> AskMeetingAnswer {
+                AskMeetingAnswer(question: question, generatedText: "unscoped", citations: [], generationOutcome: .generated)
+            }
+        }
+
+        let legacy = LegacyStub()
+        let range = AskDateRange(
+            kind: .today,
+            startInclusive: Date(timeIntervalSince1970: 1_766_966_400),
+            endExclusive: Date(timeIntervalSince1970: 1_767_052_800))!
+        do {
+            _ = try await legacy.answerAskMeetings("q", source: .library, limit: 4, dateScope: .range(range), onEvidence: { _ in }, onAnswer: { _ in })
+            XCTFail("Expected AskDateFilterPolicyError.dateRangeUnavailable for meetings")
+        } catch let error as AskDateFilterPolicyError {
+            XCTAssertEqual(error, .dateRangeUnavailable)
+        }
+        do {
+            _ = try await legacy.answerAskNotes("q", limit: 4, dateScope: .range(range), onEvidence: { _ in })
+            XCTFail("Expected AskDateFilterPolicyError.dateRangeUnavailable for notes")
+        } catch let error as AskDateFilterPolicyError {
+            XCTAssertEqual(error, .dateRangeUnavailable)
+        }
     }
 }

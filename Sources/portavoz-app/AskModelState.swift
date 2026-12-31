@@ -118,5 +118,7 @@ extension AskModel {
         var sourceCatalogState = SourceCatalogState.idle
         var webSourceDraft = ""
         var webConsentApproved = false
+        var rerunningExchangeIDs: Set<UUID> = []
+        var dateFilterErrorByExchangeID: [UUID: String] = [:]
     }
 }

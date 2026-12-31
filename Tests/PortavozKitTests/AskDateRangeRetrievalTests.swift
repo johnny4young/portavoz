@@ -88,7 +88,16 @@ final class AskDateRangeRetrievalTests: XCTestCase {
         let curAccepted = TranscriptSegment(meetingID: curMeeting.id, channel: .microphone, text: "I commit to beta launch.", startTime: 10, endTime: 20, isFinal: true)
         let curReplaced = TranscriptSegment(meetingID: curMeeting.id, channel: .microphone, text: "Placeholder line.", startTime: 30, endTime: 40, isFinal: true)
         let curSplit = TranscriptSegment(meetingID: curMeeting.id, channel: .microphone, text: "First part and second part.", startTime: 50, endTime: 60, isFinal: true)
-        try await store.save([oldSeg, curAccepted, curReplaced, curSplit])
+        let curMergeA = TranscriptSegment(meetingID: curMeeting.id, channel: .microphone, text: "Merge first.", startTime: 70, endTime: 75, isFinal: true)
+        let curMergeB = TranscriptSegment(meetingID: curMeeting.id, channel: .microphone, text: "Merge second.", startTime: 75, endTime: 80, isFinal: true)
+        let curDeleted = TranscriptSegment(meetingID: curMeeting.id, channel: .microphone, text: "I commit to deleted ghost.", startTime: 90, endTime: 95, isFinal: true)
+        try await store.save([oldSeg, curAccepted, curReplaced, curSplit, curMergeA, curMergeB, curDeleted])
+        let deletedAt = utcDate(2026, 12, 29, 16)
+        try await store.database.write { db in
+            try db.execute(
+                sql: "UPDATE segment SET deletedAt = ? WHERE id = ?",
+                arguments: [deletedAt, curDeleted.id.uuidString])
+        }
 
         // Apply replaceText and split corrections inside current week.
         let deviceID = UUID()
@@ -107,6 +116,12 @@ final class AskDateRangeRetrievalTests: XCTestCase {
             ]),
             sourceDeviceID: deviceID, createdAt: utcDate(2026, 12, 29, 15))
         _ = try await store.appendTranscriptCorrection(splitEvent)
+        let mergeEvent = TranscriptCorrectionEvent(
+            id: UUID(), meetingID: curMeeting.id, baseTranscriptRevision: 0,
+            targetSegmentIDs: [curMergeA.id, curMergeB.id],
+            kind: .merge(replacementText: "I commit to epsilon merge.", language: "en"),
+            sourceDeviceID: deviceID, createdAt: utcDate(2026, 12, 29, 16))
+        _ = try await store.appendTranscriptCorrection(mergeEvent)
 
         // Seed embeddings for old + current (accepted, corrected, structural).
         let curVecs = try await store.database.read { db in
@@ -135,6 +150,8 @@ final class AskDateRangeRetrievalTests: XCTestCase {
         XCTAssertTrue(lexicalHits.contains(where: { $0.text.contains("beta launch") }))
         XCTAssertTrue(lexicalHits.contains(where: { $0.text.contains("gamma pricing") }))
         XCTAssertTrue(lexicalHits.contains(where: { $0.text.contains("delta docs") }))
+        XCTAssertTrue(lexicalHits.contains(where: { $0.text.contains("epsilon merge") }))
+        XCTAssertFalse(lexicalHits.contains(where: { $0.text.contains("deleted ghost") }))
         XCTAssertTrue(lexicalHits.allSatisfy { $0.meetingStartedAt != nil })
 
         let semanticHits = try await store.searchSemantic([1, 0], profile: profile, limit: 10, dateRange: thisWeek)
@@ -162,6 +179,7 @@ final class AskDateRangeRetrievalTests: XCTestCase {
         let suppressedSeg = TranscriptSegment(meetingID: meeting.id, channel: .microphone, text: "Suppressed commitment.", startTime: 45, endTime: 50, isFinal: true)
         let decidedConfirmedSeg = TranscriptSegment(meetingID: meeting.id, channel: .microphone, text: "We decided to use Postgres.", startTime: 55, endTime: 60, isFinal: true)
         let decidedSupersededSeg = TranscriptSegment(meetingID: meeting.id, channel: .microphone, text: "We decided to use SQLite only.", startTime: 65, endTime: 70, isFinal: true)
+        let decidedReversedSeg = TranscriptSegment(meetingID: meeting.id, channel: .microphone, text: "We decided to pause billing.", startTime: 75, endTime: 80, isFinal: true)
         let oldSeg = TranscriptSegment(meetingID: oldMeeting.id, channel: .microphone, text: "I commit to pricing in July.", startTime: 10, endTime: 15, isFinal: true)
         var extraSegs: [TranscriptSegment] = []
         for idx in 0..<7 {
@@ -171,7 +189,7 @@ final class AskDateRangeRetrievalTests: XCTestCase {
                 startTime: Double(100 + idx * 5), endTime: Double(104 + idx * 5), isFinal: true))
         }
         try await store.save(
-            [pricingSeg, confirmedSeg, dismissedCommitSeg, dismissedReviewSeg, suppressedSeg, decidedConfirmedSeg, decidedSupersededSeg, oldSeg] + extraSegs)
+            [pricingSeg, confirmedSeg, dismissedCommitSeg, dismissedReviewSeg, suppressedSeg, decidedConfirmedSeg, decidedSupersededSeg, decidedReversedSeg, oldSeg] + extraSegs)
 
         // Suppress suppressedSeg
         _ = try await store.appendTranscriptCorrection(TranscriptCorrectionEvent(
@@ -244,6 +262,17 @@ final class AskDateRangeRetrievalTests: XCTestCase {
             try db.execute(sql: "INSERT INTO decisionContinuityEvidenceSegment (sourceID, segmentID, ordinal) VALUES (?, ?, 0)", arguments: [dcsSup, decidedSupersededSeg.id.uuidString])
             try db.execute(sql: "INSERT INTO decisionContinuityEvent (id, decisionID, kind, sourceID, relatedDecisionID, occurredAt) VALUES (?, ?, 'supersede', NULL, ?, ?)", arguments: [UUID().uuidString, dcSup, dcConf, t1])
             try db.execute(sql: "UPDATE decisionContinuity SET status = 'superseded', updatedAt = ? WHERE id = ?", arguments: [t1, dcSup])
+
+            let sdRev = UUID().uuidString
+            try db.execute(sql: "INSERT INTO summaryDecisionEvidence (id, summaryID, sectionOrdinal, bulletOrdinal, sourceTranscriptRevision, createdAt) VALUES (?, ?, 0, 2, 0, ?)", arguments: [sdRev, sumNew, t1])
+            try db.execute(sql: "INSERT INTO summaryDecisionEvidenceSegment (id, decisionID, segmentID, ordinal, createdAt) VALUES (?, ?, ?, 0, ?)", arguments: [UUID().uuidString, sdRev, decidedReversedSeg.id.uuidString, t1])
+            let dcRev = UUID().uuidString
+            let dcsRev = UUID().uuidString
+            try db.execute(sql: "INSERT INTO decisionContinuity (id, statement, status, createdAt, updatedAt) VALUES (?, 'Pause billing', 'confirmed', ?, ?)", arguments: [dcRev, t0, t0])
+            try db.execute(sql: "INSERT INTO decisionContinuitySource (id, decisionID, summaryDecisionID, summaryID, meetingID, observedStatement, sourceTranscriptRevision, observedAt, linkedAt) VALUES (?, ?, ?, ?, ?, 'Pause billing', 0, ?, ?)", arguments: [dcsRev, dcRev, sdRev, sumNew, meeting.id.rawValue.uuidString, t0, t0])
+            try db.execute(sql: "INSERT INTO decisionContinuityEvidenceSegment (sourceID, segmentID, ordinal) VALUES (?, ?, 0)", arguments: [dcsRev, decidedReversedSeg.id.uuidString])
+            try db.execute(sql: "INSERT INTO decisionContinuityEvent (id, decisionID, kind, sourceID, relatedDecisionID, occurredAt) VALUES (?, ?, 'reverse', NULL, ?, ?)", arguments: [UUID().uuidString, dcRev, dcConf, t1])
+            try db.execute(sql: "UPDATE decisionContinuity SET status = 'reversed', updatedAt = ? WHERE id = ?", arguments: [t1, dcRev])
         }
 
         let commitHits = try await store.dateScopedEvidence(intent: .commitments, dateRange: thisWeek, limit: 20)
@@ -259,6 +288,7 @@ final class AskDateRangeRetrievalTests: XCTestCase {
         let decIDs = Set(decHits.map(\.segmentID))
         XCTAssertTrue(decIDs.contains(decidedConfirmedSeg.id))
         XCTAssertFalse(decIDs.contains(decidedSupersededSeg.id))
+        XCTAssertFalse(decIDs.contains(decidedReversedSeg.id))
 
         // Topic-preserving AskMeetings.answer with >6 unrelated commitments still surfaces pricing.
         let ask = AskMeetings(
@@ -389,5 +419,76 @@ final class AskDateRangeRetrievalTests: XCTestCase {
 
         let followUp = try RAGFollowUpPrompt.make(question: "Today?", answer: "Ship [1].", passages: [passage], calendar: utcCalendar())
         XCTAssertTrue(followUp.user.contains("date=\"2026-12-30\""))
+    }
+
+    func testLocalAskMeetingRetrievalRethrowsDateRangeUnavailableFromSemanticIndex() async throws {
+        struct ReadyEmbedder: SemanticTextEmbedding {
+            let profile: SemanticEmbeddingProfile
+            func semanticEmbeddingProfile() async -> SemanticEmbeddingProfile { profile }
+            func vectors(for texts: [String]) async throws -> [[Float]] {
+                texts.map { _ in [1, 0] }
+            }
+        }
+        struct AvailableRuntime: SemanticEmbeddingRuntimeClient {
+            let profile: SemanticEmbeddingProfile
+            var hasAvailableAssets: Bool { get async { true } }
+            func semanticEmbeddingProfile() async -> SemanticEmbeddingProfile? { profile }
+            func prepare(allowAssetDownload: Bool) async throws {}
+            func withPreparedEmbedding<Result: Sendable>(
+                allowAssetDownload: Bool,
+                operation: @Sendable (any SemanticTextEmbedding) async throws -> Result
+            ) async throws -> Result {
+                try await operation(ReadyEmbedder(profile: profile))
+            }
+        }
+
+        let (store, dir) = try makeStore()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let now = utcDate(2026, 12, 30)
+        let range = AskDateRange(kind: .today, startInclusive: utcDate(2026, 12, 30, 0), endExclusive: utcDate(2026, 12, 31, 0))!
+        let retrieval = LocalAskMeetingRetrieval(
+            store: store,
+            runtime: AvailableRuntime(profile: profile),
+            semanticIndex: NonOverridingSemanticIndex())
+        let trace = AskPipelineTrace(identity: AskPipelineTraceIdentity(operation: .evidence), receiver: { _ in })
+
+        do {
+            _ = try await retrieval.retrieve(
+                question: "pricing",
+                source: .library,
+                limit: 4,
+                filter: AskQueryFilter(dateRange: range, intent: .general),
+                trace: trace,
+                onEvidence: { _ in })
+            XCTFail("Expected AskDateFilterPolicyError.dateRangeUnavailable to propagate")
+        } catch let error as AskDateFilterPolicyError {
+            XCTAssertEqual(error, .dateRangeUnavailable)
+        }
+        _ = now
+    }
+
+    func testUndatedLexicalSearchPreservesStopwordTerms() async throws {
+        let (store, dir) = try makeStore()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let meeting = Meeting(title: "Stopword Test", startedAt: utcDate(2026, 12, 29, 10), endedAt: utcDate(2026, 12, 29, 11), language: "en")
+        try await store.save(meeting)
+        let onlyAbout = TranscriptSegment(meetingID: meeting.id, channel: .microphone, text: "Notes about quarterly plan.", startTime: 10, endTime: 20, isFinal: true)
+        let onlyBudget = TranscriptSegment(meetingID: meeting.id, channel: .microphone, text: "Notes on budget plan.", startTime: 30, endTime: 40, isFinal: true)
+        try await store.save([onlyAbout, onlyBudget])
+
+        let undated = try await LocalAskMeetingRetrieval.retrieveLexical(
+            queries: ["about budget"],
+            store: store,
+            limit: 6,
+            dateRange: nil)
+        XCTAssertTrue(undated.contains(where: { $0.segmentID == onlyAbout.id }), "Undated lexical search must keep origin/main stopword behavior")
+
+        let range = AskDateRange(kind: .thisWeek, startInclusive: utcDate(2026, 12, 28, 0), endExclusive: utcDate(2027, 1, 4, 0))!
+        let dated = try await LocalAskMeetingRetrieval.retrieveLexical(
+            queries: ["about budget"],
+            store: store,
+            limit: 6,
+            dateRange: range)
+        XCTAssertEqual(dated.map(\.segmentID), [onlyBudget.id], "Dated lexical search strips stopwords")
     }
 }

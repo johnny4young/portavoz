@@ -234,6 +234,7 @@ struct AskView: View {
                         range: range,
                         chipIdentifier: "ask-date-filter-chip-\(id)",
                         removeIdentifier: "ask-date-filter-remove-\(id)",
+                        isBusy: model.state.rerunningExchangeIDs.contains(exchange.id),
                         onRemove: { model.removeDateFilter(for: exchange.id) })
                 }
             }
@@ -250,6 +251,8 @@ struct AskView: View {
                 onSearchAllDates: (!exchange.hasCitations && exchange.appliedDateRange != nil)
                     ? { model.removeDateFilter(for: exchange.id) }
                     : nil,
+                isSearchingAllDates: model.state.rerunningExchangeIDs.contains(exchange.id),
+                dateFilterError: model.state.dateFilterErrorByExchangeID[exchange.id],
                 status: AskAnswerPresentation.statusText(
                     for: exchange.generationOutcome, hasCitations: exchange.hasCitations
                 ).map { ($0, "ask-generation-\(exchange.generationOutcome.rawValue)") })

@@ -438,6 +438,8 @@ extension LocalAskMeetingRetrieval {
             }
         } catch is CancellationError {
             throw CancellationError()
+        } catch let error as AskDateFilterPolicyError {
+            throw error
         } catch {
             try Task.checkCancellation()
             return .empty
@@ -565,7 +567,7 @@ extension LocalAskMeetingRetrieval {
         guard limit > 0 else { return [] }
         let meetingID = try meetingID(for: source)
         try Task.checkCancellation()
-        let queryTerms = queries.map { Self.contentTerms(from: $0, allowFallback: dateRange == nil) }
+        let queryTerms = queries.map { Self.contentTerms(from: $0, stripStopwords: dateRange != nil) }
         let terms = Self.uniqueTerms(queryTerms.flatMap { $0 })
         guard !terms.isEmpty else { return [] }
 
@@ -642,16 +644,13 @@ extension LocalAskMeetingRetrieval {
 
     private static func contentTerms(
         from query: String,
-        allowFallback: Bool
+        stripStopwords: Bool
     ) -> [String] {
         let raw = query.split(whereSeparator: \.isWhitespace)
             .map { $0.trimmingCharacters(in: .punctuationCharacters) }
             .filter { $0.count >= 4 }
-        let filtered = raw.filter { !AskQueryStopwords.isStopword($0) }
-        if filtered.isEmpty && allowFallback {
-            return raw
-        }
-        return filtered
+        guard stripStopwords else { return raw }
+        return raw.filter { !AskQueryStopwords.isStopword($0) }
     }
 
     private static func uniqueTerms(_ terms: [String]) -> [String] {

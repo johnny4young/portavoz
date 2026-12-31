@@ -138,7 +138,7 @@ public enum AskQueryStopwords {
             .map { $0.trimmingCharacters(in: .punctuationCharacters) }
             .filter { $0.count >= 4 }
             .map(fold)
-            .filter { !words.contains($0) && !intentTerms.contains($0) }
+            .filter { !isStopword($0) && !isIntentTerm($0) }
             .filter { seen.insert($0).inserted }
     }
 }
@@ -154,14 +154,22 @@ public enum AskQueryTimeParser {
     private struct MatchContext {
         let question: String
         let folded: String
+        let utf16Starts: [String.Index]?
+        let utf16Ends: [String.Index]?
         let now: Date
         let calendar: Calendar
 
-        func convert(_ foldedRange: Range<String.Index>) -> Range<String.Index> {
-            let startOffset = folded.distance(from: folded.startIndex, to: foldedRange.lowerBound)
-            let endOffset = folded.distance(from: folded.startIndex, to: foldedRange.upperBound)
-            let start = question.index(question.startIndex, offsetBy: startOffset)
-            let end = question.index(question.startIndex, offsetBy: endOffset)
+        func convert(_ nsRange: NSRange) -> Range<String.Index>? {
+            guard nsRange.location != NSNotFound else { return nil }
+            if let utf16Starts, let utf16Ends {
+                guard nsRange.length > 0,
+                      nsRange.location < utf16Starts.count,
+                      nsRange.location + nsRange.length - 1 < utf16Ends.count
+                else { return nil }
+                return utf16Starts[nsRange.location]..<utf16Ends[nsRange.location + nsRange.length - 1]
+            }
+            let start = String.Index(utf16Offset: nsRange.location, in: question)
+            let end = String.Index(utf16Offset: nsRange.location + nsRange.length, in: question)
             return start..<end
         }
     }
@@ -262,34 +270,36 @@ public enum AskQueryTimeParser {
         }
     }
 
+    private static let commitmentRegexes: [NSRegularExpression] = [
+        #"\bcommit(?:ted|ment|ments|s)?\b"#,
+        #"\bpromise(?:d|s)?\b"#,
+        #"\baction\s+items?\b"#,
+        #"\bto[-\s]do\b"#,
+        #"\bcompromis(?:o|os)\b"#,
+        #"\bcomprometi\b"#,
+        #"\bprometi\b"#,
+        #"\bpendientes?\b"#,
+        #"\bacorde\b"#,
+        #"\bdid\s+i\s+agree\b"#,
+        #"\bi\s+agreed?\b"#
+    ].map(compile)
+
+    private static let decisionRegexes: [NSRegularExpression] = [
+        #"\bdecid(?:e|ed|es|i|io|imos)\b"#,
+        #"\bdecisions?\b"#,
+        #"\bwe\s+agreed?\b"#,
+        #"\bdid\s+we\s+agree\b"#,
+        #"\bacordamos\b"#,
+        #"\bacordado\b"#,
+        #"\bagreed\b"#
+    ].map(compile)
+
     public static func detectIntent(in question: String) -> AskQueryIntent {
         let folded = AskQueryStopwords.fold(question)
-        let commitmentPatterns = [
-            #"\bcommit(?:ted|ment|ments|s)?\b"#,
-            #"\bpromise(?:d|s)?\b"#,
-            #"\baction\s+items?\b"#,
-            #"\bto[-\s]do\b"#,
-            #"\bcompromis(?:o|os)\b"#,
-            #"\bcomprometi\b"#,
-            #"\bprometi\b"#,
-            #"\bpendientes?\b"#,
-            #"\bacorde\b"#,
-            #"\bdid\s+i\s+agree\b"#,
-            #"\bi\s+agreed?\b"#
-        ]
-        if commitmentPatterns.contains(where: { matchesRegex($0, in: folded) }) {
+        if commitmentRegexes.contains(where: { matches($0, in: folded) }) {
             return .commitments
         }
-        let decisionPatterns = [
-            #"\bdecid(?:e|ed|es|i|io|imos)\b"#,
-            #"\bdecisions?\b"#,
-            #"\bwe\s+agreed?\b"#,
-            #"\bdid\s+we\s+agree\b"#,
-            #"\bacordamos\b"#,
-            #"\bacordado\b"#,
-            #"\bagreed\b"#
-        ]
-        if decisionPatterns.contains(where: { matchesRegex($0, in: folded) }) {
+        if decisionRegexes.contains(where: { matches($0, in: folded) }) {
             return .decisions
         }
         return .general
@@ -394,31 +404,133 @@ public enum AskQueryTimeParser {
 }
 
 extension AskQueryTimeParser {
+    private static let monthAlternation = months.map(\.name).joined(separator: "|")
+
+    private static let temporalEndpoint =
+        #"(?:\d{4}-\d{2}-\d{2}|\d{4}"#
+        + #"|(?:this|last|past|next)\s+(?:week|month|year)"#
+        + #"|(?:esta|este|ultim[oa]|pasad[oa])\s+(?:semana|mes|ano)"#
+        + #"|(?:el\s+|la\s+)?(?:semana|mes|ano)\s+(?:pasad[oa]|anterior)"#
+        + #"|today|yesterday|tomorrow|now|hoy|ayer|manana|ahora"#
+        + #"|(?:\d{1,2}\s+(?:de\s+)?)?(?:"# + monthAlternation + #")(?:\s+\d{1,2}(?:,?\s+\d{4})?|\s+(?:de\s+)?\d{4})?)"#
+
+    private static let disqualifyingRegexes: [NSRegularExpression] = [
+        #"\b(?:before|antes\s+de)\s+(?:\d{4}-\d{2}-\d{2}|[a-z]+\s+\d{4})\b"#,
+        #"\bbetween\s+(?:the\s+)?"# + temporalEndpoint + #"\s+and\s+(?:the\s+)?"# + temporalEndpoint + #"\b"#,
+        #"\bentre\s+(?:el\s+|la\s+)?"# + temporalEndpoint + #"\s+y\s+(?:el\s+|la\s+)?"# + temporalEndpoint + #"\b"#
+    ].map(compile)
+
+    private static let sinceISORegex = compile(#"\b(?:since|desde)\s+(\d{4})-(\d{2})-(\d{2})\b"#)
+    private static let standaloneISORegex = compile(#"\b(\d{4})-(\d{2})-(\d{2})\b"#)
+    private static let numericRollingRegex = compile(
+        #"\b(?:(?:the\s+)?(?:last|past)|(?:los\s+)?ultim[oa]s)"#
+        + #"\s+(\d{1,3})\s+(days?|weeks?|months?|dias?|semanas?|mes(?:es)?)\b"#)
+    private static let namedMonthsRegex = compile(
+        #"\b(?:(in|en)\s+)?("# + monthAlternation + #")(?:\s+(?:de\s+)?(\d{4}))?\b"#)
+
+    private static let relativeRegexSpecs: [(NSRegularExpression, @Sendable (Date, Calendar) -> AskDateRange?)] = [
+        (compile(#"\bthis\s+week\b"#), {
+            calendarIntervalRange(component: .weekOfYear, offset: 0, now: $0, calendar: $1, kind: .thisWeek)
+        }),
+        (compile(#"\besta\s+semana\b"#), {
+            calendarIntervalRange(component: .weekOfYear, offset: 0, now: $0, calendar: $1, kind: .thisWeek)
+        }),
+        (compile(#"\blast\s+week\b"#), {
+            calendarIntervalRange(component: .weekOfYear, offset: -1, now: $0, calendar: $1, kind: .lastWeek)
+        }),
+        (compile(#"\b(?:la\s+)?semana\s+(?:pasada|anterior)\b"#), {
+            calendarIntervalRange(component: .weekOfYear, offset: -1, now: $0, calendar: $1, kind: .lastWeek)
+        }),
+        (compile(#"\bpast\s+week\b"#), { rollingRange(days: 7, now: $0, calendar: $1, kind: .pastWeek) }),
+        (compile(#"\b(?:la\s+)?ultima\s+semana\b"#), { rollingRange(days: 7, now: $0, calendar: $1, kind: .pastWeek) }),
+        (compile(#"\bthis\s+month\b"#), {
+            calendarIntervalRange(component: .month, offset: 0, now: $0, calendar: $1, kind: .thisMonth)
+        }),
+        (compile(#"\beste\s+mes\b"#), {
+            calendarIntervalRange(component: .month, offset: 0, now: $0, calendar: $1, kind: .thisMonth)
+        }),
+        (compile(#"\blast\s+month\b"#), {
+            calendarIntervalRange(component: .month, offset: -1, now: $0, calendar: $1, kind: .lastMonth)
+        }),
+        (compile(#"\b(?:el\s+)?mes\s+(?:pasado|anterior)\b"#), {
+            calendarIntervalRange(component: .month, offset: -1, now: $0, calendar: $1, kind: .lastMonth)
+        }),
+        (compile(#"\bpast\s+month\b"#), { rollingRange(months: 1, now: $0, calendar: $1, kind: .pastMonth) }),
+        (compile(#"\b(?:el\s+)?ultimo\s+mes\b"#), { rollingRange(months: 1, now: $0, calendar: $1, kind: .pastMonth) }),
+        (compile(#"\bthis\s+year\b"#), {
+            calendarIntervalRange(component: .year, offset: 0, now: $0, calendar: $1, kind: .thisYear)
+        }),
+        (compile(#"\beste\s+ano\b"#), {
+            calendarIntervalRange(component: .year, offset: 0, now: $0, calendar: $1, kind: .thisYear)
+        }),
+        (compile(#"\blast\s+year\b"#), {
+            calendarIntervalRange(component: .year, offset: -1, now: $0, calendar: $1, kind: .lastYear)
+        }),
+        (compile(#"\b(?:el\s+)?ano\s+(?:pasado|anterior)\b"#), {
+            calendarIntervalRange(component: .year, offset: -1, now: $0, calendar: $1, kind: .lastYear)
+        }),
+        (compile(#"\byesterday\b"#), { dayRange(offsetDays: -1, now: $0, calendar: $1, kind: .yesterday) }),
+        (compile(#"\bayer\b"#), { dayRange(offsetDays: -1, now: $0, calendar: $1, kind: .yesterday) }),
+        (compile(#"\btoday\b"#), { dayRange(offsetDays: 0, now: $0, calendar: $1, kind: .today) }),
+        (compile(#"\bhoy\b"#), { dayRange(offsetDays: 0, now: $0, calendar: $1, kind: .today) })
+    ]
+
+    private static func makeContext(question: String, now: Date, calendar: Calendar) -> MatchContext {
+        if question.utf8.allSatisfy({ $0 < 128 }) {
+            return MatchContext(
+                question: question,
+                folded: question.lowercased(),
+                utf16Starts: nil,
+                utf16Ends: nil,
+                now: now,
+                calendar: calendar)
+        }
+        var folded = String()
+        folded.reserveCapacity(question.utf8.count)
+        var starts: [String.Index] = []
+        var ends: [String.Index] = []
+        starts.reserveCapacity(question.utf16.count)
+        ends.reserveCapacity(question.utf16.count)
+        var index = question.startIndex
+        while index < question.endIndex {
+            let next = question.index(after: index)
+            let piece = AskQueryStopwords.fold(String(question[index..<next]))
+            folded.append(piece)
+            let units = piece.utf16.count
+            for _ in 0..<units {
+                starts.append(index)
+                ends.append(next)
+            }
+            index = next
+        }
+        return MatchContext(
+            question: question,
+            folded: folded,
+            utf16Starts: starts,
+            utf16Ends: ends,
+            now: now,
+            calendar: calendar)
+    }
+
     private static func findMatches(
         in question: String,
         now: Date,
         calendar: Calendar
     ) -> [TemporalMatch] {
-        let folded = AskQueryStopwords.fold(question)
-        guard folded.count == question.count else { return [] }
+        let context = makeContext(question: question, now: now, calendar: calendar)
 
-        let disqualifyingPatterns = [
-            #"\b(?:before|antes\s+de)\s+(?:\d{4}-\d{2}-\d{2}|[a-z]+\s+\d{4})\b"#,
-            #"\bbetween\s+.+\s+and\s+.+"#,
-            #"\bentre\s+.+\s+y\s+.+"#
-        ]
-        if disqualifyingPatterns.contains(where: { matchesRegex($0, in: folded) }) {
+        if disqualifyingRegexes.contains(where: { matches($0, in: context.folded) }) {
             let full = question.startIndex..<question.endIndex
             return [TemporalMatch(range: full, dateRange: nil, isDisqualifying: true)]
         }
 
-        let context = MatchContext(question: question, folded: folded, now: now, calendar: calendar)
+        // `resolve` rejects any query with `matches.count != 1`, so stop once two are found.
         var found: [TemporalMatch] = []
         matchSinceISO(context, into: &found)
-        matchStandaloneISO(context, into: &found)
-        matchNumericRolling(context, into: &found)
-        matchRelativePhrases(context, into: &found)
-        matchNamedMonths(context, into: &found)
+        if found.count < 2 { matchStandaloneISO(context, into: &found) }
+        if found.count < 2 { matchNumericRolling(context, into: &found) }
+        if found.count < 2 { matchRelativePhrases(context, into: &found) }
+        if found.count < 2 { matchNamedMonths(context, into: &found) }
         return found
     }
 
@@ -428,145 +540,102 @@ extension AskQueryTimeParser {
         disqualifying: Bool = false,
         into found: inout [TemporalMatch]
     ) {
-        guard !found.contains(where: { $0.range.overlaps(range) }) else { return }
+        guard found.count < 2, !found.contains(where: { $0.range.overlaps(range) }) else { return }
         found.append(TemporalMatch(range: range, dateRange: dateRange, isDisqualifying: disqualifying))
     }
 
     private static func matchSinceISO(_ context: MatchContext, into found: inout [TemporalMatch]) {
-        let pattern = #"\b(?:since|desde)\s+(\d{4})-(\d{2})-(\d{2})\b"#
-        for match in allMatches(pattern, in: context.folded) {
-            guard let year = Int(context.folded[match.groups[0]]),
-                  let month = Int(context.folded[match.groups[1]]),
-                  let day = Int(context.folded[match.groups[2]]),
-                  let start = exactDate(year: year, month: month, day: day, calendar: context.calendar)
-            else { continue }
+        enumerateMatches(sinceISORegex, in: context.folded, maxMatches: 2 - found.count) { result in
+            guard let year = intGroup(1, in: result, text: context.folded),
+                  let month = intGroup(2, in: result, text: context.folded),
+                  let day = intGroup(3, in: result, text: context.folded),
+                  let start = exactDate(year: year, month: month, day: day, calendar: context.calendar),
+                  let sourceRange = context.convert(result.range)
+            else { return false }
             let today = context.calendar.startOfDay(for: context.now)
             if start <= today, let end = context.calendar.date(byAdding: .day, value: 1, to: today) {
                 let range = AskDateRange(
                     kind: .since(year: year, month: month, day: day),
                     startInclusive: start,
                     endExclusive: end)
-                claim(context.convert(match.full), dateRange: range, into: &found)
+                claim(sourceRange, dateRange: range, into: &found)
             } else {
-                claim(context.convert(match.full), dateRange: nil, disqualifying: true, into: &found)
+                claim(sourceRange, dateRange: nil, disqualifying: true, into: &found)
             }
+            return found.count >= 2
         }
     }
 
     private static func matchStandaloneISO(_ context: MatchContext, into found: inout [TemporalMatch]) {
-        for match in allMatches(#"\b(\d{4})-(\d{2})-(\d{2})\b"#, in: context.folded) {
-            guard let year = Int(context.folded[match.groups[0]]),
-                  let month = Int(context.folded[match.groups[1]]),
-                  let day = Int(context.folded[match.groups[2]]),
+        enumerateMatches(standaloneISORegex, in: context.folded, maxMatches: 2 - found.count) { result in
+            guard let year = intGroup(1, in: result, text: context.folded),
+                  let month = intGroup(2, in: result, text: context.folded),
+                  let day = intGroup(3, in: result, text: context.folded),
                   let start = exactDate(year: year, month: month, day: day, calendar: context.calendar),
-                  let end = context.calendar.date(byAdding: .day, value: 1, to: start)
-            else { continue }
+                  let end = context.calendar.date(byAdding: .day, value: 1, to: start),
+                  let sourceRange = context.convert(result.range)
+            else { return false }
             let range = AskDateRange(
                 kind: .day(year: year, month: month, day: day),
                 startInclusive: start,
                 endExclusive: end)
-            claim(context.convert(match.full), dateRange: range, into: &found)
+            claim(sourceRange, dateRange: range, into: &found)
+            return found.count >= 2
         }
     }
 
     private static func matchNumericRolling(_ context: MatchContext, into found: inout [TemporalMatch]) {
-        // Numeric rolling windows (EN/ES)
-        let pattern = #"\b(?:(?:the\s+)?(?:last|past)|(?:los\s+)?ultim[oa]s)"#
-            + #"\s+(\d{1,3})\s+(days?|weeks?|months?|dias?|semanas?|mes(?:es)?)\b"#
-        for match in allMatches(pattern, in: context.folded) {
-            guard let count = Int(context.folded[match.groups[0]]), count >= 1 else { continue }
-            let unit = String(context.folded[match.groups[1]])
+        enumerateMatches(numericRollingRegex, in: context.folded, maxMatches: 2 - found.count) { result in
+            guard let count = intGroup(1, in: result, text: context.folded),
+                  count >= 1,
+                  let unitRange = Range(result.range(at: 2), in: context.folded),
+                  let sourceRange = context.convert(result.range)
+            else { return false }
+            let unit = context.folded[unitRange]
             if unit.hasPrefix("day") || unit.hasPrefix("dia"), count <= 366 {
                 let range = rollingRange(
                     days: count, now: context.now, calendar: context.calendar, kind: .lastDays(count))
-                claim(context.convert(match.full), dateRange: range, into: &found)
+                claim(sourceRange, dateRange: range, into: &found)
             } else if unit.hasPrefix("week") || unit.hasPrefix("semana"), count <= 52 {
                 let range = rollingRange(
                     weeks: count, now: context.now, calendar: context.calendar, kind: .lastWeeks(count))
-                claim(context.convert(match.full), dateRange: range, into: &found)
+                claim(sourceRange, dateRange: range, into: &found)
             } else if unit.hasPrefix("month") || unit.hasPrefix("mes"), count <= 24 {
                 let range = rollingRange(
                     months: count, now: context.now, calendar: context.calendar, kind: .lastMonths(count))
-                claim(context.convert(match.full), dateRange: range, into: &found)
+                claim(sourceRange, dateRange: range, into: &found)
             }
+            return found.count >= 2
         }
     }
 
     private static func matchRelativePhrases(_ context: MatchContext, into found: inout [TemporalMatch]) {
-        let now = context.now
-        let cal = context.calendar
-        let week = Calendar.Component.weekOfYear
-        let month = Calendar.Component.month
-        let year = Calendar.Component.year
-        let specs: [(String, () -> AskDateRange?)] = [
-            (#"\bthis\s+week\b"#, {
-                calendarIntervalRange(component: week, offset: 0, now: now, calendar: cal, kind: .thisWeek)
-            }),
-            (#"\besta\s+semana\b"#, {
-                calendarIntervalRange(component: week, offset: 0, now: now, calendar: cal, kind: .thisWeek)
-            }),
-            (#"\blast\s+week\b"#, {
-                calendarIntervalRange(component: week, offset: -1, now: now, calendar: cal, kind: .lastWeek)
-            }),
-            (#"\b(?:la\s+)?semana\s+(?:pasada|anterior)\b"#, {
-                calendarIntervalRange(component: week, offset: -1, now: now, calendar: cal, kind: .lastWeek)
-            }),
-            (#"\bpast\s+week\b"#, { rollingRange(days: 7, now: now, calendar: cal, kind: .pastWeek) }),
-            (#"\b(?:la\s+)?ultima\s+semana\b"#, { rollingRange(days: 7, now: now, calendar: cal, kind: .pastWeek) }),
-            (#"\bthis\s+month\b"#, {
-                calendarIntervalRange(component: month, offset: 0, now: now, calendar: cal, kind: .thisMonth)
-            }),
-            (#"\beste\s+mes\b"#, {
-                calendarIntervalRange(component: month, offset: 0, now: now, calendar: cal, kind: .thisMonth)
-            }),
-            (#"\blast\s+month\b"#, {
-                calendarIntervalRange(component: month, offset: -1, now: now, calendar: cal, kind: .lastMonth)
-            }),
-            (#"\b(?:el\s+)?mes\s+(?:pasado|anterior)\b"#, {
-                calendarIntervalRange(component: month, offset: -1, now: now, calendar: cal, kind: .lastMonth)
-            }),
-            (#"\bpast\s+month\b"#, { rollingRange(months: 1, now: now, calendar: cal, kind: .pastMonth) }),
-            (#"\b(?:el\s+)?ultimo\s+mes\b"#, { rollingRange(months: 1, now: now, calendar: cal, kind: .pastMonth) }),
-            (#"\bthis\s+year\b"#, {
-                calendarIntervalRange(component: year, offset: 0, now: now, calendar: cal, kind: .thisYear)
-            }),
-            (#"\beste\s+ano\b"#, {
-                calendarIntervalRange(component: year, offset: 0, now: now, calendar: cal, kind: .thisYear)
-            }),
-            (#"\blast\s+year\b"#, {
-                calendarIntervalRange(component: year, offset: -1, now: now, calendar: cal, kind: .lastYear)
-            }),
-            (#"\b(?:el\s+)?ano\s+(?:pasado|anterior)\b"#, {
-                calendarIntervalRange(component: year, offset: -1, now: now, calendar: cal, kind: .lastYear)
-            }),
-            (#"\byesterday\b"#, { dayRange(offsetDays: -1, now: now, calendar: cal, kind: .yesterday) }),
-            (#"\bayer\b"#, { dayRange(offsetDays: -1, now: now, calendar: cal, kind: .yesterday) }),
-            (#"\btoday\b"#, { dayRange(offsetDays: 0, now: now, calendar: cal, kind: .today) }),
-            (#"\bhoy\b"#, { dayRange(offsetDays: 0, now: now, calendar: cal, kind: .today) })
-        ]
-        for (pattern, builder) in specs {
-            for match in allMatches(pattern, in: context.folded) {
-                claim(context.convert(match.full), dateRange: builder(), into: &found)
+        for (regex, builder) in relativeRegexSpecs {
+            guard found.count < 2 else { return }
+            enumerateMatches(regex, in: context.folded, maxMatches: 2 - found.count) { result in
+                guard let sourceRange = context.convert(result.range) else { return false }
+                claim(sourceRange, dateRange: builder(context.now, context.calendar), into: &found)
+                return found.count >= 2
             }
         }
     }
 
     private static func matchNamedMonths(_ context: MatchContext, into found: inout [TemporalMatch]) {
-        let monthNames = months.map(\.name).joined(separator: "|")
-        let pattern = #"\b(?:(in|en)\s+)?("# + monthNames + #")(?:\s+(?:de\s+)?(\d{4}))?\b"#
-        for match in allMatches(pattern, in: context.folded) {
-            let hasPrep = match.groups.indices.contains(0) && !match.groups[0].isEmpty
-            let name = String(context.folded[match.groups[1]])
-            let yearString = match.groups.indices.contains(2) && !match.groups[2].isEmpty
-                ? String(context.folded[match.groups[2]])
-                : nil
-            guard let entry = months.first(where: { $0.name == name }) else { continue }
-            if entry.requiresCueWhenLowercase && !hasPrep && yearString == nil {
-                continue
+        enumerateMatches(namedMonthsRegex, in: context.folded, maxMatches: 2 - found.count) { result in
+            let prepRange = result.range(at: 1)
+            let hasPrep = prepRange.location != NSNotFound && prepRange.length > 0
+            guard let nameRange = Range(result.range(at: 2), in: context.folded),
+                  let sourceRange = context.convert(result.range)
+            else { return false }
+            let name = context.folded[nameRange]
+            let year = intGroup(3, in: result, text: context.folded)
+            guard let entry = months.first(where: { $0.name == name }) else { return false }
+            if entry.requiresCueWhenLowercase && !hasPrep && year == nil {
+                return false
             }
-            let year = yearString.flatMap(Int.init)
             let range = monthRange(year: year, month: entry.month, now: context.now, calendar: context.calendar)
-            claim(context.convert(match.full), dateRange: range, into: &found)
+            claim(sourceRange, dateRange: range, into: &found)
+            return found.count >= 2
         }
     }
 
@@ -602,30 +671,36 @@ extension AskQueryTimeParser {
 
     // MARK: - Regex helpers
 
-    private struct RegexMatch {
-        let full: Range<String.Index>
-        let groups: [Range<String.Index>]
+    private static func compile(_ pattern: String) -> NSRegularExpression {
+        // All patterns are static literals verified by unit tests.
+        // swiftlint:disable:next force_try
+        try! NSRegularExpression(pattern: pattern, options: [])
     }
 
-    private static func matchesRegex(_ pattern: String, in text: String) -> Bool {
-        text.range(of: pattern, options: .regularExpression) != nil
+    private static func matches(_ regex: NSRegularExpression, in text: String) -> Bool {
+        let range = NSRange(text.startIndex..<text.endIndex, in: text)
+        return regex.firstMatch(in: text, options: [], range: range) != nil
     }
 
-    private static func allMatches(_ pattern: String, in text: String) -> [RegexMatch] {
-        guard let regex = try? NSRegularExpression(pattern: pattern, options: []) else {
-            return []
-        }
+    private static func enumerateMatches(
+        _ regex: NSRegularExpression,
+        in text: String,
+        maxMatches: Int,
+        body: (NSTextCheckingResult) -> Bool
+    ) {
+        guard maxMatches > 0 else { return }
         let nsRange = NSRange(text.startIndex..<text.endIndex, in: text)
-        return regex.matches(in: text, options: [], range: nsRange).compactMap { result in
-            guard let full = Range(result.range, in: text) else { return nil }
-            let groups: [Range<String.Index>] = (1..<result.numberOfRanges).map { idx in
-                let r = result.range(at: idx)
-                if r.location != NSNotFound, let range = Range(r, in: text) {
-                    return range
-                }
-                return text.startIndex..<text.startIndex
+        regex.enumerateMatches(in: text, options: [], range: nsRange) { result, _, stop in
+            guard let result else { return }
+            if body(result) {
+                stop.pointee = true
             }
-            return RegexMatch(full: full, groups: groups)
         }
+    }
+
+    private static func intGroup(_ group: Int, in result: NSTextCheckingResult, text: String) -> Int? {
+        let r = result.range(at: group)
+        guard r.location != NSNotFound, let range = Range(r, in: text) else { return nil }
+        return Int(text[range])
     }
 }

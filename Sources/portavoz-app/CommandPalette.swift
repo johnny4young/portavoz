@@ -307,7 +307,14 @@ private struct CommandPaletteView: View {
                     range: range,
                     chipIdentifier: "palette-date-filter-chip",
                     removeIdentifier: "palette-date-filter-remove",
+                    isBusy: model.state.isAnswering,
                     onRemove: { model.removeDateFilter() })
+            }
+            if let error = model.state.dateFilterError {
+                Label(error, systemImage: PVSymbol.error)
+                    .font(.caption)
+                    .foregroundStyle(.ink3)
+                    .accessibilityIdentifier("palette-date-filter-error")
             }
             if document.hasStructuredBlocks {
                 ScrollView {
