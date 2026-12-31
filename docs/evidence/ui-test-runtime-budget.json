@@ -1,10 +1,10 @@
 {
   "catalog": {
-    "expectedCaseCount": 194
+    "expectedCaseCount": 197
   },
   "fullSuite": {
     "maximumP95Seconds": 30.0,
-    "maximumTestDurationSecondsPerLocale": 2050.0
+    "maximumTestDurationSecondsPerLocale": 2085.0
   },
   "historicalBaseline": {
     "caseCount": 109,
@@ -217,6 +217,9 @@
     "CommitmentRadarUITests/testDueBoardPutsWorkUnderItsDayAndAChipOpensIt()": 20.0,
     "CommitmentRadarUITests/testClosedLoopIssueStatusSyncAndBriefFollowUps()": 25.0,
     "WindowNavigationUITests/testBackAndForwardWalkEverySection()": 20.0,
-    "WindowNavigationUITests/testArrowKeysMoveTheSegmentedSelection()": 20.0
+    "WindowNavigationUITests/testArrowKeysMoveTheSegmentedSelection()": 20.0,
+    "MeetingSyncRecoveryUITests/testReceiptDisclosesClientEncryptedCopyByDefault()": 25.0,
+    "MeetingSyncRecoveryUITests/testReceiptUsesNeutralCopyWhenEncryptionIsUnverified()": 25.0,
+    "SettingsUITests/testDataPaneShowsUnsupportedFormatMessageWithoutRetryButton()": 25.0
   }
 }

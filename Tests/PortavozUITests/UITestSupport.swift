@@ -142,6 +142,8 @@ extension XCUIApplication {
         openSettings: Bool = false,
         showOnboarding: Bool = false,
         includeWebFixture: Bool = false,
+        seedSyncReceiptUnverified: Bool = false,
+        simulateSyncUnsupportedFormat: Bool = false,
         launchLocale: String? = UITestLocale.environmentLocale,
         makeTemporaryDirectory: @MainActor () throws -> URL = UITestStorage.makeDirectory
     ) throws -> XCUIApplication {
@@ -259,6 +261,12 @@ extension XCUIApplication {
         }
         if openSettings { app.launchArguments.append("-portavoz-open-settings") }
         if showOnboarding { app.launchArguments.append("-show-onboarding") }
+        if seedSyncReceiptUnverified {
+            app.launchArguments.append("-uitest-sync-receipt-unverified")
+        }
+        if simulateSyncUnsupportedFormat {
+            app.launchArguments.append("-uitest-sync-unsupported-format")
+        }
         // AppKit and fixtures share this app-owned child of the test's
         // explicit scratch, never a path inside the runner's app container.
         app.launchEnvironment["TMPDIR"] = processTempRoot.path + "/"

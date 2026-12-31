@@ -275,6 +275,17 @@ private actor OfflineDriver: CloudMeetingSyncEngineDriving {
         throw CloudMeetingSyncPlatformError.synchronizationFailed
     }
 
+    func recoverAllRecords(
+        expectedAccountFingerprint: String
+    ) async throws -> CloudMeetingRecoveryFetchOutcome {
+        _ = expectedAccountFingerprint
+        return .completed
+    }
+
+    func recoverRecords(for meetingIDs: [MeetingID]) async throws {
+        _ = meetingIDs
+    }
+
     func cancel() async {}
 }
 

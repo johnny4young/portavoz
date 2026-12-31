@@ -81,6 +81,44 @@ public struct CloudSyncRecordMetadata: Codable, Equatable, Sendable {
     public let systemFields: Data
 }
 
+public enum CloudSyncUndecodableReason: String, Codable, Equatable, Sendable {
+    case unsupportedVersion = "unsupported-version"
+    case other
+}
+
+public struct CloudSyncUndecodableRecord: Codable, Equatable, Sendable {
+    public let meetingID: MeetingID
+    public var reason: CloudSyncUndecodableReason
+    public var remoteFormatVersion: Int?
+    public var observedAppVersion: String
+    public var observedCodecVersion: Int
+    public var retryCount: Int
+    public var nextRetryAt: Date?
+
+    public init(
+        meetingID: MeetingID,
+        reason: CloudSyncUndecodableReason,
+        remoteFormatVersion: Int? = nil,
+        observedAppVersion: String,
+        observedCodecVersion: Int,
+        retryCount: Int = 0,
+        nextRetryAt: Date? = nil
+    ) {
+        self.meetingID = meetingID
+        self.reason = reason
+        self.remoteFormatVersion = remoteFormatVersion
+        self.observedAppVersion = observedAppVersion
+        self.observedCodecVersion = observedCodecVersion
+        self.retryCount = retryCount
+        self.nextRetryAt = nextRetryAt
+    }
+}
+
+public enum CloudMeetingRecoveryFetchOutcome: Equatable, Sendable {
+    case completed
+    case paused
+}
+
 /// A fetched live envelope that StorageKit deliberately deferred behind an
 /// unsent local generation. The protected payload survives CKSyncEngine's
 /// fetch checkpoint and is discarded only when a later local save supersedes
@@ -97,6 +135,7 @@ public struct CloudSyncDeferredReplay: Codable, Equatable, Sendable {
     /// this bit beside the protected remote payload makes the send fence
     /// survive relaunch without teaching the transport about correction data.
     public let blocksOutgoing: Bool
+    public let encryption: MeetingSyncRecordEncryption
 
     public init(
         meetingID: MeetingID,
@@ -106,7 +145,8 @@ public struct CloudSyncDeferredReplay: Codable, Equatable, Sendable {
         payloadFileName: String,
         payloadSHA256: String,
         payloadByteCount: Int,
-        blocksOutgoing: Bool = false
+        blocksOutgoing: Bool = false,
+        encryption: MeetingSyncRecordEncryption = .unknown
     ) {
         self.meetingID = meetingID
         self.sourceDeviceID = sourceDeviceID
@@ -116,6 +156,7 @@ public struct CloudSyncDeferredReplay: Codable, Equatable, Sendable {
         self.payloadSHA256 = payloadSHA256
         self.payloadByteCount = payloadByteCount
         self.blocksOutgoing = blocksOutgoing
+        self.encryption = encryption
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -127,6 +168,7 @@ public struct CloudSyncDeferredReplay: Codable, Equatable, Sendable {
         case payloadSHA256
         case payloadByteCount
         case blocksOutgoing
+        case encryption
     }
 
     public init(from decoder: Decoder) throws {
@@ -141,6 +183,9 @@ public struct CloudSyncDeferredReplay: Codable, Equatable, Sendable {
         blocksOutgoing = try container.decodeIfPresent(
             Bool.self,
             forKey: .blocksOutgoing) ?? false
+        encryption = try container.decodeIfPresent(
+            MeetingSyncRecordEncryption.self,
+            forKey: .encryption) ?? .unknown
     }
 }
 
@@ -163,16 +208,86 @@ public struct CloudMeetingSyncSnapshot: Codable, Equatable, Sendable {
     public var deferredReplays: [CloudSyncDeferredReplay] = []
     public var replayCursors: [CloudSyncReplayCursor] = []
     public var recordMetadata: [CloudSyncRecordMetadata] = []
+    public var undecodableRecords: [CloudSyncUndecodableRecord] = []
+    public var fullFetchCompletedVersion: Int?
+    public var pendingLegacyAssetRewriteIDs: [MeetingID] = []
 
     public init() {}
+
+    private enum CodingKeys: String, CodingKey {
+        case formatVersion
+        case accountStatus
+        case currentAccountFingerprint
+        case accountScopeFingerprint
+        case consentedAccountFingerprint
+        case consentGrantedAt
+        case initialSeedRequestedAt
+        case initialSeedPreparedAt
+        case initialSeedCompletedAt
+        case initialSeedAccountFingerprint
+        case initialSeedCursorMeetingID
+        case engineStateData
+        case attempts
+        case deferredReplays
+        case replayCursors
+        case recordMetadata
+        case undecodableRecords
+        case fullFetchCompletedVersion
+        case pendingLegacyAssetRewriteIDs
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        formatVersion = try container.decodeIfPresent(Int.self, forKey: .formatVersion)
+            ?? Self.currentFormatVersion
+        accountStatus = try container.decodeIfPresent(CloudSyncAccountStatus.self, forKey: .accountStatus)
+            ?? .unknown
+        currentAccountFingerprint = try container.decodeIfPresent(String.self, forKey: .currentAccountFingerprint)
+        accountScopeFingerprint = try container.decodeIfPresent(String.self, forKey: .accountScopeFingerprint)
+        consentedAccountFingerprint = try container.decodeIfPresent(String.self, forKey: .consentedAccountFingerprint)
+        consentGrantedAt = try container.decodeIfPresent(Date.self, forKey: .consentGrantedAt)
+        initialSeedRequestedAt = try container.decodeIfPresent(Date.self, forKey: .initialSeedRequestedAt)
+        initialSeedPreparedAt = try container.decodeIfPresent(Date.self, forKey: .initialSeedPreparedAt)
+        initialSeedCompletedAt = try container.decodeIfPresent(Date.self, forKey: .initialSeedCompletedAt)
+        initialSeedAccountFingerprint = try container.decodeIfPresent(
+            String.self,
+            forKey: .initialSeedAccountFingerprint)
+        initialSeedCursorMeetingID = try container.decodeIfPresent(
+            MeetingID.self,
+            forKey: .initialSeedCursorMeetingID)
+        engineStateData = try container.decodeIfPresent(Data.self, forKey: .engineStateData)
+        attempts = try container.decodeIfPresent([CloudSyncAttempt].self, forKey: .attempts) ?? []
+        deferredReplays = try container.decodeIfPresent(
+            [CloudSyncDeferredReplay].self,
+            forKey: .deferredReplays) ?? []
+        replayCursors = try container.decodeIfPresent(
+            [CloudSyncReplayCursor].self,
+            forKey: .replayCursors) ?? []
+        recordMetadata = try container.decodeIfPresent(
+            [CloudSyncRecordMetadata].self,
+            forKey: .recordMetadata) ?? []
+        undecodableRecords = try container.decodeIfPresent(
+            [CloudSyncUndecodableRecord].self,
+            forKey: .undecodableRecords) ?? []
+        fullFetchCompletedVersion = try container.decodeIfPresent(
+            Int.self,
+            forKey: .fullFetchCompletedVersion)
+        pendingLegacyAssetRewriteIDs = try container.decodeIfPresent(
+            [MeetingID].self,
+            forKey: .pendingLegacyAssetRewriteIDs) ?? []
+    }
 
     /// With consent any meeting may leave at any moment. Without it, these were
     /// queued, sent or received, whether or not the reply arrived.
     public var exposure: MeetingSyncExposure {
         guard consentedAccountFingerprint == nil else { return .everyMeeting }
         return .meetings(Set(
-            attempts.map(\.meetingID) + recordMetadata.map(\.meetingID) + deferredReplays.map(\.meetingID)
-                + replayCursors.map(\.meetingID)))
+            attempts.map(\.meetingID)
+                + recordMetadata.map(\.meetingID)
+                + deferredReplays.map(\.meetingID)
+                + replayCursors.map(\.meetingID)
+                + undecodableRecords.map(\.meetingID)
+                + pendingLegacyAssetRewriteIDs))
     }
 
     public var isTransportReady: Bool {
@@ -218,19 +333,28 @@ public struct CloudMeetingSyncProgress: Equatable, Sendable {
     public let retryingTransfers: Int
     public let failedTransfers: Int
     public let conflictCount: Int
+    public let unsupportedFormatCount: Int
+    public let failedRecoveryCount: Int
+    public let pendingLegacyAssetRewrites: Int
 
     public init(
         pendingLocalChanges: Int,
         queuedTransfers: Int,
         retryingTransfers: Int,
         failedTransfers: Int,
-        conflictCount: Int = 0
+        conflictCount: Int = 0,
+        unsupportedFormatCount: Int = 0,
+        failedRecoveryCount: Int = 0,
+        pendingLegacyAssetRewrites: Int = 0
     ) {
         self.pendingLocalChanges = pendingLocalChanges
         self.queuedTransfers = queuedTransfers
         self.retryingTransfers = retryingTransfers
         self.failedTransfers = failedTransfers
         self.conflictCount = conflictCount
+        self.unsupportedFormatCount = unsupportedFormatCount
+        self.failedRecoveryCount = failedRecoveryCount
+        self.pendingLegacyAssetRewrites = pendingLegacyAssetRewrites
     }
 }
 
@@ -242,6 +366,8 @@ public struct CloudMeetingSyncStatus: Equatable, Sendable {
     public let progress: CloudMeetingSyncProgress
     public let nextRetryAt: Date?
     public let failure: CloudMeetingSyncLifecycleFailure?
+    public let hasPendingRecovery: Bool
+    public let canContinueRecovery: Bool
 
     public init(
         phase: CloudMeetingSyncPhase,
@@ -250,7 +376,9 @@ public struct CloudMeetingSyncStatus: Equatable, Sendable {
         initialSeedState: CloudSyncInitialSeedState,
         progress: CloudMeetingSyncProgress,
         nextRetryAt: Date?,
-        failure: CloudMeetingSyncLifecycleFailure?
+        failure: CloudMeetingSyncLifecycleFailure?,
+        hasPendingRecovery: Bool = false,
+        canContinueRecovery: Bool = false
     ) {
         self.phase = phase
         self.accountStatus = accountStatus
@@ -259,15 +387,20 @@ public struct CloudMeetingSyncStatus: Equatable, Sendable {
         self.progress = progress
         self.nextRetryAt = nextRetryAt
         self.failure = failure
+        self.hasPendingRecovery = hasPendingRecovery
+        self.canContinueRecovery = canContinueRecovery
     }
 
-    /// A transcript-edit conflict clears only after the user edits, so retrying cannot help it alone.
+    /// A transcript-edit conflict or unsupported format clears only after an edit or update.
     public var canRetry: Bool {
         switch phase {
         case .retrying:
             true
         case .failed:
-            failure != nil || progress.failedTransfers > 0 || progress.retryingTransfers > 0
+            failure != nil
+                || progress.failedTransfers > 0
+                || progress.retryingTransfers > 0
+                || progress.failedRecoveryCount > 0
         case .localOnly, .pending, .synchronized, .paused:
             false
         }

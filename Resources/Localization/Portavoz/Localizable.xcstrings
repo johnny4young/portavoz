@@ -389,6 +389,26 @@
         }
       }
     },
+    "%d need update": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%d requieren actualización"
+          }
+        }
+      }
+    },
+    "%d synced meetings need another version of Portavoz to open.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%d reuniones sincronizadas necesitan otra versión de Portavoz para abrirse."
+          }
+        }
+      }
+    },
     "%d conflicts": {
       "localizations": {
         "es": {
@@ -999,6 +1019,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "1 elemento confirmado en Radar de la segunda reunión pasará a la reunión unida."
+          }
+        }
+      }
+    },
+    "1 needs update": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 requiere actualización"
+          }
+        }
+      }
+    },
+    "1 synced meeting needs another version of Portavoz to open.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 reunión sincronizada necesita otra versión de Portavoz para abrirse."
           }
         }
       }
@@ -21402,6 +21442,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "El audio de esta reunión está abierto en otro reproductor."
+          }
+        }
+      }
+    },
+    "Stored in your private iCloud database.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Guardado en tu base de datos privada de iCloud."
           }
         }
       }

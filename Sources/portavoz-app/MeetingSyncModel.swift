@@ -60,6 +60,7 @@ final class MeetingSyncModel {
     @ObservationIgnored private var accountTask: Task<Void, Never>?
     @ObservationIgnored private var debounceTask: Task<Void, Never>?
     @ObservationIgnored private var retryTask: Task<Void, Never>?
+    @ObservationIgnored private var continuationTask: Task<Void, Never>?
     /// Cross-Mac sync is Pro: enabling it and each day it runs spend the day's taste slot.
     @ObservationIgnored weak var proAccess: (any ProAccessGate)?
 
@@ -169,10 +170,12 @@ final class MeetingSyncModel {
         }
     }
 
-    /// Protected capture completion is a content-free maintenance wake. Only
-    /// an already-consented, explicitly requested seed needs this signal.
+    /// Protected capture completion is a content-free maintenance wake. An
+    /// already-consented pending seed or recovery batch resumes here.
     func maintenanceMayResume() {
-        guard status.isEnabled, status.initialSeedState == .requested else { return }
+        guard status.isEnabled,
+              status.initialSeedState == .requested || status.hasPendingRecovery
+        else { return }
         Task { @MainActor [weak self] in
             await self?.requestSynchronization()
         }
@@ -260,6 +263,7 @@ private extension MeetingSyncModel {
         startJournalObserverIfNeeded()
         startAccountObserverIfNeeded()
         scheduleRetryWake()
+        scheduleRecoveryContinuationIfNeeded()
     }
 
     func startJournalObserverIfNeeded() {
@@ -347,16 +351,28 @@ private extension MeetingSyncModel {
         }
     }
 
+    func scheduleRecoveryContinuationIfNeeded() {
+        continuationTask?.cancel()
+        continuationTask = nil
+        guard status.isEnabled, status.canContinueRecovery else { return }
+        continuationTask = Task { @MainActor [weak self] in
+            guard !Task.isCancelled, let self else { return }
+            await self.requestSynchronization()
+        }
+    }
+
     func stopObservers() {
         journalTask?.cancel()
         journalGeneration += 1
         accountTask?.cancel()
         debounceTask?.cancel()
         retryTask?.cancel()
+        continuationTask?.cancel()
         journalTask = nil
         accountTask = nil
         debounceTask = nil
         retryTask = nil
+        continuationTask = nil
         journalRestartAttempts = 0
         synchronizationRequested = false
         accountRefreshRequested = false
@@ -520,8 +536,28 @@ final class LifecycleMeetingSyncClient: MeetingSyncModelClient {
 /// transport is involved while Settings behavior remains fully testable.
 @MainActor
 final class UITestMeetingSyncClient: MeetingSyncModelClient {
-    private var status = CloudMeetingSyncStatus.localOnly
+    private var status: CloudMeetingSyncStatus
     private var journalContinuations: [AsyncThrowingStream<MeetingSyncJournalStatus, Error>.Continuation] = []
+
+    init(arguments: [String] = ProcessInfo.processInfo.arguments) {
+        if arguments.contains("-uitest-sync-unsupported-format") {
+            status = CloudMeetingSyncStatus(
+                phase: .failed,
+                accountStatus: .available,
+                isEnabled: true,
+                initialSeedState: .complete,
+                progress: CloudMeetingSyncProgress(
+                    pendingLocalChanges: 0,
+                    queuedTransfers: 0,
+                    retryingTransfers: 0,
+                    failedTransfers: 0,
+                    unsupportedFormatCount: 1),
+                nextRetryAt: nil,
+                failure: nil)
+        } else {
+            status = .localOnly
+        }
+    }
 
     func resumeIfConsented() async -> CloudMeetingSyncStatus { status }
 

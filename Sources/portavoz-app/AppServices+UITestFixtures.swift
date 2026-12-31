@@ -661,7 +661,11 @@ extension AppServices {
                 assertionFailure("Could not find the seeded meeting's sync generation")
                 return
             }
-            try await store.acknowledgeMeetingSync(change)
+            let encryption: MeetingSyncRecordEncryption =
+                ProcessInfo.processInfo.arguments.contains("-uitest-sync-receipt-unverified")
+                ? .unknown
+                : .clientEncrypted
+            try await store.acknowledgeMeetingSync(change, encryption: encryption)
         } catch {
             assertionFailure("Could not seed private-iCloud receipt: \(error)")
         }

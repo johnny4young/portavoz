@@ -143,7 +143,9 @@ struct MeetingDetailActivityLine: View {
                     .foregroundStyle(.ink3)
                     .fixedSize(horizontal: false, vertical: true)
 
-                privacyReceiptSyncLine(receipt.syncDisclosure)
+                privacyReceiptSyncLine(
+                    receipt.syncDisclosure,
+                    encryption: receipt.syncEncryption)
                 Text(spotlightDisclosure)
                     .font(.caption)
                     .foregroundStyle(.ink3)
@@ -184,23 +186,36 @@ struct MeetingDetailActivityLine: View {
     }
 
     @ViewBuilder
-    private func privacyReceiptSyncLine(_ disclosure: PrivacyReceiptSyncDisclosure) -> some View {
+    private func privacyReceiptSyncLine(
+        _ disclosure: PrivacyReceiptSyncDisclosure,
+        encryption: MeetingSyncRecordEncryption
+    ) -> some View {
         if disclosure == .acknowledgedByPrivateCloud {
+            let description = privacyReceiptSyncDescription(for: encryption)
             VStack(alignment: .leading, spacing: 2) {
                 PVStatusLabel(L10n.text("Synced to private iCloud"), status: .done("icloud.fill"))
                     .font(.caption.weight(.semibold))
-                Text(L10n.text(
-                    // swiftlint:disable:next line_length
-                    "This meeting's text was encrypted on your Mac before it was stored in your private iCloud database."))
+                Text(description)
                     .font(.caption2)
                     .foregroundStyle(.ink3)
                     .fixedSize(horizontal: false, vertical: true)
             }
             .accessibilityElement(children: .combine)
             .accessibilityLabel(L10n.text("Synced to private iCloud"))
-            .accessibilityValue(L10n.text(
-                "This meeting's text was encrypted on your Mac before it was stored in your private iCloud database."))
+            .accessibilityValue(description)
             .accessibilityIdentifier("detail-privacy-receipt-sync")
+        }
+    }
+
+    private func privacyReceiptSyncDescription(
+        for encryption: MeetingSyncRecordEncryption
+    ) -> String {
+        switch encryption {
+        case .clientEncrypted:
+            L10n.text(
+                "This meeting's text was encrypted on your Mac before it was stored in your private iCloud database.")
+        case .unencryptedAsset, .unknown:
+            L10n.text("Stored in your private iCloud database.")
         }
     }
 

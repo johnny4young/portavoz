@@ -34,6 +34,40 @@ public actor CloudMeetingSyncEngineDelegate: CKSyncEngineDelegate {
         latestFailure = nil
     }
 
+    public func canContinueRecoveryPage(expectedAccountFingerprint: String) async -> Bool {
+        await coordinator.canContinueRecoveryPage(
+            expectedAccountFingerprint: expectedAccountFingerprint)
+    }
+
+    public func handleRecoveredRecord(_ record: CKRecord) async {
+        do {
+            _ = try await coordinator.handleFetchedRecord(record)
+        } catch {
+            latestFailure = .fetchedRecord
+        }
+    }
+
+    public func handleRecoveredDeletion(_ recordID: CKRecord.ID) async {
+        do {
+            try await coordinator.handleFetchedRecordDeletion(recordID)
+        } catch {
+            latestFailure = .deletedRecord
+        }
+    }
+
+    public func handleRecoveredRecordFailure(
+        _ recordID: CKRecord.ID,
+        onlyIfExistingOther: Bool
+    ) async {
+        do {
+            try await coordinator.recordRecoveredRecordFailure(
+                recordID,
+                onlyIfExistingOther: onlyIfExistingOther)
+        } catch {
+            latestFailure = .fetchedRecord
+        }
+    }
+
     public func restoredEngineState() async throws -> CKSyncEngine.State.Serialization? {
         try await transportStore.restoredEngineState()
     }

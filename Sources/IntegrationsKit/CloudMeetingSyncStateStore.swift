@@ -10,10 +10,10 @@ public actor CloudMeetingSyncStateStore {
     private static let stateFileName = "transport-state.json"
     private static let payloadDirectoryName = "payloads"
 
-    private let payloadDirectory: URL
+    let payloadDirectory: URL
     private let stateFileURL: URL
     private let codec: CloudMeetingRecordCodec
-    private let retryPolicy: CloudSyncRetryPolicy
+    let retryPolicy: CloudSyncRetryPolicy
     var snapshot: CloudMeetingSyncSnapshot
     /// Ciphertext handed to CloudKit and not yet settled, oldest first. Files
     /// from an earlier process are removed as orphans at launch.
@@ -71,6 +71,9 @@ public actor CloudMeetingSyncStateStore {
                 snapshot.recordMetadata = []
                 snapshot.replayCursors = []
                 snapshot.deferredReplays = []
+                snapshot.undecodableRecords = []
+                snapshot.fullFetchCompletedVersion = nil
+                snapshot.pendingLegacyAssetRewriteIDs = []
                 // Local unsent work survives an account switch, but a fence
                 // held by a replay that was just cleared cannot. Leaving it
                 // would make the snapshot fail its own validator on this and
@@ -449,7 +452,8 @@ extension CloudMeetingSyncStateStore {
     public func stageDeferredReplay(
         _ envelope: MeetingSyncEnvelope,
         from record: CKRecord,
-        blocksOutgoing: Bool = false
+        blocksOutgoing: Bool = false,
+        encryption: MeetingSyncRecordEncryption = .unknown
     ) throws {
         let decoded = try codec.decode(record)
         let decodedPayload = try MeetingSyncEnvelopeCodec.encode(decoded)
@@ -493,7 +497,8 @@ extension CloudMeetingSyncStateStore {
                     payloadFileName: fileName,
                     payloadSHA256: digest,
                     payloadByteCount: payload.count,
-                    blocksOutgoing: blocksOutgoing))
+                    blocksOutgoing: blocksOutgoing,
+                    encryption: encryption))
                 if blocksOutgoing {
                     blockOutgoingAttempt(for: envelope.meetingID)
                 } else if wasBlocking {
@@ -583,6 +588,8 @@ extension CloudMeetingSyncStateStore {
         guard let meetingID = Self.meetingID(for: recordID) else { return }
         try commitSnapshot {
             snapshot.recordMetadata.removeAll { $0.meetingID == meetingID }
+            snapshot.undecodableRecords.removeAll { $0.meetingID == meetingID }
+            snapshot.pendingLegacyAssetRewriteIDs.removeAll { $0 == meetingID }
         }
     }
 
@@ -710,6 +717,12 @@ extension CloudMeetingSyncStateStore {
         }
         snapshot.recordMetadata.sort {
             $0.meetingID.rawValue.uuidString < $1.meetingID.rawValue.uuidString
+        }
+        snapshot.undecodableRecords.sort {
+            $0.meetingID.rawValue.uuidString < $1.meetingID.rawValue.uuidString
+        }
+        snapshot.pendingLegacyAssetRewriteIDs.sort {
+            $0.rawValue.uuidString < $1.rawValue.uuidString
         }
     }
 

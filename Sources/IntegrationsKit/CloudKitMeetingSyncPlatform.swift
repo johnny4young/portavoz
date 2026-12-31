@@ -1,5 +1,6 @@
 import CloudKit
 import Foundation
+import PortavozCore
 #if os(macOS)
 import Security
 #endif
@@ -169,6 +170,99 @@ public actor CloudKitMeetingSyncDriver: CloudMeetingSyncEngineDriving {
             throw CancellationError()
         } catch {
             throw CloudMeetingSyncPlatformError.synchronizationFailed
+        }
+    }
+
+    public func recoverAllRecords(
+        expectedAccountFingerprint: String
+    ) async throws -> CloudMeetingRecoveryFetchOutcome {
+        var token: CKServerChangeToken?
+        var moreComing = true
+        while moreComing {
+            try Task.checkCancellation()
+            guard await delegate.canContinueRecoveryPage(
+                expectedAccountFingerprint: expectedAccountFingerprint
+            ) else {
+                return .paused
+            }
+            guard let page = try await fetchZoneChangePage(since: token) else {
+                return .completed
+            }
+            for (recordID, result) in page.modificationResultsByID {
+                switch result {
+                case .success(let modification):
+                    await delegate.handleRecoveredRecord(modification.record)
+                case .failure(let error):
+                    if let ckError = error as? CKError, ckError.code == .unknownItem {
+                        await delegate.handleRecoveredDeletion(recordID)
+                    } else {
+                        await delegate.handleRecoveredRecordFailure(
+                            recordID,
+                            onlyIfExistingOther: false)
+                    }
+                }
+            }
+            for deletion in page.deletions {
+                await delegate.handleRecoveredDeletion(deletion.recordID)
+            }
+            token = page.changeToken
+            moreComing = page.moreComing
+        }
+        return .completed
+    }
+
+    private struct ZoneChangePage {
+        let modificationResultsByID: [CKRecord.ID: Result<CKDatabase.RecordZoneChange.Modification, Error>]
+        let deletions: [CKDatabase.RecordZoneChange.Deletion]
+        let changeToken: CKServerChangeToken
+        let moreComing: Bool
+    }
+
+    private func fetchZoneChangePage(
+        since token: CKServerChangeToken?
+    ) async throws -> ZoneChangePage? {
+        do {
+            let result = try await engine.database.recordZoneChanges(
+                inZoneWith: CloudMeetingRecordCodec.zoneID,
+                since: token)
+            return ZoneChangePage(
+                modificationResultsByID: result.modificationResultsByID,
+                deletions: result.deletions,
+                changeToken: result.changeToken,
+                moreComing: result.moreComing)
+        } catch let error as CKError where error.code == .zoneNotFound {
+            return nil
+        } catch is CancellationError {
+            throw CancellationError()
+        } catch {
+            throw CloudMeetingSyncPlatformError.synchronizationFailed
+        }
+    }
+
+    public func recoverRecords(for meetingIDs: [MeetingID]) async throws {
+        guard !meetingIDs.isEmpty else { return }
+        let recordIDs = meetingIDs.map(CloudMeetingRecordCodec.recordID(for:))
+        let results: [CKRecord.ID: Result<CKRecord, Error>]
+        do {
+            results = try await engine.database.records(for: recordIDs)
+        } catch is CancellationError {
+            throw CancellationError()
+        } catch {
+            throw CloudMeetingSyncPlatformError.synchronizationFailed
+        }
+        for (recordID, result) in results {
+            switch result {
+            case .success(let record):
+                await delegate.handleRecoveredRecord(record)
+            case .failure(let error):
+                if let ckError = error as? CKError, ckError.code == .unknownItem {
+                    await delegate.handleRecoveredDeletion(recordID)
+                } else {
+                    await delegate.handleRecoveredRecordFailure(
+                        recordID,
+                        onlyIfExistingOther: true)
+                }
+            }
         }
     }
 

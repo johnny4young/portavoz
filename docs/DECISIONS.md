@@ -2738,7 +2738,7 @@ The codec accepts an existing record only when its type, zone, and deterministic
 identity match, so later sends can retain CloudKit system fields/change tags.
 It validates format, storage, checksum, and meeting identity before decoding.
 Inline payloads are always format 1. A format-2 asset without its valid key
-never falls back to plaintext; a format-1 asset, written by development builds
+never falls back to plaintext; a format-1 asset, written by releases through v2.4.0
 before client encryption, is read only when its bytes match the SHA-256 held in
 `encryptedValues`.
 A meeting deletion remains an encrypted `.delete` envelope saved to that same
@@ -25543,3 +25543,16 @@ Turbo/Compact than as a silent default replacement.
 6. Saved people and remembered voices are not added to the naming prompt. A proposed name must already appear in the transcript or among the invitees (D107), so the prompt would carry other people's names and gain nothing. They stay in the name sheet (D699).
 
 **Rationale:** The person knows which event a call was. The link replaces a guess by time, and every name it produces can still be refused or undone.
+
+## D742 — Recover skipped CloudKit records, rewrite format-1 assets safely, and claim client-side encryption only when proven (Dec 2026)
+
+**Context:** Prior releases advanced CloudKit's zone token past records that failed decoding (for example format-2 assets fetched by v2.4.0), never rewrote plaintext format-1 assets written by releases through v2.4.0, and claimed client-side encryption on every acknowledged privacy receipt regardless of upload format.
+
+**Decision:**
+1. Schema `v76` adds `acknowledgedEncryption` (`'unknown'`, `'unencrypted-asset'`, `'client-encrypted'`, defaulting to `'unknown'`) and nullable `rewriteGeneration` to `meetingSyncState`, keeping `PrivacyReceiptSyncDisclosure` two-case and `SupportDiagnosticsStoredPrivacyReceipt` unchanged.
+2. `CloudMeetingSyncSnapshot` persists `undecodableRecords`, `fullFetchCompletedVersion`, and `pendingLegacyAssetRewriteIDs` (backward-compatible decode, cleared on account switch, and cleared per-record on `forgetRecord` / `.unknownItem`). Unknown format versions (record, envelope header pre-check, or aggregate) persist as `.unsupportedVersion` without setting `latestFailure` or enabling retry; other per-record failures persist as `.other` with bounded exponential backoff, stay visible and retryable even after the retry cap, and reset on `retryNow()`.
+3. On upgrade, `CloudMeetingSyncLifecycle.performSync()` runs one paged `CKDatabase.recordZoneChanges` pass (recording-gate and account-fingerprint checked per page, `.zoneNotFound` completes empty) and targeted `CKDatabase.records(for:)` retries only when app/codec version changes or `.other` backoff expires.
+4. Detected format-1 assets record `.unencryptedAsset` and queue idempotent, race-safe rewrites (`rewriteGeneration == localGeneration`, `acknowledgedEncryption = 'unencrypted-asset'`) in batches of 5 after fetch/sync; a real remote edit supersedes a pure rewrite (`.rewriteSuperseded`) on both fetch and conflict paths. Macs still on v2.4.0 must update to read rewritten format-2 records.
+5. Meeting Detail's privacy receipt displays client-side encryption copy only when `syncEncryption == .clientEncrypted`; `.unknown` and `.unencryptedAsset` display `"Stored in your private iCloud database."` in both visible text and accessibility value. Settings › iCloud sync surfaces `settings-sync-unsupported-format` when another version of Portavoz is required.
+
+**Rationale:** Sync recovery, legacy-asset migration, and privacy receipts must all stay truthful and non-destructive across upgrades and concurrent Macs.

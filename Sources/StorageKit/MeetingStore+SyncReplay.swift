@@ -521,22 +521,35 @@ extension MeetingStore {
         meetingID: MeetingID,
         changedAt: Date,
         isDeleted: Bool,
+        encryption: MeetingSyncRecordEncryption = .unknown,
         in db: Database
     ) throws {
         let key = meetingID.rawValue.uuidString
-        if var state = try MeetingSyncStateRecord.fetchOne(db, key: key) {
-            state.acknowledgedGeneration = state.localGeneration
-            state.changedAt = changedAt
-            state.isDeleted = isDeleted
-            try state.update(db)
+        if let localGeneration = try Int.fetchOne(
+            db,
+            sql: "SELECT localGeneration FROM meetingSyncState WHERE meetingID = ?",
+            arguments: [key]) {
+            try db.execute(
+                sql: """
+                    UPDATE meetingSyncState
+                       SET acknowledgedGeneration = ?,
+                           changedAt = ?,
+                           isDeleted = ?,
+                           acknowledgedEncryption = ?,
+                           rewriteGeneration = NULL
+                     WHERE meetingID = ?
+                    """,
+                arguments: [localGeneration, changedAt, isDeleted, encryption.rawValue, key])
         } else {
-            try MeetingSyncStateRecord(
-                meetingID: key,
-                localGeneration: 1,
-                acknowledgedGeneration: 1,
-                changedAt: changedAt,
-                isDeleted: isDeleted)
-                .insert(db)
+            try db.execute(
+                sql: """
+                    INSERT INTO meetingSyncState (
+                        meetingID, localGeneration, acknowledgedGeneration,
+                        changedAt, isDeleted, acknowledgedEncryption, rewriteGeneration
+                    )
+                    VALUES (?, 1, 1, ?, ?, ?, NULL)
+                    """,
+                arguments: [key, changedAt, isDeleted, encryption.rawValue])
         }
     }
 }

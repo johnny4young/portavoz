@@ -104,10 +104,7 @@ struct MeetingSyncSettingsSection: View {
                         ProgressView().controlSize(.small)
                     }
                 }
-                Text(statusDetail)
-                    .font(.caption)
-                    .foregroundStyle(.ink3)
-                    .fixedSize(horizontal: false, vertical: true)
+                statusDetailText
                 if status.isEnabled {
                     Text(progressText)
                         .font(.caption.monospacedDigit())
@@ -166,6 +163,21 @@ struct MeetingSyncSettingsSection: View {
         }
     }
 
+    @ViewBuilder
+    private var statusDetailText: some View {
+        let label = Text(statusDetail)
+            .font(.caption)
+            .foregroundStyle(.ink3)
+            .fixedSize(horizontal: false, vertical: true)
+        if status.failure == nil,
+           status.progress.conflictCount == 0,
+           status.progress.unsupportedFormatCount > 0 {
+            label.accessibilityIdentifier("settings-sync-unsupported-format")
+        } else {
+            label
+        }
+    }
+
     private var statusDetail: String {
         if let failure = status.failure {
             return failureDetail(failure)
@@ -179,6 +191,13 @@ struct MeetingSyncSettingsSection: View {
                     // swiftlint:disable:next line_length
                     "Transcript edits conflict between two Macs on %d meetings. Review or undo your recent edits to resume syncing them.",
                     status.progress.conflictCount)
+        }
+        if status.progress.unsupportedFormatCount > 0 {
+            return status.progress.unsupportedFormatCount == 1
+                ? L10n.text("1 synced meeting needs another version of Portavoz to open.")
+                : L10n.format(
+                    "%d synced meetings need another version of Portavoz to open.",
+                    status.progress.unsupportedFormatCount)
         }
         if !status.isEnabled {
             return L10n.text("Off. Portavoz has not contacted iCloud for meeting sync.")
@@ -220,17 +239,25 @@ struct MeetingSyncSettingsSection: View {
     }
 
     private var progressText: String {
-        let base = L10n.format(
-            "%d local · %d queued · %d retrying · %d failed",
-            status.progress.pendingLocalChanges,
-            status.progress.queuedTransfers,
-            status.progress.retryingTransfers,
-            status.progress.failedTransfers)
-        guard status.progress.conflictCount > 0 else { return base }
-        let conflictSuffix = status.progress.conflictCount == 1
-            ? L10n.text("1 conflict")
-            : L10n.format("%d conflicts", status.progress.conflictCount)
-        return "\(base) · \(conflictSuffix)"
+        var parts = [
+            L10n.format(
+                "%d local · %d queued · %d retrying · %d failed",
+                status.progress.pendingLocalChanges,
+                status.progress.queuedTransfers,
+                status.progress.retryingTransfers,
+                status.progress.failedTransfers)
+        ]
+        if status.progress.conflictCount > 0 {
+            parts.append(status.progress.conflictCount == 1
+                ? L10n.text("1 conflict")
+                : L10n.format("%d conflicts", status.progress.conflictCount))
+        }
+        if status.progress.unsupportedFormatCount > 0 {
+            parts.append(status.progress.unsupportedFormatCount == 1
+                ? L10n.text("1 needs update")
+                : L10n.format("%d need update", status.progress.unsupportedFormatCount))
+        }
+        return parts.joined(separator: " · ")
     }
 
     private func run(_ action: MeetingSyncModel.Action) {

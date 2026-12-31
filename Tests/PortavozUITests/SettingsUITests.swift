@@ -485,6 +485,30 @@ final class SettingsUITests: PortavozUITestCase {
     }
 
     @MainActor
+    func testDataPaneShowsUnsupportedFormatMessageWithoutRetryButton() throws {
+        let app = try XCUIApplication.portavoz(
+            seedDemo: true,
+            openSettings: true,
+            simulateSyncUnsupportedFormat: true)
+        app.launchPortavoz()
+        defer { finishUITestApplication(app) }
+
+        openCategory(
+            "settings-category-data",
+            revealing: "settings-sync-unsupported-format",
+            in: app)
+
+        let message = app.staticTexts["settings-sync-unsupported-format"]
+        XCTAssertTrue(
+            message.waitForExistenceFast(timeout: 5),
+            "unsupported synced format must show a dedicated explanation")
+        XCTAssertFalse(
+            app.buttons["settings-sync-retry"].exists,
+            "an unsupported remote format must not offer a useless retry button")
+        attachScreenshot(of: app, named: "pr-sync-unsupported-format")
+    }
+
+    @MainActor
     func testDataPaneExportsARedactedSupportFileAndAReadableBackup() throws {
         let destination = try UITestStorage.makeDirectory().appendingPathComponent("support.json")
         let app = try XCUIApplication.portavoz(seedDemo: true, openSettings: true)

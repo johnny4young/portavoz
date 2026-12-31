@@ -182,13 +182,15 @@ extension MeetingStore {
                 let jobs = try (jobsByMeeting[record.id] ?? []).map { try $0.job }
                 let runs = try (runsByMeeting[record.id] ?? []).map { try $0.run }
                 let events = try (eventsByMeeting[record.id] ?? []).map { try $0.event }
+                let sync = syncByMeeting[record.id] ?? (.noCloudCopyRecorded, .unknown)
                 let receipt = PrivacyReceipt(
                     meetingID: meetingID,
                     meetingStoredAt: record.createdAt,
                     trackingStartedAt: trackingStartedAt,
                     generationRuns: runs,
                     egressEvents: events,
-                    syncDisclosure: syncByMeeting[record.id] ?? .noCloudCopyRecorded)
+                    syncDisclosure: sync.disclosure,
+                    syncEncryption: sync.encryption)
                 return SupportDiagnosticsStoredMeeting(
                     referenceDigest: supportDigest(meetingID.rawValue.uuidString),
                     lifecycleState: lifecycle,
@@ -223,14 +225,17 @@ extension MeetingStore {
 
     private static func fetchSyncDisclosuresByMeeting(
         in db: Database
-    ) throws -> [String: PrivacyReceiptSyncDisclosure] {
+    ) throws -> [String: (disclosure: PrivacyReceiptSyncDisclosure, encryption: MeetingSyncRecordEncryption)] {
         try Dictionary(
             uniqueKeysWithValues: Row.fetchAll(
                 db,
-                sql: "SELECT meetingID, acknowledgedGeneration FROM meetingSyncState")
-            .map { row -> (String, PrivacyReceiptSyncDisclosure) in
-                (row["meetingID"],
-                 syncDisclosure(acknowledgedGeneration: row["acknowledgedGeneration"]))
+                sql: "SELECT meetingID, acknowledgedGeneration, acknowledgedEncryption FROM meetingSyncState")
+            .map { row -> (String, (PrivacyReceiptSyncDisclosure, MeetingSyncRecordEncryption)) in
+                let disclosure = syncDisclosure(acknowledgedGeneration: row["acknowledgedGeneration"])
+                let encryption: MeetingSyncRecordEncryption = disclosure == .acknowledgedByPrivateCloud
+                    ? (MeetingSyncRecordEncryption(rawValue: row["acknowledgedEncryption"] as String) ?? .unknown)
+                    : .unknown
+                return (row["meetingID"], (disclosure, encryption))
             })
     }
 

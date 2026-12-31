@@ -189,6 +189,7 @@ private extension CloudSyncDeferredReplay {
             payloadFileName: payloadFileName,
             payloadSHA256: payloadSHA256,
             payloadByteCount: payloadByteCount,
-            blocksOutgoing: blocksOutgoing)
+            blocksOutgoing: blocksOutgoing,
+            encryption: encryption)
     }
 }

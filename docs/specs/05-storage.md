@@ -1565,10 +1565,24 @@ fail-closed `DataEgressEventRecorder` implementation used by production network
 composition. Receipt reads include live generation runs but expose only their
 purpose-built provider/model/time/outcome projection, never raw config,
 fingerprints, metrics, or meeting content. The same read transaction also
-projects `meetingSyncState.acknowledgedGeneration`: only a positive
-acknowledgement records an encrypted private-iCloud copy. The disclosure never
-reverts after later local edits or sync pause, while a pending or absent journal
-row makes no cloud claim (D115).
+projects `meetingSyncState.acknowledgedGeneration` and
+`meetingSyncState.acknowledgedEncryption` (added in schema `v76` alongside
+nullable `rewriteGeneration`, defaulting existing rows to `'unknown'` and
+`NULL`): only a positive acknowledgement records a private-cloud copy, and
+client-side encryption is proven only when `acknowledgedEncryption` is
+`'client-encrypted'`. Stale acknowledgements never overwrite a newer
+generation's encryption, and remote applies write encryption transactionally
+(never preserving stale `'client-encrypted'`). Format-1 asset rewrites set
+`localGeneration = localGeneration + 1` and `rewriteGeneration` only when
+`isDeleted = 0`, `acknowledgedGeneration > 0`, `localGeneration = acknowledgedGeneration`,
+and `acknowledgedEncryption = 'unencrypted-asset'`, making replay idempotent;
+a real remote edit supersedes a pure rewrite (`.rewriteSuperseded`).
+`CloudMeetingSyncSnapshot` persists `undecodableRecords`,
+`fullFetchCompletedVersion`, and `pendingLegacyAssetRewriteIDs` to drive a
+one-time paged upgrade full fetch (maintenance- and account-fingerprint-gated
+per page), targeted recovery retries, and gated format-1 asset rewrite draining
+in batches of 5. The disclosure never reverts after later local edits or sync
+pause, while a pending or absent journal row makes no cloud claim (D115, D742).
 
 `supportDiagnosticsSnapshot()` reads every support-safe live meeting, privacy
 coverage boundary, durable job, generation run, egress event, content-free

@@ -25,6 +25,10 @@ public enum CloudMeetingSyncPlatformError: Error, Equatable, Sendable {
 /// network dependency.
 public protocol CloudMeetingSyncEngineDriving: Sendable {
     func synchronize() async throws
+    func recoverAllRecords(
+        expectedAccountFingerprint: String
+    ) async throws -> CloudMeetingRecoveryFetchOutcome
+    func recoverRecords(for meetingIDs: [MeetingID]) async throws
     func cancel() async
 }
 
@@ -47,9 +51,11 @@ public actor CloudMeetingSyncLifecycle {
     private let coordinator: CloudMeetingSyncCoordinator
     private let delegate: CloudMeetingSyncEngineDelegate
     private let platform: any CloudMeetingSyncPlatform
+    private let currentAppVersion: String
     private var driver: (any CloudMeetingSyncEngineDriving)?
     private var lifecycleFailure: CloudMeetingSyncLifecycleFailure?
     private var isSynchronizing = false
+    private var canContinueRecovery = false
 
     public init(
         meetingStore: MeetingStore,
@@ -57,17 +63,20 @@ public actor CloudMeetingSyncLifecycle {
         localDeviceID: UUID,
         platform: any CloudMeetingSyncPlatform,
         initialSeedBatchSize: Int = 100,
-        maintenanceGate: DurableMaintenanceGate = .unrestricted
+        maintenanceGate: DurableMaintenanceGate = .unrestricted,
+        currentAppVersion: String = "0"
     ) {
         self.meetingStore = meetingStore
         self.transportStore = transportStore
         self.platform = platform
+        self.currentAppVersion = currentAppVersion
         let coordinator = CloudMeetingSyncCoordinator(
             meetingStore: meetingStore,
             transportStore: transportStore,
             localDeviceID: localDeviceID,
             initialSeedBatchSize: initialSeedBatchSize,
-            maintenanceGate: maintenanceGate)
+            maintenanceGate: maintenanceGate,
+            currentAppVersion: currentAppVersion)
         self.coordinator = coordinator
         delegate = CloudMeetingSyncEngineDelegate(
             coordinator: coordinator,
@@ -117,6 +126,7 @@ public actor CloudMeetingSyncLifecycle {
     public func retryNow(at date: Date = Date()) async -> CloudMeetingSyncStatus {
         do {
             _ = try await transportStore.retryPendingAttempts(at: date)
+            _ = try await transportStore.resetOtherUndecodableRetries()
         } catch {
             lifecycleFailure = .transportStateUnavailable
             return await currentStatus()
@@ -141,6 +151,7 @@ public actor CloudMeetingSyncLifecycle {
     public func pause() async -> CloudMeetingSyncStatus {
         await driver?.cancel()
         driver = nil
+        canContinueRecovery = false
         do {
             try await transportStore.revokeConsent()
             lifecycleFailure = nil
@@ -157,6 +168,7 @@ public actor CloudMeetingSyncLifecycle {
     public func removeThisDevice() async -> CloudMeetingSyncStatus {
         await driver?.cancel()
         driver = nil
+        canContinueRecovery = false
         do {
             try await transportStore.removeThisDeviceState()
             lifecycleFailure = nil
@@ -185,29 +197,48 @@ public actor CloudMeetingSyncLifecycle {
         let retrying = snapshot.attempts.filter { $0.phase == .retryWaiting }
         let blocked = snapshot.attempts.filter { $0.phase == .blocked }
         let conflicts = snapshot.deferredReplays.filter(\.blocksOutgoing).count
+        let unsupportedFormats = snapshot.undecodableRecords.filter {
+            $0.reason == .unsupportedVersion
+        }.count
+        let otherUndecodable = snapshot.undecodableRecords.filter { $0.reason == .other }
         let progress = CloudMeetingSyncProgress(
             pendingLocalChanges: journal.pendingCount,
             queuedTransfers: snapshot.attempts.count,
             retryingTransfers: retrying.count,
             failedTransfers: blocked.count,
-            conflictCount: conflicts)
+            conflictCount: conflicts,
+            unsupportedFormatCount: unsupportedFormats,
+            failedRecoveryCount: otherUndecodable.count,
+            pendingLegacyAssetRewrites: snapshot.pendingLegacyAssetRewriteIDs.count)
         let failure = journalFailure ?? lifecycleFailure
         let enabled = snapshot.consentedAccountFingerprint != nil
+        let hasPendingRecovery = Self.hasPendingRecovery(snapshot)
         let phase = Self.phase(
             snapshot: snapshot,
             enabled: enabled,
             progress: progress,
-            isSynchronizing: isSynchronizing,
-            delegateFailed: delegateFailure != nil,
-            lifecycleFailure: failure)
+            state: PhaseState(
+                isSynchronizing: isSynchronizing,
+                delegateFailed: delegateFailure != nil,
+                lifecycleFailure: failure,
+                hasPendingRecovery: hasPendingRecovery))
+        let recoveryRetryAt = otherUndecodable
+            .filter { $0.retryCount < CloudMeetingSyncStateStore.maxUndecodableRetries }
+            .compactMap(\.nextRetryAt)
+            .min()
+        let nextRetryAt = [retrying.compactMap(\.nextRetryAt).min(), recoveryRetryAt]
+            .compactMap { $0 }
+            .min()
         return CloudMeetingSyncStatus(
             phase: phase,
             accountStatus: snapshot.accountStatus,
             isEnabled: enabled,
             initialSeedState: snapshot.initialSeedState,
             progress: progress,
-            nextRetryAt: retrying.compactMap(\.nextRetryAt).min(),
-            failure: failure ?? (delegateFailure == nil ? nil : .synchronizationFailed))
+            nextRetryAt: nextRetryAt,
+            failure: failure ?? (delegateFailure == nil ? nil : .synchronizationFailed),
+            hasPendingRecovery: hasPendingRecovery,
+            canContinueRecovery: canContinueRecovery && hasPendingRecovery)
     }
 
     public func journalUpdates() -> AsyncThrowingStream<MeetingSyncJournalStatus, Error> {
@@ -272,69 +303,158 @@ private extension CloudMeetingSyncLifecycle {
     }
 
     func performSync() async -> CloudMeetingSyncStatus {
-        let snapshot = await transportStore.currentSnapshot()
-        guard snapshot.isTransportReady else { return await currentStatus() }
-        do {
-            if case .paused = try await coordinator.prepareInitialSeed() {
-                lifecycleFailure = nil
-                return await currentStatus()
-            }
-        } catch {
-            lifecycleFailure = .journalUnavailable
+        guard let (driver, expectedAccountFingerprint) = await prepareSyncDriver() else {
             return await currentStatus()
         }
+        isSynchronizing = true
+        lifecycleFailure = nil
+        canContinueRecovery = false
+        await delegate.clearLastFailure()
+        await transportStore.beginSendCycle()
+        await runRecoveryAndSync(
+            driver: driver,
+            expectedAccountFingerprint: expectedAccountFingerprint)
+        isSynchronizing = false
+        await transportStore.endSendCycle()
+        return await currentStatus()
+    }
+
+    func prepareSyncDriver() async -> (any CloudMeetingSyncEngineDriving, String)? {
+        let snapshot = await transportStore.currentSnapshot()
+        guard snapshot.isTransportReady,
+              let expectedAccountFingerprint = snapshot.consentedAccountFingerprint
+        else {
+            canContinueRecovery = false
+            return nil
+        }
         do {
+            if case .paused = try await coordinator.prepareInitialSeed() {
+                canContinueRecovery = false
+                lifecycleFailure = nil
+                return nil
+            }
             if driver == nil {
                 driver = try await platform.makeDriver(delegate: delegate)
             }
         } catch {
-            lifecycleFailure = Self.failure(for: error, fallback: .transportCreationFailed)
-            return await currentStatus()
+            canContinueRecovery = false
+            lifecycleFailure = error is CloudMeetingSyncPlatformError
+                ? Self.failure(for: error, fallback: .transportCreationFailed)
+                : .journalUnavailable
+            return nil
         }
         guard let driver else {
+            canContinueRecovery = false
             lifecycleFailure = .transportCreationFailed
-            return await currentStatus()
+            return nil
         }
+        return (driver, expectedAccountFingerprint)
+    }
 
-        isSynchronizing = true
-        lifecycleFailure = nil
-        await delegate.clearLastFailure()
-        await transportStore.beginSendCycle()
+    func runRecoveryAndSync(
+        driver: any CloudMeetingSyncEngineDriving,
+        expectedAccountFingerprint: String
+    ) async {
         do {
-            try await driver.synchronize()
-            isSynchronizing = false
-            if await delegate.lastFailure() == nil {
-                lifecycleFailure = nil
+            let fullFetch = try await ensureFullFetch(
+                driver: driver,
+                expectedAccountFingerprint: expectedAccountFingerprint)
+            var madeProgress = fullFetch.madeProgress
+            var recoveryPaused = fullFetch.paused
+            if !recoveryPaused {
+                let drain = try await runSyncAndRewriteDrain(driver: driver)
+                recoveryPaused = drain.paused
+                madeProgress = madeProgress || drain.madeProgress
             }
+            let delegateFailed = await delegate.lastFailure() != nil
+            if !delegateFailed { lifecycleFailure = nil }
+            let afterCycle = await transportStore.currentSnapshot()
+            canContinueRecovery = madeProgress
+                && !recoveryPaused
+                && afterCycle.isTransportReady
+                && lifecycleFailure == nil
+                && !delegateFailed
+                && Self.hasPendingRecovery(afterCycle)
         } catch {
-            isSynchronizing = false
+            canContinueRecovery = false
             lifecycleFailure = Self.failure(for: error, fallback: .synchronizationFailed)
         }
-        await transportStore.endSendCycle()
-        return await currentStatus()
+    }
+
+    func ensureFullFetch(
+        driver: any CloudMeetingSyncEngineDriving,
+        expectedAccountFingerprint: String
+    ) async throws -> (madeProgress: Bool, paused: Bool) {
+        let version = (await transportStore.currentSnapshot()).fullFetchCompletedVersion ?? 0
+        guard version < CloudMeetingRecordCodec.currentRecoveryVersion else {
+            return (false, false)
+        }
+        let outcome = try await driver.recoverAllRecords(
+            expectedAccountFingerprint: expectedAccountFingerprint)
+        guard outcome == .completed else { return (false, true) }
+        let afterFetch = await transportStore.currentSnapshot()
+        guard afterFetch.isTransportReady,
+              afterFetch.currentAccountFingerprint == expectedAccountFingerprint
+        else { return (false, true) }
+        try await transportStore.markFullFetchCompleted(
+            version: CloudMeetingRecordCodec.currentRecoveryVersion)
+        return (true, false)
+    }
+
+    func runSyncAndRewriteDrain(
+        driver: any CloudMeetingSyncEngineDriving
+    ) async throws -> (madeProgress: Bool, paused: Bool) {
+        let eligibleIDs = await transportStore.eligibleUndecodableMeetingIDs(
+            currentAppVersion: currentAppVersion,
+            currentCodecVersion: CloudMeetingRecordCodec.maxSupportedFormatVersion,
+            at: Date())
+        if !eligibleIDs.isEmpty {
+            try await driver.recoverRecords(for: eligibleIDs)
+        }
+        try await driver.synchronize()
+        guard await delegate.lastFailure() == nil else { return (false, false) }
+        switch try await coordinator.drainLegacyAssetRewrites(batchSize: 5) {
+        case .paused:
+            return (false, true)
+        case .drained(let examined, let queued):
+            if queued > 0 { try await driver.synchronize() }
+            return (examined > 0, false)
+        }
+    }
+
+    static func hasPendingRecovery(_ snapshot: CloudMeetingSyncSnapshot) -> Bool {
+        (snapshot.fullFetchCompletedVersion ?? 0) < CloudMeetingRecordCodec.currentRecoveryVersion
+            || !snapshot.pendingLegacyAssetRewriteIDs.isEmpty
+    }
+
+    struct PhaseState {
+        let isSynchronizing: Bool
+        let delegateFailed: Bool
+        let lifecycleFailure: CloudMeetingSyncLifecycleFailure?
+        let hasPendingRecovery: Bool
     }
 
     static func phase(
         snapshot: CloudMeetingSyncSnapshot,
         enabled: Bool,
         progress: CloudMeetingSyncProgress,
-        isSynchronizing: Bool,
-        delegateFailed: Bool,
-        lifecycleFailure: CloudMeetingSyncLifecycleFailure?
+        state: PhaseState
     ) -> CloudMeetingSyncPhase {
-        guard enabled else { return lifecycleFailure == nil ? .localOnly : .failed }
+        guard enabled else { return state.lifecycleFailure == nil ? .localOnly : .failed }
         guard snapshot.accountStatus == .available,
               snapshot.currentAccountFingerprint == snapshot.consentedAccountFingerprint
         else { return .paused }
-        if lifecycleFailure != nil || delegateFailed
-            || progress.failedTransfers > 0 || progress.conflictCount > 0 {
+        if state.lifecycleFailure != nil || state.delegateFailed
+            || progress.failedTransfers > 0 || progress.conflictCount > 0
+            || progress.unsupportedFormatCount > 0 || progress.failedRecoveryCount > 0 {
             return .failed
         }
         if progress.retryingTransfers > 0 { return .retrying }
-        if isSynchronizing
+        if state.isSynchronizing
             || progress.pendingLocalChanges > 0
             || progress.queuedTransfers > 0
-            || snapshot.initialSeedState == .requested {
+            || snapshot.initialSeedState == .requested
+            || state.hasPendingRecovery {
             return .pending
         }
         return .synchronized

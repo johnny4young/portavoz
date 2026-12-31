@@ -15,6 +15,13 @@ public enum CloudMeetingRecordCodecError: Error, Equatable, Sendable {
     case payloadIdentityMismatch
 }
 
+public enum CloudMeetingRecordProtection: Equatable, Sendable {
+    case clientEncryptedInline
+    case clientEncryptedAsset
+    case unencryptedAsset
+    case unsupportedFormat
+}
+
 /// One CKRecord plus the local file that backs a CKAsset until CloudKit has
 /// finished saving it. Callers own that file's cleanup after a terminal send.
 public struct CloudMeetingEncodedRecord: Sendable {
@@ -39,6 +46,8 @@ public struct CloudMeetingRecordCodec: Sendable {
         zoneName: "PortavozMeetings",
         ownerName: CKCurrentUserDefaultName)
     public static let defaultInlinePayloadLimit = 512 * 1_024
+    public static let maxSupportedFormatVersion = 2
+    public static let currentRecoveryVersion = 1
 
     private enum Field {
         static let formatVersion = "formatVersion"
@@ -74,6 +83,25 @@ public struct CloudMeetingRecordCodec: Sendable {
 
     public static func payloadSHA256(of record: CKRecord) -> String? {
         record.encryptedValues[Field.payloadSHA256]
+    }
+
+    public static func formatVersion(of record: CKRecord) -> Int? {
+        record[Field.formatVersion]
+    }
+
+    public static func payloadProtection(of record: CKRecord) -> CloudMeetingRecordProtection {
+        let formatVersion: Int? = record[Field.formatVersion]
+        let storage = (record[Field.storage] as String?).flatMap(Storage.init(rawValue:))
+        switch (formatVersion, storage) {
+        case (inlineFormatVersion, .inline):
+            return .clientEncryptedInline
+        case (inlineFormatVersion, .asset):
+            return .unencryptedAsset
+        case (encryptedAssetFormatVersion, .asset):
+            return .clientEncryptedAsset
+        default:
+            return .unsupportedFormat
+        }
     }
 
     static func assetFileName(of record: CKRecord) -> String? {
@@ -328,7 +356,7 @@ public struct CloudMeetingRecordCodec: Sendable {
         return assetURL
     }
 
-    private static func meetingID(from recordID: CKRecord.ID) -> MeetingID? {
+    public static func meetingID(from recordID: CKRecord.ID) -> MeetingID? {
         let prefix = "meeting."
         guard recordID.recordName.hasPrefix(prefix),
               let uuid = UUID(uuidString: String(recordID.recordName.dropFirst(prefix.count)))

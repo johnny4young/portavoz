@@ -143,23 +143,119 @@ extension MeetingStore {
 
     /// Acknowledges only the generation actually sent. If a newer local edit
     /// arrived meanwhile, it remains pending by construction.
-    public func acknowledgeMeetingSync(_ change: MeetingSyncChange) async throws {
+    public func acknowledgeMeetingSync(
+        _ change: MeetingSyncChange,
+        encryption: MeetingSyncRecordEncryption = .unknown
+    ) async throws {
         guard change.generation > 0 else {
             throw StorageError.invalidSyncState("acknowledged generation must be positive")
         }
         try await database.write { db in
             let key = change.meetingID.rawValue.uuidString
-            guard var record = try MeetingSyncStateRecord.fetchOne(db, key: key) else {
+            guard let row = try Row.fetchOne(
+                db,
+                sql: """
+                    SELECT localGeneration, acknowledgedGeneration,
+                           acknowledgedEncryption, rewriteGeneration
+                      FROM meetingSyncState
+                     WHERE meetingID = ?
+                    """,
+                arguments: [key])
+            else {
                 throw StorageError.invalidSyncState("acknowledged meeting has no journal state")
             }
-            guard change.generation <= record.localGeneration else {
+            let localGeneration: Int = row["localGeneration"]
+            let currentAcknowledged: Int = row["acknowledgedGeneration"]
+            let currentEncryption: String = row["acknowledgedEncryption"]
+            let rewriteGeneration: Int? = row["rewriteGeneration"]
+            guard change.generation <= localGeneration else {
                 throw StorageError.invalidSyncState(
                     "acknowledged generation is newer than local state")
             }
-            record.acknowledgedGeneration = max(
-                record.acknowledgedGeneration,
-                change.generation)
-            try record.update(db)
+            let newAcknowledged = max(currentAcknowledged, change.generation)
+            // A stale acknowledgement must never overwrite a newer generation's encryption.
+            let newEncryption = change.generation >= currentAcknowledged
+                ? encryption.rawValue
+                : currentEncryption
+            let newRewrite: Int? = rewriteGeneration.flatMap {
+                newAcknowledged >= $0 ? nil : $0
+            }
+            try db.execute(
+                sql: """
+                    UPDATE meetingSyncState
+                       SET acknowledgedGeneration = ?,
+                           acknowledgedEncryption = ?,
+                           rewriteGeneration = ?
+                     WHERE meetingID = ?
+                    """,
+                arguments: [newAcknowledged, newEncryption, newRewrite, key])
+        }
+    }
+
+    /// Updates the proven encryption format when inspecting an already-applied
+    /// or self-authored remote record without bumping local generations.
+    public func recordMeetingSyncEncryption(
+        _ meetingID: MeetingID,
+        encryption: MeetingSyncRecordEncryption,
+        expectedOwnGeneration: Int? = nil
+    ) async throws {
+        try await database.write { db in
+            let key = meetingID.rawValue.uuidString
+            if let expectedOwnGeneration {
+                try db.execute(
+                    sql: """
+                        UPDATE meetingSyncState
+                           SET acknowledgedEncryption = ?
+                         WHERE meetingID = ?
+                           AND acknowledgedGeneration = ?
+                           AND localGeneration = acknowledgedGeneration
+                        """,
+                    arguments: [encryption.rawValue, key, expectedOwnGeneration])
+            } else {
+                try db.execute(
+                    sql: """
+                        UPDATE meetingSyncState
+                           SET acknowledgedEncryption = ?
+                         WHERE meetingID = ?
+                           AND acknowledgedGeneration > 0
+                           AND localGeneration = acknowledgedGeneration
+                        """,
+                    arguments: [encryption.rawValue, key])
+            }
+        }
+    }
+
+    /// Queues pure format-1 asset rewrites without modifying meeting rows or
+    /// timestamps. The `acknowledgedEncryption = 'unencrypted-asset'` guard
+    /// makes replay after a cross-store crash idempotent.
+    @discardableResult
+    public func queueMeetingSyncRewrite(meetingIDs: [MeetingID]) async throws -> [MeetingID] {
+        guard !meetingIDs.isEmpty else { return [] }
+        var seen = Set<MeetingID>()
+        let uniqueIDs = meetingIDs.filter { seen.insert($0).inserted }
+        return try await database.write { db in
+            var queued: [MeetingID] = []
+            for meetingID in uniqueIDs {
+                try db.execute(
+                    sql: """
+                        UPDATE meetingSyncState
+                           SET localGeneration = localGeneration + 1,
+                               rewriteGeneration = localGeneration + 1
+                         WHERE meetingID = ?
+                           AND isDeleted = 0
+                           AND acknowledgedGeneration > 0
+                           AND localGeneration = acknowledgedGeneration
+                           AND acknowledgedEncryption = ?
+                        """,
+                    arguments: [
+                        meetingID.rawValue.uuidString,
+                        MeetingSyncRecordEncryption.unencryptedAsset.rawValue
+                    ])
+                if db.changesCount > 0 {
+                    queued.append(meetingID)
+                }
+            }
+            return queued
         }
     }
 }

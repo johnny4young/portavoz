@@ -107,6 +107,23 @@ extension CloudMeetingSyncStateStore {
         guard Set(deferredIDs).count == deferredIDs.count else {
             throw CloudMeetingTransportError.invalidState("duplicate deferred replay")
         }
+        let undecodableIDs = snapshot.undecodableRecords.map(\.meetingID)
+        guard Set(undecodableIDs).count == undecodableIDs.count else {
+            throw CloudMeetingTransportError.invalidState("duplicate undecodable record")
+        }
+        guard snapshot.undecodableRecords.allSatisfy({
+            $0.retryCount >= 0 && $0.observedCodecVersion > 0
+        }) else {
+            throw CloudMeetingTransportError.invalidState("invalid undecodable record")
+        }
+        if let completedVersion = snapshot.fullFetchCompletedVersion, completedVersion < 0 {
+            throw CloudMeetingTransportError.invalidState("invalid full fetch completed version")
+        }
+        guard Set(snapshot.pendingLegacyAssetRewriteIDs).count
+                == snapshot.pendingLegacyAssetRewriteIDs.count
+        else {
+            throw CloudMeetingTransportError.invalidState("duplicate legacy asset rewrite")
+        }
         try validateAccountState(snapshot)
     }
 
@@ -153,6 +170,9 @@ extension CloudMeetingSyncStateStore {
             || !snapshot.recordMetadata.isEmpty
             || !snapshot.replayCursors.isEmpty
             || !snapshot.deferredReplays.isEmpty
+            || !snapshot.undecodableRecords.isEmpty
+            || snapshot.fullFetchCompletedVersion != nil
+            || !snapshot.pendingLegacyAssetRewriteIDs.isEmpty
             || snapshot.consentedAccountFingerprint != nil
             || snapshot.initialSeedAccountFingerprint != nil
         guard !hasAccountScopedState || snapshot.accountScopeFingerprint != nil else {

@@ -445,6 +445,17 @@ private actor TestCloudMeetingSyncDriver: CloudMeetingSyncEngineDriving {
         synchronizations += 1
     }
 
+    func recoverAllRecords(
+        expectedAccountFingerprint: String
+    ) async throws -> CloudMeetingRecoveryFetchOutcome {
+        _ = expectedAccountFingerprint
+        return .completed
+    }
+
+    func recoverRecords(for meetingIDs: [MeetingID]) async throws {
+        _ = meetingIDs
+    }
+
     func cancel() async {
         cancellations += 1
     }
