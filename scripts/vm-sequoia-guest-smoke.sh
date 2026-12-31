@@ -1,13 +1,73 @@
 #!/usr/bin/env bash
-# Guest-side Sequoia launch smoke test executed inside an isolated VMPal clone.
-# Never touches a real library: launches with -use-temp-store and writes a
-# content-free JSON receipt.
+# Sequoia launch smoke test executed inside an isolated VMPal clone or on a
+# hosted macOS 15 runner. Never touches a real library: launches with
+# -use-temp-store and writes a content-free JSON receipt.
 set -euo pipefail
 umask 077
 
 hold_seconds="${PORTAVOZ_SMOKE_HOLD_SECONDS:-6}"
 app="smoke/Portavoz.app"
 out_dir="smoke/out"
+
+usage() {
+  echo "Usage: scripts/vm-sequoia-guest-smoke.sh [--app <path>] [--out <dir>] [--hold-seconds <n>]" >&2
+}
+
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --app)
+      [[ $# -ge 2 && -n "$2" ]] || { usage; exit 64; }
+      app="$2"
+      shift 2
+      ;;
+    --out)
+      [[ $# -ge 2 && -n "$2" ]] || { usage; exit 64; }
+      out_dir="$2"
+      shift 2
+      ;;
+    --hold-seconds)
+      [[ $# -ge 2 && -n "$2" ]] || { usage; exit 64; }
+      hold_seconds="$2"
+      shift 2
+      ;;
+    -h|--help)
+      usage
+      exit 0
+      ;;
+    *)
+      usage
+      exit 64
+      ;;
+  esac
+done
+
+case "$hold_seconds" in
+  ''|*[!0-9]*)
+    echo "hold-seconds must be a positive integer." >&2
+    exit 64
+    ;;
+esac
+if (( hold_seconds < 1 || hold_seconds > 120 )); then
+  echo "hold-seconds must be within 1...120." >&2
+  exit 64
+fi
+
+case "$app" in
+  "/Applications/Portavoz.app"|"/Applications/Portavoz.app/"*)
+    echo "Refusing to operate on the installed release copy at /Applications/Portavoz.app." >&2
+    exit 64
+    ;;
+esac
+
+if [[ ! -d "$app" ]]; then
+  echo "App bundle not found: $app" >&2
+  exit 64
+fi
+if [[ ! -f "$app/Contents/Info.plist" || ! -x "$app/Contents/MacOS/portavoz-app" ]]; then
+  echo "Invalid Portavoz app bundle (missing Info.plist or executable): $app" >&2
+  exit 64
+fi
+
 mkdir -p "$out_dir"
 
 os_version="$(sw_vers -productVersion)"

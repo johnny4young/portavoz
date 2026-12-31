@@ -226,17 +226,26 @@ remove it. The root cause is open, and it has not been measured on a physical Ma
 
 ### macOS 15 Sequoia runtime awaits a real Sequoia launch
 
-D722 lowers the floor to macOS 15 while hosted CI only builds and tests on
-macOS 26. The guarded Foundation Models, SpeechAnalyzer and App Intents paths
-are proven at compile time and by the packaging load-contract check, not on
-Sequoia. `-simulate-sequoia-capabilities` reaches only the app capability state,
-the Apple Speech choice, the Translate menu and the First Listen copy, through
-unit tests; direct `FoundationModelSummaryProvider` callers (catch-up, next
-question, Ask, meeting type, brief, objectives, speaker naming) still take the
-Tahoe path under it, and no UI test runs with it. A release candidate needs one
-launch, recording, transcription, summary and Sparkle update on a physical or
-virtual macOS 15 Mac, plus a look at the Home, Ask, Radar and Meeting Detail
-toolbars, whose trailing actions use `.automatic` placement below macOS 26.
+D722 lowers the floor to macOS 15 while `ci.yml` and `ui-nightly.yml` only
+build and test on macOS 26. On-demand `.github/workflows/sequoia-smoke.yml`
+(`gh workflow run sequoia-smoke.yml --ref main`) builds an ad-hoc packaged app
+on `macos-26`, checks back-deployment linkage with
+`scripts/swift-backdeploy-libs.sh --verify`, and launches it with
+`-use-temp-store` on hosted `macos-15` using the shared
+`scripts/vm-sequoia-guest-smoke.sh` runner (VMPal `make vm-smoke-sequoia`
+remains the local fallback ahead of GitHub's November 29, 2027 `macos-15`
+retirement). That automated smoke proves startup and zero crash reports only;
+the guarded Foundation Models, SpeechAnalyzer and App Intents paths still lack
+feature-level Sequoia runtime coverage. `-simulate-sequoia-capabilities` reaches
+only the app capability state, the Apple Speech choice, the Translate menu and
+the First Listen copy, through unit tests; direct
+`FoundationModelSummaryProvider` callers (catch-up, next question, Ask, meeting
+type, brief, objectives, speaker naming) still take the Tahoe path under it, and
+no UI test runs with it. A release candidate still needs onboarding/Settings UI
+checks plus one recording, transcription, summary and Sparkle update on a
+physical or virtual macOS 15 Mac, and a look at the Home, Ask, Radar and Meeting
+Detail toolbars, whose trailing actions use `.automatic` placement below macOS
+26.
 
 Transcript translation stays Tahoe-only: the headless
 `TranslationSession(installedSource:target:)` the worker uses needs macOS 26,

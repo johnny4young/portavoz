@@ -25220,7 +25220,9 @@ change since the nightly still requires a fresh run on the release commit.
 ## D722 — Support macOS 15 Sequoia as the deployment floor while guarding macOS 26 APIs (Dec 2026)
 
 **Context:** D585 and D599 raised Portavoz's minimum deployment target to macOS
-26 Tahoe after GitHub Actions retired `macos-15`, removing `#available(macOS 26, *)`
+26 Tahoe while hosted CI ran on `macos-26` + Xcode 26.6 (GitHub Actions
+`macos-15` remained available, with deprecation starting August 2, 2027 and
+retirement scheduled for November 29, 2027), removing `#available(macOS 26, *)`
 guards across the codebase. Users on macOS 15 Sequoia still represent a large
 share of Apple Silicon Macs, and Portavoz's core workflows — Process Tap audio
 capture, Parakeet/Whisper transcription, Pyannote diarization, MLX/Ollama
@@ -25543,3 +25545,11 @@ Turbo/Compact than as a silent default replacement.
 6. Saved people and remembered voices are not added to the naming prompt. A proposed name must already appear in the transcript or among the invitees (D107), so the prompt would carry other people's names and gain nothing. They stay in the name sheet (D699).
 
 **Rationale:** The person knows which event a call was. The link replaces a guess by time, and every name it produces can still be refused or undone.
+
+## D742 — Run macOS 15 Sequoia launch smoke on demand in hosted CI (Dec 2026)
+
+**Context:** D722 lowered the macOS floor back to 15.0, while PR CI and `ui-nightly.yml` build and test only on `macos-26` + Xcode 26.6. The local VMPal smoke (`make vm-smoke-sequoia`) verifies Sequoia launch inside a CoW clone, but requires a prebuilt golden VM on the release host. GitHub-hosted `macos-15` (arm64) remains available until November 29, 2027 (deprecation starts August 2, 2027).
+
+**Decision:** add `.github/workflows/sequoia-smoke.yml` as a `workflow_dispatch`-only workflow (no cron, push, or PR triggers) that builds an ad-hoc packaged app on `macos-26` + Xcode 26.6, verifies back-deployment linkage with `scripts/swift-backdeploy-libs.sh --verify`, transfers it intact via `tar` + `zstd`, and runs `scripts/vm-sequoia-guest-smoke.sh` (parameterized with `--app`, `--out`, and `--hold-seconds`) on hosted `macos-15`. Leave `ci.yml` and `ui-nightly.yml` untouched, and keep `make vm-smoke-sequoia` as the local and post-retirement fallback sharing the same guest smoke script.
+
+**Rationale:** running a short launch smoke on real hosted Sequoia catches dyld, back-deployment, and startup crashes before release without allocating shared macOS runners on every PR or nightly.

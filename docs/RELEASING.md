@@ -60,6 +60,11 @@ bottom; the numbered sections below hold the detail behind each step.
      `README.md`, `site/**`). Otherwise dispatch
      `gh workflow run ui-nightly.yml --ref main` (the workflow has no inputs)
      and wait until `node scripts/verify_nightly_for_release.mjs` exits 0.
+   - macOS 15 Sequoia launch smoke (`sequoia-smoke.yml`, manual dispatch only —
+     no daily cron): run `gh workflow run sequoia-smoke.yml --ref main` (no
+     inputs) and confirm both `build-app` and `smoke-macos-15` pass with a
+     `status: "passed"` `smoke-receipt.json` artifact before tagging. Use
+     `make vm-smoke-sequoia` locally if hosted `macos-15` is unavailable.
    - Locally, from a checkout of that commit: `swiftlint --strict`,
      `scripts/check-repository-hygiene.sh`, and the full suite. On an Xcode 27
      host the default build system fails to compile `mlx-swift`'s Metal
