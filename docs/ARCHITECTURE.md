@@ -5754,7 +5754,19 @@ content.
 
 `PortavozCore` defines stable secret identifiers and the `SecretStoring` port.
 `PlatformKit.KeychainSecretStore` is the concrete device-only adapter and is
-constructed only by the app and CLI composition roots. `ApplicationKit` exposes
+constructed only by the app and CLI composition roots. On macOS, when the
+process has non-empty `com.apple.application-identifier` (or fallback
+`application-identifier`) and `com.apple.developer.team-identifier`
+entitlements and its symlink-resolved executable sits under
+`Contents/MacOS/` beside a regular `Contents/embedded.provisionprofile`, the
+adapter explicitly routes `SecItem*` calls to the Data Protection Keychain
+(`kSecUseDataProtectionKeychain: true`, default access group derived from
+`com.apple.application-identifier`, verified without `keychain-access-groups`
+by `scripts/verify-cloudkit-capabilities.sh`). Unprovisioned ad-hoc, Dev, and
+`swift test` builds keep the legacy keychain path. Because `portavoz-cli` is a
+symlink to `../MacOS/portavoz-app`, the app, helper link, and external
+symlinks share one signed identity and DPK access group. `ApplicationKit`
+exposes
 asynchronous user-managed credential operations, so Settings credential and
 publishing-command paths do not block their actor on Security.framework calls.
 `ProEntitlementService` follows the same rule: async methods read and write the
@@ -5771,7 +5783,16 @@ until the cutoff it is also an access floor under a license that needs
 attention, and its end turns those three features off once.
 Credential replacement uses an injected synchronous Security boundary and atomic
 value-only updates. Missing-item creation and one duplicate-add retry preserve
-that boundary without deleting prior authority. Stored malformed bytes produce
+that boundary without deleting prior authority. In DPK mode, every `SecItem*`
+call passes `kSecUseDataProtectionKeychain` explicitly (`true` or `false`);
+reads lazily migrate legacy items with add-only `SecItemAdd`, read-back
+verification, duplicate-contender re-read, and best-effort legacy cleanup;
+writes clean up stale legacy copies after a successful DPK save; and
+`delete(_:)` removes legacy first before DPK so a failed legacy deletion never
+leaves stale data to resurrect. Provisioned Stable (DPK) and unprovisioned Dev
+(legacy) no longer share migrated keys; resetting voice identity in Dev
+against the shared Application Support directory would re-encrypt with a
+legacy-only key Stable cannot read. Stored malformed bytes produce
 a content-free error; encrypted voice-store transaction ownership is unchanged.
 CLI publishing adapters resolve a credential lazily only after ApplicationKit
 has admitted the local document or pending work, preserving local errors and
@@ -6893,8 +6914,10 @@ behind aspirational diagrams:
   `0600`, retries interrupted
   acquisition, and spans file presence, Keychain access, decode, mutation,
   encryption, atomic replacement, or deletion. It survives payload reset, so
-  independent store values and current cooperating stable/Dev/CLI processes
-  sharing the identity root cannot lose a gallery update or strand ciphertext
+  independent store values and current cooperating processes sharing both the
+  identity root and the same keychain backend (provisioned Stable and its
+  symlinked CLI on DPK, or unprovisioned Dev/ad-hoc builds on legacy)
+  cannot lose a gallery update or strand ciphertext
   without its key. The lock is advisory; a still-running older binary does not
   participate and must not mutate voice identity concurrently. The
   synchronous capability remains off MainActor through the existing utility

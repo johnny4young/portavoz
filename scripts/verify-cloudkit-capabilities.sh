@@ -178,6 +178,11 @@ if signed.get("com.apple.developer.team-identifier") != profile_team_identifier:
     raise SystemExit(
         "signed app developer team identifier does not match the provisioning profile"
     )
+if "keychain-access-groups" in signed:
+    raise SystemExit(
+        "signed app must not declare keychain-access-groups while the default "
+        "application-identifier Data Protection Keychain access group is used"
+    )
 
 expiration = profile.get("ExpirationDate")
 if not isinstance(expiration, datetime):

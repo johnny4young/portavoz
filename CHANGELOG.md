@@ -145,6 +145,10 @@ catchy entry for every user-visible change — feature name + what it gives you.
 - **⚙️ Settings, seven panes and a window you can resize** — voice and Apuntador live with Intelligence, sync and background activity with Your data; every automation shows its switch and when it last ran.
 - **🎯 Plainer words, one icon per idea, warnings unlike errors** — "sources" instead of "evidence", "activity" instead of "receipts", one privacy line instead of five, a single icon for each concept, and an orange circle for "keep an eye on it" versus a red triangle for "stopped".
 
+## December 30, 2026
+
+- **🔐 Stronger macOS Keychain storage** — provisioned builds store tokens, license keys, and voice encryption keys in the Data Protection Keychain with seamless, verified migration from the legacy login keychain.
+
 ## December 29, 2026
 
 - **🧠 Reasoning models answer in Apuntador** — when your own model runs out of tokens before answering, Apuntador asks again with more room, and Settings tells you once if that runs out too.

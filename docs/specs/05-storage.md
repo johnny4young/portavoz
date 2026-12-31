@@ -1804,15 +1804,50 @@ the adapter and inject it into application credential workflows and encrypted
 voice stores. GitHub, Linear, BYOK, voiceprint, and voice-gallery secrets never
 enter SQLite, UserDefaults, sync payloads, bundles, or diagnostics.
 
-Credential replacement first uses Security's atomic update operation, changing
-only the value bytes and preserving existing accessibility attributes. A failed
-update leaves the prior credential intact. Only a missing item permits an add;
-a duplicate-add contender permits one bounded update retry. Concurrent successful
-sets have Security-operation ordering (the last successful update wins), without
-a delete/recreate gap. Explicit deletion remains a separate operation. Malformed
-stored data fails closed with a content-free error and no mutation. Injected
-Security-boundary tests cover failures and duplicate contenders without accessing
-the host Keychain; actual platform availability remains a native integration gate.
+On macOS, `KeychainSecretStore` enables the Data Protection Keychain (D742)
+only when the process has non-empty `com.apple.application-identifier` (or
+fallback `application-identifier`) and `com.apple.developer.team-identifier`
+entitlements and `Bundle.main.executableURL` resolves through symlinks to
+`Contents/MacOS/<exe>` alongside a regular `Contents/embedded.provisionprofile`.
+Because `portavoz-cli` is a symlink to `../MacOS/portavoz-app` (D582), the app,
+helper link, and external symlinks share the default DPK access group derived
+from `com.apple.application-identifier`. Unprovisioned Dev, ad-hoc, and
+`swift test` builds keep the legacy keychain path without setting
+`kSecUseDataProtectionKeychain`.
+
+In DPK mode, every `SecItem*` query explicitly passes
+`kSecUseDataProtectionKeychain: true` (DPK) or `false` (legacy) — never
+omitted. Credential replacement first uses Security's atomic update operation,
+changing only the value bytes and preserving existing accessibility attributes.
+A failed update leaves the prior credential intact. Only a missing item permits
+an add; a duplicate-add contender permits one bounded update retry. Concurrent
+successful sets have Security-operation ordering (the last successful update
+wins), without a delete/recreate gap. After a successful DPK write, legacy
+cleanup runs best-effort without failing `set(_:for:)`.
+
+DPK reads query DPK first and fail closed on non-`errSecItemNotFound` errors
+without falling back to legacy. On a DPK miss, the adapter reads legacy; if
+legacy is also missing, it re-reads DPK once to avoid returning `nil` when a
+concurrent migrator moved and deleted legacy in between. Valid legacy data is
+migrated with add-only `SecItemAdd` (never `update`) and deleted from legacy
+only after DPK read-back confirms the exact bytes; if read-back sees a newer
+valid UTF-8 value from a concurrent `set`, that newer value is returned and
+legacy is left for the writer's cleanup. On `errSecDuplicateItem`, DPK is
+re-read without overwriting it: valid UTF-8 returns the winner after best-effort
+legacy cleanup, `errSecItemNotFound` returns `nil` without deleting legacy, and
+other errors or malformed data throw without deleting legacy. A failed DPK add
+or failed/malformed read-back returns the legacy value and keeps legacy intact.
+
+Explicit `delete(_:)` removes legacy first in DPK mode and throws immediately
+without deleting DPK if legacy deletion fails with anything other than
+`errSecSuccess` or `errSecItemNotFound`, preventing stale legacy data from
+resurrecting. A narrow concurrency window remains if a reader fetches a legacy
+value just before `delete(_:)` clears legacy and DPK, then completes its
+migration `add`. Malformed stored data fails closed with a content-free error
+and no mutation. Injected Security-boundary tests cover replacement,
+migration races, entitlement/path gating, and dual-delete order without
+accessing the host Keychain; actual provisioned DPK availability remains a
+pre-release disposable-account/VM gate in `docs/RELEASING.md`.
 
 ## Known limits
 

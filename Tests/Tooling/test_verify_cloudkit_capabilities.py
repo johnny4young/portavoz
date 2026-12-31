@@ -161,6 +161,16 @@ class VerifyCloudKitCapabilitiesTests(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("signed app has com.apple.developer.icloud-services", result.stderr)
 
+    def test_rejects_signed_keychain_access_groups_entitlement(self):
+        result = self.run_verifier(
+            signed_extra_entitlements={
+                "keychain-access-groups": ["TEAMID1234.app.portavoz.mac"]
+            }
+        )
+
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("keychain-access-groups", result.stderr)
+
     def run_verifier(
         self,
         *,
@@ -177,6 +187,7 @@ class VerifyCloudKitCapabilitiesTests(unittest.TestCase):
         expiration_offset=timedelta(days=30),
         profile_entitlements=None,
         info_payload=None,
+        signed_extra_entitlements=None,
     ):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
@@ -204,6 +215,8 @@ class VerifyCloudKitCapabilitiesTests(unittest.TestCase):
                 signed["com.apple.developer.team-identifier"] = (
                     signed_team_identifier
                 )
+            if signed_extra_entitlements:
+                signed.update(signed_extra_entitlements)
             if profile_entitlements is None:
                 profile_entitlements = self.entitlements(profile_services)
                 if profile_application_identifiers is None:

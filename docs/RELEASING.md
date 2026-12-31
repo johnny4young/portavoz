@@ -455,6 +455,31 @@ capability app that notarizes but would fail at launch, never reach the intended
 container, carry a profile for another App ID, or be attributed to adjacent
 source.
 
+### First-release Data Protection Keychain migration check (D742)
+
+Before publishing the first release that ships Data Protection Keychain
+migration, verify the provisioned build in a disposable macOS user account or
+VMPal VM (never against the maintainer's live keychain), with
+`PORTAVOZ_GITHUB_TOKEN`, `PORTAVOZ_LINEAR_TOKEN`, and `PORTAVOZ_BYOK_API_KEY`
+unset:
+
+1. With the previous provisioned release (`v2.6.0` or prior), enroll a
+   voiceprint and save a GitHub token.
+2. Upgrade to the new provisioned release build and verify the previously
+   enrolled voiceprint still loads in `Portavoz.app`.
+3. Run `printf 'test-token-1' | /Applications/Portavoz.app/Contents/Helpers/portavoz-cli secrets set-github-token`
+   and repeat through an external symlink (for example,
+   `~/.local/bin/portavoz-cli`); after each write, confirm
+   `security find-generic-password -s app.portavoz.github-token -a portavoz`
+   finds nothing in the legacy login keychain and that `Portavoz.app` reads the
+   updated token.
+4. Relaunch `Portavoz.app`, replace and clear the token
+   (`portavoz-cli secrets clear-github-token`), and confirm legacy
+   login-keychain items for migrated secrets are gone.
+5. Reinstall the previous provisioned release (`v2.6.0` or prior) in the same
+   disposable VM and record whether it can still read the migrated secrets to
+   inform downgrade/rollback expectations.
+
 ### Local-only development versus exact-ID sync qualification (D403)
 
 `make app`, `make install`, and XCUITest intentionally use

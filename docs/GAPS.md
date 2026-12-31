@@ -279,18 +279,24 @@ and external volumes before it replaces the current check.
 
 ### Keychain replacement and the file-based keychain trust list
 
-Credential replacement now updates the existing item in place, so a failed
-write keeps the previous working credential. The store does not opt into the
-data-protection keychain, so on macOS items live in the file-based keychain,
-where the creating binary's trust list controls access. The stable app, the
-Dev app and the CLI share each item. The released delete-and-recreate made the
-saving binary the new owner. An in-place update keeps the old trust list and
-the accessibility class the item was created with, so a save from a
-differently signed binary may prompt, fail, or leave reads prompting. The
-duplicate-item retry also overwrites a contender's value, which matters for
-encryption keys only when a pre-D358 binary bypasses the voice-store lease.
-Native evidence on a signed release, a Dev build and the CLI is required
-before choosing between trust repair and failure safety.
+Provisioned macOS builds now use the Data Protection Keychain with lazy,
+read-back-verified migration from the legacy file-based keychain (D742).
+Unprovisioned Dev (`make install`), ad-hoc, and `swift test` builds still use
+the legacy file-based keychain (`login.keychain-db`), where the creating
+binary's trust list controls access and in-place updates keep the old trust
+list and accessibility class. Once provisioned Stable migrates a secret to DPK
+and deletes its legacy copy, unprovisioned Dev no longer sees that key
+(`missingKey`); resetting voice identity in Dev against the shared Application
+Support directory would replace ciphertext using a legacy-only key that Stable
+cannot decrypt. Keep Dev runs on isolated stores (`-use-temp-store`).
+Failed best-effort legacy cleanup after a successful DPK write or migration is
+not automatically retried on later DPK hits. The duplicate-item retry on
+`set(_:for:)` also overwrites a contender's value, which matters for encryption
+keys only when a pre-D358 binary bypasses the voice-store lease. Native
+end-to-end verification of the provisioned DPK migration (including
+`portavoz-cli` symlinks and downgrade behavior) remains pending in a
+disposable macOS account or VMPal VM before the first release shipping D742
+(`docs/RELEASING.md`).
 
 ### Live Parakeet token-delivery ownership needs field qualification
 
