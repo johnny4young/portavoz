@@ -283,6 +283,97 @@ class AppPayloadPermissionTests(unittest.TestCase):
             "the packaged staging location is searched before the build directory",
         )
 
+    def test_packaging_signs_sparkle_helpers_fail_fast_in_order(self):
+        stripped = [line.strip() for line in MAKE_APP.splitlines()]
+        helper_relpaths = [
+            "Contents/Frameworks/Sparkle.framework/Versions/B/XPCServices/Downloader.xpc",
+            "Contents/Frameworks/Sparkle.framework/Versions/B/XPCServices/Installer.xpc",
+            "Contents/Frameworks/Sparkle.framework/Versions/B/Autoupdate",
+            "Contents/Frameworks/Sparkle.framework/Versions/B/Updater.app",
+        ]
+        framework_relpath = "Contents/Frameworks/Sparkle.framework"
+        expected_helpers = [
+            f'codesign "${{SIGN_FLAGS[@]}}" --sign "$SIGN_ID" "$APP/{relpath}"'
+            for relpath in helper_relpaths
+        ]
+        expected_framework = (
+            f'codesign "${{SIGN_FLAGS[@]}}" --sign "$SIGN_ID" "$APP/{framework_relpath}"'
+        )
+        for line in stripped:
+            if line.startswith("codesign ") and "Sparkle.framework" in line:
+                self.assertNotIn("||", line, f"Sparkle codesign must not swallow failure: {line}")
+                self.assertNotIn("2>/dev/null", line, f"Sparkle codesign must not hide stderr: {line}")
+        for expected in expected_helpers:
+            self.assertIn(expected, stripped)
+        self.assertIn(expected_framework, stripped)
+
+        normalise_idx = stripped.index('chmod -R u+rwX,go+rX,go-w "$APP"')
+        helper_indices = [stripped.index(line) for line in expected_helpers]
+        framework_idx = stripped.index(expected_framework)
+        outer_idx = stripped.index('codesign "${SIGN_FLAGS[@]}" --sign "$SIGN_ID" \\')
+        self.assertLess(normalise_idx, helper_indices[0])
+        self.assertEqual(helper_indices, sorted(helper_indices))
+        self.assertLess(helper_indices[-1], framework_idx)
+        self.assertLess(framework_idx, outer_idx)
+
+        snippet = "\n".join(stripped[helper_indices[0] : framework_idx + 1])
+
+        def run_signing_snippet(fail_target=None):
+            with tempfile.TemporaryDirectory() as directory:
+                tmp = Path(directory)
+                fake_bin = tmp / "bin"
+                fake_bin.mkdir()
+                log = tmp / "signed.log"
+                fake_codesign = fake_bin / "codesign"
+                fake_codesign.write_text(
+                    "#!/bin/bash\n"
+                    'target="${@: -1}"\n'
+                    f'printf "%s\\n" "$target" >> "{log}"\n'
+                    'if [[ -n "${FAIL_TARGET:-}" && "$target" == "$FAIL_TARGET" ]]; then\n'
+                    '  echo "forced signing failure: $target" >&2\n'
+                    "  exit 1\n"
+                    "fi\n",
+                    encoding="utf-8",
+                )
+                fake_codesign.chmod(0o755)
+                app = tmp / "Portavoz.app"
+                env = os.environ.copy()
+                env["PATH"] = f"{fake_bin}:{env['PATH']}"
+                env["FAIL_TARGET"] = str(app / fail_target) if fail_target else ""
+                script = (
+                    "set -euo pipefail\n"
+                    'SIGN_FLAGS=(--force --options runtime)\n'
+                    'SIGN_ID="-"\n'
+                    f'APP="{app}"\n'
+                    f"{snippet}\n"
+                )
+                completed = subprocess.run(
+                    ["bash", "-c", script],
+                    env=env,
+                    capture_output=True,
+                    text=True,
+                )
+                signed = log.read_text(encoding="utf-8").splitlines() if log.exists() else []
+                return completed, app, signed
+
+        for relpath in helper_relpaths:
+            with self.subTest(failing_helper=relpath):
+                completed, app, signed = run_signing_snippet(fail_target=relpath)
+                self.assertNotEqual(completed.returncode, 0, "helper signing failure must stop the build")
+                self.assertNotIn(
+                    str(app / framework_relpath),
+                    signed,
+                    "Sparkle.framework must not be signed after a helper signing failure",
+                )
+
+        with self.subTest(all_helpers_succeed=True):
+            completed, app, signed = run_signing_snippet()
+            self.assertEqual(completed.returncode, 0, completed.stderr)
+            self.assertEqual(
+                signed,
+                [str(app / relpath) for relpath in [*helper_relpaths, framework_relpath]],
+            )
+
 
 if __name__ == "__main__":
     unittest.main()
