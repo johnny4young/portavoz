@@ -82,28 +82,521 @@ if ! inherited_secrets="$(
   workflows=(.github/workflows/*.yml .github/workflows/*.yaml)
   (( ${#workflows[@]} )) || exit 0
   awk '
-    FNR == 1 { pending = -1 }
-    {
-      line = tolower($0)
-      sub(/\r$/, "", line)
-      if (line ~ /^([[:space:]]*|[^#]*[{,][[:space:]]*)["\047]?secrets["\047]?[[:space:]]*:[[:space:]]*["\047]?inherit["\047]?([[:space:],}#]|$)/) {
+    function trim(s) {
+      sub(/^[ \t]+/, "", s)
+      sub(/[ \t]+$/, "", s)
+      return s
+    }
+
+    function leading_spaces(s,    i, n, c) {
+      n = length(s)
+      for (i = 1; i <= n; i++) {
+        c = substr(s, i, 1)
+        if (c != " " && c != "\t") return i - 1
+      }
+      return n
+    }
+
+    # Strip unquoted YAML comments (# at start of line or after space/tab).
+    function strip_comment(s,    i, n, c, prev, q) {
+      n = length(s)
+      q = ""
+      prev = ""
+      for (i = 1; i <= n; i++) {
+        c = substr(s, i, 1)
+        if (q == "\047") {
+          if (c == "\047") {
+            if (substr(s, i + 1, 1) == "\047") i++
+            else q = ""
+          }
+        } else if (q == "\"") {
+          if (c == "\\") i++
+          else if (c == "\"") q = ""
+        } else {
+          if (c == "\047" || c == "\"") q = c
+          else if (c == "#" && (i == 1 || prev == " " || prev == "\t")) {
+            return substr(s, 1, i - 1)
+          }
+        }
+        prev = c
+      }
+      return s
+    }
+
+    # Parse a single- or double-quoted scalar starting at pos.
+    function read_quoted(s, pos, q,    i, n, c, nextc) {
+      n = length(s)
+      tok_val = ""
+      tok_escaped = 0
+      tok_closed = 0
+      tok_end = n
+      for (i = pos + 1; i <= n; i++) {
+        c = substr(s, i, 1)
+        if (q == "\047") {
+          if (c == "\047") {
+            if (substr(s, i + 1, 1) == "\047") {
+              tok_val = tok_val "\047"
+              i++
+            } else {
+              tok_closed = 1
+              tok_end = i
+              return
+            }
+          } else {
+            tok_val = tok_val c
+          }
+        } else {
+          if (c == "\\") {
+            tok_escaped = 1
+            if (i < n) {
+              nextc = substr(s, i + 1, 1)
+              tok_val = tok_val "\\" nextc
+              i++
+            }
+          } else if (c == "\"") {
+            tok_closed = 1
+            tok_end = i
+            return
+          } else {
+            tok_val = tok_val c
+          }
+        }
+      }
+    }
+
+    # Classify a raw mapping key; sets key_is_secrets and key_suspect.
+    function check_key_raw(raw,    s, explicit_q, had_prop, ch, rest) {
+      key_is_secrets = 0
+      key_suspect = 0
+      explicit_q = 0
+      had_prop = 0
+      s = trim(raw)
+      if (s ~ /^\?([ \t]|$)/) {
+        explicit_q = 1
+        s = trim(substr(s, 2))
+      }
+      while (1) {
+        if (s ~ /^!<[^>]*>[ \t]+/) {
+          had_prop = 1
+          sub(/^!<[^>]*>[ \t]+/, "", s)
+        } else if (s ~ /^![^ \t]*[ \t]+/) {
+          had_prop = 1
+          sub(/^![^ \t]*[ \t]+/, "", s)
+        } else if (s ~ /^&[^] \t,{}[]+[ \t]+/) {
+          had_prop = 1
+          sub(/^&[^] \t,{}[]+[ \t]+/, "", s)
+        } else {
+          break
+        }
+      }
+      s = trim(s)
+      if (s == "") return
+      ch = substr(s, 1, 1)
+      if (ch == "\"") {
+        read_quoted(s, 1, "\"")
+        if (tok_escaped) {
+          key_suspect = 1
+          return
+        }
+        rest = trim(substr(s, tok_end + 1))
+        if (tok_closed && rest == "" && tolower(tok_val) == "secrets") {
+          key_is_secrets = 1
+        }
+      } else if (ch == "\047") {
+        read_quoted(s, 1, "\047")
+        rest = trim(substr(s, tok_end + 1))
+        if (tok_closed && rest == "" && tolower(tok_val) == "secrets") {
+          key_is_secrets = 1
+        }
+      } else {
+        if (tolower(s) == "secrets") {
+          key_is_secrets = 1
+        }
+      }
+      if (key_is_secrets && (had_prop || explicit_q)) {
+        key_suspect = 1
+      }
+    }
+
+    # Classify a secrets: value; returns "bad", "pending", "block", or "ok".
+    function check_value_raw(raw,    v, ch, after) {
+      v = trim(raw)
+      if (v == "") return "pending"
+      if (v ~ /^[>|][0-9+-]*$/) return "block"
+      ch = substr(v, 1, 1)
+      if (ch == "*" || ch == "&" || ch == "!") return "bad"
+      if (ch == "{" || ch == "[") return "ok"
+      if (ch == "\"") {
+        read_quoted(v, 1, "\"")
+        if (!tok_closed) return "ok"
+        after = trim(substr(v, tok_end + 1))
+        if (after ~ /^:([ \t]|$)/) return "ok"
+        if (tok_escaped) return "bad"
+        if (after == "" && tolower(tok_val) == "inherit") return "bad"
+        return "ok"
+      }
+      if (ch == "\047") {
+        read_quoted(v, 1, "\047")
+        if (!tok_closed) return "ok"
+        after = trim(substr(v, tok_end + 1))
+        if (after ~ /^:([ \t]|$)/) return "ok"
+        if (after == "" && tolower(tok_val) == "inherit") return "bad"
+        return "ok"
+      }
+      if (v ~ /:([ \t]|$)/) return "ok"
+      if (tolower(v) == "inherit") return "bad"
+      return "ok"
+    }
+
+    function report_line() {
+      if (reported_line != FNR) {
         printf "%s:%d:%s\n", FILENAME, FNR, $0
-        pending = -1
+        reported_line = FNR
+      }
+    }
+
+    function flush_pending_block() {
+      if (pending_block && tolower(pending_block_text) == "inherit") {
+        printf "%s\n", pending_block_ref
+      }
+      pending_block = 0
+      pending_block_text = ""
+      pending_block_ref = ""
+    }
+
+    # Find the next unquoted mapping colon or flow delimiter starting at pos.
+    function read_flow_value_end(s, pos,    i, n, c, d) {
+      n = length(s)
+      d = 0
+      for (i = pos; i <= n; i++) {
+        c = substr(s, i, 1)
+        if (c == "\047" || c == "\"") {
+          read_quoted(s, i, c)
+          i = tok_end
+          if (!tok_closed) return n + 1
+        } else if (c == "{" || c == "[") {
+          d++
+        } else if (c == "}" || c == "]") {
+          if (d == 0) return i
+          d--
+        } else if (c == "," && d == 0) {
+          return i
+        }
+      }
+      return n + 1
+    }
+
+    function scan_flow(s, pos,    n, c, sep, key_end, raw_key, val_end, raw_val, st, nextc) {
+      n = length(s)
+      while (pos <= n && flow_depth > 0) {
+        while (pos <= n && (substr(s, pos, 1) == " " || substr(s, pos, 1) == "\t")) pos++
+        if (pos > n) return
+
+        # Pending value from a secrets: key at the end of a previous flow line.
+        if (pending && pending_flow) {
+          pending = 0
+          pending_flow = 0
+          flow_expect_val = 0
+          c = substr(s, pos, 1)
+          if (c == "{" || c == "[") {
+            # Nested mapping/sequence handled below.
+          } else {
+            val_end = read_flow_value_end(s, pos)
+            raw_val = substr(s, pos, val_end - pos)
+            st = check_value_raw(raw_val)
+            if (st == "bad") report_line()
+            pos = val_end
+            continue
+          }
+        }
+
+        c = substr(s, pos, 1)
+        if (c == "}" || c == "]") {
+          if (secrets_map_depth > 0 && flow_depth == secrets_map_depth) {
+            secrets_map_depth = 0
+          }
+          flow_depth--
+          flow_expect_val = 0
+          pos++
+          if (flow_depth > 0) expect_entry[flow_depth] = 0
+          continue
+        }
+        if (c == ",") {
+          expect_entry[flow_depth] = 1
+          flow_expect_val = 0
+          pos++
+          continue
+        }
+        if (c == "{" || c == "[") {
+          flow_depth++
+          flow_kind[flow_depth] = c
+          expect_entry[flow_depth] = (c == "{") ? 1 : 0
+          flow_expect_val = 0
+          pos++
+          continue
+        }
+
+        if (flow_expect_val) {
+          val_end = read_flow_value_end(s, pos)
+          raw_val = substr(s, pos, val_end - pos)
+          if (trim(substr(raw_val, 1, 1)) == "{" || trim(substr(raw_val, 1, 1)) == "[") {
+            flow_expect_val = 0
+            continue
+          }
+          flow_expect_val = 0
+          pos = val_end
+          continue
+        }
+
+        if (flow_kind[flow_depth] == "{" && expect_entry[flow_depth]) {
+          sep = 0
+          key_end = pos
+          while (key_end <= n) {
+            c = substr(s, key_end, 1)
+            if (c == "\047" || c == "\"") {
+              read_quoted(s, key_end, c)
+              key_end = tok_end + 1
+              if (!tok_closed) break
+              continue
+            }
+            if (c == ":") {
+              nextc = (key_end < n) ? substr(s, key_end + 1, 1) : ""
+              if (nextc == "" || nextc == " " || nextc == "\t" || nextc == "," || nextc == "}" || nextc == "]") {
+                sep = key_end
+                break
+              }
+            }
+            if (c == "," || c == "}" || c == "]") break
+            key_end++
+          }
+          if (sep > 0) {
+            raw_key = substr(s, pos, sep - pos)
+            if (secrets_map_depth == 0) {
+              check_key_raw(raw_key)
+              if (key_suspect) report_line()
+            } else {
+              key_is_secrets = 0
+              key_suspect = 0
+            }
+            expect_entry[flow_depth] = 0
+            pos = sep + 1
+            while (pos <= n && (substr(s, pos, 1) == " " || substr(s, pos, 1) == "\t")) pos++
+            if (pos > n) {
+              if (key_is_secrets) {
+                pending = 1
+                pending_flow = 1
+              }
+              flow_expect_val = 1
+              return
+            }
+            c = substr(s, pos, 1)
+            if (c == "{" || c == "[") {
+              if (key_is_secrets && c == "{" && secrets_map_depth == 0) {
+                secrets_map_depth = flow_depth + 1
+              }
+              continue
+            }
+            val_end = read_flow_value_end(s, pos)
+            raw_val = substr(s, pos, val_end - pos)
+            if (key_is_secrets) {
+              st = check_value_raw(raw_val)
+              if (st == "bad") report_line()
+            }
+            pos = val_end
+            continue
+          } else {
+            # Explicit key (? secrets) without a colon on this line.
+            raw_key = substr(s, pos, key_end - pos)
+            if (secrets_map_depth == 0) {
+              check_key_raw(raw_key)
+              if (key_suspect) report_line()
+            }
+            expect_entry[flow_depth] = 0
+            pos = key_end
+            continue
+          }
+        }
+
+        # Inside a flow sequence or after a value: advance to next delimiter.
+        val_end = read_flow_value_end(s, pos)
+        if (val_end == pos) pos++
+        else pos = val_end
+      }
+    }
+
+    FNR == 1 {
+      flush_pending_block()
+      pending = 0
+      pending_flow = 0
+      pending_indent = -1
+      block_scalar_indent = -1
+      flow_depth = 0
+      flow_expect_val = 0
+      secrets_map_depth = 0
+      reported_line = 0
+    }
+
+    {
+      raw_line = $0
+      sub(/\r$/, "", raw_line)
+
+      # Track literal/folded block scalars cleanly.
+      if (pending_block) {
+        if (raw_line ~ /^[ \t]*$/) next
+        raw_indent = leading_spaces(raw_line)
+        if (raw_indent > pending_indent) {
+          t = trim(raw_line)
+          if (tolower(t) == "inherit") {
+            report_line()
+            pending_block = 0
+            pending_block_text = ""
+            pending_block_ref = ""
+            next
+          }
+          pending_block_text = pending_block_text t
+          next
+        }
+        flush_pending_block()
+      }
+
+      if (block_scalar_indent >= 0) {
+        if (raw_line ~ /^[ \t]*$/) next
+        raw_indent = leading_spaces(raw_line)
+        if (raw_indent > block_scalar_indent) next
+        block_scalar_indent = -1
+      }
+
+      line = strip_comment(raw_line)
+      if (line ~ /^[ \t]*$/) next
+
+      raw_indent = leading_spaces(line)
+
+      if (flow_depth > 0) {
+        scan_flow(line, raw_indent + 1)
         next
       }
-      if (pending >= 0) {
-        if (line ~ /^[[:space:]]*(#.*)?$/) next
-        match(line, /^[[:space:]]*/)
-        indent = RLENGTH
-        if (indent > pending && line ~ /^[[:space:]]*["\047]?inherit["\047]?([[:space:]]|#|$)/) {
-          printf "%s:%d:%s\n", FILENAME, FNR, $0
+
+      if (pending && !pending_flow) {
+        if (raw_indent > pending_indent) {
+          st = check_value_raw(substr(line, raw_indent + 1))
+          if (st == "bad") report_line()
+          pending = 0
+          pending_indent = -1
+          next
         }
-        pending = -1
+        pending = 0
+        pending_indent = -1
       }
-      if (line ~ /^[[:space:]]*["\047]?secrets["\047]?[[:space:]]*:[[:space:]]*([>|][0-9+-]*)?[[:space:]]*(#.*)?$/) {
-        match(line, /^[[:space:]]*/)
-        pending = RLENGTH
+
+      # Strip leading YAML sequence item indicators (- ) to find mapping key column.
+      pos = raw_indent + 1
+      n = length(line)
+      while (pos <= n && substr(line, pos, 1) == "-") {
+        nextc = (pos < n) ? substr(line, pos + 1, 1) : ""
+        if (nextc == " " || nextc == "\t" || nextc == "") {
+          pos++
+          while (pos <= n && (substr(line, pos, 1) == " " || substr(line, pos, 1) == "\t")) pos++
+        } else {
+          break
+        }
       }
+      if (pos > n) next
+      key_indent = pos - 1
+
+      c = substr(line, pos, 1)
+      if (c == "{" || c == "[") {
+        flow_depth = 1
+        flow_kind[1] = c
+        expect_entry[1] = (c == "{") ? 1 : 0
+        flow_expect_val = 0
+        scan_flow(line, pos + 1)
+        next
+      }
+
+      # Explicit mapping key indicator (? key).
+      if (c == "?" && (pos == n || substr(line, pos + 1, 1) == " " || substr(line, pos + 1, 1) == "\t")) {
+        sep = 0
+        k = pos + 1
+        while (k <= n) {
+          ch = substr(line, k, 1)
+          if (ch == "\047" || ch == "\"") {
+            read_quoted(line, k, ch)
+            k = tok_end + 1
+            if (!tok_closed) break
+            continue
+          }
+          if (ch == ":" && (k == n || substr(line, k + 1, 1) == " " || substr(line, k + 1, 1) == "\t")) {
+            sep = k
+            break
+          }
+          k++
+        }
+        raw_key = (sep > 0) ? substr(line, pos, sep - pos) : substr(line, pos)
+        check_key_raw(raw_key)
+        if (key_suspect) report_line()
+        next
+      }
+
+      # Find key-value separator colon (must be followed by whitespace or end of line).
+      sep = 0
+      k = pos
+      while (k <= n) {
+        ch = substr(line, k, 1)
+        if (ch == "\047" || ch == "\"") {
+          read_quoted(line, k, ch)
+          k = tok_end + 1
+          if (!tok_closed) break
+          continue
+        }
+        if (ch == ":" && (k == n || substr(line, k + 1, 1) == " " || substr(line, k + 1, 1) == "\t")) {
+          sep = k
+          break
+        }
+        k++
+      }
+      if (sep == 0) next
+
+      raw_key = substr(line, pos, sep - pos)
+      raw_val = trim(substr(line, sep + 1))
+      check_key_raw(raw_key)
+      if (key_suspect) report_line()
+
+      if (key_is_secrets) {
+        st = check_value_raw(raw_val)
+        if (st == "bad") {
+          report_line()
+        } else if (st == "pending") {
+          pending = 1
+          pending_flow = 0
+          pending_indent = key_indent
+        } else if (st == "block") {
+          pending_block = 1
+          pending_indent = raw_indent
+          pending_block_text = ""
+          pending_block_ref = FILENAME ":" FNR ":" $0
+        } else if (substr(raw_val, 1, 1) == "{" || substr(raw_val, 1, 1) == "[") {
+          first_flow = substr(raw_val, 1, 1)
+          if (first_flow == "{") secrets_map_depth = 1
+          flow_depth = 1
+          flow_kind[1] = first_flow
+          expect_entry[1] = (first_flow == "{") ? 1 : 0
+          flow_expect_val = 0
+          scan_flow(raw_val, 2)
+        }
+      } else if (raw_val ~ /^[>|][0-9+-]*$/) {
+        block_scalar_indent = raw_indent
+      } else if (substr(raw_val, 1, 1) == "{" || substr(raw_val, 1, 1) == "[") {
+        first_flow = substr(raw_val, 1, 1)
+        flow_depth = 1
+        flow_kind[1] = first_flow
+        expect_entry[1] = (first_flow == "{") ? 1 : 0
+        flow_expect_val = 0
+        scan_flow(raw_val, 2)
+      }
+    }
+
+    END {
+      flush_pending_block()
     }
   ' "${workflows[@]}"
 )"; then
