@@ -1,3 +1,6 @@
+#if os(macOS)
+import Darwin
+#endif
 import Foundation
 import PortavozCore
 import Security
@@ -67,26 +70,44 @@ public struct KeychainSecretStore: SecretStoring, Sendable {
         entitlementValue: (String) -> Any? = Self.liveEntitlementValue
     ) -> Bool {
         #if os(macOS)
-        guard nonEmptyEntitlementString(
-            entitlementValue("com.apple.application-identifier")
-                ?? entitlementValue("application-identifier")) != nil,
-              nonEmptyEntitlementString(entitlementValue("com.apple.developer.team-identifier")) != nil,
+        guard let appID = resolvedApplicationIdentifier(entitlementValue: entitlementValue),
+              let teamID = nonEmptyEntitlementString(entitlementValue("com.apple.developer.team-identifier")),
+              appID.hasPrefix("\(teamID)."),
+              appID.count > teamID.count + 1,
               let profileURL = embeddedProvisioningProfileURL(forExecutableURL: executableURL) else {
             return false
         }
-        var isDirectory: ObjCBool = false
-        return FileManager.default.fileExists(atPath: profileURL.path, isDirectory: &isDirectory)
-            && !isDirectory.boolValue
+        return isRegularFile(atPath: profileURL.path)
         #else
         return false
         #endif
     }
 
     #if os(macOS)
+    private static func resolvedApplicationIdentifier(entitlementValue: (String) -> Any?) -> String? {
+        var resolved: String?
+        for key in ["com.apple.application-identifier", "application-identifier"] {
+            guard let raw = entitlementValue(key) else { continue }
+            guard let value = nonEmptyEntitlementString(raw) else { return nil }
+            if let existing = resolved, existing != value {
+                return nil
+            }
+            resolved = value
+        }
+        return resolved
+    }
+
     private static func nonEmptyEntitlementString(_ value: Any?) -> String? {
         guard let text = value as? String else { return nil }
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         return trimmed.isEmpty ? nil : trimmed
+    }
+
+    private static func isRegularFile(atPath path: String) -> Bool {
+        var info = stat()
+        // Use lstat so a symlinked embedded.provisionprofile is rejected.
+        guard Darwin.lstat(path, &info) == 0 else { return false }
+        return (info.st_mode & S_IFMT) == S_IFREG
     }
 
     private static func embeddedProvisioningProfileURL(forExecutableURL executableURL: URL?) -> URL? {
@@ -246,6 +267,8 @@ public struct KeychainSecretStore: SecretStoring, Sendable {
             return String(data: verifiedData, encoding: .utf8) ?? legacyValue
         case errSecDuplicateItem:
             return try resolveDuplicateContender(for: identifier)
+        case errSecMissingEntitlement:
+            throw SecretError.keychain(status)
         default:
             return legacyValue
         }

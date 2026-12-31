@@ -485,6 +485,7 @@ final class KeychainSecretReplacementTests: XCTestCase {
         assertExplicitDataProtection(addState.calls)
         XCTAssertEqual(addState.dpkData, Data("created-dpk".utf8))
         XCTAssertEqual(addState.dpkAccessibility, kSecAttrAccessibleWhenUnlockedThisDeviceOnly as String)
+        XCTAssertEqual(addState.legacyData, Data("stale-legacy".utf8))
         XCTAssertEqual(
             addState.calls.map { "\($0.operation):\($0.dataProtection!)" },
             ["update:true", "add:true", "delete:false"])
@@ -512,6 +513,26 @@ final class KeychainSecretReplacementTests: XCTestCase {
         let store = KeychainSecretStore(security: fixture.client, useDataProtectionKeychain: true)
 
         XCTAssertEqual(try store.value(for: identifier), "legacy-secret")
+        let state = fixture.snapshot()
+        assertExplicitDataProtection(state.calls)
+        XCTAssertNil(state.dpkData)
+        XCTAssertEqual(state.legacyData, Data("legacy-secret".utf8))
+        XCTAssertEqual(
+            state.calls.map { "\($0.operation):\($0.dataProtection!)" },
+            ["copyMatching:true", "copyMatching:false", "add:true"])
+    }
+
+    func testDPKAddMissingEntitlementFailsClosedAndKeepsLegacy() throws {
+        let fixture = DualKeychainFixture(
+            legacyData: Data("legacy-secret".utf8),
+            addStatuses: [errSecMissingEntitlement])
+        let store = KeychainSecretStore(security: fixture.client, useDataProtectionKeychain: true)
+
+        XCTAssertThrowsError(try store.value(for: identifier)) { error in
+            guard case .keychain(errSecMissingEntitlement)? = error as? KeychainSecretStore.SecretError else {
+                return XCTFail("Expected keychain(errSecMissingEntitlement)")
+            }
+        }
         let state = fixture.snapshot()
         assertExplicitDataProtection(state.calls)
         XCTAssertNil(state.dpkData)
@@ -768,6 +789,17 @@ final class KeychainSecretReplacementTests: XCTestCase {
                 entitlementValue: { validEntitlements[$0] }))
         try FileManager.default.removeItem(at: profile)
 
+        // Symlinked embedded.provisionprofile returns false (must be a regular file).
+        let externalProfile = binDir.appendingPathComponent("real.provisionprofile")
+        try Data("profile".utf8).write(to: externalProfile)
+        try FileManager.default.createSymbolicLink(
+            atPath: profile.path, withDestinationPath: externalProfile.path)
+        XCTAssertFalse(
+            KeychainSecretStore.isDataProtectionKeychainEntitled(
+                executableURL: executable,
+                entitlementValue: { validEntitlements[$0] }))
+        try FileManager.default.removeItem(at: profile)
+
         // Regular profile enables direct exe, helper symlink, and double external symlink.
         try Data("profile".utf8).write(to: profile)
         for url in [executable, helperLink, externalLink] {
@@ -798,7 +830,19 @@ final class KeychainSecretReplacementTests: XCTestCase {
             ["com.apple.application-identifier": "TEAMID1234.app.portavoz.mac",
              "com.apple.developer.team-identifier": "  "],
             ["com.apple.application-identifier": "TEAMID1234.app.portavoz.mac",
-             "com.apple.developer.team-identifier": true]
+             "com.apple.developer.team-identifier": true],
+            ["com.apple.application-identifier": "",
+             "application-identifier": "TEAMID1234.app.portavoz.mac",
+             "com.apple.developer.team-identifier": "TEAMID1234"],
+            ["com.apple.application-identifier": "TEAMID1234.app.portavoz.mac",
+             "application-identifier": "TEAMID1234.app.portavoz.other",
+             "com.apple.developer.team-identifier": "TEAMID1234"],
+            ["com.apple.application-identifier": "OTHERTEAM1.app.portavoz.mac",
+             "com.apple.developer.team-identifier": "TEAMID1234"],
+            ["com.apple.application-identifier": "TEAMID1234",
+             "com.apple.developer.team-identifier": "TEAMID1234"],
+            ["com.apple.application-identifier": "TEAMID1234.",
+             "com.apple.developer.team-identifier": "TEAMID1234"]
         ]
         for entitlements in invalidCases {
             XCTAssertFalse(
