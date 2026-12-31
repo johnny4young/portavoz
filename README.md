@@ -6,7 +6,7 @@ Portavoz records your meetings, transcribes them live, and tells apart every voi
 
 **[portavoz.app](https://portavoz.app)** · `brew install --cask johnny4young/tap/portavoz` · [Releases](https://github.com/johnny4young/portavoz/releases) · [Discussions](https://github.com/johnny4young/portavoz/discussions)
 
-[Why Portavoz](#why-portavoz) · [macOS compatibility](#macos-compatibility) · [MCP & CLI quick start](#mcp--cli-quick-start) · [Benchmarks](#benchmarks) · [Models](#models) · [Build from source](#build-from-source) · [Privacy](#privacy)
+[Why Portavoz](#why-portavoz) · [How Portavoz compares](#how-portavoz-compares) · [macOS compatibility](#macos-compatibility) · [MCP & CLI quick start](#mcp--cli-quick-start) · [Benchmarks](#benchmarks) · [Models](#models) · [Build from source](#build-from-source) · [Privacy](#privacy)
 
 [![CI](https://github.com/johnny4young/portavoz/actions/workflows/ci.yml/badge.svg)](https://github.com/johnny4young/portavoz/actions/workflows/ci.yml)
 [![License: FSL-1.1-MIT](https://img.shields.io/badge/License-FSL--1.1--MIT-blue.svg)](LICENSE)
@@ -43,6 +43,26 @@ Portavoz records your meetings, transcribes them live, and tells apart every voi
 - **Apuntador while you talk.** Opt-in live cards answer a factual question the room just asked, or nudge you when someone addressed you by name — on-device by default, with its state always visible.
 - **Built for developers.** Action items that become GitHub/Linear issues, decision records, a local MCP server so your AI tools can ask "what did I agree to yesterday?", native Siri/Shortcuts recording, and Shortcuts automation on meeting end.
 - **Open format.** Your meetings are SQLite you own, with Markdown, SRT, WebVTT, and portable `.portavoz` exports. No accounts, no lock-in.
+
+## How Portavoz compares
+
+*Reviewed December 31, 2026.* Category-level comparison of structural trade-offs; every Portavoz cell links to code or documented behavior in this repository.
+
+| Capability | Portavoz | Cloud bot assistants | Free local note-takers | Voice-typing tools |
+|---|---|---|---|---|
+| **Local processing by default** | Yes — capture, transcription, diarization, search, and summaries stay on-device by default; remote providers are explicit opt-in ([evidence](#privacy)) | No — audio/transcripts typically process in the cloud | Usually yes (varies; some offer optional cloud) | Varies (on-device or cloud) |
+| **Dedicated mic channel ("you" vs. others)** | Yes — separate `microphone.caf` and `system.caf` channels; hardware truth, no call bot ([evidence](Sources/AudioCaptureKit/RecordingSession.swift)) | Typically bot-joined or single mixed stream | Often single-stream or optional; varies by app | Mic-only (single voice) |
+| **Voiceprints: encrypted & erasable** | Yes — AES-GCM at rest with Keychain-only key, explicit consent + optional expiry auto-purge, single-action delete ([store](Sources/DiarizationKit/VoiceprintStore.swift), [gallery](Sources/DiarizationKit/VoiceGallery.swift)) | Vendor-managed cloud profiles (policy varies) | Varies; some offer on-device voice recognition | Usually not applicable |
+| **Speaker identity confirmation** | Yes — remembered-voice matches are suggestions by default (auto-naming opt-in); exact-name collisions prompt a chooser ([evidence](#what-you-get)) | Automatic labeling common | Varies by app | Usually not applicable |
+| **Per-speaker language (ES/EN)** | Yes — auto-detect keeps each speaker's spoken language in mixed ES/EN meetings; translation notes macOS/pair limits ([evidence](Sources/TranscriptionKit/RefineTranscriptionOperationFingerprint.swift)) | Varies; often single primary language | Varies by selected model | Usually single active language per utterance |
+| **Live in-call help (Apuntador)** | Yes — opt-in on-device question detection + local answers (Ollama/MLX, Apple Intelligence on macOS 26, or BYOK) ([evidence](#macos-compatibility)) | Cloud-backed live assist on select plans | Typically post-meeting only | Usually not included |
+| **Per-meeting activity receipt** | Yes — content-free egress record per meeting (purpose, destination host, time; no transcript, prompt, or summary text) ([policy](Sources/PortavozCore/DataEgress.swift), [store](Sources/StorageKit/MeetingStore+PrivacyReceipt.swift)) | Typically workspace audit logs, not local per-meeting receipts | Usually not included | Usually not included |
+| **Local MCP server** | Yes — stdio JSON-RPC (`portavoz-cli mcp`), no network listener ([server](Sources/IntegrationsKit/MCPServer.swift), [CLI](Sources/portavoz-cli/CLIMcp.swift)) | Usually remote/cloud API or webhook | Rare; varies by app | Rare |
+| **Open format & export** | Yes — local SQLite (`DatabasePool`), Markdown, PDF, SRT, WebVTT, portable `.portavoz` bundles ([subtitles](Sources/IntegrationsKit/SubtitleExport.swift), [vault](Sources/IntegrationsKit/MarkdownVaultExporter.swift)) | Hosted workspace; export formats vary by plan | Typically Markdown/text or app-local DB | Copy/paste or plain text |
+| **Account required** | No — no accounts, zero default telemetry ([evidence](#privacy)) | Usually required | Usually no (varies if cloud features used) | Varies |
+| **Pricing** | Free forever (unlimited local use + 5-meeting Pro taste); optional one-time Pro ($49 Early Adopter / $69 regular, perpetual + 1 yr updates) ([evidence](#status)) | Typically per-seat subscription | Free / open-source (optional paid tiers) | Free to subscription / one-time |
+
+<sub>Landscape note (December 2026): cloud assistants continue adding cloud-backed APIs and agent briefs, and some local note-takers now offer on-device voice recognition and newer local models. This table compares structural trade-offs by category rather than claiming competitors lack every local feature. Note: Portavoz does not claim App Sandbox ([Privacy](#privacy)), and encrypted iCloud sync remains gated on two-Mac production validation ([What you get](#what-you-get)).</sub>
 
 ## Status
 

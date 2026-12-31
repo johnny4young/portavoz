@@ -367,6 +367,149 @@
     </div>
   </section>
 
+  <section id="compare" aria-labelledby="compareHeading">
+    <div class="section-wrap">
+      <h2 id="compareHeading"><span class="es">Cómo se compara Portavoz</span><span class="en">How Portavoz compares</span></h2>
+      <p class="section-lede">
+        <span class="es">Comparación por categoría de arquitectura y control de datos. Revisado el 31 de diciembre de 2026.</span>
+        <span class="en">Category-level comparison of architecture and data custody. Reviewed December 31, 2026.</span>
+      </p>
+
+      <div class="compare-card">
+        <div class="compare-wrap" role="region" tabindex="0" aria-labelledby="compareHeading">
+          <table class="compare-table" aria-labelledby="compareHeading">
+            <thead>
+              <tr>
+                <th scope="col" class="compare-cap-col"><span class="es">Capacidad</span><span class="en">Capability</span></th>
+                <th scope="col" class="compare-portavoz-col">Portavoz</th>
+                <th scope="col"><span class="es">Asistentes en la nube con bot</span><span class="en">Cloud bot assistants</span></th>
+                <th scope="col"><span class="es">Apps locales gratuitas</span><span class="en">Free local note-takers</span></th>
+                <th scope="col"><span class="es">Apps de escritura por voz</span><span class="en">Voice-typing tools</span></th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <th scope="row"><span class="es">Procesamiento local por defecto</span><span class="en">Local processing by default</span></th>
+                <td class="compare-portavoz">
+                  <span class="es">Sí — captura, transcripción, diarización, búsqueda y resúmenes en tu Mac; remotos solo opt-in</span><span class="en">Yes — capture, transcription, diarization, search, and summaries on-device; remote opt-in</span>
+                  <a class="compare-proof" href="#privacy"><span class="es">ver</span><span class="en">proof</span></a>
+                </td>
+                <td><span class="es">No — audio y texto suelen procesarse en la nube</span><span class="en">No — audio/transcripts typically process in the cloud</span></td>
+                <td><span class="es">Generalmente sí (varía; algunas ofrecen nube opcional)</span><span class="en">Usually yes (varies; optional cloud in some)</span></td>
+                <td><span class="es">Varía (local o nube)</span><span class="en">Varies (on-device or cloud)</span></td>
+              </tr>
+              <tr>
+                <th scope="row"><span class="es">Canal de mic dedicado (tú vs. otros)</span><span class="en">Dedicated mic channel (you vs. others)</span></th>
+                <td class="compare-portavoz">
+                  <span class="es">Sí — <code>microphone.caf</code> y <code>system.caf</code> separados, sin bot en la llamada</span><span class="en">Yes — separate <code>microphone.caf</code> and <code>system.caf</code>, no call bot</span>
+                  <a class="compare-proof" href="https://github.com/johnny4young/portavoz/blob/main/Sources/AudioCaptureKit/RecordingSession.swift" target="_blank" rel="noopener"><span class="es">código</span><span class="en">code</span></a>
+                </td>
+                <td><span class="es">Bot en llamada o flujo único mezclado</span><span class="en">Bot-joined or single mixed stream</span></td>
+                <td><span class="es">Suele ser flujo único u opcional</span><span class="en">Often single-stream or optional</span></td>
+                <td><span class="es">Solo mic (una voz)</span><span class="en">Mic-only (single voice)</span></td>
+              </tr>
+              <tr>
+                <th scope="row"><span class="es">Huellas de voz cifradas y borrables</span><span class="en">Voiceprints: encrypted &amp; erasable</span></th>
+                <td class="compare-portavoz">
+                  <span class="es">Sí — AES-GCM con clave en Keychain, consentimiento, expiración opcional y borrado en un paso</span><span class="en">Yes — AES-GCM with Keychain-only key, consent, optional expiry, single-action delete</span>
+                  <a class="compare-proof" href="https://github.com/johnny4young/portavoz/blob/main/Sources/DiarizationKit/VoiceprintStore.swift" target="_blank" rel="noopener"><span class="es">código</span><span class="en">code</span></a>
+                </td>
+                <td><span class="es">Perfiles en la nube gestionados por el proveedor</span><span class="en">Vendor-managed cloud profiles</span></td>
+                <td><span class="es">Varía; algunas ofrecen reconocimiento local</span><span class="en">Varies; some offer on-device voice recognition</span></td>
+                <td><span class="es">No suele aplicar</span><span class="en">Usually not applicable</span></td>
+              </tr>
+              <tr>
+                <th scope="row"><span class="es">Confirmación de identidad de hablante</span><span class="en">Speaker identity confirmation</span></th>
+                <td class="compare-portavoz">
+                  <span class="es">Sí — sugerencias por defecto (auto-nombre opt-in); colisiones abren un selector</span><span class="en">Yes — suggestions by default (auto-naming opt-in); exact-name collisions prompt a chooser</span>
+                  <a class="compare-proof" href="https://github.com/johnny4young/portavoz/blob/main/README.md#what-you-get" target="_blank" rel="noopener"><span class="es">doc</span><span class="en">docs</span></a>
+                </td>
+                <td><span class="es">Etiquetado automático habitual</span><span class="en">Automatic labeling common</span></td>
+                <td><span class="es">Varía según app</span><span class="en">Varies by app</span></td>
+                <td><span class="es">No suele aplicar</span><span class="en">Usually not applicable</span></td>
+              </tr>
+              <tr>
+                <th scope="row"><span class="es">Idioma por hablante (ES/EN)</span><span class="en">Per-speaker language (ES/EN)</span></th>
+                <td class="compare-portavoz">
+                  <span class="es">Sí — autodetección preserva cada idioma en reuniones mixtas; traducción con límites por macOS/par</span><span class="en">Yes — auto-detect keeps each speaker's language in mixed meetings; translation notes macOS/pair limits</span>
+                  <a class="compare-proof" href="https://github.com/johnny4young/portavoz/blob/main/Sources/TranscriptionKit/RefineTranscriptionOperationFingerprint.swift" target="_blank" rel="noopener"><span class="es">código</span><span class="en">code</span></a>
+                </td>
+                <td><span class="es">Varía; suele priorizar un idioma principal</span><span class="en">Varies; often single primary language</span></td>
+                <td><span class="es">Varía según modelo</span><span class="en">Varies by selected model</span></td>
+                <td><span class="es">Un idioma activo por frase</span><span class="en">Usually single language per utterance</span></td>
+              </tr>
+              <tr>
+                <th scope="row"><span class="es">Ayuda en vivo (Apuntador)</span><span class="en">Live in-call help (Apuntador)</span></th>
+                <td class="compare-portavoz">
+                  <span class="es">Sí — opt-in on-device con respuestas locales (Ollama/MLX, Apple Intelligence en macOS 26 o BYOK)</span><span class="en">Yes — opt-in on-device detection + local answers (Ollama/MLX, Apple Intelligence on macOS 26, or BYOK)</span>
+                  <a class="compare-proof" href="https://github.com/johnny4young/portavoz/blob/main/README.md#macos-compatibility" target="_blank" rel="noopener"><span class="es">doc</span><span class="en">docs</span></a>
+                </td>
+                <td><span class="es">Asistencia en nube en ciertos planes</span><span class="en">Cloud-backed live assist on select plans</span></td>
+                <td><span class="es">Normalmente solo tras la reunión</span><span class="en">Typically post-meeting only</span></td>
+                <td><span class="es">No suele incluirla</span><span class="en">Usually not included</span></td>
+              </tr>
+              <tr>
+                <th scope="row"><span class="es">Recibo de actividad por reunión</span><span class="en">Per-meeting activity receipt</span></th>
+                <td class="compare-portavoz">
+                  <span class="es">Sí — registro sin contenido (propósito, host, hora; sin texto ni prompts)</span><span class="en">Yes — content-free egress log (purpose, host, time; no transcript/prompt/summary)</span>
+                  <a class="compare-proof" href="https://github.com/johnny4young/portavoz/blob/main/Sources/PortavozCore/DataEgress.swift" target="_blank" rel="noopener"><span class="es">código</span><span class="en">code</span></a>
+                </td>
+                <td><span class="es">Logs de auditoría de espacio, no recibos locales</span><span class="en">Workspace audit logs, not local receipts</span></td>
+                <td><span class="es">No suele incluirlo</span><span class="en">Usually not included</span></td>
+                <td><span class="es">No suele incluirlo</span><span class="en">Usually not included</span></td>
+              </tr>
+              <tr>
+                <th scope="row"><span class="es">Servidor MCP local</span><span class="en">Local MCP server</span></th>
+                <td class="compare-portavoz">
+                  <span class="es">Sí — JSON-RPC por stdio (<code>portavoz-cli mcp</code>), sin puerto de red</span><span class="en">Yes — stdio JSON-RPC (<code>portavoz-cli mcp</code>), no network listener</span>
+                  <a class="compare-proof" href="https://github.com/johnny4young/portavoz/blob/main/Sources/IntegrationsKit/MCPServer.swift" target="_blank" rel="noopener"><span class="es">código</span><span class="en">code</span></a>
+                </td>
+                <td><span class="es">API o webhook remoto</span><span class="en">Remote/cloud API or webhook</span></td>
+                <td><span class="es">Poco común; varía</span><span class="en">Rare; varies by app</span></td>
+                <td><span class="es">Poco común</span><span class="en">Rare</span></td>
+              </tr>
+              <tr>
+                <th scope="row"><span class="es">Formato abierto y exportación</span><span class="en">Open format &amp; export</span></th>
+                <td class="compare-portavoz">
+                  <span class="es">Sí — SQLite local, Markdown, PDF, SRT, WebVTT y <code>.portavoz</code></span><span class="en">Yes — local SQLite, Markdown, PDF, SRT, WebVTT, <code>.portavoz</code></span>
+                  <a class="compare-proof" href="https://github.com/johnny4young/portavoz/blob/main/Sources/IntegrationsKit/SubtitleExport.swift" target="_blank" rel="noopener"><span class="es">código</span><span class="en">code</span></a>
+                </td>
+                <td><span class="es">Espacio alojado; exportación según plan</span><span class="en">Hosted workspace; exports vary by plan</span></td>
+                <td><span class="es">Markdown/texto o DB local</span><span class="en">Markdown/text or app-local DB</span></td>
+                <td><span class="es">Copiar/pegar o texto plano</span><span class="en">Copy/paste or plain text</span></td>
+              </tr>
+              <tr>
+                <th scope="row"><span class="es">Requiere cuenta</span><span class="en">Account required</span></th>
+                <td class="compare-portavoz">
+                  <span class="es">No — sin cuentas ni telemetría por defecto</span><span class="en">No — no accounts, zero default telemetry</span>
+                  <a class="compare-proof" href="#privacy"><span class="es">ver</span><span class="en">proof</span></a>
+                </td>
+                <td><span class="es">Sí, normalmente</span><span class="en">Usually required</span></td>
+                <td><span class="es">Generalmente no (salvo nube)</span><span class="en">Usually no (varies for cloud)</span></td>
+                <td><span class="es">Varía</span><span class="en">Varies</span></td>
+              </tr>
+              <tr>
+                <th scope="row"><span class="es">Precio</span><span class="en">Pricing</span></th>
+                <td class="compare-portavoz">
+                  <span class="es">Gratis siempre (uso local + prueba Pro de 5 reuniones); Pro opcional pago único ($49 Early Adopter / $69 regular)</span><span class="en">Free forever (unlimited local + 5-meeting Pro taste); optional one-time Pro ($49 Early Adopter / $69 regular)</span>
+                  <a class="compare-proof" href="#pricing"><span class="es">ver</span><span class="en">pricing</span></a>
+                </td>
+                <td><span class="es">Suscripción por usuario</span><span class="en">Per-seat subscription</span></td>
+                <td><span class="es">Gratis / open-source (tiers opcionales)</span><span class="en">Free / open-source (optional paid tiers)</span></td>
+                <td><span class="es">Gratis a suscripción / pago único</span><span class="en">Free to subscription / one-time</span></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <p class="compare-note">
+        <span class="es">Panorama a diciembre de 2026: los asistentes en la nube siguen sumando APIs y briefs con agentes, y algunas apps locales ya ofrecen reconocimiento de voz on-device y modelos más nuevos. Esta tabla compara compromisos estructurales por categoría, no carencias universales. Portavoz se distribuye con Hardened Runtime y notarización (sin afirmar App Sandbox), y la sincronización cifrada por iCloud espera validación en producción entre dos Macs.</span>
+        <span class="en">December 2026 landscape: cloud assistants continue adding cloud-backed APIs and agent briefs, and some local note-takers now offer on-device voice recognition and newer local models. This table compares structural trade-offs by category rather than claiming competitors lack every local feature. Portavoz ships with Hardened Runtime and notarization (no App Sandbox claim), and encrypted iCloud sync remains gated on two-Mac production validation.</span>
+      </p>
+    </div>
+  </section>
+
   <section id="numbers">
     <div class="section-wrap">
       <h2><span class="es">Medido, no prometido.</span><span class="en">Measured, not promised.</span></h2>
