@@ -518,4 +518,38 @@ final class SegmentWordsStorageTests: XCTestCase {
         let after = try await store.postCaptureDetail(meeting.id)?.segments[0].words
         XCTAssertNil(after)
     }
+
+    func testMeetingLibrarySnapshotHydratesSegmentWordsOnlyWhenRequested() async throws {
+        let store = try MeetingStore.inMemory()
+        let meeting = Meeting(title: "Subtitle snapshot", startedAt: Date())
+        let remoteWords = [
+            TimedWord(text: "Hello", startTime: 0.2, endTime: 0.8),
+            TimedWord(text: "world", startTime: 0.9, endTime: 1.6),
+        ]
+        let remote = makeWordTimedSegment(
+            meetingID: meeting.id, channel: .system, startTime: 0, endTime: 2, words: remoteWords)
+        let mic = makeWordTimedSegment(
+            meetingID: meeting.id, channel: .microphone, startTime: 2, endTime: 4,
+            words: [TimedWord(text: "Local", startTime: 2.1, endTime: 2.9)])
+        try await store.saveImportedMeeting(meeting, speakers: [], segments: [remote, mic])
+
+        let rawDefault = try await store.meetingLibrarySnapshot(meeting.id)
+        let defaultSnapshot = try XCTUnwrap(rawDefault)
+        XCTAssertTrue(defaultSnapshot.detail.segments.allSatisfy { $0.words == nil })
+
+        let rawExplicitFalse = try await store.meetingLibrarySnapshot(meeting.id, includeSegmentWords: false)
+        let explicitFalse = try XCTUnwrap(rawExplicitFalse)
+        XCTAssertTrue(explicitFalse.detail.segments.allSatisfy { $0.words == nil })
+
+        let rawHydrated = try await store.meetingLibrarySnapshot(meeting.id, includeSegmentWords: true)
+        let hydrated = try XCTUnwrap(rawHydrated)
+        let wordsByID = Dictionary(
+            uniqueKeysWithValues: hydrated.detail.segments.map { ($0.id, $0.words) })
+        XCTAssertEqual(wordsByID[remote.id] ?? nil, remoteWords)
+        XCTAssertNil(wordsByID[mic.id] ?? nil)
+
+        let rawDetail = try await store.detail(meeting.id)
+        let plainDetail = try XCTUnwrap(rawDetail)
+        XCTAssertTrue(plainDetail.segments.allSatisfy { $0.words == nil })
+    }
 }

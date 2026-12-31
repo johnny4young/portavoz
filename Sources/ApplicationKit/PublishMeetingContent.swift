@@ -225,7 +225,12 @@ public struct PrepareMeetingDocument: ApplicationUseCase {
     public func execute(
         _ request: PrepareMeetingDocumentRequest
     ) async throws -> PreparedMeetingDocument {
-        guard let detail = try await library.detail(request.meetingID) else {
+        let needsSegmentWords = request.format.subtitleFormat != nil
+            && request.options.translationLanguage == nil
+        let loaded = needsSegmentWords
+            ? try await library.detailWithSegmentWords(request.meetingID)
+            : try await library.detail(request.meetingID)
+        guard let detail = loaded else {
             throw ExportMeetingDocumentError.meetingNotFound
         }
         let content = try MeetingDocumentProjection.make(
@@ -288,7 +293,13 @@ public struct ExportMeetingDocument: ApplicationUseCase {
     public func execute(
         _ request: ExportMeetingDocumentRequest
     ) async throws -> ExportMeetingDocumentResult {
-        guard let detail = try await library.detail(request.meetingID) else {
+        let needsSegmentWords = publisher == nil
+            && request.format.subtitleFormat != nil
+            && request.options.translationLanguage == nil
+        let loaded = needsSegmentWords
+            ? try await library.detailWithSegmentWords(request.meetingID)
+            : try await library.detail(request.meetingID)
+        guard let detail = loaded else {
             throw ExportMeetingDocumentError.meetingNotFound
         }
         let content = try MeetingDocumentProjection.make(
@@ -361,6 +372,7 @@ private enum MeetingDocumentProjection {
             options.translationLanguage, detail: detail, revision: snapshot.revision)
         let segments = exportedSegments(
             from: snapshot.content,
+            sourceSegments: detail.segments,
             meetingID: meeting.id,
             translation: translation)
         let summaryIsCurrent = detail.summaryCorrectionSource.matches(snapshot.revision)
@@ -457,11 +469,27 @@ private enum MeetingDocumentProjection {
 
     private static func exportedSegments(
         from content: MeetingTranscriptContent,
+        sourceSegments: [TranscriptSegment],
         meetingID: MeetingID,
         translation: TranscriptTranslation?
     ) -> [TranscriptSegment] {
-        content.rows.map { row in
+        let sourceByID = Dictionary(
+            sourceSegments.map { ($0.id, $0) },
+            uniquingKeysWith: { first, _ in first })
+        return content.rows.map { row in
             let translated = translation?.lines[row.id]
+            let words: [TimedWord]?
+            if translated == nil,
+               row.sourceSegmentIDs == [row.id],
+               let source = sourceByID[row.id],
+               source.rawText == nil,
+               row.startTime == source.startTime,
+               row.endTime == source.endTime,
+               row.text == source.text {
+                words = source.words
+            } else {
+                words = nil
+            }
             return TranscriptSegment(
                 id: row.id,
                 meetingID: meetingID,
@@ -472,7 +500,8 @@ private enum MeetingDocumentProjection {
                 startTime: row.startTime,
                 endTime: row.endTime,
                 confidence: row.confidence,
-                isFinal: row.isFinal)
+                isFinal: row.isFinal,
+                words: words)
         }
     }
 

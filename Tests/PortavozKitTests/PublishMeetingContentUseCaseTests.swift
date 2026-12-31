@@ -561,10 +561,180 @@ private struct PublishingFixture {
             summaryVersion: summary == nil ? nil : 2)
         library = QueryMeetingLibrary(reader: PublishingReaderFake(detail: detail))
     }
+    func testSegmentWordsAreRequestedOnlyForUntranslatedSubtitles() async throws {
+        let meeting = correctionMeeting()
+        let seg = correctionSegment(meeting: meeting, id: correctionID(3))
+        let translation = TranscriptTranslation(
+            meetingID: meeting.id,
+            targetLanguage: "es",
+            sourceTranscriptRevision: meeting.transcriptRevision,
+            sourceCorrectionRevision: .accepted,
+            lines: [seg.id: "Palabras originales"],
+            createdAt: Date(timeIntervalSince1970: 1_800_000_000))
+        let detail = MeetingLibraryDetail(
+            meeting: meeting,
+            speakers: [],
+            segments: [seg],
+            summary: nil,
+            summaryVersion: nil,
+            translations: [translation])
+        let reader = PublishingReaderFake(detail: detail)
+        let library = QueryMeetingLibrary(reader: reader)
+        let documents = MeetingDocumentsFake()
+        let files = OutputFilesSpy()
+
+        let prepare = PrepareMeetingDocument(library: library, documents: documents)
+        _ = try await prepare.execute(.init(meetingID: meeting.id, format: .srt))
+        _ = try await prepare.execute(.init(meetingID: meeting.id, format: .vtt))
+        _ = try await prepare.execute(.init(meetingID: meeting.id, format: .markdown))
+        _ = try await prepare.execute(.init(meetingID: meeting.id, format: .pdf))
+        _ = try await prepare.execute(.init(
+            meetingID: meeting.id,
+            format: .srt,
+            options: MeetingDocumentOptions(translationLanguage: "es")))
+        let prepareWordCalls = await reader.wordDetailCalls
+        XCTAssertEqual(prepareWordCalls, 2)
+
+        let export = ExportMeetingDocument(library: library, documents: documents, files: files)
+        let out = URL(fileURLWithPath: "/tmp/out.srt")
+        _ = try await export.execute(.init(meetingID: meeting.id, format: .srt, outputURL: out))
+        _ = try await export.execute(.init(meetingID: meeting.id, format: .vtt, outputURL: out))
+        _ = try await export.execute(.init(meetingID: meeting.id, format: .markdown, outputURL: out))
+        _ = try await export.execute(.init(
+            meetingID: meeting.id,
+            format: .vtt,
+            outputURL: out,
+            options: MeetingDocumentOptions(translationLanguage: "es")))
+        let exportPublisher = ExportMeetingDocument(
+            library: library,
+            documents: documents,
+            publisher: MeetingDocumentPublisherSpy())
+        _ = try await exportPublisher.execute(.init(meetingID: meeting.id, format: .srt))
+        let totalWordCalls = await reader.wordDetailCalls
+        XCTAssertEqual(totalWordCalls, 4)
+        let totalPlainCalls = await reader.plainDetailCalls
+        XCTAssertEqual(totalPlainCalls, 6)
+    }
+
+    func testProjectionPreservesWordTimingsOnlyForUnchangedOrSpeakerOnlyRows() async throws {
+        let meeting = correctionMeeting()
+        let words = [
+            TimedWord(text: "Original", startTime: 12, endTime: 14),
+            TimedWord(text: "words", startTime: 14.2, endTime: 18),
+        ]
+        func makeSeg(_ id: Int, start: TimeInterval = 12, end: TimeInterval = 18, rawText: String? = nil)
+            -> TranscriptSegment {
+            TranscriptSegment(
+                id: correctionID(id),
+                meetingID: meeting.id,
+                channel: .system,
+                text: "Original words",
+                rawText: rawText,
+                language: "en",
+                startTime: start,
+                endTime: end,
+                confidence: 0.8,
+                isFinal: true,
+                words: words)
+        }
+        let unchanged = makeSeg(1)
+        let speakerOnly = makeSeg(2)
+        let replaced = makeSeg(3)
+        let splitSource = makeSeg(4)
+        let mergeA = makeSeg(5, start: 20, end: 22)
+        let mergeB = makeSeg(6, start: 22, end: 24)
+        let rewritten = makeSeg(7, start: 25, end: 29, rawText: "orig words")
+        let translatedSeg = makeSeg(8, start: 30, end: 34)
+        let newSpeaker = SpeakerID()
+
+        let events = [
+            correctionEvent(meeting: meeting, id: correctionID(101), sourceID: speakerOnly.id, kind: .changeSpeaker(newSpeaker)),
+            correctionEvent(meeting: meeting, id: correctionID(102), sourceID: replaced.id, kind: .replaceText(text: "Changed words", language: "en")),
+            correctionEvent(
+                meeting: meeting,
+                id: correctionID(103),
+                sourceID: splitSource.id,
+                kind: .split([
+                    TranscriptCorrectionPart(
+                        id: correctionID(201), text: "Original", speakerID: nil,
+                        language: "en", startTime: 12, endTime: 15),
+                    TranscriptCorrectionPart(
+                        id: correctionID(202), text: "words", speakerID: nil,
+                        language: "en", startTime: 15, endTime: 18),
+                ])),
+            TranscriptCorrectionEvent(
+                id: correctionID(104),
+                meetingID: meeting.id,
+                baseTranscriptRevision: meeting.transcriptRevision,
+                targetSegmentIDs: [mergeA.id, mergeB.id],
+                kind: .merge(replacementText: nil, language: nil),
+                sourceDeviceID: correctionID(999),
+                createdAt: Date(timeIntervalSince1970: 1_800_000_010)),
+        ]
+        let revision = try TranscriptCorrectionRevision.current(
+            meetingID: meeting.id,
+            baseTranscriptRevision: meeting.transcriptRevision,
+            history: events)
+        let detail = MeetingLibraryDetail(
+            meeting: meeting,
+            speakers: [],
+            segments: [unchanged, speakerOnly, replaced, splitSource, mergeA, mergeB, rewritten],
+            corrections: events,
+            correctionRevision: revision,
+            summary: nil,
+            summaryVersion: nil)
+        let documents = MeetingDocumentsFake()
+        let prepare = PrepareMeetingDocument(
+            library: QueryMeetingLibrary(reader: PublishingReaderFake(detail: detail)),
+            documents: documents)
+        _ = try await prepare.execute(.init(meetingID: meeting.id, format: .srt))
+        let lastContent = await documents.contents.last
+        let content = try XCTUnwrap(lastContent)
+        let byID = Dictionary(uniqueKeysWithValues: content.segments.map { ($0.id, $0) })
+        XCTAssertEqual(byID[unchanged.id]?.words, words)
+        XCTAssertEqual(byID[speakerOnly.id]?.words, words)
+        XCTAssertNil(byID[replaced.id]?.words)
+        XCTAssertNil(byID[correctionID(201)]?.words)
+        XCTAssertNil(byID[correctionID(202)]?.words)
+        XCTAssertNil(byID[rewritten.id]?.words)
+        let mergedRow = try XCTUnwrap(content.segments.first { $0.text == "Original words Original words" })
+        XCTAssertNil(mergedRow.words)
+
+        // Translation drops words on translated rows only.
+        let translation = TranscriptTranslation(
+            meetingID: meeting.id,
+            targetLanguage: "es",
+            sourceTranscriptRevision: meeting.transcriptRevision,
+            sourceCorrectionRevision: .accepted,
+            lines: [translatedSeg.id: "Palabras originales"],
+            createdAt: Date(timeIntervalSince1970: 1_800_000_000))
+        let translatedDetail = MeetingLibraryDetail(
+            meeting: meeting,
+            speakers: [],
+            segments: [unchanged, translatedSeg],
+            summary: nil,
+            summaryVersion: nil,
+            translations: [translation])
+        let translatedDocs = MeetingDocumentsFake()
+        let prepareTranslated = PrepareMeetingDocument(
+            library: QueryMeetingLibrary(reader: PublishingReaderFake(detail: translatedDetail)),
+            documents: translatedDocs)
+        _ = try await prepareTranslated.execute(.init(
+            meetingID: meeting.id,
+            format: .srt,
+            options: MeetingDocumentOptions(translationLanguage: "es")))
+        let lastTranslatedContent = await translatedDocs.contents.last
+        let translatedContent = try XCTUnwrap(lastTranslatedContent)
+        let translatedByID = Dictionary(uniqueKeysWithValues: translatedContent.segments.map { ($0.id, $0) })
+        XCTAssertEqual(translatedByID[unchanged.id]?.words, words)
+        XCTAssertNil(translatedByID[translatedSeg.id]?.words)
+    }
 }
 
 private actor PublishingReaderFake: MeetingLibraryQueryReading {
     let detail: MeetingLibraryDetail?
+    private(set) var plainDetailCalls = 0
+    private(set) var wordDetailCalls = 0
     init(detail: MeetingLibraryDetail?) { self.detail = detail }
 
     func meetingLibraryMeetings(limit: Int?) -> [Meeting] {
@@ -574,6 +744,13 @@ private actor PublishingReaderFake: MeetingLibraryQueryReading {
 
     func meetingLibraryDetail(_ id: MeetingID) -> MeetingLibraryDetail? {
         _ = id
+        plainDetailCalls += 1
+        return detail
+    }
+
+    func meetingLibraryDetailWithSegmentWords(_ id: MeetingID) -> MeetingLibraryDetail? {
+        _ = id
+        wordDetailCalls += 1
         return detail
     }
 
