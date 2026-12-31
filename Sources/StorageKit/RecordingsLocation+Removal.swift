@@ -59,6 +59,23 @@ extension RecordingsLocation {
         guard foundReachable else { throw AudioDirectoryRemovalError.rootUnavailable(unavailable.path) }
     }
 
+    /// True when any active root has an entry at `relativePath`, without
+    /// following symlinks. Inaccessible entries count as reachable so they are
+    /// never misclassified as waiting on a missing external volume.
+    public func hasReachableAudioDirectory(_ relativePath: String) -> Bool {
+        guard let segments = try? Self.validatedAudioDirectorySegments(relativePath) else {
+            return false
+        }
+        return activeRoots().contains { root in
+            let path = segments.reduce(root) { $0.appendingPathComponent($1) }.path
+            do {
+                return try Self.linkStatus(atPath: path) != .missing
+            } catch {
+                return true
+            }
+        }
+    }
+
     /// Shared hardened removal helper used by both permanent purge and audio
     /// retention. Missing directories are an idempotent no-op. Every root is
     /// attempted before the first refusal is rethrown.

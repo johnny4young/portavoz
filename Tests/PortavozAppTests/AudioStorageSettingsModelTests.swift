@@ -774,9 +774,34 @@ struct AudioStorageSettingsModelTests {
     func forgetRootMessageWarnsAboutAutomaticDeletionOnlyWhenItIsOn() {
         let kept = AudioStorageSettingsModel.forgetRootMessage(path: "/Volumes/X", retention: .keep)
         let expiring = AudioStorageSettingsModel.forgetRootMessage(path: "/Volumes/X", retention: .after30Days)
+        let withPendingOne = AudioStorageSettingsModel.forgetRootMessage(
+            path: "/Volumes/X", retention: .keep, pendingRemovalCount: 1)
+        let withPendingMany = AudioStorageSettingsModel.forgetRootMessage(
+            path: "/Volumes/X", retention: .keep, pendingRemovalCount: 3)
         #expect(kept.contains("/Volumes/X"))
         #expect(expiring.hasPrefix(kept))
         #expect(expiring.count > kept.count)
+        #expect(withPendingOne.hasPrefix(kept))
+        #expect(withPendingOne.contains("1 audio folder waiting"))
+        #expect(withPendingMany.contains("3 audio folders waiting"))
+    }
+
+    @Test
+    func requestDefaultFolderRefreshesPendingCountAndConfirmNotifiesStorageChanged() async throws {
+        let (base, _, custom, unplugged, client, model) = try makeCustomRoot()
+        defer { try? FileManager.default.removeItem(at: base) }
+        try FileManager.default.moveItem(at: custom, to: unplugged)
+        client.pendingRemovalCount = 2
+
+        await model.refresh()
+        model.requestDefaultFolder()
+        await model.waitForMigration()
+        #expect(model.disconnectedRootToForget == custom.path)
+        #expect(model.pendingAudioRemovalCount == 2)
+
+        model.confirmDefaultFolder()
+        await model.waitForMigration()
+        #expect(client.storageChangedNotifications == 1)
     }
 
     private func writeMonoCAF(to url: URL, seconds: Double) throws {
@@ -813,6 +838,7 @@ private final class StubAudioStorageClient: AudioStorageSettingsClient {
     var savedAutoCompression: AudioAutoCompressionSetting = .manual
     var savedRetention: AudioRetentionSetting = .keep
     var affectedRetentionCount = 0
+    var pendingRemovalCount = 0
     var orphanCleanupResult = CleanOrphanAudioResult()
     private(set) var orphanCleanupCalls = 0
     private(set) var confirmedOrphans: Set<String> = []
@@ -903,6 +929,10 @@ private final class StubAudioStorageClient: AudioStorageSettingsClient {
 
     func countExpiredAudioCandidates(for setting: AudioRetentionSetting) async throws -> Int {
         affectedRetentionCount
+    }
+
+    func pendingAudioRemovalCount() async -> Int {
+        pendingRemovalCount
     }
 
     func scheduleMaintenanceSweep() {

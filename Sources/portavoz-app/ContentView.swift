@@ -200,6 +200,10 @@ struct ContentView: View {
         }
         .task { await services.seedScaleBenchmarkIfRequested() }
         .task { await services.purgeExpiredTrash() }
+        .task { await observeRecordingRootEvents() }
+        .onChange(of: services.trashDriveStatusRevision) {
+            Task { _ = await libraryModel.send(.refreshTrashDriveStatus) }
+        }
         .task { await services.seedShowcaseIfRequested() }
         .onOpenURL { url in
             // M16: portavoz://record — Shortcuts/automation tools can start
@@ -278,6 +282,38 @@ struct ContentView: View {
                 route = pending
                 services.pendingRoute = nil
             }
+        }
+    }
+
+    /// Observes mount, unmount, and foreground activation only while the main
+    /// window is mounted, keeping AppServices unit tests isolated.
+    private func observeRecordingRootEvents() async {
+        let workspaceCenter = NSWorkspace.shared.notificationCenter
+        let appCenter = NotificationCenter.default
+        let handle: @Sendable () -> Void = { [weak services] in
+            Task { @MainActor in
+                services?.pendingAudioRemovalCoordinator.trigger()
+            }
+        }
+        let tokens = [
+            workspaceCenter.addObserver(
+                forName: NSWorkspace.didMountNotification, object: nil, queue: .main
+            ) { _ in handle() },
+            workspaceCenter.addObserver(
+                forName: NSWorkspace.didUnmountNotification, object: nil, queue: .main
+            ) { _ in handle() },
+            appCenter.addObserver(
+                forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main
+            ) { _ in handle() }
+        ]
+        defer {
+            workspaceCenter.removeObserver(tokens[0])
+            workspaceCenter.removeObserver(tokens[1])
+            appCenter.removeObserver(tokens[2])
+            services.pendingAudioRemovalCoordinator.stop()
+        }
+        while !Task.isCancelled {
+            try? await Task.sleep(for: .seconds(3_600))
         }
     }
 

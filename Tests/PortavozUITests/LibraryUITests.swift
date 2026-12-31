@@ -1898,4 +1898,56 @@ final class LibraryUITests: PortavozUITestCase {
         clearHistory.click()
         XCTAssertTrue(item0.waitForDisappearance(timeout: 5))
     }
+
+    @MainActor
+    func testTrashShowsWaitingForMissingDriveAndConfirmsTextOnlyPurge() throws {
+        let app = try XCUIApplication.portavoz(seedDemo: true)
+        let audioRoot = URL(
+            fileURLWithPath: try XCTUnwrap(app.launchEnvironment["PORTAVOZ_AUDIO_ROOT"]))
+        try FileManager.default.createDirectory(at: audioRoot, withIntermediateDirectories: true)
+        let missingRoot = audioRoot.appendingPathComponent("disconnected-external-drive").path
+        try missingRoot.write(
+            to: audioRoot.appendingPathComponent("recordings-root.txt"),
+            atomically: true,
+            encoding: .utf8)
+        app.launchArguments += ["-seed-missing-drive-trash"]
+        app.launchPortavoz()
+        defer { finishUITestApplication(app) }
+
+        XCTAssertTrue(app.waitForSeededLibraryToSettle())
+        let trashHeader = app.control(withIdentifier: "library-section-trash")
+        XCTAssertTrue(trashHeader.waitForExistenceFast(timeout: 10))
+        let waitingCount = app.control(withIdentifier: "trash-waiting-count")
+        XCTAssertTrue(waitingCount.waitForExistenceFast(timeout: 10))
+        trashHeader.click()
+
+        let waitingFooter = app.control(withIdentifier: "trash-waiting-for-drive")
+        XCTAssertTrue(waitingFooter.waitForExistenceFast(timeout: 10))
+        attachScreenshot(of: app, named: "pr-trash-missing-drive")
+
+        let expiredID = "56100000-0000-4000-8000-000000000001"
+        let restoreButton = app.buttons["trash-restore-\(expiredID)"]
+        XCTAssertTrue(restoreButton.waitForExistenceFast(timeout: 10))
+        restoreButton.rightClick()
+        let purgeItem = app.menuItems["trash-purge-\(expiredID)"]
+        XCTAssertTrue(purgeItem.waitForExistenceFast(timeout: 5))
+        purgeItem.click()
+
+        let confirm = app.buttons["trash-purge-text-only-confirm"]
+        let cancel = app.buttons["trash-purge-text-only-cancel"]
+        XCTAssertTrue(confirm.waitForExistenceFast(timeout: 5))
+        XCTAssertTrue(cancel.exists)
+        attachScreenshot(of: app, named: "pr-trash-text-only-dialog")
+
+        cancel.click()
+        XCTAssertTrue(confirm.waitForDisappearance(timeout: 5))
+        XCTAssertTrue(waitingFooter.exists)
+
+        restoreButton.rightClick()
+        XCTAssertTrue(purgeItem.waitForExistenceFast(timeout: 5))
+        purgeItem.click()
+        XCTAssertTrue(confirm.waitForExistenceFast(timeout: 5))
+        confirm.click()
+        XCTAssertTrue(waitingFooter.waitForDisappearance(timeout: 10))
+    }
 }

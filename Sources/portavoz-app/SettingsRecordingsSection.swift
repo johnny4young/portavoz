@@ -103,7 +103,10 @@ struct SettingsRecordingsSection: View {
             }
             .accessibilityIdentifier("settings-recordings-reset-cancel")
         } message: { path in
-            Text(AudioStorageSettingsModel.forgetRootMessage(path: path, retention: model.retention))
+            Text(AudioStorageSettingsModel.forgetRootMessage(
+                path: path,
+                retention: model.retention,
+                pendingRemovalCount: model.pendingAudioRemovalCount))
         }
         .task {
             await model.refresh()

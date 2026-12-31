@@ -133,6 +133,8 @@ struct LibraryView: View {
                     }
                     TrashSection(
                         items: state.trashed,
+                        waitingForDriveCount: state.trashWaitingForDriveCount,
+                        unavailableRootPath: state.trashUnavailableRootPath,
                         onRestore: { perform(.restore($0.meeting.id)) },
                         onPurge: { perform(.purge($0)) })
                 }
@@ -179,6 +181,25 @@ struct LibraryView: View {
             Button("OK", role: .cancel) {}
         } message: {
             Text(state.importError ?? "")
+        }
+        .confirmationDialog(
+            L10n.text("Delete meeting text without removing audio?"),
+            isPresented: Binding(
+                get: { state.pendingTextOnlyPurge != nil },
+                set: { if !$0 { perform(.cancelTextOnlyPurge) } }),
+            titleVisibility: .visible,
+            presenting: state.pendingTextOnlyPurge
+        ) { _ in
+            Button("Delete text only", role: .destructive) {
+                perform(.confirmTextOnlyPurge)
+            }
+            .accessibilityIdentifier("trash-purge-text-only-confirm")
+            Button("Cancel", role: .cancel) {
+                perform(.cancelTextOnlyPurge)
+            }
+            .accessibilityIdentifier("trash-purge-text-only-cancel")
+        } message: { pending in
+            Text(TrashSection.textOnlyPurgeMessage(for: pending.unavailableRootPath))
         }
         .sheet(isPresented: Binding(
             get: { state.brief != nil },

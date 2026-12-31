@@ -3093,7 +3093,17 @@ rename and mutation outcomes, trash, import progress/errors, calendar agenda,
 on-demand briefs, and navigation effects. `LibraryView` and `TrashSection`
 render the snapshot, retain native AppKit panels and SwiftUI presentation, and
 send actions instead of invoking Store, lifecycle, import, or EventKit-backed
-services. `ContentView` creates a fresh model per `WindowGroup` instance, so
+services. When a configured custom recordings root is unavailable,
+`TrashSection` keeps the 30-day footer and adds the expired waiting-for-drive
+count (`trash-waiting-count` / `trash-waiting-for-drive`), while `LibraryView`
+presents a confirmation dialog (`trash-purge-text-only-confirm` /
+`trash-purge-text-only-cancel`) to purge meeting text and defer unavailable
+relative audio paths. `ContentView.task` observes volume mount/unmount and app
+activation, forwarding triggers through `PendingAudioRemovalCoordinator`
+(single-flight with `needsRerun` coalescing and one delayed cancellable busy
+retry). Settings › Recordings refreshes `pendingAudioRemovalCount` before
+presenting the reset confirmation dialog and triggers drain plus expired purge
+when forgetting an unavailable root. `ContentView` creates a fresh model per `WindowGroup` instance, so
 transient search/rename/import state is not global. The sidebar's native List
 binds only to meeting routes: transient `nil` writes and non-meeting routes are
 ignored, while tagged meeting/search rows retain native selection and deletion

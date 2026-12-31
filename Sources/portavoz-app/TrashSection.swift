@@ -9,6 +9,8 @@ struct TrashSection: View {
     /// Supplied by LibraryModel's parent-level observation — a lifecycle
     /// modifier on a Section-producing view inside a List does not reliably fire.
     let items: [LibraryTrashItem]
+    var waitingForDriveCount = 0
+    var unavailableRootPath: String?
     let onRestore: (LibraryTrashItem) -> Void
     let onPurge: (LibraryTrashItem) -> Void
 
@@ -18,13 +20,57 @@ struct TrashSection: View {
                 ForEach(items) { entry in
                     row(entry)
                 }
-                Text("Kept for 30 days, then removed for good.")
-                    .font(.caption2)
-                    .foregroundStyle(.ink3)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Kept for 30 days, then removed for good.")
+                        .font(.caption2)
+                        .foregroundStyle(.ink3)
+                    if waitingForDriveCount > 0 {
+                        Text(Self.waitingForDriveText(
+                            count: waitingForDriveCount,
+                            rootPath: unavailableRootPath))
+                            .font(.caption2)
+                            .foregroundStyle(PVDesign.caution)
+                            .accessibilityIdentifier("trash-waiting-for-drive")
+                    }
+                }
             } header: {
-                LibrarySectionHeader("Recently deleted", id: "trash")
+                HStack(spacing: 6) {
+                    LibrarySectionHeader("Recently deleted", id: "trash")
+                    if waitingForDriveCount > 0 {
+                        Text(verbatim: "\(waitingForDriveCount)")
+                            .font(.caption2.weight(.semibold).monospacedDigit())
+                            .foregroundStyle(PVDesign.caution)
+                            .padding(.horizontal, 5)
+                            .padding(.vertical, 1)
+                            .background(PVDesign.caution.opacity(0.14), in: Capsule())
+                            .accessibilityIdentifier("trash-waiting-count")
+                    }
+                }
             }
         }
+    }
+
+    static func waitingForDriveText(count: Int, rootPath: String?) -> String {
+        let drive = rootPath.map(RecordingRootDisplay.label(for:)) ?? L10n.text("the recordings folder")
+        if count == 1 {
+            return L10n.format("1 expired meeting waiting for %@.", drive)
+        }
+        return L10n.format("%d expired meetings waiting for %@.", count, drive)
+    }
+
+    static func textOnlyPurgeMessage(for path: String) -> String {
+        let label = RecordingRootDisplay.label(for: path)
+        if label == path {
+            return L10n.format(
+                // swiftlint:disable:next line_length
+                "This deletes the transcript, notes, and summary now. The audio stays on %@ until it reconnects, when Portavoz will remove it automatically.",
+                path)
+        }
+        return L10n.format(
+            // swiftlint:disable:next line_length
+            "This deletes the transcript, notes, and summary now. The audio stays on %@ (%@) until it reconnects, when Portavoz will remove it automatically.",
+            label,
+            path)
     }
 
     private func row(_ entry: LibraryTrashItem) -> some View {

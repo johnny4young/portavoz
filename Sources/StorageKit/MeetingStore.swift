@@ -622,10 +622,15 @@ public final class MeetingStore: Sendable {
 
     /// Tombstone, never a hard delete (sync needs to see it, D4).
     public func delete(_ id: MeetingID) async throws {
+        try await delete(id, at: Date())
+    }
+
+    /// Tombstones a meeting at an explicit timestamp (used by tests and fixtures).
+    public func delete(_ id: MeetingID, at deletedAt: Date) async throws {
         try await database.write { db in
             try db.execute(
                 sql: "UPDATE meeting SET deletedAt = ?, updatedAt = ? WHERE id = ?",
-                arguments: [Date(), Date(), id.rawValue.uuidString])
+                arguments: [deletedAt, Date(), id.rawValue.uuidString])
         }
     }
 
@@ -682,33 +687,7 @@ public final class MeetingStore: Sendable {
     /// live meetings — purging must always go through the trash. Deleting
     /// the audio folder on disk is the caller's job (paths are app-side).
     public func purge(_ id: MeetingID) async throws {
-        let key = id.rawValue.uuidString
-        let purged = try await database.write { db -> Bool in
-            guard
-                let record = try MeetingRecord.fetchOne(db, key: key),
-                record.deletedAt != nil
-            else { return false }
-            // `transcriptCorrection.supersedesCorrectionID` is a self-reference
-            // with RESTRICT, which SQLite checks per row. Editing one line twice
-            // builds such a chain, and the meeting cascade would then delete the
-            // superseded parent before its successor within the same statement.
-            // Deferring to commit lets the whole cascade unwind first; the
-            // constraint is still enforced, just once the statement is done.
-            try db.execute(sql: "PRAGMA defer_foreign_keys = ON")
-            try Self.suppressEntitiesOfExcludedMeeting(key, in: db)
-            let tables = ["actionItem", "summary", "contextItem", "companionCard", "segment", "speaker"]
-            for table in tables {
-                try db.execute(
-                    sql: "DELETE FROM \(table) WHERE meetingID = ?", arguments: [key])
-            }
-            // No foreign key reaches this table, and an import keeps its vocabulary there.
-            try db.execute(sql: "DELETE FROM outboxEvent WHERE aggregateID = ?", arguments: [key])
-            try db.execute(sql: "DELETE FROM meeting WHERE id = ?", arguments: [key])
-            return db.changesCount > 0
-        }
-        if purged {
-            _ = await checkpointWALForErasureIfPossible()
-        }
+        _ = try await purge(id, deferringAudioDirectories: [])
     }
 
     // MARK: - Context items (D28: the user's notes = intent)

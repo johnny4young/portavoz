@@ -205,6 +205,25 @@ extension AppServices {
             }))
     }
 
+    func noteTrashDriveStatusUpdated() {
+        trashDriveStatusRevision &+= 1
+    }
+
+    func pendingAudioRemovalCount() async -> Int {
+        (try? await store.pendingAudioRemovalCount()) ?? 0
+    }
+
+    func makePendingAudioRemovalCoordinator() -> PendingAudioRemovalCoordinator {
+        PendingAudioRemovalCoordinator(
+            runPass: { [weak self] in
+                guard let self else { return .init() }
+                return await self.runPendingAudioRemovalAndExpiredPurgePass()
+            },
+            onStatusUpdate: { [weak self] _ in
+                self?.noteTrashDriveStatusUpdated()
+            })
+    }
+
     func makeAudioStorageMaintenanceModel() -> AudioStorageMaintenanceModel {
         let store = self.store
         let recordingsLocation = self.recordingsLocation
@@ -430,7 +449,12 @@ struct AppAudioStorageSettingsClient: AudioStorageSettingsClient {
         services.audioStorageMaintenance.scheduleSweep()
     }
 
+    func pendingAudioRemovalCount() async -> Int {
+        await services.pendingAudioRemovalCount()
+    }
+
     func notifyStorageChanged() {
+        services.pendingAudioRemovalCoordinator.trigger()
         Task { @MainActor [services] in
             await services.localDataLedger.load()
         }

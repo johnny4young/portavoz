@@ -76,8 +76,17 @@ extension AppServices: LibraryModelClient {
         kickPostCaptureProcessing()
     }
 
-    func purgeLibraryMeeting(_ entry: LibraryTrashItem) async throws {
-        try await purgeMeeting(meetingID: entry.meeting.id)
+    func purgeLibraryMeeting(
+        _ entry: LibraryTrashItem,
+        allowTextOnlyWhenRootUnavailable: Bool
+    ) async throws -> PurgeMeetingOutcome {
+        try await purgeMeeting(
+            meetingID: entry.meeting.id,
+            allowTextOnlyWhenRootUnavailable: allowTextOnlyWhenRootUnavailable)
+    }
+
+    func trashDriveStatus() async -> TrashDriveStatus {
+        await loadTrashDriveStatus()
     }
 
     func enqueueLibraryAudio(_ urls: [URL]) async throws {
