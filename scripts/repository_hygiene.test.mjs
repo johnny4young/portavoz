@@ -108,6 +108,12 @@ for (const [name, content] of [
   ['escaped double-quoted value', 'jobs:\n  call:\n    secrets: "\\x69nherit"\n'],
   ['explicit mapping key', 'jobs:\n  call:\n    ? secrets\n    : inherit\n'],
   ['pending alias value', 'jobs:\n  call:\n    secrets:\n      *s\n'],
+  ['json-style double-quoted flow', 'jobs:\n  call: {"secrets":"inherit"}\n'],
+  ['json-style single-quoted flow', "jobs:\n  call: {'secrets':'inherit'}\n"],
+  ['json-style unquoted value flow', 'jobs:\n  call: {"secrets":inherit}\n'],
+  ['json-style tagged quoted key flow', 'jobs:\n  call: { !!str "secrets":"inherit" }\n'],
+  ['flow map with apostrophe in scalar', "jobs:\n  call: { name: don't break, secrets: inherit }\n"],
+  ['flow map with double quote in scalar', 'jobs:\n  call: { name: foo"bar, secrets: inherit }\n'],
 ]) test(`repository hygiene rejects ${name} secrets without Python`, () => {
   const result = fixture(dir => writeFileSync(join(dir, '.github/workflows/fixture.yml'), content));
   assert.equal(result.status, 1, result.stdout + result.stderr);
@@ -136,6 +142,9 @@ for (const [name, content] of [
   ['mismatched single-then-double quote', 'jobs:\n  call:\n    secrets: \'inherit"\n'],
   ['block run script mentioning inherit', 'steps:\n  - run: |\n      secrets: inherit\n'],
   ['multi-line flow explicit secrets map', 'jobs:\n  call: { uses: ./x.yml, secrets:\n  { GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }} } }\n'],
+  ['unrelated escaped double-quoted key', 'jobs:\n  build:\n    env:\n      "A\\\\B": "1"\n'],
+  ['folded block scalar split across lines', 'jobs:\n  call:\n    secrets: >-\n      in\n      herit\n'],
+  ['literal block scalar split across lines', 'jobs:\n  call:\n    secrets: |-\n      inh\n      erit\n'],
 ]) test(`repository hygiene accepts ${name} in workflows`, () => {
   const result = fixture(dir => writeFileSync(join(dir, '.github/workflows/fixture.yml'), content));
   assert.equal(result.status, 0, result.stdout + result.stderr);

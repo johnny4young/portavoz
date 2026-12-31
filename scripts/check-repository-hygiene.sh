@@ -97,6 +97,10 @@ if ! inherited_secrets="$(
       return n
     }
 
+    function is_quote_start_prev(prev) {
+      return (prev == "" || prev == " " || prev == "\t" || prev == ":" || prev == "," || prev == "{" || prev == "[")
+    }
+
     # Strip unquoted YAML comments (# at start of line or after space/tab).
     function strip_comment(s,    i, n, c, prev, q) {
       n = length(s)
@@ -113,7 +117,7 @@ if ! inherited_secrets="$(
           if (c == "\\") i++
           else if (c == "\"") q = ""
         } else {
-          if (c == "\047" || c == "\"") q = c
+          if ((c == "\047" || c == "\"") && is_quote_start_prev(prev)) q = c
           else if (c == "#" && (i == 1 || prev == " " || prev == "\t")) {
             return substr(s, 1, i - 1)
           }
@@ -164,6 +168,69 @@ if ! inherited_secrets="$(
       }
     }
 
+    function hex_to_int(h,    i, n, d, v) {
+      h = tolower(h)
+      n = length(h)
+      v = 0
+      for (i = 1; i <= n; i++) {
+        d = index("0123456789abcdef", substr(h, i, 1))
+        if (d == 0) return -1
+        v = v * 16 + (d - 1)
+      }
+      return v
+    }
+
+    # Decode YAML 1.2 double-quoted escapes into decoded_key; returns 0 on invalid/truncated escape.
+    function decode_dq_key(s,    i, n, c, nextc, code) {
+      decoded_key = ""
+      n = length(s)
+      for (i = 1; i <= n; i++) {
+        c = substr(s, i, 1)
+        if (c != "\\") {
+          decoded_key = decoded_key c
+          continue
+        }
+        if (i == n) return 0
+        nextc = substr(s, i + 1, 1)
+        i++
+        if (nextc == "\\") decoded_key = decoded_key "\\"
+        else if (nextc == "\"") decoded_key = decoded_key "\""
+        else if (nextc == "/") decoded_key = decoded_key "/"
+        else if (nextc == "0") decoded_key = decoded_key sprintf("%c", 1)
+        else if (nextc == "a") decoded_key = decoded_key "\a"
+        else if (nextc == "b") decoded_key = decoded_key "\b"
+        else if (nextc == "t") decoded_key = decoded_key "\t"
+        else if (nextc == "n") decoded_key = decoded_key "\n"
+        else if (nextc == "v") decoded_key = decoded_key "\v"
+        else if (nextc == "f") decoded_key = decoded_key "\f"
+        else if (nextc == "r") decoded_key = decoded_key "\r"
+        else if (nextc == "e") decoded_key = decoded_key sprintf("%c", 27)
+        else if (nextc == " ") decoded_key = decoded_key " "
+        else if (nextc == "x") {
+          if (i + 2 > n) return 0
+          code = hex_to_int(substr(s, i + 1, 2))
+          if (code < 0) return 0
+          decoded_key = decoded_key ((code > 0 && code < 128) ? sprintf("%c", code) : "?")
+          i += 2
+        } else if (nextc == "u") {
+          if (i + 4 > n) return 0
+          code = hex_to_int(substr(s, i + 1, 4))
+          if (code < 0) return 0
+          decoded_key = decoded_key ((code > 0 && code < 128) ? sprintf("%c", code) : "?")
+          i += 4
+        } else if (nextc == "U") {
+          if (i + 8 > n) return 0
+          code = hex_to_int(substr(s, i + 1, 8))
+          if (code < 0) return 0
+          decoded_key = decoded_key ((code > 0 && code < 128) ? sprintf("%c", code) : "?")
+          i += 8
+        } else {
+          return 0
+        }
+      }
+      return 1
+    }
+
     # Classify a raw mapping key; sets key_is_secrets and key_suspect.
     function check_key_raw(raw,    s, explicit_q, had_prop, ch, rest) {
       key_is_secrets = 0
@@ -194,13 +261,24 @@ if ! inherited_secrets="$(
       ch = substr(s, 1, 1)
       if (ch == "\"") {
         read_quoted(s, 1, "\"")
-        if (tok_escaped) {
+        rest = trim(substr(s, tok_end + 1))
+        if (tok_closed && rest == "") {
+          if (tok_escaped) {
+            if (!decode_dq_key(tok_val)) {
+              key_suspect = 1
+              return
+            }
+            if (tolower(decoded_key) == "secrets") {
+              key_is_secrets = 1
+              key_suspect = 1
+              return
+            }
+          } else if (tolower(tok_val) == "secrets") {
+            key_is_secrets = 1
+          }
+        } else if (tok_escaped) {
           key_suspect = 1
           return
-        }
-        rest = trim(substr(s, tok_end + 1))
-        if (tok_closed && rest == "" && tolower(tok_val) == "secrets") {
-          key_is_secrets = 1
         }
       } else if (ch == "\047") {
         read_quoted(s, 1, "\047")
@@ -265,16 +343,20 @@ if ! inherited_secrets="$(
     }
 
     # Find the next unquoted mapping colon or flow delimiter starting at pos.
-    function read_flow_value_end(s, pos,    i, n, c, d) {
+    function read_flow_value_end(s, pos,    i, n, c, d, prev) {
       n = length(s)
       d = 0
+      prev = ""
       for (i = pos; i <= n; i++) {
         c = substr(s, i, 1)
-        if (c == "\047" || c == "\"") {
+        if ((c == "\047" || c == "\"") && is_quote_start_prev(prev)) {
           read_quoted(s, i, c)
           i = tok_end
           if (!tok_closed) return n + 1
-        } else if (c == "{" || c == "[") {
+          prev = c
+          continue
+        }
+        if (c == "{" || c == "[") {
           d++
         } else if (c == "}" || c == "]") {
           if (d == 0) return i
@@ -282,6 +364,7 @@ if ! inherited_secrets="$(
         } else if (c == "," && d == 0) {
           return i
         }
+        prev = c
       }
       return n + 1
     }
@@ -351,22 +434,30 @@ if ! inherited_secrets="$(
         if (flow_kind[flow_depth] == "{" && expect_entry[flow_depth]) {
           sep = 0
           key_end = pos
+          key_prev = ""
+          key_was_quoted = 0
+          last_quote_end = 0
           while (key_end <= n) {
             c = substr(s, key_end, 1)
-            if (c == "\047" || c == "\"") {
+            if ((c == "\047" || c == "\"") && is_quote_start_prev(key_prev)) {
               read_quoted(s, key_end, c)
               key_end = tok_end + 1
               if (!tok_closed) break
+              key_was_quoted = 1
+              last_quote_end = tok_end
+              key_prev = c
               continue
             }
             if (c == ":") {
               nextc = (key_end < n) ? substr(s, key_end + 1, 1) : ""
-              if (nextc == "" || nextc == " " || nextc == "\t" || nextc == "," || nextc == "}" || nextc == "]") {
+              if (nextc == "" || nextc == " " || nextc == "\t" || nextc == "," || nextc == "}" || nextc == "]" ||
+                  (key_was_quoted && trim(substr(s, last_quote_end + 1, key_end - last_quote_end - 1)) == "")) {
                 sep = key_end
                 break
               }
             }
             if (c == "," || c == "}" || c == "]") break
+            key_prev = c
             key_end++
           }
           if (sep > 0) {
@@ -446,14 +537,8 @@ if ! inherited_secrets="$(
         raw_indent = leading_spaces(raw_line)
         if (raw_indent > pending_indent) {
           t = trim(raw_line)
-          if (tolower(t) == "inherit") {
-            report_line()
-            pending_block = 0
-            pending_block_text = ""
-            pending_block_ref = ""
-            next
-          }
-          pending_block_text = pending_block_text t
+          if (pending_block_text == "") pending_block_text = t
+          else pending_block_text = pending_block_text pending_block_sep t
           next
         }
         flush_pending_block()
@@ -571,6 +656,7 @@ if ! inherited_secrets="$(
           pending_indent = key_indent
         } else if (st == "block") {
           pending_block = 1
+          pending_block_sep = (substr(raw_val, 1, 1) == "|") ? "\n" : " "
           pending_indent = raw_indent
           pending_block_text = ""
           pending_block_ref = FILENAME ":" FNR ":" $0
