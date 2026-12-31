@@ -407,7 +407,7 @@ extension URLSessionDataEgressGateway {
         guard scope == .localDevice else { return networkRequest }
         var request = networkRequest
         request.httpShouldHandleCookies = false
-        if request.cachePolicy == .useProtocolCachePolicy {
+        if request.cachePolicy != .reloadIgnoringLocalAndRemoteCacheData {
             request.cachePolicy = .reloadIgnoringLocalCacheData
         }
         return request

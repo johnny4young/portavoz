@@ -276,8 +276,9 @@ model, destination and operation-specific consent. Only Ollama discovery stays
 direct because those requests contain no meeting material. When no session is
 injected, `URLSessionDataEgressGateway` routes `.localDevice` requests (and
 their `LoopbackModelGuard` lookups) through `LoopbackURLSession.shared` and
-normalizes loopback request flags (`httpShouldHandleCookies = false`, replacing
-`.useProtocolCachePolicy` with `.reloadIgnoringLocalCacheData`), while keeping
+normalizes loopback request flags (`httpShouldHandleCookies = false`, coercing
+any cache policy other than `.reloadIgnoringLocalAndRemoteCacheData` to
+`.reloadIgnoringLocalCacheData`), while keeping
 `.remote` destinations on the proxy-capable `URLSession.shared`.
 
 A loopback host does not prove that a model runs on this Mac, because Ollama

@@ -1136,6 +1136,35 @@ final class DataEgressGatewayTests: XCTestCase {
         XCTAssertNotEqual(transport.cachePolicy, .useProtocolCachePolicy)
     }
 
+    func testGatewayNormalizesNonStrictLoopbackCachePoliciesAndPreservesStrictAndRemote() throws {
+        let loopbackURL = try XCTUnwrap(URL(string: "http://localhost:11434/v1/chat/completions"))
+        for policy: URLRequest.CachePolicy in [
+            .useProtocolCachePolicy,
+            .returnCacheDataElseLoad,
+            .returnCacheDataDontLoad,
+            .reloadRevalidatingCacheData,
+            .reloadIgnoringLocalCacheData,
+        ] {
+            var request = URLRequest(url: loopbackURL)
+            request.cachePolicy = policy
+            let normalized = URLSessionDataEgressGateway.normalizedRequest(request, scope: .localDevice)
+            XCTAssertFalse(normalized.httpShouldHandleCookies, "\(policy)")
+            XCTAssertEqual(normalized.cachePolicy, .reloadIgnoringLocalCacheData, "\(policy)")
+        }
+
+        var strictRequest = URLRequest(url: loopbackURL)
+        strictRequest.cachePolicy = .reloadIgnoringLocalAndRemoteCacheData
+        let strictNormalized = URLSessionDataEgressGateway.normalizedRequest(strictRequest, scope: .localDevice)
+        XCTAssertFalse(strictNormalized.httpShouldHandleCookies)
+        XCTAssertEqual(strictNormalized.cachePolicy, .reloadIgnoringLocalAndRemoteCacheData)
+
+        var remoteRequest = URLRequest(url: try XCTUnwrap(URL(string: "https://api.example.com/v1/chat/completions")))
+        remoteRequest.cachePolicy = .returnCacheDataElseLoad
+        let remoteNormalized = URLSessionDataEgressGateway.normalizedRequest(remoteRequest, scope: .remote)
+        XCTAssertTrue(remoteNormalized.httpShouldHandleCookies)
+        XCTAssertEqual(remoteNormalized.cachePolicy, .returnCacheDataElseLoad)
+    }
+
     func testBYOKModelDiscoverySessionConfigurationIsolatesLoopbackAndPreservesRemoteProxy() throws {
         let localConfig = BYOKModelDiscovery.sessionConfiguration(
             for: .localDevice,

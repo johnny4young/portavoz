@@ -110,76 +110,241 @@ if [[ -n "$raw_suites" ]]; then
 fi
 
 # Loopback HTTP transport must never inherit system proxy, cache, cookie, or credential state.
-loopback_session='Sources/IntelligenceKit/LoopbackURLSession.swift'
-if [[ ! -f "$loopback_session" ]]; then
-  echo "Missing $loopback_session; loopback HTTP isolation is required." >&2
-  failures=1
-else
-  for required in \
-    'connectionProxyDictionary = [:]' \
-    'urlCache = nil' \
-    'httpCookieStorage = nil' \
-    'httpCookieAcceptPolicy = .never' \
-    'httpShouldSetCookies = false' \
-    'urlCredentialStorage = nil' \
-    'requestCachePolicy = .reloadIgnoringLocalCacheData' \
-    'waitsForConnectivity = false'; do
-    if ! grep -Fq "$required" "$loopback_session"; then
-      echo "$loopback_session must set '$required'." >&2
-      failures=1
-    fi
-  done
-fi
+if ! node -e '
+const fs = require("node:fs");
+const errors = [];
+const fail = (msg) => errors.push(msg);
 
-ollama_service='Sources/IntelligenceKit/OllamaService.swift'
-if [[ ! -f "$ollama_service" ]]; then
-  echo "Missing $ollama_service; loopback Ollama session guard could not run." >&2
-  failures=1
-else
-  if grep -Eq '(^|[^[:alnum:]_])URLSession\.shared|=[[:space:]]*\.shared' "$ollama_service"; then
-    echo "$ollama_service must not default to or reference URLSession.shared; use LoopbackURLSession.shared." >&2
-    failures=1
-  fi
-  ollama_defaults="$(grep -Fc 'session: URLSession = LoopbackURLSession.shared' "$ollama_service" || true)"
-  if [[ "$ollama_defaults" -lt 3 ]]; then
-    echo "$ollama_service must default all 3 probe methods to LoopbackURLSession.shared (found $ollama_defaults)." >&2
-    failures=1
-  fi
-fi
+function skipString(src, i) {
+  let hashes = 0;
+  while (src[i + hashes] === "#") hashes++;
+  const start = i + hashes;
+  if (src[start] !== "\"") return -1;
+  const multi = src.startsWith("\"\"\"", start);
+  const openLen = multi ? 3 : 1;
+  const close = (multi ? "\"\"\"" : "\"") + "#".repeat(hashes);
+  let j = start + openLen;
+  while (j < src.length) {
+    if (src[j] === "\\" && src.startsWith("#".repeat(hashes), j + 1)) {
+      j += 2 + hashes;
+      continue;
+    }
+    if (src.startsWith(close, j)) return j + close.length;
+    j++;
+  }
+  return src.length;
+}
 
-gateway='Sources/IntegrationsKit/URLSessionDataEgressGateway.swift'
-if [[ ! -f "$gateway" ]]; then
-  echo "Missing $gateway; loopback gateway session guard could not run." >&2
-  failures=1
-else
-  if grep -Eq 'session: URLSession\??[[:space:]]*=[[:space:]]*(URLSession)?\.shared' "$gateway"; then
-    echo "$gateway must not default session to URLSession.shared; route .localDevice to LoopbackURLSession.shared." >&2
-    failures=1
-  fi
-  if ! (grep -A1 -E '^[[:space:]]*case \.localDevice:' "$gateway" | grep -Fq 'return LoopbackURLSession.shared'); then
-    echo "$gateway must return LoopbackURLSession.shared for case .localDevice." >&2
-    failures=1
-  fi
-  if ! grep -Fq 'LoopbackModelGuard(session: session)' "$gateway"; then
-    echo "$gateway must pass the scope-selected session to LoopbackModelGuard." >&2
-    failures=1
-  fi
-fi
+function stripSwiftComments(src) {
+  let out = "";
+  let i = 0;
+  while (i < src.length) {
+    const ch = src[i];
+    if (ch === "#" || ch === "\"") {
+      const end = skipString(src, i);
+      if (end !== -1) { out += src.slice(i, end); i = end; continue; }
+    }
+    if (ch === "/" && src[i + 1] === "/") {
+      i += 2;
+      while (i < src.length && src[i] !== "\n") i++;
+      out += "\n";
+      continue;
+    }
+    if (ch === "/" && src[i + 1] === "*") {
+      let depth = 1;
+      i += 2;
+      while (i < src.length && depth > 0) {
+        if (src[i] === "/" && src[i + 1] === "*") { depth++; i += 2; }
+        else if (src[i] === "*" && src[i + 1] === "/") { depth--; i += 2; }
+        else i++;
+      }
+      out += " ";
+      continue;
+    }
+    out += ch;
+    i++;
+  }
+  return out;
+}
 
-discovery='Sources/IntegrationsKit/BYOKModelDiscovery.swift'
-if [[ ! -f "$discovery" ]]; then
-  echo "Missing $discovery; loopback BYOK discovery session guard could not run." >&2
+function extractBlock(src, anchorRe) {
+  const m = anchorRe.exec(src);
+  if (!m) return null;
+  let i = m.index + m[0].length;
+  while (i < src.length && src[i] !== "{") {
+    if (src[i] === "#" || src[i] === "\"") {
+      const end = skipString(src, i);
+      if (end !== -1) { i = end; continue; }
+    }
+    i++;
+  }
+  if (i >= src.length) return null;
+  const open = i;
+  let depth = 0;
+  while (i < src.length) {
+    if (src[i] === "#" || src[i] === "\"") {
+      const end = skipString(src, i);
+      if (end !== -1) { i = end; continue; }
+    }
+    if (src[i] === "{") depth++;
+    else if (src[i] === "}") {
+      depth--;
+      if (depth === 0) return { start: open, end: i + 1, body: src.slice(open + 1, i) };
+    }
+    i++;
+  }
+  return null;
+}
+
+function extractSwitchArms(body) {
+  const sw = extractBlock(body, /\bswitch\s+scope\b/);
+  if (!sw) return null;
+  const markers = [];
+  const re = /\b(?:case\s+\.(\w+)|default)\s*:/g;
+  let m;
+  while ((m = re.exec(sw.body)) !== null) {
+    markers.push({ name: m[1] || "default", start: m.index, bodyStart: m.index + m[0].length });
+  }
+  const arms = {};
+  for (let k = 0; k < markers.length; k++) {
+    const end = k + 1 < markers.length ? markers[k + 1].start : sw.body.length;
+    arms[markers[k].name] = sw.body.slice(markers[k].bodyStart, end);
+  }
+  return arms;
+}
+
+function readClean(path, label) {
+  if (!fs.existsSync(path)) { fail(`Missing ${path}; ${label}`); return null; }
+  return stripSwiftComments(fs.readFileSync(path, "utf8"));
+}
+
+const loopbackPath = "Sources/IntelligenceKit/LoopbackURLSession.swift";
+const loopback = readClean(loopbackPath, "loopback HTTP isolation is required.");
+if (loopback !== null) {
+  const reqs = [
+    ["connectionProxyDictionary = [:]", /\bconnectionProxyDictionary\s*=\s*\[:\]/],
+    ["urlCache = nil", /\burlCache\s*=\s*nil\b/],
+    ["httpCookieStorage = nil", /\bhttpCookieStorage\s*=\s*nil\b/],
+    ["httpCookieAcceptPolicy = .never", /\bhttpCookieAcceptPolicy\s*=\s*\.never\b/],
+    ["httpShouldSetCookies = false", /\bhttpShouldSetCookies\s*=\s*false\b/],
+    ["urlCredentialStorage = nil", /\burlCredentialStorage\s*=\s*nil\b/],
+    ["requestCachePolicy = .reloadIgnoringLocalCacheData", /\brequestCachePolicy\s*=\s*\.reloadIgnoringLocalCacheData\b/],
+    ["waitsForConnectivity = false", /\bwaitsForConnectivity\s*=\s*false\b/],
+    ["URLSessionConfiguration.ephemeral", /\bURLSessionConfiguration\s*\.\s*ephemeral\b/],
+    ["shared = URLSession(configuration: makeConfiguration())", /\bshared\s*=\s*URLSession\s*\(\s*configuration\s*:\s*makeConfiguration\s*\(\s*\)\s*\)/],
+  ];
+  for (const [label, re] of reqs) {
+    if (!re.test(loopback)) fail(`${loopbackPath} must set ${label}.`);
+  }
+  if (/\bconnectionProxyDictionary\s*=\s*nil\b/.test(loopback)) {
+    fail(`${loopbackPath} must not set connectionProxyDictionary = nil.`);
+  }
+  if (/\bURLSession\s*\.\s*shared\b/.test(loopback)) {
+    fail(`${loopbackPath} must not reference URLSession.shared.`);
+  }
+}
+
+const ollamaPath = "Sources/IntelligenceKit/OllamaService.swift";
+const ollama = readClean(ollamaPath, "loopback Ollama session guard could not run.");
+if (ollama !== null) {
+  if (/\bURLSession\s*\(/.test(ollama)) {
+    fail(`${ollamaPath} must not construct URLSession(...); use LoopbackURLSession.shared.`);
+  }
+  if (/\bURLSession\s*\.\s*shared\b/.test(ollama)) {
+    fail(`${ollamaPath} must not reference URLSession.shared; use LoopbackURLSession.shared.`);
+  }
+  if (/(?:^|[^\w.])\.\s*shared\b/.test(ollama)) {
+    fail(`${ollamaPath} must not use bare .shared; use LoopbackURLSession.shared.`);
+  }
+  const defaults = ollama.match(/session\s*:\s*URLSession\s*=\s*LoopbackURLSession\s*\.\s*shared\b/g) || [];
+  if (defaults.length < 3) {
+    fail(`${ollamaPath} must default all 3 probe methods to LoopbackURLSession.shared (found ${defaults.length}).`);
+  }
+  if (!/\bhttpShouldHandleCookies\s*=\s*false\b/.test(ollama)) {
+    fail(`${ollamaPath} must set httpShouldHandleCookies = false.`);
+  }
+  if (!/\bcachePolicy\s*=\s*\.reloadIgnoringLocalCacheData\b/.test(ollama)) {
+    fail(`${ollamaPath} must set cachePolicy = .reloadIgnoringLocalCacheData.`);
+  }
+}
+
+const gatewayPath = "Sources/IntegrationsKit/URLSessionDataEgressGateway.swift";
+const gateway = readClean(gatewayPath, "loopback gateway session guard could not run.");
+if (gateway !== null) {
+  if (/\b(?:session|injectedSession)\s*:\s*(?:Foundation\s*\.\s*)?URLSession\??\s*=\s*(?:(?:Foundation\s*\.\s*)?URLSession)?\s*\.\s*shared\b/.test(gateway)) {
+    fail(`${gatewayPath} must not default session or injectedSession to URLSession.shared.`);
+  }
+  const sessionFn = extractBlock(gateway, /\bfunc\s+session\s*\(\s*for\s+scope\s*:/);
+  if (!sessionFn) {
+    fail(`${gatewayPath} must define func session(for scope: ...).`);
+  } else {
+    const outside = gateway.slice(0, sessionFn.start) + gateway.slice(sessionFn.end);
+    if (/\bURLSession\s*\.\s*shared\b/.test(outside)) {
+      fail(`${gatewayPath} must not reference URLSession.shared outside session(for:).`);
+    }
+    const arms = extractSwitchArms(sessionFn.body);
+    if (!arms || !arms.localDevice || !arms.remote) {
+      fail(`${gatewayPath} session(for:) must switch on scope with .localDevice and .remote arms.`);
+    } else {
+      if (!/\breturn\s+LoopbackURLSession\s*\.\s*shared\b/.test(arms.localDevice) ||
+          /\breturn\s+(?:(?:Foundation\s*\.\s*)?URLSession)?\s*\.\s*shared\b/.test(arms.localDevice)) {
+        fail(`${gatewayPath} must return LoopbackURLSession.shared (not .shared) for case .localDevice.`);
+      }
+      if (!/\breturn\s+(?:(?:Foundation\s*\.\s*)?URLSession)?\s*\.\s*shared\b/.test(arms.remote) ||
+          /\bLoopbackURLSession\s*\.\s*shared\b/.test(arms.remote)) {
+        fail(`${gatewayPath} must return URLSession.shared or .shared (not LoopbackURLSession.shared) for case .remote.`);
+      }
+    }
+  }
+  const performFn = extractBlock(gateway, /\bfunc\s+perform\s*\(/);
+  if (!performFn) {
+    fail(`${gatewayPath} must define func perform(...).`);
+  } else {
+    if (!/\bSelf\s*\.\s*normalizedRequest\s*\(/.test(performFn.body)) {
+      fail(`${gatewayPath} perform(_:metadata:) must invoke Self.normalizedRequest(...).`);
+    }
+    if (!/\bLoopbackModelGuard\s*\(\s*session\s*:\s*session\s*\)/.test(performFn.body)) {
+      fail(`${gatewayPath} perform(_:metadata:) must pass the scope-selected session to LoopbackModelGuard.`);
+    }
+  }
+}
+
+const discoveryPath = "Sources/IntegrationsKit/BYOKModelDiscovery.swift";
+const discovery = readClean(discoveryPath, "loopback BYOK discovery session guard could not run.");
+if (discovery !== null) {
+  if (!/\blet\s+scope\s*=\s*DataEgressDestination\s*\(\s*url\s*:\s*validated\s*\)\s*\.\s*scope\b/.test(discovery)) {
+    fail(`${discoveryPath} must bind let scope = DataEgressDestination(url: validated).scope.`);
+  }
+  if (!/\bSelf\s*\.\s*sessionConfiguration\s*\(\s*for\s*:\s*scope\s*,\s*timeoutInterval\s*:\s*timeoutInterval\s*\)/.test(discovery)) {
+    fail(`${discoveryPath} must call Self.sessionConfiguration(for: scope, timeoutInterval: timeoutInterval).`);
+  }
+  const configFn = extractBlock(discovery, /\bstatic\s+func\s+sessionConfiguration\s*\(/);
+  if (!configFn) {
+    fail(`${discoveryPath} must define static func sessionConfiguration(...).`);
+  } else {
+    const arms = extractSwitchArms(configFn.body);
+    if (!arms || !arms.localDevice || !arms.remote) {
+      fail(`${discoveryPath} sessionConfiguration must switch on scope with .localDevice and .remote arms.`);
+    } else {
+      const ephemeralRe = /(?:^|[^\w])(?:URLSessionConfiguration\s*)?\.\s*ephemeral\b/;
+      if (!/\bLoopbackURLSession\s*\.\s*makeConfiguration\s*\(\s*\)/.test(arms.localDevice) ||
+          ephemeralRe.test(arms.localDevice)) {
+        fail(`${discoveryPath} must use LoopbackURLSession.makeConfiguration() (not .ephemeral) for case .localDevice.`);
+      }
+      if (!ephemeralRe.test(arms.remote) ||
+          /\bLoopbackURLSession\s*\.\s*makeConfiguration\s*\(\s*\)/.test(arms.remote)) {
+        fail(`${discoveryPath} must use .ephemeral (not LoopbackURLSession.makeConfiguration()) for case .remote.`);
+      }
+    }
+  }
+}
+
+if (errors.length > 0) {
+  for (const e of errors) console.error(e);
+  process.exit(1);
+}
+'; then
   failures=1
-else
-  for required in \
-    'LoopbackURLSession.makeConfiguration()' \
-    'let scope = DataEgressDestination(url: validated).scope' \
-    'Self.sessionConfiguration(for: scope, timeoutInterval: timeoutInterval)'; do
-    if ! grep -Fq "$required" "$discovery"; then
-      echo "$discovery must contain '$required'." >&2
-      failures=1
-    fi
-  done
 fi
 
 # SwiftLint only covers `Sources`, so a test file has no size ceiling of its own.

@@ -9,6 +9,8 @@ const root = new URL('../', import.meta.url);
 const hygiene = readFileSync(new URL('scripts/check-repository-hygiene.sh', root), 'utf8');
 
 const validLoopbackSession = [
+  'public static let shared = URLSession(configuration: makeConfiguration())',
+  'let configuration = URLSessionConfiguration.ephemeral',
   'connectionProxyDictionary = [:]',
   'urlCache = nil',
   'httpCookieStorage = nil',
@@ -22,21 +24,39 @@ const validOllamaService = [
   'func isRunning(session: URLSession = LoopbackURLSession.shared) async -> Bool { true }',
   'func canRunLocally(_ m: String, session: URLSession = LoopbackURLSession.shared) async -> Bool { true }',
   'func models(session: URLSession = LoopbackURLSession.shared) async -> [String] { [] }',
+  'request.httpShouldHandleCookies = false',
+  'request.cachePolicy = .reloadIgnoringLocalCacheData',
 ].join('\n') + '\n';
 const validGateway = [
+  'private let injectedSession: URLSession?',
   'init(session: URLSession? = nil) {}',
-  'try await LoopbackModelGuard(session: session).verify(request, metadata: metadata)',
-  'switch scope {',
-  'case .localDevice:',
-  '    return LoopbackURLSession.shared',
-  'case .remote:',
-  '    return .shared',
+  'func perform(_ networkRequest: URLRequest, metadata: DataEgressRequest) async throws {',
+  '    let session = self.session(for: metadata.destination.scope)',
+  '    let request = Self.normalizedRequest(networkRequest, scope: metadata.destination.scope)',
+  '    try await LoopbackModelGuard(session: session).verify(request, metadata: metadata)',
+  '}',
+  'func session(for scope: DataEgressDestinationScope) -> URLSession {',
+  '    switch scope {',
+  '    case .localDevice:',
+  '        return LoopbackURLSession.shared',
+  '    case .remote:',
+  '        return .shared',
+  '    }',
   '}',
 ].join('\n') + '\n';
 const validDiscovery = [
   'let scope = DataEgressDestination(url: validated).scope',
   'let configuration = Self.sessionConfiguration(for: scope, timeoutInterval: timeoutInterval)',
-  'configuration = LoopbackURLSession.makeConfiguration()',
+  'static func sessionConfiguration(for scope: DataEgressDestinationScope, timeoutInterval: TimeInterval) -> URLSessionConfiguration {',
+  '    let configuration: URLSessionConfiguration',
+  '    switch scope {',
+  '    case .localDevice:',
+  '        configuration = LoopbackURLSession.makeConfiguration()',
+  '    case .remote:',
+  '        configuration = .ephemeral',
+  '    }',
+  '    return configuration',
+  '}',
 ].join('\n') + '\n';
 
 function fixture(change, extraEnv = {}) {
@@ -67,13 +87,16 @@ function fixture(change, extraEnv = {}) {
     writeFileSync(join(dir, 'Sources/IntegrationsKit/BYOKModelDiscovery.swift'), validDiscovery);
     writeFileSync(join(dir, 'Tests/PortavozUITests/Fixture.swift'), '// synthetic\n');
     writeFileSync(join(dir, 'Tests/PortavozTestSupport/IsolatedUserDefaults.swift'), 'let d = UserDefaults(suiteName: name)\n');
-    writeFileSync(join(dir, 'bin/node'), '#!/bin/sh\n[ "$1" = scripts/dictation_ratchet.mjs ] && echo ratchet-ran >&2 && exit "${RATCHET_STATUS:-0}"\nexit 0\n', {mode: 0o700});
+    writeFileSync(join(dir, 'bin/node'), '#!/bin/sh\nif [ "$1" = scripts/dictation_ratchet.mjs ]; then echo ratchet-ran >&2; exit "${RATCHET_STATUS:-0}"; fi\nif [ "$1" = -e ]; then exec "${REAL_NODE}" "$@"; fi\nexit 0\n', {mode: 0o700});
     for (const name of ['python', 'python3']) writeFileSync(join(dir, 'bin', name), '#!/bin/sh\ntouch "$PYTHON_MARKER"\nexit 91\n', {mode: 0o700});
     assert.equal(run('git', ['init', '-q']).status, 0);
     assert.equal(run('git', ['add', '.']).status, 0);
     change?.(dir, run);
     const result = run('/bin/bash', ['scripts/check-repository-hygiene.sh'], {...process.env,
-      PATH: join(dir, 'bin') + ':' + process.env.PATH, PYTHON_MARKER: join(dir, 'python-ran'), ...extraEnv});
+      PATH: join(dir, 'bin') + ':' + process.env.PATH,
+      PYTHON_MARKER: join(dir, 'python-ran'),
+      REAL_NODE: process.execPath,
+      ...extraEnv});
     assert.equal(existsSync(join(dir, 'python-ran')), false, 'hygiene must never invoke Python');
     return result;
   } finally { rmSync(dir, {recursive: true, force: true}); }
@@ -204,22 +227,49 @@ for (const token of [
   assert.match(result.stderr, /LoopbackURLSession\.swift must set/);
 });
 for (const [name, content, pattern] of [
-  ['OllamaService referencing URLSession.shared', validOllamaService + 'let s = URLSession.shared\n', /must not default to or reference URLSession\.shared/],
-  ['OllamaService defaulting to .shared', validOllamaService.replace('LoopbackURLSession.shared', '.shared'), /must not default to or reference URLSession\.shared/],
+  ['OllamaService referencing URLSession.shared', validOllamaService + 'let s = URLSession.shared\n', /must not reference URLSession\.shared/],
+  ['OllamaService defaulting to .shared', validOllamaService.replace('LoopbackURLSession.shared', '.shared'), /must not use bare \.shared/],
   ['OllamaService missing a LoopbackURLSession default', validOllamaService.split('\n').slice(0, 2).join('\n') + '\n', /must default all 3 probe methods/],
-  ['gateway defaulting to .shared', validGateway.replace('session: URLSession? = nil', 'session: URLSession = .shared'), /must not default session to URLSession\.shared/],
-  ['gateway swapping localDevice and remote arms', validGateway.replace('case .localDevice:\n    return LoopbackURLSession.shared\ncase .remote:\n    return .shared', 'case .localDevice:\n    return .shared\ncase .remote:\n    return LoopbackURLSession.shared'), /must return LoopbackURLSession\.shared for case \.localDevice/],
-  ['gateway dropping LoopbackModelGuard session', validGateway.replace('LoopbackModelGuard(session: session)', 'LoopbackModelGuard(session: .shared)'), /must pass the scope-selected session to LoopbackModelGuard/],
-  ['discovery dropping LoopbackURLSession.makeConfiguration()', validDiscovery.replace('LoopbackURLSession.makeConfiguration()', 'URLSessionConfiguration.ephemeral'), /BYOKModelDiscovery\.swift must contain 'LoopbackURLSession\.makeConfiguration\(\)'/],
-  ['discovery dropping scope binding', validDiscovery.replace('let scope = DataEgressDestination(url: validated).scope\n', ''), /BYOKModelDiscovery\.swift must contain 'let scope = DataEgressDestination\(url: validated\)\.scope'/],
-  ['discovery dropping sessionConfiguration call', validDiscovery.replace('Self.sessionConfiguration(for: scope, timeoutInterval: timeoutInterval)\n', ''), /BYOKModelDiscovery\.swift must contain 'Self\.sessionConfiguration\(for: scope, timeoutInterval: timeoutInterval\)'/],
+  ['gateway defaulting to .shared', validGateway.replace('session: URLSession? = nil', 'session: URLSession = .shared'), /must not default session or injectedSession to URLSession\.shared/],
+  ['gateway swapping localDevice and remote arms', validGateway.replace('    case .localDevice:\n        return LoopbackURLSession.shared\n    case .remote:\n        return .shared', '    case .localDevice:\n        return .shared\n    case .remote:\n        return LoopbackURLSession.shared'), /case \.localDevice/],
+  ['gateway dropping LoopbackModelGuard session', validGateway.replace('LoopbackModelGuard(session: session)', 'LoopbackModelGuard(session: .shared)'), /LoopbackModelGuard/],
+  ['gateway commenting out LoopbackModelGuard session', validGateway.replace('try await LoopbackModelGuard(session: session).verify(request, metadata: metadata)', '// try await LoopbackModelGuard(session: session).verify(request, metadata: metadata)'), /LoopbackModelGuard/],
+  ['gateway using Foundation.URLSession.shared', validGateway.replace('init(session: URLSession? = nil) {}', 'let extra = Foundation.URLSession.shared'), /URLSession\.shared/],
+  ['gateway defaulting without whitespace', validGateway.replace('session: URLSession? = nil', 'session:URLSession=.shared'), /default session|URLSession\.shared/],
+  ['gateway defaulting injectedSession to .shared', validGateway.replace('private let injectedSession: URLSession?', 'private let injectedSession: URLSession? = .shared'), /injectedSession|URLSession\.shared/],
+  ['gateway remote arm returning LoopbackURLSession.shared', validGateway.replace('    case .remote:\n        return .shared', '    case .remote:\n        return LoopbackURLSession.shared'), /case \.remote/],
+  ['gateway dropping normalizedRequest call in perform', validGateway.replace('Self.normalizedRequest(networkRequest, scope: metadata.destination.scope)', 'networkRequest'), /normalizedRequest/],
+  ['discovery dropping LoopbackURLSession.makeConfiguration()', validDiscovery.replace('LoopbackURLSession.makeConfiguration()', 'URLSessionConfiguration.ephemeral'), /LoopbackURLSession\.makeConfiguration/],
+  ['discovery dropping scope binding', validDiscovery.replace('let scope = DataEgressDestination(url: validated).scope\n', ''), /let scope = DataEgressDestination/],
+  ['discovery dropping sessionConfiguration call', validDiscovery.replace('Self.sessionConfiguration(for: scope, timeoutInterval: timeoutInterval)\n', ''), /Self\.sessionConfiguration/],
+  ['discovery swapping localDevice and remote arms', validDiscovery.replace('    case .localDevice:\n        configuration = LoopbackURLSession.makeConfiguration()\n    case .remote:\n        configuration = .ephemeral', '    case .localDevice:\n        configuration = .ephemeral\n    case .remote:\n        configuration = LoopbackURLSession.makeConfiguration()'), /case \.localDevice|case \.remote/],
+  ['LoopbackURLSession missing ephemeral configuration', validLoopbackSession.replace('let configuration = URLSessionConfiguration.ephemeral\n', ''), /URLSessionConfiguration\.ephemeral/],
+  ['LoopbackURLSession missing shared singleton wiring', validLoopbackSession.replace('public static let shared = URLSession(configuration: makeConfiguration())\n', ''), /makeConfiguration/],
+  ['LoopbackURLSession setting connectionProxyDictionary = nil', validLoopbackSession + 'connectionProxyDictionary = nil\n', /connectionProxyDictionary = nil/],
+  ['LoopbackURLSession referencing URLSession.shared', validLoopbackSession + 'let fallback = URLSession.shared\n', /URLSession\.shared/],
+  ['OllamaService constructing URLSession(', validOllamaService + 'let custom = URLSession(configuration: .default)\n', /URLSession\(/],
+  ['OllamaService passing session: .shared', validOllamaService + 'let _ = isRunning(session: .shared)\n', /\.shared/],
+  ['OllamaService missing httpShouldHandleCookies = false', validOllamaService.replace('request.httpShouldHandleCookies = false\n', ''), /httpShouldHandleCookies/],
+  ['OllamaService missing cachePolicy = .reloadIgnoringLocalCacheData', validOllamaService.replace('request.cachePolicy = .reloadIgnoringLocalCacheData\n', ''), /cachePolicy/],
 ]) test(`hygiene rejects ${name}`, () => {
-  const file = name.startsWith('OllamaService')
-    ? 'Sources/IntelligenceKit/OllamaService.swift'
-    : name.startsWith('gateway')
-      ? 'Sources/IntegrationsKit/URLSessionDataEgressGateway.swift'
-      : 'Sources/IntegrationsKit/BYOKModelDiscovery.swift';
+  const file = name.startsWith('LoopbackURLSession')
+    ? 'Sources/IntelligenceKit/LoopbackURLSession.swift'
+    : name.startsWith('OllamaService')
+      ? 'Sources/IntelligenceKit/OllamaService.swift'
+      : name.startsWith('gateway')
+        ? 'Sources/IntegrationsKit/URLSessionDataEgressGateway.swift'
+        : 'Sources/IntegrationsKit/BYOKModelDiscovery.swift';
   const result = fixture(dir => writeFileSync(join(dir, file), content));
   assert.equal(result.status, 1, result.stdout + result.stderr);
   assert.match(result.stderr, pattern);
+});
+test('hygiene allows a comment line between case .localDevice and return LoopbackURLSession.shared', () => {
+  const commented = validGateway.replace(
+    '    case .localDevice:\n        return LoopbackURLSession.shared',
+    '    case .localDevice:\n        // Keep loopback isolated from system proxies.\n        return LoopbackURLSession.shared');
+  const result = fixture(dir => writeFileSync(
+    join(dir, 'Sources/IntegrationsKit/URLSessionDataEgressGateway.swift'),
+    commented));
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  assert.match(result.stdout, /Repository hygiene passed/);
 });
