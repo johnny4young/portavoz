@@ -36,9 +36,8 @@ public enum OllamaService {
     }
 
     /// True when the Ollama server answers on localhost.
-    public static func isRunning(session: URLSession = .shared) async -> Bool {
-        var request = URLRequest(url: baseURL.appendingPathComponent("api/version"))
-        request.timeoutInterval = 2.5
+    public static func isRunning(session: URLSession = LoopbackURLSession.shared) async -> Bool {
+        let request = makeRequest(path: "api/version", timeoutInterval: 2.5)
         guard
             let (_, response) = try? await session.data(for: request),
             let http = response as? HTTPURLResponse, http.statusCode == 200
@@ -47,20 +46,26 @@ public enum OllamaService {
     }
 
     /// True when Ollama is up and `model` is not one that it runs on its servers.
-    public static func canRunLocally(_ model: String, session: URLSession = .shared) async -> Bool {
+    public static func canRunLocally(_ model: String, session: URLSession = LoopbackURLSession.shared) async -> Bool {
         guard !OllamaModelLocality.isCloudName(model), await isRunning(session: session) else { return false }
-        var request = URLRequest(url: baseURL.appendingPathComponent("api/tags"))
-        request.timeoutInterval = 3
+        let request = makeRequest(path: "api/tags", timeoutInterval: 3)
         guard let (data, _) = try? await session.data(for: request) else { return false }
         return OllamaModelLocality.isListedAsRemote(model, inTags: data) == false
     }
 
     /// The models Ollama lists, cloud ones included (empty when Ollama is down).
-    public static func models(session: URLSession = .shared) async -> [Model] {
-        var request = URLRequest(url: baseURL.appendingPathComponent("api/tags"))
-        request.timeoutInterval = 3
+    public static func models(session: URLSession = LoopbackURLSession.shared) async -> [Model] {
+        let request = makeRequest(path: "api/tags", timeoutInterval: 3)
         guard let (data, _) = try? await session.data(for: request) else { return [] }
         return parseModels(data)
+    }
+
+    private static func makeRequest(path: String, timeoutInterval: TimeInterval) -> URLRequest {
+        var request = URLRequest(url: baseURL.appendingPathComponent(path))
+        request.timeoutInterval = timeoutInterval
+        request.httpShouldHandleCookies = false
+        request.cachePolicy = .reloadIgnoringLocalCacheData
+        return request
     }
 
     // DTOs de `/api/tags`, aplanados a nivel de tipo (nesting ≤ 1).

@@ -109,6 +109,79 @@ if [[ -n "$raw_suites" ]]; then
   failures=1
 fi
 
+# Loopback HTTP transport must never inherit system proxy, cache, cookie, or credential state.
+loopback_session='Sources/IntelligenceKit/LoopbackURLSession.swift'
+if [[ ! -f "$loopback_session" ]]; then
+  echo "Missing $loopback_session; loopback HTTP isolation is required." >&2
+  failures=1
+else
+  for required in \
+    'connectionProxyDictionary = [:]' \
+    'urlCache = nil' \
+    'httpCookieStorage = nil' \
+    'httpCookieAcceptPolicy = .never' \
+    'httpShouldSetCookies = false' \
+    'urlCredentialStorage = nil' \
+    'requestCachePolicy = .reloadIgnoringLocalCacheData' \
+    'waitsForConnectivity = false'; do
+    if ! grep -Fq "$required" "$loopback_session"; then
+      echo "$loopback_session must set '$required'." >&2
+      failures=1
+    fi
+  done
+fi
+
+ollama_service='Sources/IntelligenceKit/OllamaService.swift'
+if [[ ! -f "$ollama_service" ]]; then
+  echo "Missing $ollama_service; loopback Ollama session guard could not run." >&2
+  failures=1
+else
+  if grep -Eq '(^|[^[:alnum:]_])URLSession\.shared|=[[:space:]]*\.shared' "$ollama_service"; then
+    echo "$ollama_service must not default to or reference URLSession.shared; use LoopbackURLSession.shared." >&2
+    failures=1
+  fi
+  ollama_defaults="$(grep -Fc 'session: URLSession = LoopbackURLSession.shared' "$ollama_service" || true)"
+  if [[ "$ollama_defaults" -lt 3 ]]; then
+    echo "$ollama_service must default all 3 probe methods to LoopbackURLSession.shared (found $ollama_defaults)." >&2
+    failures=1
+  fi
+fi
+
+gateway='Sources/IntegrationsKit/URLSessionDataEgressGateway.swift'
+if [[ ! -f "$gateway" ]]; then
+  echo "Missing $gateway; loopback gateway session guard could not run." >&2
+  failures=1
+else
+  if grep -Eq 'session: URLSession\??[[:space:]]*=[[:space:]]*(URLSession)?\.shared' "$gateway"; then
+    echo "$gateway must not default session to URLSession.shared; route .localDevice to LoopbackURLSession.shared." >&2
+    failures=1
+  fi
+  if ! (grep -A1 -E '^[[:space:]]*case \.localDevice:' "$gateway" | grep -Fq 'return LoopbackURLSession.shared'); then
+    echo "$gateway must return LoopbackURLSession.shared for case .localDevice." >&2
+    failures=1
+  fi
+  if ! grep -Fq 'LoopbackModelGuard(session: session)' "$gateway"; then
+    echo "$gateway must pass the scope-selected session to LoopbackModelGuard." >&2
+    failures=1
+  fi
+fi
+
+discovery='Sources/IntegrationsKit/BYOKModelDiscovery.swift'
+if [[ ! -f "$discovery" ]]; then
+  echo "Missing $discovery; loopback BYOK discovery session guard could not run." >&2
+  failures=1
+else
+  for required in \
+    'LoopbackURLSession.makeConfiguration()' \
+    'let scope = DataEgressDestination(url: validated).scope' \
+    'Self.sessionConfiguration(for: scope, timeoutInterval: timeoutInterval)'; do
+    if ! grep -Fq "$required" "$discovery"; then
+      echo "$discovery must contain '$required'." >&2
+      failures=1
+    fi
+  done
+fi
+
 # SwiftLint only covers `Sources`, so a test file has no size ceiling of its own.
 # The architecture ratchets grew to a single 13.5k-line class before they were
 # split by family; this keeps any test file from becoming that again.

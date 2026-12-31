@@ -1076,6 +1076,97 @@ final class DataEgressGatewayTests: XCTestCase {
         XCTAssertNil(result.request)
     }
 
+    func testGatewaySelectsLoopbackSessionForLocalDeviceAndSharedForRemote() {
+        let state = ReceiptTransportState.shared
+        let recorder = ReceiptRecorderProbe(state: state)
+        let defaultGateway = URLSessionDataEgressGateway(receiptRecorder: recorder)
+        XCTAssertTrue(defaultGateway.session(for: .localDevice) === LoopbackURLSession.shared)
+        XCTAssertTrue(defaultGateway.session(for: .remote) === URLSession.shared)
+
+        let injected = URLSession(configuration: .ephemeral)
+        defer { injected.invalidateAndCancel() }
+        let customGateway = URLSessionDataEgressGateway(
+            session: injected,
+            receiptRecorder: recorder)
+        XCTAssertTrue(customGateway.session(for: .localDevice) === injected)
+        XCTAssertTrue(customGateway.session(for: .remote) === injected)
+    }
+
+    func testGatewayHardensLoopbackChatAndModelGuardRequestsFromRawDefaults() async throws {
+        let state = ReceiptTransportState.shared
+        let session = receiptSession()
+        defer {
+            session.invalidateAndCancel()
+            state.reset()
+        }
+        state.reset(
+            modelList: #"{"models":[{"name":"other-local"}]}"#,
+            openAIList: #"{"data":[{"id":"digest-local"}]}"#)
+        let gateway = URLSessionDataEgressGateway(
+            session: session,
+            receiptRecorder: ReceiptRecorderProbe(state: state))
+        let url = try XCTUnwrap(URL(string: "http://localhost:11434/v1/chat/completions"))
+        var rawRequest = URLRequest(url: url)
+        rawRequest.httpMethod = "POST"
+        rawRequest.httpBody = Data(#"{"model":"digest-local","messages":[]}"#.utf8)
+        XCTAssertTrue(rawRequest.httpShouldHandleCookies)
+        XCTAssertEqual(rawRequest.cachePolicy, .useProtocolCachePolicy)
+        let metadata = DataEgressRequest(
+            operation: .askAnswerGeneration,
+            destination: DataEgressDestination(url: url),
+            dataClassification: .meetingAnswerMaterial,
+            meetingID: nil,
+            consentSource: .summaryEngineSettings,
+            providerDisclosure: DataEgressProviderDisclosure(
+                providerID: "localhost",
+                modelID: "digest-local"))
+
+        _ = try await gateway.perform(rawRequest, metadata: metadata)
+
+        let checks = state.recordedModelChecks()
+        XCTAssertTrue(checks.contains { $0.url?.path == "/api/tags" })
+        XCTAssertTrue(checks.contains { $0.url?.path == "/v1/models" })
+        for check in checks {
+            XCTAssertFalse(check.httpShouldHandleCookies, check.url?.path ?? "")
+            XCTAssertNotEqual(check.cachePolicy, .useProtocolCachePolicy, check.url?.path ?? "")
+        }
+        let transport = try XCTUnwrap(state.lastTransportRequest())
+        XCTAssertEqual(transport.url?.path, "/v1/chat/completions")
+        XCTAssertFalse(transport.httpShouldHandleCookies)
+        XCTAssertNotEqual(transport.cachePolicy, .useProtocolCachePolicy)
+    }
+
+    func testBYOKModelDiscoverySessionConfigurationIsolatesLoopbackAndPreservesRemoteProxy() throws {
+        let localConfig = BYOKModelDiscovery.sessionConfiguration(
+            for: .localDevice,
+            timeoutInterval: 15)
+        let localProxy = try XCTUnwrap(localConfig.connectionProxyDictionary)
+        XCTAssertTrue(localProxy.isEmpty)
+        XCTAssertNil(localConfig.urlCache)
+        XCTAssertNil(localConfig.httpCookieStorage)
+        XCTAssertNil(localConfig.urlCredentialStorage)
+        XCTAssertFalse(localConfig.httpShouldSetCookies)
+        XCTAssertEqual(localConfig.httpCookieAcceptPolicy, .never)
+        XCTAssertEqual(localConfig.requestCachePolicy, .reloadIgnoringLocalCacheData)
+        XCTAssertFalse(localConfig.waitsForConnectivity)
+        XCTAssertEqual(localConfig.timeoutIntervalForRequest, 15)
+        XCTAssertEqual(localConfig.timeoutIntervalForResource, 20)
+
+        let remoteConfig = BYOKModelDiscovery.sessionConfiguration(
+            for: .remote,
+            timeoutInterval: 15)
+        XCTAssertNil(remoteConfig.connectionProxyDictionary)
+        XCTAssertNil(remoteConfig.urlCache)
+        XCTAssertNil(remoteConfig.httpCookieStorage)
+        XCTAssertNil(remoteConfig.urlCredentialStorage)
+        XCTAssertFalse(remoteConfig.httpShouldSetCookies)
+        XCTAssertEqual(remoteConfig.httpCookieAcceptPolicy, .never)
+        XCTAssertEqual(remoteConfig.requestCachePolicy, .reloadIgnoringLocalCacheData)
+        XCTAssertFalse(remoteConfig.waitsForConnectivity)
+        XCTAssertEqual(remoteConfig.timeoutIntervalForRequest, 15)
+        XCTAssertEqual(remoteConfig.timeoutIntervalForResource, 20)
+    }
+
     private func receiptSummaryRequest() throws -> (URLRequest, DataEgressRequest) {
         let request = try OpenAICompatibleChatCodec.urlRequest(
             endpoint: URL(string: "https://api.example.com/v1")!,
@@ -1225,6 +1316,8 @@ private final class ReceiptTransportState: @unchecked Sendable {
     private var modelListStatus = 200
     private var modelListError: URLError?
     private var modelCheck: URLRequest?
+    private var modelChecks: [URLRequest] = []
+    private var transportRequest: URLRequest?
     private var rootList: (status: Int, body: String)?
     private var rootError: URLError?
     private var openAIList = ""
@@ -1248,6 +1341,8 @@ private final class ReceiptTransportState: @unchecked Sendable {
         self.modelListStatus = modelListStatus
         self.modelListError = modelListError
         modelCheck = nil
+        modelChecks = []
+        transportRequest = nil
         self.rootList = rootList
         self.rootError = rootError
         self.openAIList = openAIList
@@ -1269,6 +1364,7 @@ private final class ReceiptTransportState: @unchecked Sendable {
     func answerModelCheck(_ request: URLRequest) -> (data: Data, statusCode: Int, error: URLError?) {
         lock.lock()
         defer { lock.unlock() }
+        modelChecks.append(request)
         // A timeline entry per request to send, not per lookup that it needs.
         if request.url?.lastPathComponent == "models" { return (Data(openAIList.utf8), 200, nil) }
         if rootList != nil || rootError != nil, request.url?.path == "/api/tags" {
@@ -1281,10 +1377,15 @@ private final class ReceiptTransportState: @unchecked Sendable {
 
     func lastModelCheck() -> URLRequest? { lock.withLock { modelCheck } }
 
-    func beginTransport() -> Error? {
+    func recordedModelChecks() -> [URLRequest] { lock.withLock { modelChecks } }
+
+    func lastTransportRequest() -> URLRequest? { lock.withLock { transportRequest } }
+
+    func beginTransport(_ request: URLRequest) -> Error? {
         lock.lock()
         timeline.append("transport")
         requestCount += 1
+        transportRequest = request
         let error = error
         lock.unlock()
         return error
@@ -1340,7 +1441,7 @@ private final class ReceiptURLProtocol: URLProtocol, @unchecked Sendable {
             }
             fixture = (answer.data, ["Content-Type": "application/json"])
             statusCode = answer.statusCode
-        } else if let error = ReceiptTransportState.shared.beginTransport() {
+        } else if let error = ReceiptTransportState.shared.beginTransport(request) {
             client?.urlProtocol(self, didFailWithError: error)
             return
         } else {
