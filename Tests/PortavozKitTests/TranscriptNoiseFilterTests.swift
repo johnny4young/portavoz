@@ -58,6 +58,13 @@ final class TranscriptNoiseFilterTests: XCTestCase {
         XCTAssertTrue(noise("20, 30, 40, 50.", belowFloor))
     }
 
+    func testNumericExceptionRejectsSoundSymbolAndTagDigitNoise() {
+        for text in ["♪ 2", "♪ 22", "♫ 50.", "♪ 2 ♪", "[2]", "(2)"] {
+            XCTAssertTrue(noise(text, 0.9), text)
+            XCTAssertTrue(noise(text, nil), text)
+        }
+    }
+
     func testArabicIndicDecimalDigitsCountAsNumericReplies() {
         XCTAssertFalse(noise("١٢", 0.9))
         XCTAssertFalse(noise("١٢", nil))

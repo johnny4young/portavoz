@@ -30,8 +30,10 @@ public enum TranscriptNoiseFilter {
         }
         // Numeric replies ("50.", "2027.", "$1.500.000") carry few or no
         // letters; keep them at `confidenceFloor`, or with 2+ decimal digits
-        // when confidence is missing.
-        let keepsNumeric = digitCount > 0 && (
+        // when confidence is missing, unless decorated as sound/music noise.
+        let isSoundLike = TranscriptContentPolicy.isSoundAnnotation(trimmed)
+            || TranscriptContentPolicy.containsMusicSymbol(trimmed)
+        let keepsNumeric = digitCount > 0 && !isSoundLike && (
             confidence.map { $0 >= confidenceFloor } ?? (digitCount >= 2)
         )
         // Phrase-shaped results cannot be a lone letter. A producer-owned
