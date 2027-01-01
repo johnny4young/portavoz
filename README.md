@@ -72,7 +72,7 @@ Capture, live + refine transcription, on-device diarization, bilingual summaries
 
 ### MCP & CLI quick start
 
-Homebrew links `portavoz-cli` onto your path. With the DMG, install it from **Settings › Automations**, which also copies a `claude mcp add` command. The server speaks stdio and opens no network listener; a client you connect can read every meeting.
+Homebrew links `portavoz-cli` onto your path. With the DMG, install it from **Settings › Automations**, which also copies a `claude mcp add` command. The server speaks stdio and opens no network listener; a client you connect can read every meeting. See [MCP client setup recipes](docs/integrations/mcp.md) for Claude Code, Claude Desktop, Cursor, Windsurf, and example prompts.
 
 ```sh
 # Connect Claude Code to your local Portavoz meeting library
@@ -240,7 +240,7 @@ Distributed as a notarized DMG with Sparkle auto-updates, plus the Homebrew cask
 
 ## Privacy
 
-Audio, transcripts, summaries, and voice embeddings stay on-device by default. API keys live in the Keychain, never in the database or preferences. Apuntador BYOK sends only an explicitly enabled knowledge question; OpenAI-compatible summaries send their declared transcript/notes/glossary material only after the user selects that provider. Both cross one policy-checked gateway that distinguishes provable loopback from remote destinations. Explicit Gist, GitHub Issue, and Linear Issue publishing cross the same boundary with separate document/action-item classifications and consent. The gateway validates metadata, persists an immutable content-free attempt, blocks redirects, and only then hands bytes to URLSession; if the receipt cannot be stored, the transfer does not start. Meeting Detail renders those attempts beside generation provenance and marks pre-v7 history as only partially covered. Model downloads are checksum-verified. The MCP server communicates exclusively over process stdio with no network listener. See [SECURITY.md](SECURITY.md) for the full commitments and how to report a vulnerability.
+Audio, transcripts, summaries, and voice embeddings stay on-device by default. API keys live in the Keychain, never in the database or preferences. Apuntador BYOK sends only an explicitly enabled knowledge question; OpenAI-compatible summaries send their declared transcript/notes/glossary material only after the user selects that provider. Both cross one policy-checked gateway that distinguishes provable loopback from remote destinations. Explicit Gist, GitHub Issue, and Linear Issue publishing cross the same boundary with separate document/action-item classifications and consent. The gateway validates metadata, persists an immutable content-free attempt, blocks redirects, and only then hands bytes to URLSession; if the receipt cannot be stored, the transfer does not start. Meeting Detail renders those attempts beside generation provenance and marks pre-v7 history as only partially covered. Model downloads are checksum-verified. The MCP server communicates exclusively over process stdio with no network listener. See [SECURITY.md](SECURITY.md) for the full commitments and how to report a vulnerability, and the [5-minute privacy verification guide](docs/VERIFY-PRIVACY.md) to audit sockets, SQLite egress logs, and diagnostics yourself.
 
 The current Developer ID distribution uses Hardened Runtime and notarization,
 but **does not claim App Sandbox**. A signed sandbox/control probe showed that a
