@@ -82,7 +82,7 @@ test('repository hygiene rejects mutable actions without Python', () => {
   assert.match(result.stderr, /immutable full-length commit SHAs/);
 });
 
-test('repository hygiene rejects inherited secrets in any workflow spelling', () => {
+test('repository hygiene rejects the literal word inherit in workflows', () => {
   const workflows = {
     'plain.yml': ['secrets: inherit'],
     'extension.yaml': ['secrets: inherit'],
