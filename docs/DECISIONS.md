@@ -25451,6 +25451,8 @@ Turbo/Compact than as a silent default replacement.
 
 **Update (December 25, 2026):** the floor and the pin are now `2.11.1`, which rejects negative control lengths in binary deltas (`GHSA-gp69-q8j4-86h7`, affects `<= 2.11.0`). The feed settings above stay as they are. Because the `sparkle:bundleIdentifier` marker cannot tell `2.11.0` from `2.11.1`, `scripts/make-release.sh` also requires, after the build and before notarization, that `generate_appcast` is byte-identical to the one in the pinned Sparkle artifact.
 
+**Update (December 31, 2026):** the floor and the pin are now `2.11.2` (`GHSA-x8vx-9cjg-vr2f`, affects `<= 2.11.1`). The advisory's primary exploit precondition requires an `Autoupdate` binary with no Team ID (matching ad-hoc builds) and an installer running as root; Developer ID builds re-sign all four Sparkle helpers with the release signing identity, and `scripts/make-app.sh` now fails fast if any helper signing command fails instead of suppressing errors. The advisory also documents a remaining limitation when an elevated installer updates an app outside folders that only root or administrators can modify; standard `/Applications` installation addresses that operationally.
+
 ## D735 — Safe orphan audio directory auditing, leak closures, and confirmed cleanup (Dec 2026)
 
 **Context:** Prior crash, rollback, and discard paths (`StartRecording`, `StopRecording`, `RecoverInterruptedMeetings`, `LocalAudioImportFiles`, `AppImportMeetingBundleFiles`, and `RecordingsLocation.performMigration`) could leave unreferenced `Audio/` directories behind on disk, consuming space invisibly with no safe way to audit or reclaim them.
