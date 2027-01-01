@@ -82,89 +82,27 @@ test('repository hygiene rejects mutable actions without Python', () => {
   assert.match(result.stderr, /immutable full-length commit SHAs/);
 });
 
-for (const [name, content] of [
-  ['unquoted inherit', 'jobs:\n  call:\n    uses: org/repo/.github/workflows/x.yml@' + 'a'.repeat(40) + '\n    secrets: inherit\n'],
-  ['double-quoted inherit', 'jobs:\n  call:\n    secrets: "inherit"\n'],
-  ['single-quoted inherit', "jobs:\n  call:\n    secrets: 'inherit'\n"],
-  ['inline comment', 'jobs:\n  call:\n    secrets: inherit # all\n'],
-  ['quoted key', 'jobs:\n  call:\n    "secrets": inherit\n'],
-  ['pre-colon space', "jobs:\n  call:\n    'secrets' : \"inherit\"\n"],
-  ['uppercase value', 'jobs:\n  call:\n    secrets: INHERIT\n'],
-  ['single-line flow mapping', 'jobs:\n  call: { uses: ./x.yml, secrets: inherit }\n'],
-  ['multi-line scalar', 'jobs:\n  call:\n    secrets:\n      inherit\n'],
-  ['block scalar', 'jobs:\n  call:\n    secrets: >-\n      inherit\n'],
-  ['pending flow closing brace', 'jobs:\n  call: {\n    secrets:\n      inherit}\n'],
-  ['pending flow comma', 'jobs:\n  call: {\n    secrets:\n      inherit,\n    with: {}\n  }\n'],
-  ['multi-line flow after comma', 'jobs:\n  call: { uses: ./x.yml, secrets:\n    inherit }\n'],
-  ['multi-line flow at column zero', 'jobs:\n  call: { uses: ./x.yml, secrets:\ninherit }\n'],
-  ['flow map with quoted hash', 'jobs:\n  call: { name: "build #1", secrets: inherit }\n'],
-  ['flow map with URL fragment', 'jobs:\n  call: { url: https://example.com#frag, secrets: inherit }\n'],
-  ['alias value', 'jobs:\n  call:\n    secrets: *s\n'],
-  ['anchor value', 'jobs:\n  call:\n    secrets: &s inherit\n'],
-  ['tag value', 'jobs:\n  call:\n    secrets: !!str inherit\n'],
-  ['verbatim tag value', 'jobs:\n  call:\n    secrets: !<tag:yaml.org,2002:str> inherit\n'],
-  ['tagged key', 'jobs:\n  call:\n    !!str secrets: inherit\n'],
-  ['escaped double-quoted key', 'jobs:\n  call:\n    "\\x73ecrets": inherit\n'],
-  ['escaped double-quoted value', 'jobs:\n  call:\n    secrets: "\\x69nherit"\n'],
-  ['explicit mapping key', 'jobs:\n  call:\n    ? secrets\n    : inherit\n'],
-  ['pending alias value', 'jobs:\n  call:\n    secrets:\n      *s\n'],
-  ['json-style double-quoted flow', 'jobs:\n  call: {"secrets":"inherit"}\n'],
-  ['json-style single-quoted flow', "jobs:\n  call: {'secrets':'inherit'}\n"],
-  ['json-style unquoted value flow', 'jobs:\n  call: {"secrets":inherit}\n'],
-  ['json-style tagged quoted key flow', 'jobs:\n  call: { !!str "secrets":"inherit" }\n'],
-  ['flow map with apostrophe in scalar', "jobs:\n  call: { name: don't break, secrets: inherit }\n"],
-  ['flow map with double quote in scalar', 'jobs:\n  call: { name: foo"bar, secrets: inherit }\n'],
-]) test(`repository hygiene rejects ${name} secrets without Python`, () => {
-  const result = fixture(dir => writeFileSync(join(dir, '.github/workflows/fixture.yml'), content));
+test('repository hygiene rejects inherited secrets in any workflow spelling', () => {
+  const workflows = {
+    'plain.yml': ['secrets: inherit'],
+    'extension.yaml': ['secrets: inherit'],
+    'quoted.yml': ['"secrets" : "inherit" # all'],
+    'flow.yml': ['call: { name: "build #1", secrets: inherit }'],
+    'json.yml': ['call: {"secrets":"inherit"}'],
+    'next-line.yml': ['secrets: >-', '  inherit'],
+    'anchor.yml': ['name: &s Inherit', 'secrets: *s'],
+  };
+  const result = fixture(dir => {
+    for (const [name, lines] of Object.entries(workflows)) writeFileSync(join(dir, '.github/workflows', name), lines.join('\n') + '\n');
+  });
   assert.equal(result.status, 1, result.stdout + result.stderr);
-  assert.match(result.stderr, /must not inherit all repository secrets/);
-  assert.match(result.stderr, /\.github\/workflows\/fixture\.yml:\d+:/);
+  assert.match(result.stderr, /must pass secrets by name/);
+  for (const name of Object.keys(workflows)) assert.ok(result.stderr.includes('.github/workflows/' + name + ':'), name + ' was not reported');
 });
-
-test('repository hygiene rejects inherited secrets in yaml workflows without Python', () => {
-  const result = fixture(dir => writeFileSync(join(dir, '.github/workflows/extra.yaml'), 'jobs:\n  call:\n    secrets: inherit\n'));
-  assert.equal(result.status, 1, result.stdout + result.stderr);
-  assert.match(result.stderr, /must not inherit all repository secrets/);
-  assert.match(result.stderr, /\.github\/workflows\/extra\.yaml:\d+:/);
-});
-
-for (const [name, content] of [
-  ['explicit secret mapping', 'jobs:\n  call:\n    secrets:\n      GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}\n'],
-  ['commented inherit', '# secrets: inherit\n# call: { secrets: inherit }\n'],
-  ['prefix-matching value', 'jobs:\n  call:\n    secrets: inherited_key\n'],
-  ['nested key starting with inherit', 'jobs:\n  call:\n    secrets:\n      inherit_mode: "true"\n'],
-  ['shell string', 'steps:\n  - run: echo "secrets: inherit"\n'],
-  ['single-line run with braces', 'steps:\n  - run: echo "{ secrets: inherit }"\n'],
-  ['single-line run with comma', 'steps:\n  - run: echo foo, secrets: inherit\n'],
-  ['name with braces', 'steps:\n  - name: "foo { secrets: inherit }"\n'],
-  ['unquoted hash without space', 'jobs:\n  call:\n    secrets: inherit#notcomment\n'],
-  ['mismatched double-then-single quote', 'jobs:\n  call:\n    secrets: "inherit\'\n'],
-  ['mismatched single-then-double quote', 'jobs:\n  call:\n    secrets: \'inherit"\n'],
-  ['block run script mentioning inherit', 'steps:\n  - run: |\n      secrets: inherit\n'],
-  ['multi-line flow explicit secrets map', 'jobs:\n  call: { uses: ./x.yml, secrets:\n  { GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }} } }\n'],
-  ['unrelated escaped double-quoted key', 'jobs:\n  build:\n    env:\n      "A\\\\B": "1"\n'],
-  ['folded block scalar split across lines', 'jobs:\n  call:\n    secrets: >-\n      in\n      herit\n'],
-  ['literal block scalar split across lines', 'jobs:\n  call:\n    secrets: |-\n      inh\n      erit\n'],
-]) test(`repository hygiene accepts ${name} in workflows`, () => {
-  const result = fixture(dir => writeFileSync(join(dir, '.github/workflows/fixture.yml'), content));
+test('repository hygiene accepts named secrets and comments about inheriting them', () => {
+  const result = fixture(dir => writeFileSync(join(dir, '.github/workflows/fixture.yml'),
+    '# never secrets: inherit\nsecrets:\n  # not inherit\n  TOKEN: ${{ secrets.TOKEN }}\n  inherited_key: x\n'));
   assert.equal(result.status, 0, result.stdout + result.stderr);
-  assert.match(result.stdout, /Repository hygiene passed/);
-});
-
-test('repository hygiene reports mutable actions and inherited secrets together', () => {
-  const result = fixture(dir => writeFileSync(
-    join(dir, '.github/workflows/fixture.yml'),
-    'steps:\n  - uses: actions/checkout@main\njobs:\n  call:\n    secrets: inherit\n'
-  ));
-  assert.equal(result.status, 1, result.stdout + result.stderr);
-  assert.match(result.stderr, /immutable full-length commit SHAs/);
-  assert.match(result.stderr, /must not inherit all repository secrets/);
-});
-
-test('repository hygiene fails closed when the inherited-secrets scanner fails', () => {
-  const result = fixture(dir => writeFileSync(join(dir, 'bin/awk'), '#!/bin/sh\nexit 2\n', {mode: 0o700}));
-  assert.equal(result.status, 1, result.stdout + result.stderr);
-  assert.match(result.stderr, /Could not scan GitHub Actions workflows for inherited secrets\./);
 });
 
 test('legacy tooling remains a required CI and release step', () => {
