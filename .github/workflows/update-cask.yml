@@ -15,6 +15,8 @@ name: Update Homebrew cask
 #
 # Requires the TAP_DEPLOY_KEY secret: an SSH deploy key with write access
 # on johnny4young/homebrew-tap (scoped to that one repo, unlike a PAT).
+# Keep it in the `homebrew-tap` environment, which only `main` can deploy to:
+# the `if` below is part of this file, so another branch could remove it.
 
 on:
   workflow_dispatch:
@@ -34,6 +36,7 @@ jobs:
   update-cask:
     name: Bump the portavoz cask
     if: github.ref == 'refs/heads/main'
+    environment: homebrew-tap
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -77,6 +80,17 @@ jobs:
           repository: johnny4young/homebrew-tap
           ssh-key: ${{ secrets.TAP_DEPLOY_KEY }}
           path: tap
+
+      - name: Refuse to downgrade the cask
+        env:
+          VERSION: ${{ steps.release.outputs.version }}
+        run: |
+          set -euo pipefail
+          CURRENT=$(sed -nE 's/^  version "([0-9.]+)"$/\1/p' tap/Casks/portavoz.rb)
+          if [[ -z "$CURRENT" ]] || ! printf '%s\n' "$CURRENT" "$VERSION" | sort -C -V; then
+            echo "::error::the tap has version '${CURRENT}', so ${VERSION} would be a downgrade; revert the tap commit by hand to roll back" >&2
+            exit 1
+          fi
 
       - name: Render and push the cask
         env:
