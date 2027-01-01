@@ -106,6 +106,8 @@ final class EarlyUserGrantRecord {
         // Without the library's date there is no evidence either way, so the next launch decides.
         guard let created = libraryCreatedAt() else { return decided ?? false }
         let granted = ProEntitlementPolicy.qualifiesAsEarlyUser(libraryCreatedAt: created)
+        // Returns the taste spent while wrongly on Free; cleared first, so a crash here repeats the check.
+        if decided == false, granted { UserDefaultsProTasteStore(defaults: defaults).clear() }
         defaults.set(granted, forKey: Self.grantedKey)
         defaults.set(true, forKey: Self.cutoffReevaluatedKey)
         return granted

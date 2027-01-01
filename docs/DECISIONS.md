@@ -24931,7 +24931,8 @@ line is that fixed date, never the running build's `PortavozBuildReleaseDate`,
 so a missing answer cannot move it. A stored `false` written before the cutoff
 was corrected from 2026-12-15T00:00:00Z to v2.5.0's publish timestamp is
 re-evaluated once before `earlyAdopterEnds` and marked under
-`portavoz.proEarlyUserV250CutoffReevaluated`; a stored `true` is never
+`portavoz.proEarlyUserV250CutoffReevaluated`; if it becomes `true`, the taste
+spent while on Free is cleared first. A stored `true` is never
 re-evaluated. Without the library's date nothing is
 recorded and the next launch decides. A build
 without Polar pins stays `.unlockedBuild` and records nothing. (4) A

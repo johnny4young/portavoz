@@ -3389,8 +3389,9 @@ published, `qualifiesAsEarlyUser`) is an early user, and the answer is stored in
 changes it. A stored `false` written before that cutoff correction is
 re-evaluated once before `earlyAdopterEnds` (tracked by
 `portavoz.proEarlyUserV250CutoffReevaluated`), leaving a missing library date
-pending for the next launch and never re-evaluating a stored `true`. Without a stored, unrevoked
-license the plan is `.earlyUserGrant(until:)` until
+pending for the next launch and never re-evaluating a stored `true`. A `false`
+that becomes `true` first clears the taste spent while on Free. Without a stored,
+unrevoked license the plan is `.earlyUserGrant(until:)` until
 `ProEntitlementPolicy.earlyAdopterEnds` (`ProPricing` reads the same constant):
 every check is `.allowedPro`, no taste is spent, revalidation contacts nobody,
 and the paywall never opens. Under a stored license the plan follows it, but

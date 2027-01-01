@@ -556,8 +556,9 @@ final class ProEntitlementModelTests: XCTestCase {
         // Stored false + Dec 18 library stays Free and marks re-evaluation complete so later launches skip checking.
         let nonQualifying = makeIsolatedDefaults()
         nonQualifying.defaults.set(false, forKey: EarlyUserGrantRecord.grantedKey)
+        UserDefaultsProTasteStore(defaults: nonQualifying.defaults).recordMeetingID(MeetingID())
         let stayedFree = await makeLiveModel(nonQualifying.defaults, libraryCreatedAt: dec18)
-        XCTAssertEqual(stayedFree.status, .free(tasteUsed: 0, tasteLimit: ProEntitlementPolicy.tasteMeetingLimit))
+        XCTAssertEqual(stayedFree.status, .free(tasteUsed: 1, tasteLimit: ProEntitlementPolicy.tasteMeetingLimit))
         XCTAssertEqual(nonQualifying.reopen().object(forKey: EarlyUserGrantRecord.grantedKey) as? Bool, false)
         XCTAssertEqual(nonQualifying.reopen().object(forKey: reevaluatedKey) as? Bool, true)
 
@@ -573,6 +574,24 @@ final class ProEntitlementModelTests: XCTestCase {
         await skipped.revalidate()
         XCTAssertFalse(skipped.isPro)
         XCTAssertEqual(spyCalls, 0)
+    }
+
+    @MainActor
+    func testALateGrantReturnsTheTasteSpentWhileWronglyFree() async {
+        let dec16 = ISO8601DateFormatter().date(from: "2026-12-16T12:00:00Z")!
+        let isolated = makeIsolatedDefaults()
+        isolated.defaults.set(false, forKey: EarlyUserGrantRecord.grantedKey)
+        let spent = UserDefaultsProTasteStore(defaults: isolated.defaults)
+        for _ in 0..<ProEntitlementPolicy.tasteMeetingLimit { spent.recordMeetingID(MeetingID()) }
+
+        let clock = MovableClock(Self.releaseDate.addingTimeInterval(3600))
+        let model = ProEntitlementModel.live(
+            secrets: VolatileSecretStore(), defaults: isolated.defaults, usesTemporaryStore: false,
+            info: Self.pinnedInfo(), libraryCreatedAt: { dec16 }, now: { clock.now })
+        clock.now = ProEntitlementPolicy.earlyAdopterEnds
+        await model.revalidate()
+
+        XCTAssertEqual(model.status, .free(tasteUsed: 0, tasteLimit: ProEntitlementPolicy.tasteMeetingLimit))
     }
 
     @MainActor
