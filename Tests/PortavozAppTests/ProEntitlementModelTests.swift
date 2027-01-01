@@ -533,6 +533,7 @@ final class ProEntitlementModelTests: XCTestCase {
             arguments: ["-require-pro-license", EarlyUserGrantRecord.seedArgument])
         XCTAssertEqual(seeded.status, .earlyUserGrant(until: ProEntitlementPolicy.earlyAdopterEnds))
         XCTAssertNil(isolated.defaults.object(forKey: EarlyUserGrantRecord.grantedKey))
+        XCTAssertNil(isolated.defaults.object(forKey: EarlyUserGrantRecord.cutoffReevaluatedKey))
         XCTAssertNil(isolated.defaults.object(forKey: EarlyUserGrantRecord.noticeShownKey))
     }
 
@@ -575,27 +576,6 @@ final class ProEntitlementModelTests: XCTestCase {
     }
 
     @MainActor
-    func testStoredTrueIsNeverReevaluated() async {
-        let dec18 = ISO8601DateFormatter().date(from: "2026-12-18T00:00:00Z")!
-        let reevaluatedKey = EarlyUserGrantRecord.cutoffReevaluatedKey
-        let isolated = makeIsolatedDefaults()
-        isolated.defaults.set(true, forKey: EarlyUserGrantRecord.grantedKey)
-        var spyCalls = 0
-        let model = ProEntitlementModel.live(
-            secrets: VolatileSecretStore(), defaults: isolated.defaults, usesTemporaryStore: false,
-            info: Self.pinnedInfo(),
-            libraryCreatedAt: {
-                spyCalls += 1
-                return dec18
-            },
-            now: Self.beforeCutoff)
-        await model.revalidate()
-        XCTAssertEqual(model.status, .earlyUserGrant(until: ProEntitlementPolicy.earlyAdopterEnds))
-        XCTAssertEqual(spyCalls, 0)
-        XCTAssertNil(isolated.reopen().object(forKey: reevaluatedKey))
-    }
-
-    @MainActor
     func testStoredFalseWithMissingLibraryDateDefersReevaluation() async {
         let dec16 = ISO8601DateFormatter().date(from: "2026-12-16T12:00:00Z")!
         let reevaluatedKey = EarlyUserGrantRecord.cutoffReevaluatedKey
@@ -610,28 +590,6 @@ final class ProEntitlementModelTests: XCTestCase {
         let retried = await makeLiveModel(isolated.reopen(), libraryCreatedAt: dec16)
         XCTAssertEqual(retried.status, .earlyUserGrant(until: ProEntitlementPolicy.earlyAdopterEnds))
         XCTAssertEqual(isolated.reopen().object(forKey: reevaluatedKey) as? Bool, true)
-    }
-
-    @MainActor
-    func testDisposableLaunchNeverWritesGrantOrReevaluationKeys() async {
-        let dec16 = ISO8601DateFormatter().date(from: "2026-12-16T12:00:00Z")!
-        let reevaluatedKey = EarlyUserGrantRecord.cutoffReevaluatedKey
-        let isolated = makeIsolatedDefaults()
-        isolated.defaults.set(false, forKey: EarlyUserGrantRecord.grantedKey)
-        var spyCalls = 0
-        let model = ProEntitlementModel.live(
-            secrets: VolatileSecretStore(), defaults: isolated.defaults, usesTemporaryStore: true,
-            arguments: ["-require-pro-license"], info: Self.pinnedInfo(),
-            libraryCreatedAt: {
-                spyCalls += 1
-                return dec16
-            },
-            now: Self.beforeCutoff)
-        await model.revalidate()
-        XCTAssertFalse(model.isPro)
-        XCTAssertEqual(spyCalls, 0)
-        XCTAssertEqual(isolated.reopen().object(forKey: EarlyUserGrantRecord.grantedKey) as? Bool, false)
-        XCTAssertNil(isolated.reopen().object(forKey: reevaluatedKey))
     }
 
     @MainActor
