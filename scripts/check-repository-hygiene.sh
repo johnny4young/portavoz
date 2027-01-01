@@ -100,6 +100,18 @@ else
   fi
 fi
 
+# YAML can spell "secrets: inherit" many ways, so the word itself is banned
+# outside comment lines instead of parsing the mapping.
+inherited_secrets="$(
+  grep -rniw --include='*.yml' --include='*.yaml' 'inherit' .github/workflows \
+    | grep -vE '^[^:]+:[0-9]+:[[:space:]]*#' || true
+)"
+if [[ -n "$inherited_secrets" ]]; then
+  echo "Workflows must pass secrets by name; the word 'inherit' is not allowed:" >&2
+  echo "$inherited_secrets" >&2
+  failures=1
+fi
+
 # A UI run started from prebuilt products does not give the XCTest process the
 # app's language: `-testLanguage` reaches the app, `Locale.current` in the test
 # does not follow. Locale-aware expectations must read the locale the run declared
