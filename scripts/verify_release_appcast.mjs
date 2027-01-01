@@ -368,24 +368,8 @@ function verifiedFeedContent(rawBytes, publicKey) {
   return content;
 }
 
-function validateSignedAppcast({
-  appcastPath,
-  version,
-  build,
-  dmgPath,
-  notesPath,
-  publicKeyPath,
-  cask,
-}) {
-  if (
-    cask
-    && (
-      typeof version !== 'string'
-      || !/^(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)$/.test(version)
-    )
-  ) {
-    throw new AppcastValidationError('release version must match <major>.<minor>.<patch>');
-  }
+/** Verifies the signed feed and the DMG it describes, and returns the feed item. */
+export function validateSignedDmg(appcastPath, version, dmgPath, publicKeyPath) {
   const appcastStat = requireRegularFile(appcastPath, 'release appcast');
   const dmgStat = requireRegularFile(dmgPath, 'release DMG');
   const publicKey = loadEd25519PublicKey(publicKeyPath);
@@ -428,37 +412,16 @@ function validateSignedAppcast({
 
   const item = items[0];
   const actualVersion = findChildText(item, 'shortVersionString', SPARKLE_NAMESPACE);
-  const actualBuild = findChildText(item, 'version', SPARKLE_NAMESPACE);
-  if (actualVersion !== version || (!cask && actualBuild !== build)) {
+  if (actualVersion !== version) {
     throw new AppcastValidationError(
       'release appcast version/build does not match the requested release',
     );
-  }
-  if (cask && !actualBuild?.trim()) {
-    throw new AppcastValidationError('release appcast is missing sparkle:version');
   }
   const minimumSystem = findChildText(item, 'minimumSystemVersion', SPARKLE_NAMESPACE);
   if (minimumSystem !== MINIMUM_SYSTEM_VERSION) {
     throw new AppcastValidationError(
       `release appcast must require macOS ${MINIMUM_SYSTEM_VERSION} or newer`,
     );
-  }
-
-  if (!cask) {
-    // Embedded, so an updater never has to fetch notes from a file the release does not attach.
-    requireRegularFile(notesPath, 'release notes');
-    let expectedNotes;
-    try {
-      expectedNotes = new TextDecoder('utf-8', {fatal: true})
-        .decode(readFileSync(notesPath))
-        .trim();
-    } catch {
-      throw new AppcastValidationError('release notes cannot be read');
-    }
-    const actualDescription = (findChildText(item, 'description') ?? '').trim();
-    if (!expectedNotes || actualDescription !== expectedNotes) {
-      throw new AppcastValidationError('release appcast does not embed the release notes');
-    }
   }
 
   const enclosures = childElements(item, 'enclosure');
@@ -492,56 +455,54 @@ function validateSignedAppcast({
   if (!verify(null, readFileSync(dmgPath), publicKey, decodedSignature)) {
     throw new AppcastValidationError('release appcast enclosure signature does not match the release DMG');
   }
+  return item;
 }
 
 export function validateAppcast(appcastPath, version, build, dmgPath, notesPath, publicKeyPath) {
-  validateSignedAppcast({
-    appcastPath,
-    version,
-    build,
-    dmgPath,
-    notesPath,
-    publicKeyPath,
-    cask: false,
-  });
-}
+  const item = validateSignedDmg(appcastPath, version, dmgPath, publicKeyPath);
+  const actualBuild = findChildText(item, 'version', SPARKLE_NAMESPACE);
+  if (actualBuild !== build) {
+    throw new AppcastValidationError(
+      'release appcast version/build does not match the requested release',
+    );
+  }
 
-export function validateCaskAppcast(appcastPath, version, dmgPath, publicKeyPath) {
-  validateSignedAppcast({
-    appcastPath,
-    version,
-    dmgPath,
-    publicKeyPath,
-    cask: true,
-  });
+  // Embedded, so an updater never has to fetch notes from a file the release does not attach.
+  requireRegularFile(notesPath, 'release notes');
+  let expectedNotes;
+  try {
+    expectedNotes = new TextDecoder('utf-8', {fatal: true})
+      .decode(readFileSync(notesPath))
+      .trim();
+  } catch {
+    throw new AppcastValidationError('release notes cannot be read');
+  }
+  const actualDescription = (findChildText(item, 'description') ?? '').trim();
+  if (!expectedNotes || actualDescription !== expectedNotes) {
+    throw new AppcastValidationError('release appcast does not embed the release notes');
+  }
 }
 
 export function parseArgs(argv) {
-  const options = Object.create(null);
+  const options = {};
   const flags = ['--appcast', '--version', '--build', '--dmg', '--notes', '--public-key'];
-  const setOption = (key, value) => {
-    if (Object.hasOwn(options, key)) {
-      throw new AppcastValidationError(`duplicate option --${key}`);
-    }
-    options[key] = value;
-  };
   for (let i = 0; i < argv.length; i += 1) {
     const token = argv[i];
     if (token === '--cask') {
-      setOption('cask', true);
+      options.cask = true;
       continue;
     }
     if (flags.includes(token)) {
       if (i + 1 >= argv.length) {
         throw new AppcastValidationError(`missing value for ${token}`);
       }
-      setOption(token.slice(2), argv[i + 1]);
+      options[token.slice(2)] = argv[i + 1];
       i += 1;
       continue;
     }
     const matched = flags.find(flag => token.startsWith(`${flag}=`));
     if (matched) {
-      setOption(matched.slice(2), token.slice(matched.length + 1));
+      options[matched.slice(2)] = token.slice(matched.length + 1);
       continue;
     }
     throw new AppcastValidationError(`unexpected argument: ${token}`);
@@ -549,10 +510,9 @@ export function parseArgs(argv) {
   if (options.cask && (options.build !== undefined || options.notes !== undefined)) {
     throw new AppcastValidationError('--build/--notes cannot be used with --cask');
   }
-  const requiredFlags = options.cask
-    ? ['appcast', 'version', 'dmg', 'public-key']
-    : ['appcast', 'version', 'build', 'dmg', 'notes', 'public-key'];
-  for (const required of requiredFlags) {
+  // The build and the notes file exist only on the release Mac, so only --cask may omit them.
+  const releaseOnly = options.cask ? [] : ['build', 'notes'];
+  for (const required of ['appcast', 'version', 'dmg', 'public-key', ...releaseOnly]) {
     if (!options[required]) {
       throw new AppcastValidationError(`missing required option --${required}`);
     }
@@ -564,28 +524,21 @@ export function main(argv = process.argv.slice(2)) {
   try {
     const options = parseArgs(argv);
     if (options.cask) {
-      validateCaskAppcast(
-        options.appcast,
-        options.version,
-        options.dmg,
-        options['public-key'],
-      );
-      process.stdout.write(
-        `Verified signed release DMG for ${options.version} against appcast.\n`,
-      );
-    } else {
-      validateAppcast(
-        options.appcast,
-        options.version,
-        options.build,
-        options.dmg,
-        options.notes,
-        options['public-key'],
-      );
-      process.stdout.write(
-        `Verified signed release appcast for ${options.version} (${options.build}).\n`,
-      );
+      validateSignedDmg(options.appcast, options.version, options.dmg, options['public-key']);
+      process.stdout.write(`Verified signed release DMG for ${options.version}.\n`);
+      return 0;
     }
+    validateAppcast(
+      options.appcast,
+      options.version,
+      options.build,
+      options.dmg,
+      options.notes,
+      options['public-key'],
+    );
+    process.stdout.write(
+      `Verified signed release appcast for ${options.version} (${options.build}).\n`,
+    );
     return 0;
   } catch (error) {
     process.stderr.write(`error: ${error instanceof Error ? error.message : String(error)}\n`);

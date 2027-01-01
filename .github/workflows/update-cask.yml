@@ -7,9 +7,9 @@ name: Update Homebrew cask
 #
 # Portavoz's DMG is built, signed, and notarized locally — the Developer
 # ID identity and the EdDSA appcast signature both need the maintainer's
-# keys. So run this AFTER both the DMG and signed appcast.xml (v2.6.0+) are
-# attached to the release. The workflow verifies the DMG's EdDSA signature
-# against appcast.xml and assets/sparkle-public-key before hashing or pushing:
+# keys. So run this AFTER the DMG and its signed appcast.xml (v2.6.0 or
+# later) are attached to the release; a DMG the appcast does not vouch for
+# is never pushed:
 #
 #   gh workflow run update-cask.yml -f tag=v2.6.0
 #
@@ -40,8 +40,6 @@ jobs:
       - name: Check out portavoz (for the cask template and verifier)
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ github.sha }}
-          fetch-depth: 1
           persist-credentials: false
 
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
@@ -56,36 +54,20 @@ jobs:
           TAG: ${{ github.event.inputs.tag }}
         run: |
           set -euo pipefail
-          export LC_ALL=C
-          if [[ ! "$TAG" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
+          if [[ ! "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
             echo "::error::tag must match v<major>.<minor>.<patch>" >&2
             exit 64
           fi
           VERSION="${TAG#v}"
-          BASE_URL="https://github.com/${GITHUB_REPOSITORY}/releases/download/${TAG}"
-          WORK_DIR="$(mktemp -d)"
-          trap 'rm -rf -- "$WORK_DIR"' EXIT
-          APPCAST="${WORK_DIR}/appcast.xml"
-          DMG="${WORK_DIR}/Portavoz-${VERSION}.dmg"
-          curl --proto '=https' --proto-redir '=https' --tlsv1.2 -fsSL \
-            --connect-timeout 30 --max-time 300 --max-filesize 1048576 \
-            "${BASE_URL}/appcast.xml" -o "$APPCAST" \
-            || { echo "::error::failed to download signed appcast.xml for ${TAG}" >&2; exit 1; }
-          curl --proto '=https' --proto-redir '=https' --tlsv1.2 -fsSL \
-            --connect-timeout 30 --max-time 300 \
-            "${BASE_URL}/Portavoz-${VERSION}.dmg" -o "$DMG" \
-            || { echo "::error::failed to download Portavoz-${VERSION}.dmg for ${TAG}" >&2; exit 1; }
-          node scripts/verify_release_appcast.mjs \
-            --cask \
-            --appcast "$APPCAST" \
-            --version "$VERSION" \
-            --dmg "$DMG" \
+          DMG="Portavoz-${VERSION}.dmg"
+          for asset in appcast.xml "$DMG"; do
+            curl --proto '=https' -fsSL -o "$asset" \
+              "https://github.com/${GITHUB_REPOSITORY}/releases/download/${TAG}/${asset}"
+          done
+          node scripts/verify_release_appcast.mjs --cask \
+            --appcast appcast.xml --version "$VERSION" --dmg "$DMG" \
             --public-key assets/sparkle-public-key
           SHA256=$(shasum -a 256 "$DMG" | cut -d' ' -f1)
-          if [[ ! "$SHA256" =~ ^[0-9a-f]{64}$ ]]; then
-            echo "::error::computed SHA-256 is malformed" >&2
-            exit 1
-          fi
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
           echo "sha256=$SHA256" >> "$GITHUB_OUTPUT"
 

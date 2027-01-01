@@ -392,12 +392,10 @@ cannot establish a p95. Synthetic validation runs with
 The existing Python collector remains unchanged. Canonical hygiene additionally
 runs the Node diagnostic and hygiene regression suites, using the newest
 patch of the `.nvmrc` LTS line in hosted CI. A failing diagnostic test stops hygiene;
-no existing check or threshold is removed. The website deploy (`pages.yml`) runs wrangler on the same `.nvmrc` line, and
-the cask bump (`update-cask.yml`) runs on `main` using that same `.nvmrc` Node
-line, verifies the downloaded DMG's EdDSA signature against the signed release
-`appcast.xml` and `assets/sparkle-public-key` before computing its SHA-256 or
-checking out the tap, and fails without pushing when verification or the tap's
-README sync fails.
+no existing check or threshold is removed. The website deploy (`pages.yml`)
+runs wrangler on the same `.nvmrc` line, and the cask bump (`update-cask.yml`)
+runs only from `main` and fails without pushing when the release DMG does not
+match its signed `appcast.xml` or the tap's README sync fails.
 
 ### Compatible Swift build reuse, not test-result reuse (D557, D596, D618)
 
@@ -8103,11 +8101,9 @@ exact signed byte length on raw bytes before UTF-8 decoding or XML parsing, then
 requires `<rss><channel>` with `<sparkle:bundleIdentifier>app.portavoz.mac</sparkle:bundleIdentifier>`
 and one regular feed item with exact release version/build, exact GitHub DMG URL
 and byte length, embedded release notes, and one EdDSA enclosure
-signature that verifies against the DMG bytes. For Homebrew cask updates on
-`v2.6.0+` releases, `update-cask.yml` invokes `verify_release_appcast.mjs --cask`
-to enforce the same signed feed, metadata, enclosure URL/length, and DMG EdDSA
-signature checks without requiring the local release build string or notes file,
-before computing the SHA-256 or checking out the tap. Isolated cases cover missing/stale signer, missing/malformed
+signature that verifies against the DMG bytes. `update-cask.yml` runs the same
+verifier with `--cask`, which skips only the build and release-notes checks
+because neither input exists outside the release Mac. Isolated cases cover missing/stale signer, missing/malformed
 public key, zero-exit missing output, symlinked output, unsigned feed, wrong
 signing key, malformed feed or enclosure signature, a DMG changed after signing, missing or wrong bundle
 identifier, stale version, wrong build, wrong URL, wrong length, and exact
