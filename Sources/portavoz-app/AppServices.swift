@@ -131,6 +131,11 @@ final class AppServices {
         AudioStorageSettingsModel(client: AppAudioStorageSettingsClient(services: self))
     /// Coalesced background maintenance for global audio retention and auto-compression.
     @ObservationIgnored lazy var audioStorageMaintenance = makeAudioStorageMaintenanceModel()
+    /// Single-flight drain for deferred audio removals and blocked expired purges.
+    @ObservationIgnored lazy var pendingAudioRemovalCoordinator = makePendingAudioRemovalCoordinator()
+    /// Bumped whenever the coordinator completes a drain/purge pass so open
+    /// Library windows refresh their Trash waiting-for-drive indicator.
+    var trashDriveStatusRevision = 0
     @ObservationIgnored let appleSpeechPreparationClient: any AppleSpeechPreparationClient
     /// Background maintenance owns product corpus writes and coalesces them
     /// through one semantic-index flight.

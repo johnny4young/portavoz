@@ -9287,3 +9287,14 @@ and `ΔDER = +31.8 pp > 2.0 pp`, splitting a speaker cluster from 2 to 3 under
 meetings stay lossless for at least 7 days while Refine or re-diarization is
 most likely. Automatic compression offers only `.manual` (default),
 `.after7Days`, and `.after30Days`.
+
+## Missing-drive trash UI fixture
+
+`-seed-missing-drive-trash` (combined with `-use-temp-store` and a missing
+custom-root marker written before launch) seeds one expired tombstone (>30 days)
+and one recent tombstone whose `audioDirectory` is absent from the active root,
+using `meetingLifecycle.delete(_:at:)` (backed by `MeetingStore.delete(_:at:)`)
+instead of raw SQL. `LibraryUITests` uses it
+to verify `trash-waiting-count`, `trash-waiting-for-drive`, and the text-only
+purge confirmation dialog (`trash-purge-text-only-confirm` /
+`trash-purge-text-only-cancel`).

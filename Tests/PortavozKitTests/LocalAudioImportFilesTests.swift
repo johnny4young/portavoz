@@ -71,6 +71,21 @@ final class LocalAudioImportFilesTests: XCTestCase {
         } catch {}
     }
 
+    func testAcquisitionAccessDoesNotRecreateMissingCustomRootWithFallback() async throws {
+        let fixture = try AudioImportFileFixture()
+        defer { fixture.remove() }
+        let missingCustomRoot = fixture.directory.appendingPathComponent("unmounted-drive", isDirectory: true)
+        let files = LocalAudioImportFiles(root: missingCustomRoot, fallbackRoot: fixture.root)
+
+        do {
+            _ = try await files.withAcquisitionAccess { true }
+            XCTFail("Expected missing custom root to refuse acquisition without recreating directory")
+        } catch let error as AudioImportFileError {
+            XCTAssertEqual(error, .sourceUnavailable)
+        }
+        XCTAssertFalse(FileManager.default.fileExists(atPath: missingCustomRoot.path))
+    }
+
     func testSourceMutationAfterAdmissionRejectsWithoutCreatingOwnedAudio() async throws {
         let fixture = try AudioImportFileFixture()
         defer { fixture.remove() }

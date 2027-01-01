@@ -167,6 +167,9 @@ private struct LockProbingStore: MeetingPurgeStore {
     let store: MeetingStore
     let acquisition: any AudioImportFiles
     func purge(_ id: MeetingID) async throws { try await store.purge(id) }
+    func purge(_ id: MeetingID, deferringAudioDirectories: [String]) async throws -> Bool {
+        try await store.purge(id, deferringAudioDirectories: deferringAudioDirectories)
+    }
     func meetingPurgeCandidate(_ id: MeetingID) async throws -> MeetingPurgeCandidate? {
         try await store.meetingPurgeCandidate(id)
     }
@@ -183,6 +186,9 @@ private struct RenewedTrashStore: MeetingPurgeStore {
     let store: MeetingStore
     let meetingID: MeetingID
     func purge(_ id: MeetingID) async throws { try await store.purge(id) }
+    func purge(_ id: MeetingID, deferringAudioDirectories: [String]) async throws -> Bool {
+        try await store.purge(id, deferringAudioDirectories: deferringAudioDirectories)
+    }
     func deletePreMigrationBackups(afterPurging id: MeetingID) async -> PreMigrationBackupRemoval { .finished }
     func meetingPurgeCandidate(_ id: MeetingID) async throws -> MeetingPurgeCandidate? {
         try await store.meetingPurgeCandidate(id)

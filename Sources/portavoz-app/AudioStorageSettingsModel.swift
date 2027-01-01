@@ -21,8 +21,15 @@ protocol AudioStorageSettingsClient: Sendable {
     func loadRetention() -> AudioRetentionSetting
     func saveRetention(_ setting: AudioRetentionSetting)
     func countExpiredAudioCandidates(for setting: AudioRetentionSetting) async throws -> Int
+    func pendingAudioRemovalCount() async -> Int
+    func expiredTrashWaitingCount() async -> Int
     func scheduleMaintenanceSweep()
     func notifyStorageChanged()
+}
+
+extension AudioStorageSettingsClient {
+    func pendingAudioRemovalCount() async -> Int { 0 }
+    func expiredTrashWaitingCount() async -> Int { 0 }
 }
 
 /// Pending confirmation details when enabling or shortening automatic audio deletion.
@@ -46,6 +53,8 @@ final class AudioStorageSettingsModel {
     private(set) var migrationStatus: String?
     /// Path of the disconnected folder the open "use default folder" dialog describes.
     private(set) var disconnectedRootToForget: String?
+    private(set) var pendingAudioRemovalCount = 0
+    private(set) var expiredTrashWaitingCount = 0
     private(set) var isCompressingBatch = false
     private(set) var batchProgress: AudioBatchCompressionProgress?
     private(set) var batchStatus: String?
@@ -256,6 +265,8 @@ final class AudioStorageSettingsModel {
                 await performMigration(to: nil)
                 return
             }
+            pendingAudioRemovalCount = await client.pendingAudioRemovalCount()
+            expiredTrashWaitingCount = await client.expiredTrashWaitingCount()
             disconnectedRootToForget = location?.unavailableCustomRootPath
             isMigrating = false
             migrationTask = nil
@@ -435,17 +446,6 @@ final class AudioStorageSettingsModel {
         }
     }
 
-    static func forgetRootMessage(path: String, retention: AudioRetentionSetting) -> String {
-        let message = L10n.format(
-            // swiftlint:disable:next line_length
-            "Recordings stored on %@ won't be found until you reconnect that folder and choose it again. New recordings will be saved in the default folder.",
-            path)
-        guard retention != .keep else { return message }
-        return message + " " + L10n.text(
-            // swiftlint:disable:next line_length
-            "Automatic audio deletion is on: Portavoz will stop tracking recordings there that pass its limit, even after you reconnect it.")
-    }
-
     static func formatBatchResult(_ result: AudioBatchCompressionResult) -> String {
         var parts = batchSummary(result).map { [$0] } ?? []
         if result.skippedCount == 1 {
@@ -484,5 +484,43 @@ final class AudioStorageSettingsModel {
             return L10n.format("Compressed 1 meeting — %@ freed.", freed)
         }
         return L10n.format("Compressed %d meetings — %@ freed.", result.compressedCount, freed)
+    }
+}
+
+extension AudioStorageSettingsModel {
+    static func forgetRootMessage(
+        path: String,
+        retention: AudioRetentionSetting,
+        pendingRemovalCount: Int = 0,
+        expiredTrashWaitingCount: Int = 0
+    ) -> String {
+        var message = L10n.format(
+            // swiftlint:disable:next line_length
+            "Recordings stored on %@ won't be found until you reconnect that folder and choose it again. New recordings will be saved in the default folder.",
+            path)
+        if retention != .keep {
+            message += " " + L10n.text(
+                // swiftlint:disable:next line_length
+                "Automatic audio deletion is on: Portavoz will stop tracking recordings there that pass its limit, even after you reconnect it.")
+        }
+        if expiredTrashWaitingCount == 1 {
+            message += " " + L10n.text(
+                // swiftlint:disable:next line_length
+                "1 expired meeting in Recently deleted will lose its transcript, notes, and summary now; its audio on that drive won't be removed automatically.")
+        } else if expiredTrashWaitingCount > 1 {
+            message += " " + L10n.format(
+                // swiftlint:disable:next line_length
+                "%d expired meetings in Recently deleted will lose their transcripts, notes, and summaries now; their audio on that drive won't be removed automatically.",
+                expiredTrashWaitingCount)
+        }
+        if pendingRemovalCount == 1 {
+            message += " " + L10n.text(
+                "1 audio folder waiting to be deleted on that drive won't be removed automatically if you forget it.")
+        } else if pendingRemovalCount > 1 {
+            message += " " + L10n.format(
+                "%d audio folders waiting to be deleted on that drive won't be removed automatically if you forget it.",
+                pendingRemovalCount)
+        }
+        return message
     }
 }

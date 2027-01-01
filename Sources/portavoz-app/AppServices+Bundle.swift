@@ -283,32 +283,57 @@ struct AppImportMeetingBundleFiles: ImportMeetingBundleFiles {
 extension AppServices {
     /// Permanently removes a trashed meeting: its stored rows (FTS cleans via
     /// triggers), its audio folder on disk, and the database copies that hold it.
-    func purgeMeeting(meetingID: MeetingID) async throws {
-        let request = PurgeMeetingRequest(meetingID: meetingID)
+    /// When `allowTextOnlyWhenRootUnavailable` is true and every failed folder
+    /// is on the missing custom root, the row is purged and those relative paths
+    /// are queued in `pendingAudioRemoval`.
+    @discardableResult
+    func purgeMeeting(
+        meetingID: MeetingID,
+        allowTextOnlyWhenRootUnavailable: Bool = false
+    ) async throws -> PurgeMeetingOutcome {
+        let request = PurgeMeetingRequest(
+            meetingID: meetingID,
+            allowTextOnlyWhenRootUnavailable: allowTextOnlyWhenRootUnavailable)
         defer { requestSearchReconciliation() }
         do {
             let result = try await meetingPurge.purge(request)
             await databaseBackups.refreshAfterPurge(result.backupRemoval)
-            if !result.audioRemovalSucceeded { throw AudioImportQueueError.partialRemoval }
+            if result.outcome == .audioRemovalFailed {
+                throw AudioImportQueueError.partialRemoval
+            }
             switch result.backupRemoval {
             case .finished: break
             case .failed: throw AudioImportQueueError.preMigrationBackupsRemain
             case .keptDamagedLibrary: throw AudioImportQueueError.preMigrationBackupsKeptDamagedLibrary
             case .keptOtherMeetings: throw AudioImportQueueError.preMigrationBackupsKeptOtherMeetings
             }
+            return result.outcome
         } catch AudioImportFileError.acquisitionBusy {
             throw AudioImportQueueError.busy
         }
     }
 
-    /// Empties tombstones older than 30 days (rows + audio) — called once
-    /// at launch. The trash is a safety net, not an archive.
+    /// Empties tombstones older than 30 days (rows + audio) and drains any
+    /// deferred audio removals whose custom root has returned.
     func purgeExpiredTrash() async {
         await Self.removeAbandonedBundleStages()
+        pendingAudioRemovalCoordinator.trigger()
+        await pendingAudioRemovalCoordinator.waitForIdle()
+    }
+
+    @discardableResult
+    func runPendingAudioRemovalAndExpiredPurgePass() async -> PendingAudioRemovalCoordinator.Outcome {
+        let drain = try? await drainPendingAudioRemovals()
+        let wasBusy = drain?.wasBusy ?? false
         let cutoff = Date().addingTimeInterval(-30 * 86_400)
-        guard let result = try? await meetingPurge.expired(cutoff), result.attempted > 0 else { return }
-        requestSearchReconciliation()
-        await databaseBackups.refreshAfterPurge(result.backupRemoval)
+        if !wasBusy,
+           let result = try? await meetingPurge.expired(cutoff),
+           result.purgedCount > 0 {
+            requestSearchReconciliation()
+            await databaseBackups.refreshAfterPurge(result.backupRemoval)
+        }
+        let status = await loadTrashDriveStatus(cutoff: cutoff)
+        return PendingAudioRemovalCoordinator.Outcome(wasBusy: wasBusy, trashStatus: status)
     }
 
     /// Deletes meeting copies that a crash left in the temporary folder. The

@@ -791,9 +791,13 @@ private final class LibraryModelClientFake: LibraryModelClient {
         try fail(.restore)
     }
 
-    func purgeLibraryMeeting(_ entry: LibraryTrashItem) throws {
+    func purgeLibraryMeeting(
+        _ entry: LibraryTrashItem,
+        allowTextOnlyWhenRootUnavailable: Bool
+    ) throws -> PurgeMeetingOutcome {
         calls.append(.purge(entry.meeting.id))
         try fail(.purge)
+        return .purged
     }
 
     func enqueueLibraryAudio(_ urls: [URL]) throws {

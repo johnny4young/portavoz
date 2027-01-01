@@ -20,9 +20,34 @@ extension AppServices {
         .init(root: audioRoot, fallbackRoot: recordingsLocation.defaultRoot)
     }
     var meetingPurge: MeetingPurgeUseCases {
-        let root = audioRoot
-        return .init(store: store, audioFiles: AppMeetingAudioFiles(location: recordingsLocation),
-                     acquisition: LocalAudioImportFiles(root: root))
+        let files = AppMeetingAudioFiles(location: recordingsLocation)
+        return .init(
+            store: store,
+            audioFiles: files,
+            acquisition: LocalAudioImportFiles(root: audioRoot, fallbackRoot: recordingsLocation.defaultRoot),
+            availability: files)
+    }
+
+    func drainPendingAudioRemovals() async throws -> DrainPendingAudioRemovalsResult {
+        let files = AppMeetingAudioFiles(location: recordingsLocation)
+        return try await DrainPendingAudioRemovals(
+            store: store,
+            audioFiles: files,
+            availability: files,
+            storageMutex: recordingStorageMutex,
+            acquisition: LocalAudioImportFiles(
+                root: recordingsLocation.currentRoot(), fallbackRoot: recordingsLocation.defaultRoot)
+        ).execute(())
+    }
+
+    func loadTrashDriveStatus(
+        cutoff: Date = Date().addingTimeInterval(-30 * 86_400)
+    ) async -> TrashDriveStatus {
+        let availability = AppMeetingAudioFiles(location: recordingsLocation)
+        return (try? await TrashDriveStatus.load(
+            cutoff: cutoff,
+            store: store,
+            availability: availability)) ?? .clear
     }
     /// One resolver literal shared by every generation use case, so a new
     /// consumer inherits FM/Ollama/MLX/BYOK routing without duplication.
@@ -338,11 +363,23 @@ func withLiveSummaryRefinementTimeout<Value: Sendable>(
 /// Production filesystem adapter for permanent meeting-audio removal. It
 /// covers the current and default roots, and refuses while a configured
 /// custom root is unavailable so the tombstone stays in Recently deleted.
-private struct AppMeetingAudioFiles: MeetingAudioFiles {
+private struct AppMeetingAudioFiles: MeetingAudioFiles, RecordingRootAvailability {
     let location: RecordingsLocation
 
     func removeAudioDirectory(_ relativePath: String) throws {
         try location.removeAudioDirectory(relativePath)
+    }
+
+    func unavailableConfiguredRootPath() -> String? {
+        location.unavailableConfiguredRoot()?.path
+    }
+
+    func hasReachableAudioDirectory(_ relativePath: String) -> Bool {
+        location.hasReachableAudioDirectory(relativePath)
+    }
+
+    func validateAudioDirectoryRemoval(_ relativePath: String) throws {
+        try location.validateAudioDirectoryRemoval(relativePath)
     }
 }
 

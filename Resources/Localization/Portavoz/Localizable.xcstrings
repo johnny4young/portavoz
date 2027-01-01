@@ -339,6 +339,16 @@
         }
       }
     },
+    "%d audio folders waiting to be deleted on that drive won't be removed automatically if you forget it.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%d carpetas de audio pendientes por borrar en esa unidad no se eliminarán automáticamente si la olvidas."
+          }
+        }
+      }
+    },
     "%d automations": {
       "localizations": {
         "es": {
@@ -405,6 +415,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "%d cambios anteriores no mostrados"
+          }
+        }
+      }
+    },
+    "%d expired meetings in Recently deleted will lose their transcripts, notes, and summaries now; their audio on that drive won't be removed automatically.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%d reuniones vencidas en Eliminadas recientemente perderán sus transcripciones, sus notas y sus resúmenes ahora; su audio en esa unidad no se eliminará automáticamente."
+          }
+        }
+      }
+    },
+    "%d expired meetings waiting for %@.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%d reuniones vencidas esperando a %@."
           }
         }
       }
@@ -963,6 +993,16 @@
         }
       }
     },
+    "1 audio folder waiting to be deleted on that drive won't be removed automatically if you forget it.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 carpeta de audio pendiente por borrar en esa unidad no se eliminará automáticamente si la olvidas."
+          }
+        }
+      }
+    },
     "1 automation": {
       "localizations": {
         "es": {
@@ -1009,6 +1049,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "1 conflicto"
+          }
+        }
+      }
+    },
+    "1 expired meeting in Recently deleted will lose its transcript, notes, and summary now; its audio on that drive won't be removed automatically.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 reunión vencida en Eliminadas recientemente perderá su transcripción, sus notas y su resumen ahora; su audio en esa unidad no se eliminará automáticamente."
+          }
+        }
+      }
+    },
+    "1 expired meeting waiting for %@.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 reunión vencida esperando a %@."
           }
         }
       }
@@ -6684,6 +6744,16 @@
         }
       }
     },
+    "Delete meeting text without removing audio?": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "¿Eliminar el texto de la reunión sin borrar el audio?"
+          }
+        }
+      }
+    },
     "Delete my voice": {
       "localizations": {
         "es": {
@@ -6740,6 +6810,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Eliminar la identidad de voz guardada"
+          }
+        }
+      }
+    },
+    "Delete text only": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eliminar solo el texto"
           }
         }
       }
@@ -20595,6 +20675,16 @@
         }
       }
     },
+    "the recordings folder": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "la carpeta de grabaciones"
+          }
+        }
+      }
+    },
     "The recovery copy couldn't be saved": {
       "localizations": {
         "es": {
@@ -20972,6 +21062,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Avisos de terceros"
+          }
+        }
+      }
+    },
+    "This deletes the transcript, notes, and summary now. The audio stays on %@ (%@) until it reconnects, when Portavoz will remove it automatically.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Esto elimina ahora la transcripción, las notas y el resumen. El audio permanece en %@ (%@) hasta que se reconecte, cuando Portavoz lo eliminará automáticamente."
+          }
+        }
+      }
+    },
+    "This deletes the transcript, notes, and summary now. The audio stays on %@ until it reconnects, when Portavoz will remove it automatically.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Esto elimina ahora la transcripción, las notas y el resumen. El audio permanece en %@ hasta que se reconecte, cuando Portavoz lo eliminará automáticamente."
           }
         }
       }

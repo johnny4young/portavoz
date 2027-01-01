@@ -25543,3 +25543,17 @@ Turbo/Compact than as a silent default replacement.
 6. Saved people and remembered voices are not added to the naming prompt. A proposed name must already appear in the transcript or among the invitees (D107), so the prompt would carry other people's names and gain nothing. They stay in the name sheet (D699).
 
 **Rationale:** The person knows which event a call was. The link replaces a guess by time, and every name it produces can still be refused or undone.
+
+## D742 — Text-only purge with content-free deferred audio removal when the custom recordings drive is missing (Dec 2026)
+
+**Context:** When a configured custom recordings folder is unavailable, `PurgeMeeting` refuses to delete a tombstoned meeting whose audio may reside on that drive so audio is never orphaned. Previously, the 30-day automatic purge swallowed errors and reported attempted counts, manual purge threw a generic partial-removal error without offering a way out, and Recently deleted showed only the 30-day notice.
+
+**Decision:**
+1. Add additive schema `v76` table `pendingAudioRemoval(relativeDirectory TEXT PRIMARY KEY, requestedAt DATETIME)`. It holds only relative `Audio/...` paths and timestamps (D4 content-free).
+2. `PurgeMeeting` inspects every audio and held directory for the meeting, returning a typed `PurgeMeetingOutcome` (`.purged`, `.purgedTextOnly`, `.nothingToPurge`, `.audioRootUnavailable(path:)`, `.audioRemovalFailed`). Any non-`rootUnavailable` error aborts and refuses text-only purge.
+3. Explicit text-only purge runs inside one SQLite write transaction that guards `deletedAt != nil`, clears `audioDirectoryHold` rows for the purged meeting, inserts deferred relative paths with `INSERT OR IGNORE`, and deletes the `meeting` row last so `db.changesCount > 0` still triggers the WAL erasure checkpoint.
+4. `PurgeExpiredTrash` replaces silent `try?` swallowing with `do/catch` and reports real `purgedCount`, `blockedByUnavailableRootCount`, `unavailableRootPath`, and `failedCount`.
+5. A single-flight coordinator (`PendingAudioRemovalCoordinator`) observes volume mount/unmount and app activation from `ContentView.task`, acquires `recordingStorageMutex` per directory plus the acquisition lock, skips any path still present in `referencedAudioDirectories()`, re-checks root reachability after each removal so a mid-drain disconnect keeps the row, and schedules one delayed cancellable retry when busy.
+6. Recently deleted keeps the 30-day footer and adds a waiting-for-drive count and footer notice; Settings › Recordings refreshes `pendingAudioRemovalCount` before showing its reset confirmation (keeping the raw path) and triggers drain + expired purge when forgetting an unavailable root.
+
+**Rationale:** Users retain privacy control over deleted transcripts even if an external drive is lost, without creating silent orphan risk or weakening symlink and reference-safety checks.

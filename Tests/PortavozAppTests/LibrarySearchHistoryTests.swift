@@ -413,7 +413,10 @@ private final class SearchHistoryLibraryClientStub: LibraryModelClient {
     func setLibraryActionItem(_ id: UUID, done: Bool) async throws {}
     func deleteLibraryMeeting(_ id: MeetingID) async throws {}
     func restoreLibraryMeeting(_ id: MeetingID) async throws {}
-    func purgeLibraryMeeting(_ entry: LibraryTrashItem) async throws {}
+    func purgeLibraryMeeting(
+        _ entry: LibraryTrashItem,
+        allowTextOnlyWhenRootUnavailable: Bool
+    ) async throws -> PurgeMeetingOutcome { .purged }
     func enqueueLibraryAudio(_ urls: [URL]) async throws {}
     func importLibraryFile(
         _ url: URL,

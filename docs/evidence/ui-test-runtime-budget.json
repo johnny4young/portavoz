@@ -1,10 +1,10 @@
 {
   "catalog": {
-    "expectedCaseCount": 194
+    "expectedCaseCount": 195
   },
   "fullSuite": {
     "maximumP95Seconds": 30.0,
-    "maximumTestDurationSecondsPerLocale": 2050.0
+    "maximumTestDurationSecondsPerLocale": 2065.0
   },
   "historicalBaseline": {
     "caseCount": 109,
@@ -65,6 +65,7 @@
     "LibraryUITests/testLaunchResumesDurablePostCaptureProcessing()": 20.0,
     "LibraryUITests/testLibraryRendersRecordButtonAndActionChips()": 20.0,
     "LibraryUITests/testLibrarySearchHistoryPersistsRecallsFiltersAndClears()": 25.0,
+    "LibraryUITests/testTrashShowsWaitingForMissingDriveAndConfirmsTextOnlyPurge()": 25.0,
     "LibraryUITests/testLiveTranscriptYieldsFollowWhileReadingHistory()": 20.0,
     "LibraryUITests/testLiveTranslationUsesADistinctLabeledRail()": 20.0,
     "LibraryUITests/testOwnedTokenPreviewRetiresWithoutEnteringCanonicalCaption()": 20.0,

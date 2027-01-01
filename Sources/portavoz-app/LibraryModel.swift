@@ -16,7 +16,11 @@ protocol LibraryModelClient: AnyObject {
     func setLibraryActionItem(_ id: UUID, done: Bool) async throws
     func deleteLibraryMeeting(_ id: MeetingID) async throws
     func restoreLibraryMeeting(_ id: MeetingID) async throws
-    func purgeLibraryMeeting(_ entry: LibraryTrashItem) async throws
+    func purgeLibraryMeeting(
+        _ entry: LibraryTrashItem,
+        allowTextOnlyWhenRootUnavailable: Bool
+    ) async throws -> PurgeMeetingOutcome
+    func trashDriveStatus() async -> TrashDriveStatus
     func enqueueLibraryAudio(_ urls: [URL]) async throws
     func importLibraryFile(
         _ url: URL,
@@ -36,6 +40,7 @@ protocol LibraryModelClient: AnyObject {
     func pendingLibraryAutomations() async -> Int
     /// Suggestions waiting in Radar's review queue; nil when they cannot be read.
     func librarySuggestionsToReview() async -> Int?
+
     func librarySpeakerRenameContext(
         meetingID: MeetingID,
         speakerID: SpeakerID
@@ -54,6 +59,8 @@ protocol LibraryModelClient: AnyObject {
 }
 
 extension LibraryModelClient {
+    func trashDriveStatus() async -> TrashDriveStatus { .clear }
+
     func librarySpeakerRenameContext(
         meetingID: MeetingID,
         speakerID: SpeakerID
@@ -106,6 +113,17 @@ final class LibraryModel {
         case degraded
     }
 
+    struct PendingTextOnlyPurge: Equatable {
+        let entry: LibraryTrashItem
+        let unavailableRootPath: String
+
+        static func == (lhs: Self, rhs: Self) -> Bool {
+            lhs.entry.meeting.id == rhs.entry.meeting.id
+                && lhs.entry.deletedAt == rhs.entry.deletedAt
+                && lhs.unavailableRootPath == rhs.unavailableRootPath
+        }
+    }
+
     struct RenameState {
         let meeting: Meeting
         var title: String
@@ -141,6 +159,9 @@ final class LibraryModel {
         fileprivate(set) var voiceSources: [MeetingID: VoiceStripSource] = [:]
         fileprivate(set) var openItems: [LibraryOpenItem] = []
         fileprivate(set) var trashed: [LibraryTrashItem] = []
+        fileprivate(set) var trashWaitingForDriveCount = 0
+        fileprivate(set) var trashUnavailableRootPath: String?
+        fileprivate(set) var pendingTextOnlyPurge: PendingTextOnlyPurge?
 
         fileprivate(set) var query = ""
         fileprivate(set) var hits: [LibrarySearchHit] = []
@@ -242,6 +263,9 @@ final class LibraryModel {
         case delete(MeetingID)
         case restore(MeetingID)
         case purge(LibraryTrashItem)
+        case confirmTextOnlyPurge
+        case cancelTextOnlyPurge
+        case refreshTrashDriveStatus
         case importFile(URL)
         case importFiles([URL])
         case dismissImportError
@@ -272,7 +296,7 @@ final class LibraryModel {
 
     private(set) var state = State()
 
-    private let client: any LibraryModelClient
+    let client: any LibraryModelClient
     private let searchDelay: Duration
     private var observedSections: Set<LibrarySection> = []
     private var failedSections: Set<LibrarySection> = []
@@ -281,6 +305,8 @@ final class LibraryModel {
     private var briefSourceObservation: (event: UpcomingEvent, task: Task<Void, Never>)?
     private var todayVoicesRequest = 0
     private var todayWorkTask: Task<Void, Never>?
+    private var trashDriveStatusTask: Task<Void, Never>?
+    var trashDriveStatusRequest = 0
     private var suggestionsRequest = 0
     private var meetingSignatures: [MeetingSignature] = []
     private var openItemSignatures: [OpenItemSignature] = []
@@ -297,6 +323,7 @@ final class LibraryModel {
 
     isolated deinit {
         briefSourceObservation?.task.cancel()
+        trashDriveStatusTask?.cancel()
     }
 
     @discardableResult
@@ -405,6 +432,7 @@ private extension LibraryModel {
     }
 
     func handleMutationAction(_ action: Action) async {
+        if await handleTrashAction(action) { return }
         switch action {
         case .beginRename(let meeting):
             state.rename = RenameState(meeting: meeting, title: meeting.title)
@@ -416,10 +444,6 @@ private extension LibraryModel {
             await confirmRename(meeting, title: title)
         case .setActionItem(let id, let done):
             await setActionItem(id, done: done)
-        case .restore(let id):
-            await restore(id)
-        case .purge(let entry):
-            await recordAction { try await client.purgeLibraryMeeting(entry) }
         case .dismissActionError:
             state.lastActionError = nil
         case .dismissImportError:
@@ -505,6 +529,10 @@ private extension LibraryModel {
         case .trash(let items):
             state.trashed = items
             markObserved(.trash)
+            trashDriveStatusTask?.cancel()
+            trashDriveStatusTask = Task { @MainActor [weak self] in
+                await self?.refreshTrashDriveStatus()
+            }
         case .failed(let section):
             failedSections.insert(section)
             inlineFailures[section] = 0
@@ -766,31 +794,29 @@ private extension LibraryModel {
     }
 }
 
-/// What a brief line can depend on in a meeting row.
-private struct MeetingSignature: Equatable {
-    let id: MeetingID
-    let title: String
-    let startedAt: Date
-    let endedAt: Date?
-    let transcriptRevision: Int
-
-    init(_ meeting: Meeting) {
-        id = meeting.id
-        title = meeting.title
-        startedAt = meeting.startedAt
-        endedAt = meeting.endedAt
-        transcriptRevision = meeting.transcriptRevision
+extension LibraryModel {
+    func setPendingTextOnlyPurge(_ pending: PendingTextOnlyPurge?) {
+        state.pendingTextOnlyPurge = pending
     }
-}
 
-/// What today's talk totals and day axis can depend on.
-private struct TodaySignature: Equatable {
-    let meetings: [MeetingSignature]
-    let strips: [VoiceStripColumns]
-    let events: [UpcomingEvent]
-}
+    func clearPendingTextOnlyPurge() {
+        state.pendingTextOnlyPurge = nil
+    }
 
-private struct OpenItemSignature: Equatable {
-    let id: UUID
-    let text: String
+    func restoreTrashMeeting(_ id: MeetingID) async {
+        await restore(id)
+    }
+
+    func applyTrashDriveStatus(_ status: TrashDriveStatus) {
+        if state.trashWaitingForDriveCount != status.waitingForDriveCount {
+            state.trashWaitingForDriveCount = status.waitingForDriveCount
+        }
+        if state.trashUnavailableRootPath != status.unavailableRootPath {
+            state.trashUnavailableRootPath = status.unavailableRootPath
+        }
+    }
+
+    func recordTrashAction(_ operation: () async throws -> Void) async {
+        await recordAction(operation)
+    }
 }

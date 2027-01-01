@@ -44,6 +44,7 @@ export const FEATURE_TESTS = Object.freeze({
     testId('LibraryUITests', 'testSidebarSecondaryTextReadsInInkInBothAppearances'),
     testId('LibraryUITests', 'testSidebarShowsThisWeekAndEarlierHeadersAtLaunch'),
     testId('LibraryUITests', 'testLibrarySearchHistoryPersistsRecallsFiltersAndClears'),
+    testId('LibraryUITests', 'testTrashShowsWaitingForMissingDriveAndConfirmsTextOnlyPurge'),
   ]),
   'audio-imports': Object.freeze([
     testId('AudioImportUITests', 'testSingleMeetingBundleReachesDetailWithoutChangingTheOriginal'),

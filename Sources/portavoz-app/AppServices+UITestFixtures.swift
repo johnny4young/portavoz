@@ -69,8 +69,7 @@ extension AppServices {
         await seedProcessingFailureIfRequested(for: meeting.id)
         await seedAbandonedSummaryIfRequested(for: meeting.id)
         await seedSkillExecutionFixturesIfRequested(for: meeting.id)
-        seedRunningRefineIfRequested(for: meeting.id)
-        seedJustRecordedIfRequested(for: meeting.id)
+        await seedPostSummaryStateFixturesIfRequested(for: meeting.id)
         if reconcileSearchAfterSeed { requestSearchReconciliation() }
     }
 

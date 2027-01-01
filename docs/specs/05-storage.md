@@ -1854,7 +1854,24 @@ be removed, and reports why when a backup that may hold the meeting remains.
 The app exposes a collapsed "Recently deleted" section, one-click restore,
 "Delete permanently", and >30-day launch auto-purge. The delete → restore,
 purge, and cross-library projection-conservation paths are covered by storage
-and voice-mix tests plus E2E verification. Since Band 0 slice 0A, trash cannot
+and voice-mix tests plus E2E verification. Schema `v76` adds the content-free
+`pendingAudioRemoval(relativeDirectory TEXT PRIMARY KEY, requestedAt DATETIME)`
+table. `MeetingStore.purge(_:deferringAudioDirectories:)` guards
+`deletedAt != nil`, clears `audioDirectoryHold` rows for the purged meeting,
+inserts deferred relative paths with `INSERT OR IGNORE`, and deletes the
+`meeting` row last so `changesCount > 0` still triggers the WAL erasure
+checkpoint. `PurgeMeeting` preflights every audio and held directory via
+`RecordingRootAvailability.validateAudioDirectoryRemoval(_:)` before deleting
+any reachable folder, returns typed `PurgeMeetingOutcome` values,
+refuses text-only deferral whenever any directory fails with a
+non-`rootUnavailable` error, and `PurgeExpiredTrash` returns real
+`purgedCount`, `blockedByUnavailableRootCount`, `unavailableRootPath`, and
+`failedCount` (still purging audio-less and default-root tombstones while a
+custom root is missing). `DrainPendingAudioRemovals` holds the storage mutex per
+directory plus the acquisition lock (never recreating a missing custom root
+when `fallbackRoot != nil`), skips referenced paths case-insensitively
+including ancestor matches, and re-checks root reachability after each removal
+before deleting the pending row. Since Band 0 slice 0A, trash cannot
 affect live summaries, findings, participants, actions, voice mixes, or talk
 balance; restoring a meeting exposes its untouched children again. Since Band
 2 slice 2B, app delete and restore mutations enter through ApplicationKit's
