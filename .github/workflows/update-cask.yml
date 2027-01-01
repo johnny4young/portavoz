@@ -15,8 +15,9 @@ name: Update Homebrew cask
 #
 # Requires the TAP_DEPLOY_KEY secret: an SSH deploy key with write access
 # on johnny4young/homebrew-tap (scoped to that one repo, unlike a PAT).
-# Keep it in the `homebrew-tap` environment, which only `main` can deploy to:
-# the `if` below is part of this file, so another branch could remove it.
+# Setup it depends on: store the key only in the `homebrew-tap` environment and
+# limit that environment to `main`. The `if` below cannot protect the key,
+# because another branch can edit this file.
 
 on:
   workflow_dispatch:

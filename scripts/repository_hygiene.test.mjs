@@ -91,12 +91,18 @@ test('repository hygiene rejects every other spelling of an unpinned action', ()
     'comment-sha.yml': `- uses: a/b@main # was @${sha}`,
     'docker.yml': '- uses: docker://alpine:latest',
     'no-ref.yml': '- uses: a/b',
+    'sequence.yml': '[uses: a/b@main]',
+    'explicit-key.yml': '- ? uses\n    : a/b@main',
+    'hidden-by-comment.yml': `- uses: #a/b@${sha}\n      a/b@main`,
     'next-line.yml': '- uses: >-\n    a/b@main',
   };
   const result = fixture(dir => {
     for (const [name, step] of Object.entries(workflows)) writeFileSync(join(dir, '.github/workflows', name), `steps:\n  ${step}\n`);
+    mkdirSync(join(dir, '.github/actions/x'), {recursive: true});
+    writeFileSync(join(dir, '.github/actions/x/action.yml'), 'runs:\n  steps:\n    - uses: a/b@main\n');
   });
   assert.equal(result.status, 1, result.stdout + result.stderr);
+  assert.match(result.stderr, /\.github\/actions\/x\/action\.yml:/);
   for (const name of Object.keys(workflows)) assert.ok(result.stderr.includes('.github/workflows/' + name + ':'), name + ' was not reported');
 });
 test('repository hygiene accepts pinned, local and digest-pinned actions', () => {
@@ -114,6 +120,7 @@ test('repository hygiene rejects inherited secrets, plain or escaped, in workflo
     'json.yml': ['call: {"secrets":"inherit"}'],
     'next-line.yml': ['secrets: >-', '  inherit'],
     'anchor.yml': ['name: &s Inherit', 'secrets: *s'],
+    'escaped-anchor.yml': ['name: &s "\\x69nherit"', 'secrets: *s'],
     'escape.yml': ['secrets: "\\x69nherit"'],
     'continuation.yml': ['secrets: "inh\\', '  erit"'],
   };
