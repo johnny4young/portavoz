@@ -1,8 +1,17 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {spawnSync} from 'node:child_process';
-import {generateKeyPairSync, sign} from 'node:crypto';
-import {mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync} from 'node:fs';
+import {createHash, generateKeyPairSync, sign} from 'node:crypto';
+import {
+  copyFileSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join, resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
@@ -205,6 +214,7 @@ test('CLI requires --public-key', () => {
 test('rejects mismatched version, minimum system version, URL, length, signature, notes, symlinks, and bad XML', () => {
   const cases = [
     [{xmlVersion: '9.9.9'}, /version\/build does not match/],
+    [{xmlBuild: '202601010000'}, /version\/build does not match/],
     [{minimumSystem: '14.4'}, /must require macOS 15\.0 or newer/],
     [{url: 'https://example.com/Portavoz-1.0.0.dmg'}, /enclosure URL does not match/],
     [{length: '999'}, /enclosure length does not match/],
@@ -414,5 +424,105 @@ test('release scripts run their main when started through a symlinked path', () 
     }
   } finally {
     rmSync(dir, {recursive: true, force: true});
+  }
+});
+
+test('--cask needs no build or notes, and release mode still does', () => {
+  const fx = buildFixture({description: ''});
+  try {
+    const args = [
+      SCRIPT,
+      '--appcast', fx.appcastPath,
+      '--version', fx.version,
+      '--dmg', fx.dmgPath,
+      '--public-key', fx.publicKeyPath,
+    ];
+    const run = (...extra) => spawnSync(process.execPath, [...args, ...extra], {encoding: 'utf8'});
+    const cask = run('--cask');
+    assert.equal(cask.status, 0, cask.stderr);
+    for (const [extra, pattern] of [
+      [[], /missing required option --build/],
+      [['--build', fx.build], /missing required option --notes/],
+      [['--cask', '--build', fx.build], /cannot be used with --cask/],
+      [['--cask', '--notes', fx.notesPath], /cannot be used with --cask/],
+    ]) {
+      const result = run(...extra);
+      assert.equal(result.status, 64);
+      assert.match(result.stderr, pattern);
+    }
+  } finally {
+    rmSync(fx.dir, {recursive: true, force: true});
+  }
+});
+
+// Runs the workflow's own shell step, with curl serving the fixture's release assets.
+function runCaskStep(overrides = {}) {
+  const fx = buildFixture(overrides.fixture);
+  const workflow = readFileSync(join(ROOT, '.github', 'workflows', 'update-cask.yml'), 'utf8');
+  const step = workflow.split('        id: release\n')[1];
+  const body = step.split('run: |\n')[1].split(/\n\s*\n/)[0].replace(/^ {10}/gm, '');
+  const dir = mkdtempSync(join(tmpdir(), 'portavoz-cask-step-'));
+  try {
+    if (overrides.servedDmg) writeFileSync(fx.dmgPath, overrides.servedDmg);
+    mkdirSync(join(dir, 'bin'));
+    mkdirSync(join(dir, 'assets'));
+    symlinkSync(join(ROOT, 'scripts'), join(dir, 'scripts'));
+    symlinkSync(process.execPath, join(dir, 'bin', 'node'));
+    copyFileSync(fx.publicKeyPath, join(dir, 'assets', 'sparkle-public-key'));
+    writeFileSync(
+      join(dir, 'bin', 'curl'),
+      `#!/bin/bash
+while [ $# -gt 0 ]; do
+  case "$1" in
+    -o) out="$2"; shift ;;
+    https://*) url="$1" ;;
+  esac
+  shift
+done
+echo "$url" >> "${dir}/requests"
+cp "${fx.dir}/\${url##*/}" "$out"
+`,
+      {mode: 0o755},
+    );
+    const output = join(dir, 'output');
+    const result = spawnSync('bash', ['-e', '-c', body], {
+      cwd: dir,
+      encoding: 'utf8',
+      env: {
+        PATH: `${join(dir, 'bin')}:/usr/bin:/bin`,
+        GITHUB_REPOSITORY: 'o/r',
+        GITHUB_OUTPUT: output,
+        TAG: overrides.tag ?? `v${fx.version}`,
+      },
+    });
+    const read = path => (existsSync(path) ? readFileSync(path, 'utf8') : '');
+    return {...result, output: read(output), requests: read(join(dir, 'requests'))};
+  } finally {
+    rmSync(dir, {recursive: true, force: true});
+    rmSync(fx.dir, {recursive: true, force: true});
+  }
+}
+
+test('the cask step publishes a checksum only for a DMG the signed appcast vouches for', () => {
+  const dmgBytes = Buffer.from('dmg-bytes');
+  const ok = runCaskStep({fixture: {dmgBytes}});
+  assert.equal(ok.status, 0, ok.stderr);
+  const sha256 = createHash('sha256').update(dmgBytes).digest('hex');
+  assert.equal(ok.output, `version=1.0.0\nsha256=${sha256}\n`);
+  const release = 'https://github.com/o/r/releases/download/v1.0.0';
+  assert.equal(ok.requests, `${release}/appcast.xml\n${release}/Portavoz-1.0.0.dmg\n`);
+
+  for (const [overrides, pattern] of [
+    [{fixture: {dmgBytes}, servedDmg: 'dmh-bytes'}, /signature does not match the release DMG/],
+    [{fixture: {xmlVersion: '0.9.0'}}, /version\/build does not match/],
+    [{fixture: {bundleIdentifier: 'com.other.app'}}, /sparkle:bundleIdentifier/],
+    [{fixture: {unsigned: true}}, /sparkle-signatures/],
+    [{tag: '1.0.0'}, /tag must match/],
+    [{tag: 'v1.0.0/../v0.9.0'}, /tag must match/],
+  ]) {
+    const refused = runCaskStep(overrides);
+    assert.notEqual(refused.status, 0);
+    assert.match(refused.stderr, pattern);
+    assert.equal(refused.output, '');
   }
 });
