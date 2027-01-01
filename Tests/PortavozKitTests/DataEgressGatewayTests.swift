@@ -390,6 +390,7 @@ final class DataEgressGatewayTests: XCTestCase {
             repository: "owner/repo", token: "token")
         let invalidURLs = [
             "http://api.github.com/repos/owner/repo/issues",
+            "https://user:pass@api.github.com/repos/owner/repo/issues",
             "https://api.github.com:443/repos/owner/repo/issues",
             "https://api.github.com/repos/owner/repo/issues?milestone=1",
             "https://api.github.com/repos/owner/repo/issues#fragment",
@@ -413,6 +414,20 @@ final class DataEgressGatewayTests: XCTestCase {
                 forged,
                 metadata: metadata), rawURL)
         }
+
+        let statusURL = try XCTUnwrap(URL(string: "https://user@api.github.com/repos/owner/repo/issues/1"))
+        var statusRequest = URLRequest(url: statusURL)
+        statusRequest.httpMethod = "GET"
+        let statusMetadata = publishingMetadata(
+            operation: .checkGitHubIssueStatus,
+            destination: statusURL,
+            meetingID: meetingID,
+            classification: .exportedIssueReference,
+            consentSource: .explicitIssueStatusCheck,
+            providerID: "api.github.com")
+        XCTAssertThrowsError(try URLSessionDataEgressGateway.validate(
+            statusRequest,
+            metadata: statusMetadata))
     }
 
     func testGatewayRejectsNonCanonicalFixedPublishingEndpointsBeforeTransport() throws {

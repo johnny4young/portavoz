@@ -479,6 +479,9 @@ extension AppServices {
         configuration.requestCachePolicy = .reloadIgnoringLocalAndRemoteCacheData
         configuration.urlCache = nil
         configuration.httpCookieStorage = nil
+        configuration.httpCookieAcceptPolicy = .never
+        configuration.httpShouldSetCookies = false
+        configuration.urlCredentialStorage = nil
         configuration.httpMaximumConnectionsPerHost = AskWeb.maximumSources
         configuration.timeoutIntervalForRequest = 8
         configuration.timeoutIntervalForResource = 10

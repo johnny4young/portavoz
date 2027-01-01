@@ -219,12 +219,21 @@ final class SubtitleExportTests: XCTestCase {
         XCTAssertEqual(SubtitleExport.timestamp(-.infinity, separator: "."), "00:00:00.000")
         XCTAssertEqual(SubtitleExport.timestamp(-42.5, separator: ","), "00:00:00,000")
         XCTAssertEqual(SubtitleExport.timestamp(0, separator: "."), "00:00:00.000")
-        let boundary = SubtitleExport.timestamp(9.223372036854776e15, separator: ",")
-        let huge = SubtitleExport.timestamp(.greatestFiniteMagnitude, separator: ".")
-        XCTAssertTrue(boundary.contains(","))
-        XCTAssertTrue(huge.contains("."))
-        XCTAssertFalse(boundary.isEmpty)
-        XCTAssertFalse(huge.isEmpty)
+        XCTAssertEqual(SubtitleExport.timestamp(9.223372036854776e15, separator: ","), "2562047788015:12:54,784")
+        XCTAssertEqual(SubtitleExport.timestamp(.greatestFiniteMagnitude, separator: "."), "2562047788015:12:54.784")
+    }
+
+    func testCuesNeverInvertWhenTimesAreNonFinite() {
+        let infEnd = SubtitleExport.render(
+            .vtt, segments: [segment("inf end", start: 5, end: .infinity)], speakers: [])
+        let nanEnd = SubtitleExport.render(
+            .vtt, segments: [segment("nan end", start: 8, end: .nan)], speakers: [])
+        let nanStart = SubtitleExport.render(
+            .vtt, segments: [segment("nan start", start: .nan, end: 2)], speakers: [])
+
+        XCTAssertTrue(infEnd.contains("00:00:05.000 --> 00:00:05.000"), infEnd)
+        XCTAssertTrue(nanEnd.contains("00:00:08.000 --> 00:00:08.000"), nanEnd)
+        XCTAssertTrue(nanStart.contains("00:00:00.000 --> 00:00:02.000"), nanStart)
     }
 
     func testVTTTranslationLanguageCannotInjectNewlinesOrCues() {

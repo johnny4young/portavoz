@@ -82,23 +82,55 @@ test('repository hygiene rejects mutable actions without Python', () => {
   assert.match(result.stderr, /immutable full-length commit SHAs/);
 });
 
+const realGrep = ['/usr/bin/grep', '/bin/grep'].find(existsSync)
+  ?? spawnSync('/usr/bin/env', ['which', 'grep'], {encoding: 'utf8'}).stdout.trim();
+
 test('repository hygiene rejects mutable actions in .yaml workflows', () => {
   const result = fixture(dir => writeFileSync(join(dir, '.github/workflows/extra.yaml'), 'steps:\n  - uses: actions/checkout@v4\n'));
   assert.equal(result.status, 1, result.stdout + result.stderr);
   assert.match(result.stderr, /extra\.yaml[\s\S]*immutable full-length commit SHAs|immutable full-length commit SHAs[\s\S]*extra\.yaml/);
 });
 
-test('repository hygiene accepts pinned full-SHA actions in .yaml workflows', () => {
-  const result = fixture(dir => writeFileSync(join(dir, '.github/workflows/extra.yaml'), `steps:\n  - uses: actions/checkout@${'b'.repeat(40)}\n`));
+test('repository hygiene accepts pinned full-SHA, local, and digest-pinned docker actions in .yaml workflows', () => {
+  const sha = 'b'.repeat(40);
+  const digest = 'c'.repeat(64);
+  const result = fixture(dir => writeFileSync(
+    join(dir, '.github/workflows/extra.yaml'),
+    `steps:\n  - uses: actions/checkout@${sha} # v7\n  - uses: "org/repo/.github/workflows/reusable.yml@${sha}"\n  - uses: ./.github/actions/local\n  - uses: docker://alpine@sha256:${digest}\n`));
   assert.equal(result.status, 0, result.stdout + result.stderr);
   assert.match(result.stdout, /Repository hygiene passed/);
+});
+
+for (const [label, line] of [
+  ['comment-SHA bypass', `  - uses: actions/checkout@v4 # @${'0'.repeat(40)}`],
+  ['double-at bypass', `  - uses: actions/checkout@v4@${'0'.repeat(40)}`],
+  ['quoted key', `  - "uses": actions/checkout@v4`],
+  ['flow mapping', `  - { uses: actions/checkout@v4 }`],
+  ['tag-pinned docker action', `  - uses: docker://alpine:3.19`],
+  ['reusable workflow with comment-SHA bypass', `  - uses: org/repo/.github/workflows/r.yml@main # @${'0'.repeat(40)}`],
+]) test(`repository hygiene rejects ${label} in workflows`, () => {
+  const result = fixture(dir => writeFileSync(join(dir, '.github/workflows/bypass.yml'), `steps:\n${line}\n`));
+  assert.equal(result.status, 1, result.stdout + result.stderr);
+  assert.match(result.stderr, /immutable full-length commit SHAs/);
+});
+
+test('repository hygiene fails closed when workflow find exits with an error after emitting a file', () => {
+  const result = fixture(dir => {
+    writeFileSync(
+      join(dir, 'bin/find'),
+      '#!/bin/sh\ncase "$*" in\n  *.github/workflows*) printf ".github/workflows/fixture.yml\\0"; exit 2 ;;\nesac\nexec /usr/bin/find "$@"\n',
+      {mode: 0o700});
+  });
+  assert.equal(result.status, 1, result.stdout + result.stderr);
+  assert.match(result.stderr, /Failed to enumerate GitHub Actions workflows/);
+  assert.doesNotMatch(result.stdout, /Repository hygiene passed/);
 });
 
 test('repository hygiene fails closed when workflow grep exits with an error', () => {
   const result = fixture(dir => {
     writeFileSync(
       join(dir, 'bin/grep'),
-      '#!/bin/sh\nfor arg in "$@"; do\n  case "$arg" in\n    *.github/workflows*) exit 2 ;;\n  esac\ndone\nexec /usr/bin/grep "$@"\n',
+      `#!/bin/sh\nfor arg in "$@"; do\n  case "$arg" in\n    *.github/workflows*) exit 2 ;;\n  esac\ndone\nexec "${realGrep}" "$@"\n`,
       {mode: 0o700});
   });
   assert.equal(result.status, 1, result.stdout + result.stderr);
@@ -110,11 +142,23 @@ test('repository hygiene fails closed when workflow filter grep exits with an er
   const result = fixture(dir => {
     writeFileSync(
       join(dir, 'bin/grep'),
-      '#!/bin/sh\nif [ "${1:-}" = "-Ev" ]; then\n  case "${2:-}" in\n    *40*) exit 2 ;;\n  esac\nfi\nexec /usr/bin/grep "$@"\n',
+      `#!/bin/sh\nif [ "\${1:-}" = "-Eq" ]; then\n  case "\${3:-}" in\n    *40*) exit 2 ;;\n  esac\nfi\nexec "${realGrep}" "$@"\n`,
       {mode: 0o700});
   });
   assert.equal(result.status, 1, result.stdout + result.stderr);
   assert.match(result.stderr, /Failed to filter GitHub Actions workflow references/);
+  assert.doesNotMatch(result.stdout, /Repository hygiene passed/);
+});
+
+test('repository hygiene fails closed when inherited-secrets grep exits with an error', () => {
+  const result = fixture(dir => {
+    writeFileSync(
+      join(dir, 'bin/grep'),
+      `#!/bin/sh\nif [ "\${1:-}" = "-rniw" ]; then\n  exit 2\nfi\nexec "${realGrep}" "$@"\n`,
+      {mode: 0o700});
+  });
+  assert.equal(result.status, 1, result.stdout + result.stderr);
+  assert.match(result.stderr, /Failed to scan GitHub Actions workflows for inherited secrets/);
   assert.doesNotMatch(result.stdout, /Repository hygiene passed/);
 });
 

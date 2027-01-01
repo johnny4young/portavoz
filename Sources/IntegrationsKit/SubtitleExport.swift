@@ -48,7 +48,7 @@ public enum SubtitleExport {
                     + escapeWebVTT(cue.displayText)
             }.joined(separator: "\n\n")
             let translationNote = translationLanguage.flatMap { code -> String? in
-                let name = Self.inlineText(MeetingExporter.languageName(code))
+                let name = MeetingExporter.languageName(code)
                 return name.isEmpty ? nil : "NOTE Portavoz \(name) translation, made on this Mac\n\n"
             } ?? ""
             let note = translationNote + (provenanceNote.map { $0 + "\n\n" } ?? "")
@@ -95,20 +95,22 @@ public enum SubtitleExport {
         for segment in segments {
             let text = inlineText(segment.text)
             guard TranscriptContentPolicy.hasLexicalContent(text) else { continue }
+            let start = segment.startTime.isFinite ? segment.startTime : 0
+            let end = segment.endTime.isFinite ? max(segment.endTime, start) : start
             let speaker = segment.speakerID.flatMap { names[$0] }
             let isCorrected = correctedSegmentIDs.contains(segment.id)
             if var last = cues.last,
                 last.speakerID == segment.speakerID,
                 last.isCorrected == isCorrected,
-                segment.endTime - last.start <= maximumCueSeconds,
+                end - last.start <= maximumCueSeconds,
                 last.displayText.count + text.count + 1 <= maximumCueCharacters {
-                last.end = max(last.end, segment.endTime)
+                last.end = max(last.end, end)
                 last.text += " " + text
                 cues[cues.count - 1] = last
             } else {
                 cues.append(Cue(
-                    start: segment.startTime,
-                    end: max(segment.endTime, segment.startTime),
+                    start: start,
+                    end: end,
                     speakerID: segment.speakerID,
                     speaker: speaker,
                     text: text,
@@ -175,13 +177,12 @@ public enum SubtitleExport {
         // Double(Int.max) rounds up to 2^63, which traps in Int(...); nextDown is safe.
         let maxMilliseconds = Double(Int.max).nextDown
         let scaled = (seconds * 1000).rounded()
-        let totalMilliseconds = scaled.isFinite && scaled <= maxMilliseconds
-            ? Int(scaled)
-            : Int(maxMilliseconds)
+        let totalMilliseconds = Int64(
+            scaled.isFinite && scaled <= maxMilliseconds ? scaled : maxMilliseconds)
         let milliseconds = totalMilliseconds % 1000
         let totalSeconds = totalMilliseconds / 1000
         return String(
-            format: "%02d:%02d:%02d%@%03d",
+            format: "%02lld:%02lld:%02lld%@%03lld",
             totalSeconds / 3600, (totalSeconds / 60) % 60, totalSeconds % 60,
             separator, milliseconds)
     }

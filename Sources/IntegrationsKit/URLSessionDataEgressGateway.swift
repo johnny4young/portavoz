@@ -368,6 +368,8 @@ public struct URLSessionDataEgressGateway: DataEgressGateway {
     private static func isCanonicalGitHubIssueURL(_ url: URL) -> Bool {
         guard url.scheme?.lowercased() == "https",
               url.host?.lowercased() == "api.github.com",
+              url.user == nil,
+              url.password == nil,
               url.port == nil,
               url.query == nil,
               url.fragment == nil
@@ -442,6 +444,8 @@ private extension URLSessionDataEgressGateway {
     static func isCanonicalGitHubIssueItemURL(_ url: URL) -> Bool {
         guard url.scheme?.lowercased() == "https",
               url.host?.lowercased() == "api.github.com",
+              url.user == nil,
+              url.password == nil,
               url.port == nil,
               url.query == nil,
               url.fragment == nil

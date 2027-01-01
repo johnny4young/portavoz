@@ -3,18 +3,18 @@ import Foundation
 /// Separates the private `<think>` / `<thinking>` reasoning that local and
 /// hosted models may emit from the answer they actually return.
 enum ReasoningEnvelope {
-    private static let thinkBytes = Array("think".utf8)
-    private static let ingBytes = Array("ing".utf8)
+    private static let thinkScalars: [UInt32] = Array("think".utf8).map(UInt32.init)
+    private static let ingScalars: [UInt32] = Array("ing".utf8).map(UInt32.init)
 
     private enum OpenTagMatch {
-        case matched(String.UTF8View.Index)
+        case matched(String.UnicodeScalarView.Index)
         case mismatch
         case noClosingAngle
     }
 
     private enum CloseTagMatch {
-        case matched(String.UTF8View.Index)
-        case mismatch(String.UTF8View.Index)
+        case matched(String.UnicodeScalarView.Index)
+        case mismatch(String.UnicodeScalarView.Index)
     }
 
     /// The answer without reasoning, or nil when a reasoning block never
@@ -22,16 +22,16 @@ enum ReasoningEnvelope {
     /// A closing tag with no opening tag before it means the chat template
     /// opened the block, so everything before it is reasoning too.
     static func visibleText(_ text: String) -> String? {
-        let utf8 = text.utf8
-        let prefixEnd = fenceEnd(in: utf8)
+        let scalars = text.unicodeScalars
+        let prefixEnd = fenceEnd(in: scalars)
         var cursor = prefixEnd
         var lastBlockEnd = prefixEnd
         var removedAny = false
 
-        while cursor < utf8.endIndex {
-            let probe = skipASCIIWhitespace(in: utf8, from: cursor)
-            guard case .matched(let openEnd) = matchOpenTag(in: utf8, at: probe) else { break }
-            guard let closeEnd = findCloseTag(in: utf8, from: openEnd) else { return nil }
+        while cursor < scalars.endIndex {
+            let probe = skipWhitespace(in: scalars, from: cursor)
+            guard case .matched(let openEnd) = matchOpenTag(in: scalars, at: probe) else { break }
+            guard let closeEnd = findCloseTag(in: scalars, from: openEnd) else { return nil }
             removedAny = true
             lastBlockEnd = closeEnd
             cursor = closeEnd
@@ -44,32 +44,34 @@ enum ReasoningEnvelope {
             .trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
-    private static func fenceEnd(in utf8: String.UTF8View) -> String.UTF8View.Index {
-        let leadingEnd = skipASCIIWhitespace(in: utf8, from: utf8.startIndex)
+    private static func fenceEnd(
+        in scalars: String.UnicodeScalarView
+    ) -> String.UnicodeScalarView.Index {
+        let leadingEnd = skipWhitespace(in: scalars, from: scalars.startIndex)
         var index = leadingEnd
         for _ in 0..<3 {
-            guard index < utf8.endIndex, utf8[index] == UInt8(ascii: "`") else {
+            guard index < scalars.endIndex, scalars[index] == "`" else {
                 return leadingEnd
             }
-            utf8.formIndex(after: &index)
+            scalars.formIndex(after: &index)
         }
-        while index < utf8.endIndex, isASCIIAlpha(utf8[index]) {
-            utf8.formIndex(after: &index)
+        while index < scalars.endIndex, isASCIIAlpha(scalars[index]) {
+            scalars.formIndex(after: &index)
         }
-        return skipASCIIWhitespace(in: utf8, from: index)
+        return skipWhitespace(in: scalars, from: index)
     }
 
     private static func findCloseTag(
-        in utf8: String.UTF8View,
-        from start: String.UTF8View.Index
-    ) -> String.UTF8View.Index? {
+        in scalars: String.UnicodeScalarView,
+        from start: String.UnicodeScalarView.Index
+    ) -> String.UnicodeScalarView.Index? {
         var index = start
-        while index < utf8.endIndex {
-            guard utf8[index] == UInt8(ascii: "<") else {
-                utf8.formIndex(after: &index)
+        while index < scalars.endIndex {
+            guard scalars[index] == "<" else {
+                scalars.formIndex(after: &index)
                 continue
             }
-            switch matchCloseTag(in: utf8, at: index) {
+            switch matchCloseTag(in: scalars, at: index) {
             case .matched(let end):
                 return end
             case .mismatch(let next):
@@ -80,22 +82,20 @@ enum ReasoningEnvelope {
     }
 
     private static func stripOrphanLeadingClose(in text: String) -> String {
-        let utf8 = text.utf8
-        var index = utf8.startIndex
-        while index < utf8.endIndex {
-            guard utf8[index] == UInt8(ascii: "<") else {
-                utf8.formIndex(after: &index)
+        let scalars = text.unicodeScalars
+        var index = scalars.startIndex
+        while index < scalars.endIndex {
+            guard scalars[index] == "<" else {
+                scalars.formIndex(after: &index)
                 continue
             }
-            switch matchOpenTag(in: utf8, at: index) {
-            case .matched:
-                return text
-            case .noClosingAngle:
+            switch matchOpenTag(in: scalars, at: index) {
+            case .matched, .noClosingAngle:
                 return text
             case .mismatch:
                 break
             }
-            switch matchCloseTag(in: utf8, at: index) {
+            switch matchCloseTag(in: scalars, at: index) {
             case .matched(let end):
                 return String(text[end...])
             case .mismatch(let next):
@@ -106,88 +106,88 @@ enum ReasoningEnvelope {
     }
 
     private static func matchOpenTag(
-        in utf8: String.UTF8View,
-        at start: String.UTF8View.Index
+        in scalars: String.UnicodeScalarView,
+        at start: String.UnicodeScalarView.Index
     ) -> OpenTagMatch {
-        guard start < utf8.endIndex, utf8[start] == UInt8(ascii: "<") else { return .mismatch }
-        let afterLT = utf8.index(after: start)
-        guard let afterName = matchTagName(in: utf8, at: afterLT), afterName < utf8.endIndex else {
-            return .mismatch
+        guard start < scalars.endIndex, scalars[start] == "<" else { return .mismatch }
+        let afterLT = scalars.index(after: start)
+        guard let afterName = matchTagName(in: scalars, at: afterLT),
+              afterName < scalars.endIndex
+        else { return .mismatch }
+        if scalars[afterName] == ">" {
+            return .matched(scalars.index(after: afterName))
         }
-        if utf8[afterName] == UInt8(ascii: ">") {
-            return .matched(utf8.index(after: afterName))
-        }
-        guard isASCIIWhitespace(utf8[afterName]) else { return .mismatch }
-        var index = utf8.index(after: afterName)
-        while index < utf8.endIndex {
-            if utf8[index] == UInt8(ascii: ">") {
-                return .matched(utf8.index(after: index))
+        guard scalars[afterName].properties.isWhitespace else { return .mismatch }
+        var index = scalars.index(after: afterName)
+        while index < scalars.endIndex {
+            if scalars[index] == ">" {
+                return .matched(scalars.index(after: index))
             }
-            utf8.formIndex(after: &index)
+            scalars.formIndex(after: &index)
         }
         return .noClosingAngle
     }
 
     private static func matchCloseTag(
-        in utf8: String.UTF8View,
-        at start: String.UTF8View.Index
+        in scalars: String.UnicodeScalarView,
+        at start: String.UnicodeScalarView.Index
     ) -> CloseTagMatch {
-        let fallbackNext = utf8.index(after: start)
-        guard start < utf8.endIndex, utf8[start] == UInt8(ascii: "<"),
-              fallbackNext < utf8.endIndex, utf8[fallbackNext] == UInt8(ascii: "/")
+        guard start < scalars.endIndex else { return .mismatch(start) }
+        let fallbackNext = scalars.index(after: start)
+        guard scalars[start] == "<",
+              fallbackNext < scalars.endIndex,
+              scalars[fallbackNext] == "/"
         else { return .mismatch(fallbackNext) }
-        let afterSlash = utf8.index(after: fallbackNext)
-        guard let afterName = matchTagName(in: utf8, at: afterSlash) else {
+        let afterSlash = scalars.index(after: fallbackNext)
+        guard let afterName = matchTagName(in: scalars, at: afterSlash) else {
             return .mismatch(fallbackNext)
         }
-        let end = skipASCIIWhitespace(in: utf8, from: afterName)
-        guard end < utf8.endIndex, utf8[end] == UInt8(ascii: ">") else {
+        let end = skipWhitespace(in: scalars, from: afterName)
+        guard end < scalars.endIndex, scalars[end] == ">" else {
             return .mismatch(end)
         }
-        return .matched(utf8.index(after: end))
+        return .matched(scalars.index(after: end))
     }
 
     private static func matchTagName(
-        in utf8: String.UTF8View,
-        at start: String.UTF8View.Index
-    ) -> String.UTF8View.Index? {
-        guard let afterThink = matchASCII(thinkBytes, in: utf8, at: start) else { return nil }
-        return matchASCII(ingBytes, in: utf8, at: afterThink) ?? afterThink
+        in scalars: String.UnicodeScalarView,
+        at start: String.UnicodeScalarView.Index
+    ) -> String.UnicodeScalarView.Index? {
+        guard let afterThink = matchASCII(thinkScalars, in: scalars, at: start) else { return nil }
+        return matchASCII(ingScalars, in: scalars, at: afterThink) ?? afterThink
     }
 
     private static func matchASCII(
-        _ expectedLower: [UInt8],
-        in utf8: String.UTF8View,
-        at start: String.UTF8View.Index
-    ) -> String.UTF8View.Index? {
+        _ expectedLower: [UInt32],
+        in scalars: String.UnicodeScalarView,
+        at start: String.UnicodeScalarView.Index
+    ) -> String.UnicodeScalarView.Index? {
         var index = start
-        for byte in expectedLower {
-            guard index < utf8.endIndex, asciiLower(utf8[index]) == byte else { return nil }
-            utf8.formIndex(after: &index)
+        for expected in expectedLower {
+            guard index < scalars.endIndex,
+                  asciiLower(scalars[index].value) == expected
+            else { return nil }
+            scalars.formIndex(after: &index)
         }
         return index
     }
 
-    private static func skipASCIIWhitespace(
-        in utf8: String.UTF8View,
-        from start: String.UTF8View.Index
-    ) -> String.UTF8View.Index {
+    private static func skipWhitespace(
+        in scalars: String.UnicodeScalarView,
+        from start: String.UnicodeScalarView.Index
+    ) -> String.UnicodeScalarView.Index {
         var index = start
-        while index < utf8.endIndex, isASCIIWhitespace(utf8[index]) {
-            utf8.formIndex(after: &index)
+        while index < scalars.endIndex, scalars[index].properties.isWhitespace {
+            scalars.formIndex(after: &index)
         }
         return index
     }
 
-    private static func isASCIIWhitespace(_ byte: UInt8) -> Bool {
-        byte == 0x20 || byte == 0x09 || byte == 0x0A || byte == 0x0D || byte == 0x0B || byte == 0x0C
+    private static func isASCIIAlpha(_ scalar: Unicode.Scalar) -> Bool {
+        (0x41...0x5A).contains(scalar.value) || (0x61...0x7A).contains(scalar.value)
     }
 
-    private static func isASCIIAlpha(_ byte: UInt8) -> Bool {
-        (0x41...0x5A).contains(byte) || (0x61...0x7A).contains(byte)
-    }
-
-    private static func asciiLower(_ byte: UInt8) -> UInt8 {
-        (0x41...0x5A).contains(byte) ? byte | 0x20 : byte
+    private static func asciiLower(_ value: UInt32) -> UInt32 {
+        (0x41...0x5A).contains(value) ? value | 0x20 : value
     }
 }

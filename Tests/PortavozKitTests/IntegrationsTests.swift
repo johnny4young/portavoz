@@ -150,6 +150,14 @@ final class MeetingExporterTests: XCTestCase {
         XCTAssertTrue(sanitized.contains("## Transcript (fr ## Forged -> heading translation, made on this Mac)\n"))
         XCTAssertFalse(sanitized.contains("\n## Forged"))
         XCTAssertFalse(sanitized.contains("-->"))
+
+        let blank = MeetingExporter.markdown(
+            meeting: record,
+            speakers: speakers,
+            segments: segments,
+            translationLanguage: " \n\t ")
+        XCTAssertTrue(blank.contains("## Transcript\n"))
+        XCTAssertFalse(blank.contains("made on this Mac"))
     }
 
     func testMarkdownWithoutSummarySkipsThatSection() {

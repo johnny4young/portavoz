@@ -65,51 +65,128 @@ if [[ -n "$ticket_refs" ]]; then
   failures=1
 fi
 
+extract_uses_value() {
+  local raw="$1"
+  local rest=""
+  rest="$(printf '%s\n' "$raw" | LC_ALL=C sed -E 's/^[[:space:]]*(-[[:space:]]+)?(\{[[:space:]]*|[^{]*,[[:space:]]*)?["'\'']?uses["'\'']?[[:space:]]*:[[:space:]]*//')"
+  case "$rest" in
+    \"*)
+      rest="${rest#\"}"
+      if [[ "$rest" == *\"* ]]; then
+        printf '%s\n' "${rest%%\"*}"
+      else
+        printf '%s\n' "\"$rest"
+      fi
+      ;;
+    \'*)
+      rest="${rest#\'}"
+      if [[ "$rest" == *\'* ]]; then
+        printf '%s\n' "${rest%%\'*}"
+      else
+        printf '%s\n' "'$rest"
+      fi
+      ;;
+    *)
+      rest="${rest%%#*}"
+      rest="${rest%%,*}"
+      rest="${rest%%\}*}"
+      rest="$(printf '%s\n' "$rest" | LC_ALL=C sed -E 's/^[[:space:]]+//; s/[[:space:]]+$//')"
+      printf '%s\n' "$rest"
+      ;;
+  esac
+}
+
+hygiene_tmp="$(mktemp -d "${TMPDIR:-/tmp}/hygiene-workflows.XXXXXX")"
+trap 'rm -rf -- "$hygiene_tmp"' EXIT
+workflow_raw="$hygiene_tmp/raw"
+workflow_sorted="$hygiene_tmp/sorted"
+find_status=0
+find .github/workflows -maxdepth 1 -type f \( -name '*.yml' -o -name '*.yaml' \) -print0 > "$workflow_raw" || find_status=$?
 workflow_files=()
-while IFS= read -r -d '' workflow_file; do
-  workflow_files+=("$workflow_file")
-done < <(find .github/workflows -maxdepth 1 -type f \( -name '*.yml' -o -name '*.yaml' \) -print0 2>/dev/null | LC_ALL=C sort -z)
-if [[ "${#workflow_files[@]}" -eq 0 ]]; then
-  echo "No GitHub Actions workflow files found under .github/workflows." >&2
+if [[ "$find_status" -ne 0 ]]; then
+  echo "Failed to enumerate GitHub Actions workflows under .github/workflows (find exit $find_status)." >&2
   failures=1
 else
-  action_uses_output=""
-  action_uses_status=0
-  action_uses_output="$(
-    grep -nHE '^[[:space:]]*-?[[:space:]]*uses:[[:space:]]+[^[:space:]]+@' \
-      "${workflow_files[@]}"
-  )" || action_uses_status=$?
-  if [[ "$action_uses_status" -gt 1 ]]; then
-    echo "Failed to scan GitHub Actions workflows for mutable action references (grep exit $action_uses_status)." >&2
+  sort_status=0
+  LC_ALL=C sort -z < "$workflow_raw" > "$workflow_sorted" || sort_status=$?
+  if [[ "$sort_status" -ne 0 ]]; then
+    echo "Failed to sort GitHub Actions workflow list (sort exit $sort_status)." >&2
     failures=1
-  elif [[ "$action_uses_status" -eq 0 ]]; then
-    mutable_actions=""
-    mutable_status=0
-    mutable_actions="$(
-      printf '%s\n' "$action_uses_output" | \
-        grep -Ev '@[0-9a-f]{40}([[:space:]]|#|$)'
-    )" || mutable_status=$?
-    if [[ "$mutable_status" -gt 1 ]]; then
-      echo "Failed to filter GitHub Actions workflow references (grep exit $mutable_status)." >&2
+  else
+    while IFS= read -r -d '' workflow_file; do
+      workflow_files+=("$workflow_file")
+    done < "$workflow_sorted"
+  fi
+fi
+
+if [[ "$find_status" -eq 0 && "${#workflow_files[@]}" -eq 0 ]]; then
+  echo "No GitHub Actions workflow files found under .github/workflows." >&2
+  failures=1
+elif [[ "${#workflow_files[@]}" -gt 0 ]]; then
+  pinned_uses_regex='^(\./[^[:space:]]+|docker://[^[:space:]@]+@sha256:[0-9a-f]{64}|[A-Za-z0-9._-]+/[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*@[0-9a-f]{40})$'
+  uses_line_regex='^[[:space:]]*(-[[:space:]]+)?(\{[[:space:]]*|[^{]*,[[:space:]]*)?["'\'']?uses["'\'']?[[:space:]]*:'
+  mutable_actions=""
+  for workflow_file in "${workflow_files[@]}"; do
+    action_uses_output=""
+    action_uses_status=0
+    action_uses_output="$(
+      LC_ALL=C grep -nE -- "$uses_line_regex" "$workflow_file"
+    )" || action_uses_status=$?
+    if [[ "$action_uses_status" -gt 1 ]]; then
+      echo "Failed to scan GitHub Actions workflows for mutable action references (grep exit $action_uses_status)." >&2
       failures=1
-    elif [[ -n "$mutable_actions" ]]; then
-      echo "GitHub Actions must use immutable full-length commit SHAs:" >&2
-      echo "$mutable_actions" >&2
-      failures=1
+      break
+    elif [[ "$action_uses_status" -eq 0 ]]; then
+      while IFS= read -r match_line; do
+        line_no="${match_line%%:*}"
+        content="${match_line#*:}"
+        if [[ "$content" =~ ^[[:space:]]*# ]]; then
+          continue
+        fi
+        uses_value="$(extract_uses_value "$content")"
+        uses_check_status=0
+        printf '%s\n' "$uses_value" | LC_ALL=C grep -Eq -- "$pinned_uses_regex" || uses_check_status=$?
+        if [[ "$uses_check_status" -gt 1 ]]; then
+          echo "Failed to filter GitHub Actions workflow references (grep exit $uses_check_status)." >&2
+          failures=1
+          break 2
+        elif [[ "$uses_check_status" -ne 0 ]]; then
+          mutable_actions+="${workflow_file}:${line_no}:${content}"$'\n'
+        fi
+      done <<< "$action_uses_output"
     fi
+  done
+  if [[ -n "$mutable_actions" ]]; then
+    echo "GitHub Actions must use immutable full-length commit SHAs:" >&2
+    printf '%s' "$mutable_actions" >&2
+    failures=1
   fi
 fi
 
 # YAML can spell "secrets: inherit" many ways, so the word itself is banned
 # outside comment lines instead of parsing the mapping.
+inherited_secrets=""
+inherited_status=0
 inherited_secrets="$(
-  grep -rniw --include='*.yml' --include='*.yaml' 'inherit' .github/workflows \
-    | grep -vE '^[^:]+:[0-9]+:[[:space:]]*#' || true
-)"
-if [[ -n "$inherited_secrets" ]]; then
-  echo "Workflows must pass secrets by name; the word 'inherit' is not allowed:" >&2
-  echo "$inherited_secrets" >&2
+  LC_ALL=C grep -rniw --include='*.yml' --include='*.yaml' -- 'inherit' .github/workflows
+)" || inherited_status=$?
+if [[ "$inherited_status" -gt 1 ]]; then
+  echo "Failed to scan GitHub Actions workflows for inherited secrets (grep exit $inherited_status)." >&2
   failures=1
+elif [[ "$inherited_status" -eq 0 ]]; then
+  filtered_inherited=""
+  filtered_status=0
+  filtered_inherited="$(
+    printf '%s\n' "$inherited_secrets" | LC_ALL=C grep -vE -- '^[^:]+:[0-9]+:[[:space:]]*#'
+  )" || filtered_status=$?
+  if [[ "$filtered_status" -gt 1 ]]; then
+    echo "Failed to filter GitHub Actions workflow secret references (grep exit $filtered_status)." >&2
+    failures=1
+  elif [[ -n "$filtered_inherited" ]]; then
+    echo "Workflows must pass secrets by name; the word 'inherit' is not allowed:" >&2
+    echo "$filtered_inherited" >&2
+    failures=1
+  fi
 fi
 
 # A UI run started from prebuilt products does not give the XCTest process the
