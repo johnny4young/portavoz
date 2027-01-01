@@ -82,6 +82,29 @@ test('repository hygiene rejects mutable actions without Python', () => {
   assert.match(result.stderr, /immutable full-length commit SHAs/);
 });
 
+test('repository hygiene rejects the literal word inherit in workflows', () => {
+  const workflows = {
+    'plain.yml': ['secrets: inherit'],
+    'extension.yaml': ['secrets: inherit'],
+    'quoted.yml': ['"secrets" : "inherit" # all'],
+    'flow.yml': ['call: { name: "build #1", secrets: inherit }'],
+    'json.yml': ['call: {"secrets":"inherit"}'],
+    'next-line.yml': ['secrets: >-', '  inherit'],
+    'anchor.yml': ['name: &s Inherit', 'secrets: *s'],
+  };
+  const result = fixture(dir => {
+    for (const [name, lines] of Object.entries(workflows)) writeFileSync(join(dir, '.github/workflows', name), lines.join('\n') + '\n');
+  });
+  assert.equal(result.status, 1, result.stdout + result.stderr);
+  assert.match(result.stderr, /must pass secrets by name/);
+  for (const name of Object.keys(workflows)) assert.ok(result.stderr.includes('.github/workflows/' + name + ':'), name + ' was not reported');
+});
+test('repository hygiene accepts named secrets and comments about inheriting them', () => {
+  const result = fixture(dir => writeFileSync(join(dir, '.github/workflows/fixture.yml'),
+    '# never secrets: inherit\nsecrets:\n  # not inherit\n  TOKEN: ${{ secrets.TOKEN }}\n  inherited_key: x\n'));
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+});
+
 test('legacy tooling remains a required CI and release step', () => {
   const workflow = readFileSync(new URL('.github/workflows/ci.yml', root), 'utf8');
   const lane = workflow.split('  repository-hygiene:\n')[1].split('\n  lint:')[0];

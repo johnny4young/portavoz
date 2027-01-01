@@ -5979,6 +5979,9 @@ SwiftLint 0.65.0 and XcodeGen 2.46.0 come from official release archives with
 fixed SHA-256 digests instead of floating Homebrew state.
 Third-party GitHub Actions are pinned to immutable full commit SHAs with their
 human-readable versions in comments; repository hygiene rejects mutable tags.
+Workflows pass secrets by name: hygiene rejects the literal word `inherit`, in any
+case, outside comment lines in `.github/workflows`. This stops an accidental
+`secrets: inherit`, not an escaped or split spelling.
 
 The Swift test lane restores a compatible SwiftPM `.build` graph on every run. Cache
 identity binds the lane, a versioned build contract with its exact flags, absolute
