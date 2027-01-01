@@ -5,7 +5,7 @@ import PortavozCore
 /// Outbound adapter for policy-checked meeting-data transfers. Metadata is
 /// validated before URLSession can observe the payload.
 public struct URLSessionDataEgressGateway: DataEgressGateway {
-    private let session: URLSession
+    let session: URLSession
     private let receiptRecorder: any DataEgressEventRecorder
     private let now: @Sendable () -> Date
     private let makeEventID: @Sendable () -> DataEgressEventID
@@ -15,12 +15,12 @@ public struct URLSessionDataEgressGateway: DataEgressGateway {
     /// "immutable attempt persisted before transport" invariant cannot be
     /// silently skipped by a forgotten argument.
     public init(
-        session: URLSession = .shared,
+        session: URLSession? = nil,
         receiptRecorder: any DataEgressEventRecorder,
         now: @escaping @Sendable () -> Date = { Date() },
         makeEventID: @escaping @Sendable () -> DataEgressEventID = { DataEgressEventID() }
     ) {
-        self.session = session
+        self.session = session ?? Self.defaultSession
         self.receiptRecorder = receiptRecorder
         self.now = now
         self.makeEventID = makeEventID
@@ -382,6 +382,24 @@ public struct URLSessionDataEgressGateway: DataEgressGateway {
         else { return false }
         return components[2] != "." && components[2] != ".."
             && components[3] != "." && components[3] != ".."
+    }
+}
+
+extension URLSessionDataEgressGateway {
+    /// Ephemeral process-lifetime default so authenticated API requests and
+    /// meeting payloads never persist to `URLCache`, cookies, or credentials.
+    static let defaultSession = URLSession(configuration: makeDefaultSessionConfiguration())
+
+    static func makeDefaultSessionConfiguration() -> URLSessionConfiguration {
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.requestCachePolicy = .reloadIgnoringLocalAndRemoteCacheData
+        configuration.urlCache = nil
+        configuration.httpCookieStorage = nil
+        configuration.httpCookieAcceptPolicy = .never
+        configuration.httpShouldSetCookies = false
+        configuration.urlCredentialStorage = nil
+        configuration.waitsForConnectivity = false
+        return configuration
     }
 }
 

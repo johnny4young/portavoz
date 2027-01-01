@@ -203,4 +203,49 @@ final class SubtitleExportTests: XCTestCase {
 
         XCTAssertTrue(rendered.contains("00:00:05.000 --> 00:00:05.000"))
     }
+
+    func testInlineTextCollapsesLongDashRunsInOnePass() {
+        let longArrow = String(repeating: "-", count: 5_000) + ">"
+        let dashesOnly = String(repeating: "-", count: 5_000)
+
+        XCTAssertEqual(SubtitleExport.inlineText(longArrow), "->")
+        XCTAssertEqual(SubtitleExport.inlineText(dashesOnly), dashesOnly)
+        XCTAssertEqual(SubtitleExport.inlineText("a -> b --x> c"), "a -> b --x> c")
+    }
+
+    func testTimestampGuardsNonFiniteNegativeAndOutOfRangeValues() {
+        XCTAssertEqual(SubtitleExport.timestamp(.nan, separator: "."), "00:00:00.000")
+        XCTAssertEqual(SubtitleExport.timestamp(.infinity, separator: ","), "00:00:00,000")
+        XCTAssertEqual(SubtitleExport.timestamp(-.infinity, separator: "."), "00:00:00.000")
+        XCTAssertEqual(SubtitleExport.timestamp(-42.5, separator: ","), "00:00:00,000")
+        XCTAssertEqual(SubtitleExport.timestamp(0, separator: "."), "00:00:00.000")
+        let boundary = SubtitleExport.timestamp(9.223372036854776e15, separator: ",")
+        let huge = SubtitleExport.timestamp(.greatestFiniteMagnitude, separator: ".")
+        XCTAssertTrue(boundary.contains(","))
+        XCTAssertTrue(huge.contains("."))
+        XCTAssertFalse(boundary.isEmpty)
+        XCTAssertFalse(huge.isEmpty)
+    }
+
+    func testVTTTranslationLanguageCannotInjectNewlinesOrCues() {
+        let injected = "es\n\n00:00:00.000 --> 00:00:01.000\nInjected"
+        let vtt = SubtitleExport.render(
+            .vtt,
+            segments: [segment("hola", start: 0, end: 1)],
+            speakers: [],
+            translationLanguage: injected)
+        let header = vtt.components(separatedBy: "\n\n")[1]
+
+        XCTAssertTrue(header.hasPrefix("NOTE Portavoz "))
+        XCTAssertFalse(header.contains("\n"))
+        XCTAssertFalse(header.contains("-->"))
+        XCTAssertFalse(vtt.contains("00:00:00.000 --> 00:00:01.000\nInjected"))
+
+        let blank = SubtitleExport.render(
+            .vtt,
+            segments: [segment("hola", start: 0, end: 1)],
+            speakers: [],
+            translationLanguage: " \n\t ")
+        XCTAssertFalse(blank.contains("NOTE Portavoz"))
+    }
 }

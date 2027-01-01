@@ -141,6 +141,15 @@ final class MeetingExporterTests: XCTestCase {
         XCTAssertTrue(vtt.hasPrefix("WEBVTT\n\nNOTE Portavoz Spanish translation, made on this Mac\n\n"))
         let srt = SubtitleExport.render(.srt, segments: segments, speakers: speakers, translationLanguage: "es")
         XCTAssertFalse(srt.contains("NOTE"), "SRT has no comment syntax")
+
+        let sanitized = MeetingExporter.markdown(
+            meeting: record,
+            speakers: speakers,
+            segments: segments,
+            translationLanguage: "fr\n## Forged --> heading")
+        XCTAssertTrue(sanitized.contains("## Transcript (fr ## Forged -> heading translation, made on this Mac)\n"))
+        XCTAssertFalse(sanitized.contains("\n## Forged"))
+        XCTAssertFalse(sanitized.contains("-->"))
     }
 
     func testMarkdownWithoutSummarySkipsThatSection() {

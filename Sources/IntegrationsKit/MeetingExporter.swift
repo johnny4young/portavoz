@@ -58,9 +58,11 @@ public enum MeetingExporter {
         if !segments.isEmpty {
             let labelsByID = Dictionary(
                 uniqueKeysWithValues: speakers.map { ($0.id, displayName($0)) })
-            var block = "## Transcript" + (translationLanguage.map {
-                " (\(languageName($0)) translation, made on this Mac)"
-            } ?? "") + "\n"
+            let translationSuffix = translationLanguage.flatMap { code -> String? in
+                let name = languageName(code)
+                return name.isEmpty ? nil : " (\(name) translation, made on this Mac)"
+            } ?? ""
+            var block = "## Transcript" + translationSuffix + "\n"
             for segment in segments {
                 let label = segment.speakerID.flatMap { labelsByID[$0] } ?? "?"
                 block += "\n- **[\(timestamp(segment.startTime))] \(label):** \(segment.text)"
@@ -76,7 +78,11 @@ public enum MeetingExporter {
     }
 
     static func languageName(_ code: String) -> String {
-        code == "es" ? "Spanish" : code == "en" ? "English" : code
+        switch code {
+        case "es": "Spanish"
+        case "en": "English"
+        default: SubtitleExport.inlineText(code)
+        }
     }
 
     private static func correctionProvenanceMarkdown(

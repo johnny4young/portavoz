@@ -1048,6 +1048,21 @@ final class DataEgressGatewayTests: XCTestCase {
         XCTAssertEqual(state.snapshot().requestCount, 0)
     }
 
+    func testDefaultGatewaySessionIsEphemeralWithoutCacheCookiesOrCredentials() {
+        let gateway = URLSessionDataEgressGateway(
+            receiptRecorder: ReceiptRecorderProbe(state: ReceiptTransportState.shared))
+        let configuration = gateway.session.configuration
+
+        XCTAssertFalse(gateway.session === URLSession.shared)
+        XCTAssertNil(configuration.urlCache)
+        XCTAssertNil(configuration.httpCookieStorage)
+        XCTAssertEqual(configuration.httpCookieAcceptPolicy, .never)
+        XCTAssertFalse(configuration.httpShouldSetCookies)
+        XCTAssertNil(configuration.urlCredentialStorage)
+        XCTAssertEqual(configuration.requestCachePolicy, .reloadIgnoringLocalAndRemoteCacheData)
+        XCTAssertFalse(configuration.waitsForConnectivity)
+    }
+
     func testMeetingContentRedirectsAreNeverFollowed() throws {
         let blocker = DataEgressRedirectBlocker()
         let session = URLSession(configuration: .ephemeral)

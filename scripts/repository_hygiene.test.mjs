@@ -82,6 +82,42 @@ test('repository hygiene rejects mutable actions without Python', () => {
   assert.match(result.stderr, /immutable full-length commit SHAs/);
 });
 
+test('repository hygiene rejects mutable actions in .yaml workflows', () => {
+  const result = fixture(dir => writeFileSync(join(dir, '.github/workflows/extra.yaml'), 'steps:\n  - uses: actions/checkout@v4\n'));
+  assert.equal(result.status, 1, result.stdout + result.stderr);
+  assert.match(result.stderr, /extra\.yaml[\s\S]*immutable full-length commit SHAs|immutable full-length commit SHAs[\s\S]*extra\.yaml/);
+});
+
+test('repository hygiene accepts pinned full-SHA actions in .yaml workflows', () => {
+  const result = fixture(dir => writeFileSync(join(dir, '.github/workflows/extra.yaml'), `steps:\n  - uses: actions/checkout@${'b'.repeat(40)}\n`));
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  assert.match(result.stdout, /Repository hygiene passed/);
+});
+
+test('repository hygiene fails closed when workflow grep exits with an error', () => {
+  const result = fixture(dir => {
+    writeFileSync(
+      join(dir, 'bin/grep'),
+      '#!/bin/sh\nfor arg in "$@"; do\n  case "$arg" in\n    *.github/workflows*) exit 2 ;;\n  esac\ndone\nexec /usr/bin/grep "$@"\n',
+      {mode: 0o700});
+  });
+  assert.equal(result.status, 1, result.stdout + result.stderr);
+  assert.match(result.stderr, /Failed to scan GitHub Actions workflows/);
+  assert.doesNotMatch(result.stdout, /Repository hygiene passed/);
+});
+
+test('repository hygiene fails closed when workflow filter grep exits with an error', () => {
+  const result = fixture(dir => {
+    writeFileSync(
+      join(dir, 'bin/grep'),
+      '#!/bin/sh\nif [ "${1:-}" = "-Ev" ]; then\n  case "${2:-}" in\n    *40*) exit 2 ;;\n  esac\nfi\nexec /usr/bin/grep "$@"\n',
+      {mode: 0o700});
+  });
+  assert.equal(result.status, 1, result.stdout + result.stderr);
+  assert.match(result.stderr, /Failed to filter GitHub Actions workflow references/);
+  assert.doesNotMatch(result.stdout, /Repository hygiene passed/);
+});
+
 test('legacy tooling remains a required CI and release step', () => {
   const workflow = readFileSync(new URL('.github/workflows/ci.yml', root), 'utf8');
   const lane = workflow.split('  repository-hygiene:\n')[1].split('\n  lint:')[0];

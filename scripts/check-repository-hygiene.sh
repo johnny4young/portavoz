@@ -65,15 +65,39 @@ if [[ -n "$ticket_refs" ]]; then
   failures=1
 fi
 
-mutable_actions="$(
-  grep -nE '^[[:space:]]*-?[[:space:]]*uses:[[:space:]]+[^[:space:]]+@' \
-    .github/workflows/*.yml | \
-    grep -Ev '@[0-9a-f]{40}([[:space:]]|#|$)' || true
-)"
-if [[ -n "$mutable_actions" ]]; then
-  echo "GitHub Actions must use immutable full-length commit SHAs:" >&2
-  echo "$mutable_actions" >&2
+workflow_files=()
+while IFS= read -r -d '' workflow_file; do
+  workflow_files+=("$workflow_file")
+done < <(find .github/workflows -maxdepth 1 -type f \( -name '*.yml' -o -name '*.yaml' \) -print0 2>/dev/null | LC_ALL=C sort -z)
+if [[ "${#workflow_files[@]}" -eq 0 ]]; then
+  echo "No GitHub Actions workflow files found under .github/workflows." >&2
   failures=1
+else
+  action_uses_output=""
+  action_uses_status=0
+  action_uses_output="$(
+    grep -nHE '^[[:space:]]*-?[[:space:]]*uses:[[:space:]]+[^[:space:]]+@' \
+      "${workflow_files[@]}"
+  )" || action_uses_status=$?
+  if [[ "$action_uses_status" -gt 1 ]]; then
+    echo "Failed to scan GitHub Actions workflows for mutable action references (grep exit $action_uses_status)." >&2
+    failures=1
+  elif [[ "$action_uses_status" -eq 0 ]]; then
+    mutable_actions=""
+    mutable_status=0
+    mutable_actions="$(
+      printf '%s\n' "$action_uses_output" | \
+        grep -Ev '@[0-9a-f]{40}([[:space:]]|#|$)'
+    )" || mutable_status=$?
+    if [[ "$mutable_status" -gt 1 ]]; then
+      echo "Failed to filter GitHub Actions workflow references (grep exit $mutable_status)." >&2
+      failures=1
+    elif [[ -n "$mutable_actions" ]]; then
+      echo "GitHub Actions must use immutable full-length commit SHAs:" >&2
+      echo "$mutable_actions" >&2
+      failures=1
+    fi
+  fi
 fi
 
 # A UI run started from prebuilt products does not give the XCTest process the

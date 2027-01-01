@@ -47,8 +47,9 @@ public enum SubtitleExport {
                     + "\(timestamp(cue.end, separator: "."))\n"
                     + escapeWebVTT(cue.displayText)
             }.joined(separator: "\n\n")
-            let translationNote = translationLanguage.map {
-                "NOTE Portavoz \(MeetingExporter.languageName($0)) translation, made on this Mac\n\n"
+            let translationNote = translationLanguage.flatMap { code -> String? in
+                let name = Self.inlineText(MeetingExporter.languageName(code))
+                return name.isEmpty ? nil : "NOTE Portavoz \(name) translation, made on this Mac\n\n"
             } ?? ""
             let note = translationNote + (provenanceNote.map { $0 + "\n\n" } ?? "")
             return "WEBVTT\n\n" + note + body + "\n"
@@ -121,9 +122,25 @@ public enum SubtitleExport {
     /// transcript or user-assigned speaker name cannot inject a second line or
     /// cue, and neutralize the timestamp arrow in both fields.
     static func inlineText(_ value: String) -> String {
-        var sanitized = value
-        while sanitized.contains("-->") {
-            sanitized = sanitized.replacingOccurrences(of: "-->", with: "->")
+        var sanitized = ""
+        sanitized.reserveCapacity(value.utf8.count)
+        var dashCount = 0
+        for scalar in value.unicodeScalars {
+            if scalar == "-" {
+                dashCount += 1
+            } else if scalar == ">", dashCount > 0 {
+                sanitized.append("->")
+                dashCount = 0
+            } else {
+                if dashCount > 0 {
+                    sanitized.append(String(repeating: "-", count: dashCount))
+                    dashCount = 0
+                }
+                sanitized.unicodeScalars.append(scalar)
+            }
+        }
+        if dashCount > 0 {
+            sanitized.append(String(repeating: "-", count: dashCount))
         }
         return sanitized
             .split(whereSeparator: \.isWhitespace)
@@ -152,7 +169,15 @@ public enum SubtitleExport {
     /// classic subtitle bug class is unit slippage (centiseconds read as
     /// milliseconds), so the math stays in integer milliseconds throughout.
     static func timestamp(_ seconds: TimeInterval, separator: String) -> String {
-        let totalMilliseconds = Int((max(0, seconds) * 1000).rounded())
+        guard seconds.isFinite, seconds > 0 else {
+            return "00:00:00\(separator)000"
+        }
+        // Double(Int.max) rounds up to 2^63, which traps in Int(...); nextDown is safe.
+        let maxMilliseconds = Double(Int.max).nextDown
+        let scaled = (seconds * 1000).rounded()
+        let totalMilliseconds = scaled.isFinite && scaled <= maxMilliseconds
+            ? Int(scaled)
+            : Int(maxMilliseconds)
         let milliseconds = totalMilliseconds % 1000
         let totalSeconds = totalMilliseconds / 1000
         return String(

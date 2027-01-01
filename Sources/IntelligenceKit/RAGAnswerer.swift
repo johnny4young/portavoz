@@ -279,8 +279,8 @@ enum RAGFactAnswerPrompt {
 
     private static func transcriptPrompt(_ passages: [RAGPassage]) -> String {
         passages.enumerated().map { index, passage in
-            "[T\(index + 1)] (\(passage.meetingTitle), "
-                + "\(timestamp(passage.timestamp))) \(passage.text)"
+            "[T\(index + 1)] (\(RAGAnswerPrompt.escape(passage.meetingTitle)), "
+                + "\(timestamp(passage.timestamp))) \(RAGAnswerPrompt.escape(passage.text))"
         }.joined(separator: "\n")
     }
 

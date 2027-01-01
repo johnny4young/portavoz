@@ -60,7 +60,11 @@ final class MeetingSkillAppAdapterTests: XCTestCase {
             configuration.timeoutIntervalForResource,
             AppGitHubIssueNetworkPolicy.resourceTimeout)
         XCTAssertFalse(configuration.waitsForConnectivity)
+        XCTAssertNil(configuration.urlCache)
+        XCTAssertNil(configuration.httpCookieStorage)
+        XCTAssertEqual(configuration.httpCookieAcceptPolicy, .never)
         XCTAssertFalse(configuration.httpShouldSetCookies)
+        XCTAssertNil(configuration.urlCredentialStorage)
         XCTAssertEqual(
             configuration.requestCachePolicy,
             .reloadIgnoringLocalAndRemoteCacheData)
