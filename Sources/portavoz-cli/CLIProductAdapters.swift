@@ -342,7 +342,8 @@ struct CLIMeetingDocumentRenderer: MeetingDocumentRendering {
             summary: content.summary,
             summaryVersion: content.summaryVersion,
             correctionProvenance: content.correctionProvenance,
-            translationLanguage: content.translationLanguage)
+            translationLanguage: content.translationLanguage,
+            storedSummaryLanguage: content.storedSummaryLanguage)
     }
 
     func pdf(fromMarkdown markdown: String) async throws -> Data {

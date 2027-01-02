@@ -99,7 +99,8 @@ public enum MarkdownVaultExporter {
         meeting: Meeting,
         speakers: [Speaker],
         transcriptLines: [MarkdownVaultTranscriptLine],
-        summary: SummaryDraft?
+        summary: SummaryDraft?,
+        storedSummaryLanguage: String? = nil
     ) -> String {
         let speakerLookup = Dictionary(
             speakers.map { ($0.id, $0.displayName ?? $0.label) },
@@ -110,7 +111,8 @@ public enum MarkdownVaultExporter {
         ]
         let labels = MeetingExportLabels.forDocument(
             summaryLanguage: summary?.language,
-            meetingLanguage: meeting.language)
+            meetingLanguage: meeting.language,
+            storedSummaryLanguage: storedSummaryLanguage)
         if let summary {
             let summaryBody = summary.actionItems.isEmpty
                 ? summary.markdown
@@ -256,6 +258,7 @@ public enum MarkdownVaultExporter {
         speakers: [Speaker],
         transcriptLines: [MarkdownVaultTranscriptLine],
         summary: SummaryDraft?,
+        storedSummaryLanguage: String? = nil,
         to vaultDirectory: URL
     ) throws -> MarkdownVaultExportResult {
         try validateVaultDirectory(vaultDirectory)
@@ -279,7 +282,8 @@ public enum MarkdownVaultExporter {
             meeting: meeting,
             speakers: speakers,
             transcriptLines: transcriptLines,
-            summary: summary)
+            summary: summary,
+            storedSummaryLanguage: storedSummaryLanguage)
         let finalText = try merge(
             existing: existingText,
             frontmatter: frontmatter,

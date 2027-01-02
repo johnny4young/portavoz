@@ -271,12 +271,8 @@ final class SubtitleExportTests: XCTestCase {
                     id: meeting, title: "Sync", startedAt: Date(timeIntervalSince1970: 0),
                     language: meetingLanguage),
                 speakers: [], segments: [],
-                summary: summary.map {
-                    SummaryDraft(
-                        meetingID: meeting, recipeID: "general", language: $0,
-                        markdown: "", actionItems: [])
-                },
-                summaryVersion: nil, correctionProvenance: nil, translationLanguage: translation
+                summary: nil, summaryVersion: nil, correctionProvenance: nil,
+                translationLanguage: translation, storedSummaryLanguage: summary
             ).transcriptLanguage
         }
 

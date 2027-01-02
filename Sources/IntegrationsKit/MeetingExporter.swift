@@ -20,12 +20,14 @@ public enum MeetingExporter {
         summaryVersion: Int? = nil,
         correctionProvenance: TranscriptCorrectionExportProvenance? = nil,
         translationLanguage: String? = nil,
+        storedSummaryLanguage: String? = nil,
         timeZone: TimeZone = .current
     ) -> String {
         let labels = MeetingExportLabels.forDocument(
             summaryLanguage: summary?.language,
             translationLanguage: translationLanguage,
-            meetingLanguage: meeting.language)
+            meetingLanguage: meeting.language,
+            storedSummaryLanguage: storedSummaryLanguage)
         var parts: [String] = ["# \(meeting.title)"]
 
         var facts = [meeting.startedAt.formatted(labels.dateStyle(timeZone: timeZone))]
@@ -421,10 +423,11 @@ struct MeetingExportLabels: Sendable {
     static func forDocument(
         summaryLanguage: String?,
         translationLanguage: String? = nil,
-        meetingLanguage: String?
+        meetingLanguage: String?,
+        storedSummaryLanguage: String? = nil
     ) -> Self {
-        forLanguage([summaryLanguage, translationLanguage, meetingLanguage]
-            .lazy.compactMap { LanguageCode($0) }.first?.identifier)
+        forLanguage(LanguageCode.first(
+            of: summaryLanguage, translationLanguage, meetingLanguage, storedSummaryLanguage)?.identifier)
     }
 
     static func forLanguage(_ rawValue: String?) -> Self {
