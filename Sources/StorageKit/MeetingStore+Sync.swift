@@ -89,7 +89,8 @@ extension MeetingStore {
                                 meetingSyncState.changedAt,
                                 excluded.changedAt
                             ),
-                            isDeleted = excluded.isDeleted
+                            isDeleted = excluded.isDeleted,
+                            rewriteGeneration = NULL
                         """,
                     arguments: [row.id, row.updatedAt, row.deletedAt != nil])
             }
@@ -179,7 +180,7 @@ extension MeetingStore {
     public func recordMeetingSyncEncryption(
         _ meetingID: MeetingID,
         encryption: MeetingSyncRecordEncryption,
-        expectedGeneration: Int? = nil
+        ifItHolds edit: MeetingSyncEnvelope? = nil
     ) async throws {
         try await database.write { db in
             guard var record = try MeetingSyncStateRecord.fetchOne(
@@ -188,7 +189,7 @@ extension MeetingStore {
                 record.acknowledgedEncryption == .unknown,
                 record.acknowledgedGeneration > 0,
                 record.localGeneration == record.acknowledgedGeneration,
-                expectedGeneration == nil || expectedGeneration == record.acknowledgedGeneration
+                edit.map(record.holds) ?? true
             else { return }
             record.acknowledgedEncryption = encryption
             try record.update(db)
@@ -259,12 +260,10 @@ extension MeetingStore {
     /// Whether this Mac's last change to the meeting is the envelope's edit.
     public func holdsEdit(of envelope: MeetingSyncEnvelope) async throws -> Bool {
         try await database.read { db in
-            guard let record = try MeetingSyncStateRecord.fetchOne(
+            try MeetingSyncStateRecord.fetchOne(
                 db,
-                key: envelope.meetingID.rawValue.uuidString)
-            else { return false }
-            // SQLite keeps dates to the millisecond.
-            return abs(record.changedAt.timeIntervalSince(envelope.changedAt)) < 0.002
+                key: envelope.meetingID.rawValue.uuidString)?
+                .holds(envelope) ?? false
         }
     }
 
@@ -306,6 +305,12 @@ struct MeetingSyncStateRecord: Codable, FetchableRecord, PersistableRecord {
 }
 
 private extension MeetingSyncStateRecord {
+    /// Compared by time because a rewrite takes a new generation without a new
+    /// edit. SQLite keeps dates to the millisecond.
+    func holds(_ edit: MeetingSyncEnvelope) -> Bool {
+        abs(changedAt.timeIntervalSince(edit.changedAt)) < 0.002
+    }
+
     var syncChange: MeetingSyncChange {
         get throws {
             MeetingSyncChange(

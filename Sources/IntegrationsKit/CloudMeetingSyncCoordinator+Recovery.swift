@@ -11,46 +11,48 @@ extension CloudMeetingSyncCoordinator {
             && shouldProceed(at: .admission)
     }
 
-    /// A new account, or this one after its state was removed, starts without
-    /// the other scope's rewrites and proven formats. Local edits stay queued.
-    /// Runs before the switch is stored, so an interrupted one is repeated.
+    /// What one account's copies were stored as says nothing about another's.
+    /// Cleared on both sides of the switch: before, so an interrupted one is
+    /// repeated; after, for a format recorded in between.
     func updateAccount(status: CloudSyncAccountStatus, fingerprint: String?) async throws {
         let scope = await transportStore.currentSnapshot().accountScopeFingerprint
-        if status == .available, scope != fingerprint {
-            try await withdrawRewrites(meetingStore.pendingMeetingSyncRewrites())
-            try await meetingStore.forgetMeetingSyncEncryption()
-        }
+        let isNewScope = status == .available && scope != fingerprint
+        if isNewScope { try await meetingStore.forgetMeetingSyncEncryption() }
         try await transportStore.updateAccount(status: status, fingerprint: fingerprint)
+        if isNewScope { try await meetingStore.forgetMeetingSyncEncryption() }
     }
 
-    /// A deleted record must not come back, and one this version cannot read
-    /// would refuse the upload every time.
-    func legacyAssetRewriteCandidates() async throws -> [MeetingID] {
+    /// Meetings a rewrite may replace: the current account's zone holds their
+    /// record and this version can read it. Empty after an account change.
+    func meetingsReadableInZone() async -> Set<MeetingID> {
         let snapshot = await transportStore.currentSnapshot()
-        let readable = Set(snapshot.recordMetadata.map(\.meetingID))
+        return Set(snapshot.recordMetadata.map(\.meetingID))
             .subtracting(snapshot.undecodableRecords.map(\.meetingID))
+    }
+
+    func legacyAssetRewriteCandidates() async throws -> [MeetingID] {
+        let readable = await meetingsReadableInZone()
         return try await meetingStore.meetingsNeedingSyncRewrite().filter(readable.contains)
     }
 
     /// One batch at a time: uploads that iCloud refuses must not pile up.
     func queueLegacyAssetRewrites(limit: Int = 5) async throws -> Int {
         guard try await meetingStore.pendingMeetingSyncRewrites().isEmpty else { return 0 }
-        let scope = await transportStore.currentSnapshot().accountScopeFingerprint
         let batch = Array(try await legacyAssetRewriteCandidates().prefix(limit))
         try await meetingStore.queueMeetingSyncRewrite(meetingIDs: batch)
-        // The account may have changed since the candidates were read.
-        guard await transportStore.currentSnapshot().accountScopeFingerprint == scope else {
-            try await withdrawRewrites(batch)
-            return 0
-        }
         return batch.count
     }
 
-    private func withdrawRewrites(_ meetingIDs: [MeetingID]) async throws {
-        for meetingID in meetingIDs {
+    /// The protected queue survives an account change, so a rewrite is checked
+    /// where it is uploaded rather than where it was queued.
+    func withdrawUnsendableRewrites() async throws {
+        let readable = await meetingsReadableInZone()
+        let unsendable = try await meetingStore.pendingMeetingSyncRewrites()
+            .filter { !readable.contains($0) }
+        for meetingID in unsendable {
             try await transportStore.discardAttempt(for: meetingID)
         }
-        try await meetingStore.withdrawMeetingSyncRewrites(meetingIDs: meetingIDs)
+        try await meetingStore.withdrawMeetingSyncRewrites(meetingIDs: unsendable)
     }
 
     /// The stored digest may come from a version that encoded fewer fields.
@@ -98,9 +100,6 @@ extension CloudMeetingSyncCoordinator {
             reason: reason,
             observedAppVersion: currentAppVersion,
             at: date)
-        if try await meetingStore.pendingMeetingSyncRewrites().contains(meetingID) {
-            try await withdrawRewrites([meetingID])
-        }
         return .undecodable(reason)
     }
 }

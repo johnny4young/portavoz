@@ -55,6 +55,7 @@ public actor CloudMeetingSyncCoordinator {
         limit: Int = 100,
         at date: Date = Date()
     ) async throws -> [CKRecord.ID] {
+        try await withdrawUnsendableRewrites()
         let changes = try await meetingStore.pendingMeetingSyncChanges(limit: limit)
         for change in changes {
             try await stagePendingChange(change, at: date)
@@ -67,7 +68,14 @@ public actor CloudMeetingSyncCoordinator {
         for recordID: CKRecord.ID,
         at date: Date = Date()
     ) async throws -> CloudMeetingEncodedRecord? {
-        try await transportStore.encodedRecord(for: recordID, at: date)
+        let rewrites = try await meetingStore.pendingMeetingSyncRewrites()
+        let encoded = try await transportStore.encodedRecord(for: recordID, at: date)
+        // Read last: an account change clears the metadata this depends on.
+        let sendable = await meetingsReadableInZone()
+        let isUnsendable = rewrites.contains {
+            CloudMeetingRecordCodec.recordID(for: $0) == recordID && !sendable.contains($0)
+        }
+        return isUnsendable ? nil : encoded
     }
 
     /// Explicit opt-in writes only durable account-scoped intent. Preparation
@@ -201,7 +209,7 @@ public actor CloudMeetingSyncCoordinator {
             try await meetingStore.recordMeetingSyncEncryption(
                 envelope.meetingID,
                 encryption: encryption,
-                expectedGeneration: envelope.generation)
+                ifItHolds: envelope)
             return .ignoredOwnDevice
         case .ignoreDuplicate:
             try await transportStore.rememberRecord(record)

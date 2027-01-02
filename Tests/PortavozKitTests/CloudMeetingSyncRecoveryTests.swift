@@ -115,7 +115,8 @@ final class CloudMeetingSyncRecoveryTests: XCTestCase {
             fixture.unencryptedAssetRecord(
                 own,
                 from: fixture.localDeviceID,
-                generation: change.generation),
+                generation: change.generation,
+                changedAt: change.changedAt),
             at: fixture.now)
         XCTAssertEqual(ownResult, .ignoredOwnDevice)
 
@@ -230,6 +231,58 @@ final class CloudMeetingSyncRecoveryTests: XCTestCase {
         }
     }
 
+    /// The account can change between staging and encoding, or the app can quit
+    /// right after the change is stored.
+    func testAStagedRewriteIsNotEncodedForAnotherAccount() async throws {
+        let meeting = Meeting(title: "First account", startedAt: fixture.now)
+        _ = try await fixture.coordinator.handleFetchedRecord(
+            fixture.unencryptedAssetRecord(meeting),
+            at: fixture.now)
+        _ = try await fixture.coordinator.queueLegacyAssetRewrites()
+        let staged = try await fixture.coordinator.stagePendingChanges(at: fixture.now)
+        let recordID = try XCTUnwrap(staged.first)
+
+        let other = RecoveryFixture.otherAccount
+        try await fixture.transportStore.updateAccount(status: .available, fingerprint: other)
+        try await fixture.transportStore.grantConsent(forAccountFingerprint: other, at: fixture.now)
+
+        let encoded = try await fixture.coordinator.encodedRecord(for: recordID, at: fixture.now)
+        XCTAssertNil(encoded)
+    }
+
+    func testAWithdrawnRewriteIsQueuedAgainAfterReturning() async throws {
+        let meeting = Meeting(title: "Two accounts", startedAt: fixture.now)
+        let change = try await fixture.saveAndAcknowledge(meeting, encryption: .unknown)
+        let ownRecord = try fixture.unencryptedAssetRecord(
+            meeting,
+            from: fixture.localDeviceID,
+            generation: change.generation,
+            changedAt: change.changedAt)
+        _ = try await fixture.coordinator.handleFetchedRecord(ownRecord, at: fixture.now)
+        let queued = try await fixture.coordinator.queueLegacyAssetRewrites()
+        XCTAssertEqual(queued, 1)
+        _ = await fixture.lifecycle(account: RecoveryFixture.otherAccount).enable()
+        _ = try await fixture.coordinator.stagePendingChanges(at: fixture.now)
+
+        _ = await fixture.lifecycle().enable()
+        _ = try await fixture.coordinator.handleFetchedRecord(ownRecord, at: fixture.now)
+
+        let candidates = try await fixture.coordinator.legacyAssetRewriteCandidates()
+        XCTAssertEqual(candidates, [meeting.id])
+    }
+
+    func testAddingTheWholeLibraryStillUploadsAMeetingWithAQueuedRewrite() async throws {
+        let meeting = Meeting(title: "Chosen for both accounts", startedAt: fixture.now)
+        try await fixture.queueRewrite(of: meeting)
+        let lifecycle = fixture.lifecycle(account: RecoveryFixture.otherAccount)
+        _ = await lifecycle.enable()
+        _ = await lifecycle.includeExistingLibrary()
+
+        let uploads = try await fixture.coordinator.stagePendingChanges()
+
+        XCTAssertEqual(uploads, [CloudMeetingRecordCodec.recordID(for: meeting.id)])
+    }
+
     func testAnEditMadeBeforeAnAccountChangeStaysQueued() async throws {
         var meeting = Meeting(title: "Original", startedAt: fixture.now)
         try await fixture.queueRewrite(of: meeting)
@@ -255,7 +308,8 @@ final class CloudMeetingSyncRecoveryTests: XCTestCase {
             fixture.unencryptedAssetRecord(
                 meeting,
                 from: fixture.localDeviceID,
-                generation: change.generation),
+                generation: change.generation,
+                changedAt: change.changedAt),
             at: fixture.now)
         let afterReturn = try await fixture.encryption(of: meeting)
         XCTAssertEqual(afterReturn, .unencryptedAsset)
@@ -531,7 +585,14 @@ private struct RecoveryFixture {
     }
 
     func queueRewrite(of meeting: Meeting) async throws {
-        try await saveAndAcknowledge(meeting, encryption: .unencryptedAsset)
+        let change = try await saveAndAcknowledge(meeting, encryption: .unencryptedAsset)
+        _ = try await coordinator.handleFetchedRecord(
+            unencryptedAssetRecord(
+                meeting,
+                from: localDeviceID,
+                generation: change.generation,
+                changedAt: change.changedAt),
+            at: now)
         try await meetingStore.queueMeetingSyncRewrite(meetingIDs: [meeting.id])
     }
 
@@ -569,10 +630,11 @@ private struct RecoveryFixture {
     func unencryptedAssetRecord(
         _ meeting: Meeting,
         from sourceDeviceID: UUID? = nil,
-        generation: Int = 1
+        generation: Int = 1,
+        changedAt: Date? = nil
     ) throws -> CKRecord {
         let payload = try MeetingSyncEnvelopeCodec.encode(
-            envelope(meeting, from: sourceDeviceID, generation: generation))
+            envelope(meeting, from: sourceDeviceID, generation: generation, changedAt: changedAt))
         let directory = root.appendingPathComponent("legacy", isDirectory: true)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         let url = directory.appendingPathComponent(UUID().uuidString)

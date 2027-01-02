@@ -5848,9 +5848,10 @@ fields, exact attempts, retries, replay cursors, protected deferred payloads,
 the IDs of records that could not be applied, and whether the one-time recovery
 download finished. A platform-neutral lifecycle owns enable, existing-library
 seed, recovery, retry, pause, remove-this-device, and account transitions. Each
-cycle runs ordinary sync first and recovery second. An account change withdraws
-queued rewrites and forgets proven formats before the new account is stored, and
-recovery checks the account again before it stores each record.
+cycle runs ordinary sync first and recovery second. An account change
+forgets proven formats, a queued rewrite is uploaded only when the current
+account's zone holds its record, and recovery checks the account again before it
+stores each record.
 
 The existing-library choice first persists account-scoped intent, then admits
 the library through deterministic bounded StorageKit batches. Each batch
