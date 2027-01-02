@@ -6,6 +6,7 @@ catchy entry for every user-visible change — feature name + what it gives you.
 
 ## January 2, 2027
 
+- **🔐 Stronger Keychain protection on Mac** — your tokens, license and voice keys move to the Data Protection Keychain the first time Portavoz reads each one, stay available while your screen is locked, and the old copy is removed only after the new one is verified.
 - **🗓️ Ask understands dates** — "What did I commit to this week?" or "¿qué decidimos ayer?" now answers only from those days and shows the dates it used, with one click to search everything.
 - **🧠 Steadier Apple Intelligence summaries on macOS 27** — when a meeting is too dense for the on-device model, Portavoz again retries in smaller pieces instead of failing the summary.
 - **🌐 Exports in one language** — Markdown, PDF, Gist, vault notes, email digests and subtitles use English or Spanish headings, dates and labels to match the text they carry, and count "1 speaker" correctly.

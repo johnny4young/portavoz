@@ -1799,7 +1799,7 @@ Local meeting data is owner-only (best effort, `0o700` folders, `0o600` files): 
 
 `PortavozCore` defines stable `SecretIdentifier` values and the Sendable
 `SecretStoring` port. `PlatformKit.KeychainSecretStore` implements it with
-`kSecAttrAccessibleWhenUnlockedThisDeviceOnly`; app and CLI composition create
+`kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly`; app and CLI composition create
 the adapter and inject it into application credential workflows and encrypted
 voice stores. GitHub, Linear, BYOK, voiceprint, and voice-gallery secrets never
 enter SQLite, UserDefaults, sync payloads, bundles, or diagnostics.
@@ -1812,41 +1812,45 @@ bundle check is needed. `portavoz-cli` is a symlink to the app executable (D582)
 and shares that group. Dev, ad-hoc, and `swift test` builds keep the login
 keychain and do not set `kSecUseDataProtectionKeychain`.
 
-In DPK mode, every `SecItem*` query explicitly passes
-`kSecUseDataProtectionKeychain: true` (DPK) or `false` (legacy) — never
-omitted. Credential replacement first uses Security's atomic update operation,
-changing only the value bytes and preserving existing accessibility attributes.
-A failed update leaves the prior credential intact. Only a missing item permits
-an add; a duplicate-add contender permits one bounded update retry. Concurrent
-successful sets have Security-operation ordering (the last successful update
-wins), without a delete/recreate gap. After a successful DPK write, legacy
-cleanup runs best-effort without failing `set(_:for:)`.
+In DPK mode every `SecItem*` query names its keychain with
+`kSecUseDataProtectionKeychain`. Each item carries a content-free stamp in
+`kSecAttrGeneric`: a revision, a deletion flag, and the date of the login copy
+it replaced.
 
-DPK reads query DPK first and fail closed on non-`errSecItemNotFound` errors
-without falling back to legacy. A legacy read error, such as a denied access
-prompt, also throws: reporting it as missing would let a caller replace the key.
-On a DPK miss, the adapter reads legacy; if
-legacy is also missing, it re-reads DPK once to avoid returning `nil` when a
-concurrent migrator moved and deleted legacy in between. Valid legacy data is
-migrated with add-only `SecItemAdd` (never `update`) and deleted from legacy
-only after DPK read-back confirms the exact bytes; if read-back sees a newer
-valid UTF-8 value from a concurrent `set`, that newer value is returned and
-legacy is left for the writer's cleanup. On `errSecDuplicateItem`, DPK is
-re-read without overwriting it: valid UTF-8 returns the winner after best-effort
-legacy cleanup, `errSecItemNotFound` returns `nil` without deleting legacy, and
-other errors or malformed data throw without deleting legacy. A failed DPK add
-or failed/malformed read-back returns the legacy value and keeps legacy intact.
+| Data Protection item | Login copy | Read returns | Login copy afterwards |
+|---|---|---|---|
+| live or deleted | absent | the value, or `nil` if deleted | — |
+| live or deleted | older, or the recorded replaced date | same | removed |
+| live | equal or missing date | the Data Protection value | kept |
+| any | newer | the login value, after migrating it | removed once verified |
+| absent | present | the login value, after migrating it | removed once verified |
+| absent | absent | `nil` after one more check | — |
+| live | refuses access | the Data Protection value | kept |
+| absent or deleted | refuses access | throws | kept |
+| refuses access | present | the login value, unchanged | kept |
+| refuses access | absent or refused | throws the first refusal | kept |
 
-Explicit `delete(_:)` removes legacy first in DPK mode and throws immediately
-without deleting DPK if legacy deletion fails with anything other than
-`errSecSuccess` or `errSecItemNotFound`, preventing stale legacy data from
-resurrecting. A narrow concurrency window remains if a reader fetches a legacy
-value just before `delete(_:)` clears legacy and DPK, then completes its
-migration `add`. Malformed stored data fails closed with a content-free error
-and no mutation. Injected Security-boundary tests cover replacement,
-migration races, entitlement gating, and dual-delete order without
-accessing the host Keychain; actual provisioned DPK availability remains a
-pre-release disposable-account/VM gate in `docs/RELEASING.md`.
+- **Dates** are compared from attributes alone, so an older or absent login copy
+  never raises an access prompt.
+- **Migration** adds when nothing is stored, otherwise replaces only the revision
+  it read, then reads back value and stamp, checks that the login date is
+  unchanged, and deletes. Losing a race repeats the read, at most four times,
+  then throws `contended`. Any other failure returns the login value and keeps it.
+- **Save** is one unconditional atomic update, or an add with one bounded retry,
+  then the same verified cleanup. Saves and migrations set the accessibility class.
+- **Delete** writes the deleted stamp over the secret first; if that fails it
+  throws and nothing changed. A refused login delete is logged by status only and
+  retried by the next read.
+
+Without DPK a save changes only the value, and one missing-item add may retry
+once. Malformed stored data fails closed with a content-free error and no
+mutation. `KeychainDataProtectionTests` covers every row, both races and a crash
+after each Keychain call on an injected fake; the host Keychain is never used.
+The provisioned round trip remains a pre-release gate in `docs/RELEASING.md`.
+
+Portavoz Dev keeps `voiceprint.enc` and `voice-gallery.enc` in
+`Application Support/Portavoz Dev` with its own two key identifiers
+(`VoiceIdentityLocation`). Every other build uses `Application Support/Portavoz`.
 
 ## Known limits
 

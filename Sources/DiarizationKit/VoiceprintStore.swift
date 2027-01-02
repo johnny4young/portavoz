@@ -28,15 +28,13 @@ public struct VoiceprintStore: Sendable {
     private let keyIdentifier: SecretIdentifier
     private let fileURL: URL
 
-    /// The platform Application Support container under `Portavoz/voiceprint.enc`.
-    public static var defaultDirectory: URL {
-        URL.applicationSupportDirectory
-            .appendingPathComponent("Portavoz", isDirectory: true)
+    public init(secrets: any SecretStoring, location: VoiceIdentityLocation) {
+        self.init(secrets: secrets, directory: location.directory, keyIdentifier: location.voiceprintKey)
     }
 
     public init(
         secrets: any SecretStoring,
-        directory: URL = VoiceprintStore.defaultDirectory,
+        directory: URL,
         keyIdentifier: SecretIdentifier = .voiceprintKey
     ) {
         self.secrets = secrets

@@ -6,14 +6,23 @@ import Security
 /// SQLite, UserDefaults, iCloud Keychain backups, sync payloads, or logs.
 public struct KeychainSecretStore: SecretStoring, Sendable {
     private static let account = "portavoz"
-    private let security: SecurityClient
+    let security: SecurityClient
     private let useDataProtectionKeychain: Bool
+
+    /// Readable while the screen is locked, so a recording or job keeps its secrets.
+    static var accessibility: CFString { kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly }
+
+    struct StoredItem: Sendable {
+        var data: Data?
+        var modificationDate: Date?
+        var generic: Data?
+    }
 
     /// Synchronous injected Security boundary. Tests use process-local values only.
     struct SecurityClient: Sendable {
         var update: @Sendable (CFDictionary, CFDictionary) -> OSStatus
         var add: @Sendable (CFDictionary) -> OSStatus
-        var copyMatching: @Sendable (CFDictionary) -> (status: OSStatus, data: Data?)
+        var copyMatching: @Sendable (CFDictionary) -> (status: OSStatus, item: StoredItem?)
         var delete: @Sendable (CFDictionary) -> OSStatus
 
         static let live = SecurityClient(
@@ -22,7 +31,15 @@ public struct KeychainSecretStore: SecretStoring, Sendable {
             copyMatching: { query in
                 var result: AnyObject?
                 let status = SecItemCopyMatching(query, &result)
-                return (status, result as? Data)
+                guard status == errSecSuccess else { return (status, nil) }
+                if let data = result as? Data { return (status, StoredItem(data: data)) }
+                let values = result as? [String: Any] ?? [:]
+                return (
+                    status,
+                    StoredItem(
+                        data: values[kSecValueData as String] as? Data,
+                        modificationDate: values[kSecAttrModificationDate as String] as? Date,
+                        generic: values[kSecAttrGeneric as String] as? Data))
             },
             delete: { SecItemDelete($0) })
     }
@@ -30,6 +47,8 @@ public struct KeychainSecretStore: SecretStoring, Sendable {
     public enum SecretError: Error, LocalizedError {
         case keychain(OSStatus)
         case invalidData
+        /// Other processes kept replacing the item while it was being read.
+        case contended
 
         public var errorDescription: String? {
             switch self {
@@ -38,6 +57,8 @@ public struct KeychainSecretStore: SecretStoring, Sendable {
                 return "keychain error \(status): \(message)"
             case .invalidData:
                 return "keychain value has an invalid encoding"
+            case .contended:
+                return "keychain value kept changing while it was read; try again"
             }
         }
     }
@@ -77,77 +98,51 @@ public struct KeychainSecretStore: SecretStoring, Sendable {
         #endif
     }
 
-    private var activeDataProtectionMode: Bool? {
+    public func set(_ secret: String, for identifier: SecretIdentifier) throws {
         #if os(macOS)
-        useDataProtectionKeychain ? true : nil
+        if useDataProtectionKeychain {
+            return try setDataProtectionValue(secret, for: identifier)
+        }
+        // The login keychain has no accessibility classes, so only the value changes.
+        let attributes: [String: Any] = [kSecValueData as String: Data(secret.utf8)]
         #else
-        nil
+        let attributes: [String: Any] = [
+            kSecValueData as String: Data(secret.utf8),
+            kSecAttrAccessible as String: Self.accessibility
+        ]
         #endif
+        try write(attributes, query: matchingQuery(for: identifier))
     }
 
-    public func set(_ secret: String, for identifier: SecretIdentifier) throws {
-        let query = matchingQuery(for: identifier, dataProtection: activeDataProtectionMode)
-        let value = Data(secret.utf8)
-        let attributes: [String: Any] = [kSecValueData as String: value]
+    func write(_ attributes: [String: Any], query: [String: Any]) throws {
         var status = security.update(query as CFDictionary, attributes as CFDictionary)
-        switch status {
-        case errSecSuccess:
-            deleteLegacyBestEffort(for: identifier)
-            return
-        case errSecItemNotFound:
-            break
-        default:
-            throw SecretError.keychain(status)
-        }
-
-        var addition = query
-        addition[kSecValueData as String] = value
-        addition[kSecAttrAccessible as String] = kSecAttrAccessibleWhenUnlockedThisDeviceOnly
-        status = security.add(addition as CFDictionary)
-        if status == errSecDuplicateItem {
-            // Another first writer won after our missing-item check. One atomic update
-            // resolves that contender; there is no destructive delete or unbounded loop.
-            status = security.update(query as CFDictionary, attributes as CFDictionary)
+        if status == errSecItemNotFound {
+            var addition = query.merging(attributes) { _, new in new }
+            addition[kSecAttrAccessible as String] = Self.accessibility
+            status = security.add(addition as CFDictionary)
+            if status == errSecDuplicateItem {
+                // Another first writer won after our missing-item check. One atomic update
+                // resolves that contender; there is no destructive delete or unbounded loop.
+                status = security.update(query as CFDictionary, attributes as CFDictionary)
+            }
         }
         guard status == errSecSuccess else { throw SecretError.keychain(status) }
-        deleteLegacyBestEffort(for: identifier)
     }
 
-    private func matchingQuery(for identifier: SecretIdentifier, dataProtection: Bool?) -> [String: Any] {
-        var query: [String: Any] = [
+    func matchingQuery(for identifier: SecretIdentifier) -> [String: Any] {
+        [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: identifier.rawValue,
             kSecAttrAccount as String: Self.account
         ]
-        #if os(macOS)
-        if let dataProtection {
-            query[kSecUseDataProtectionKeychain as String] = dataProtection
-        }
-        #endif
-        return query
     }
 
-    private func readRaw(_ identifier: SecretIdentifier, dataProtection: Bool?) -> (status: OSStatus, data: Data?) {
-        // Return/limit keys stay on this copy only: SecItemUpdate rejects them.
-        var query = matchingQuery(for: identifier, dataProtection: dataProtection)
-        query[kSecReturnData as String] = true
-        query[kSecMatchLimit as String] = kSecMatchLimitOne
-        return security.copyMatching(query as CFDictionary)
-    }
-
-    private func decodeStrictUTF8(_ data: Data?) throws -> String {
+    func decodeStrictUTF8(_ data: Data?) throws -> String {
         // Reject malformed authority rather than returning a replacement-character value.
         guard let data, let value = String(data: data, encoding: .utf8) else {
             throw SecretError.invalidData
         }
         return value
-    }
-
-    private func deleteLegacyBestEffort(for identifier: SecretIdentifier) {
-        #if os(macOS)
-        guard useDataProtectionKeychain else { return }
-        _ = security.delete(matchingQuery(for: identifier, dataProtection: false) as CFDictionary)
-        #endif
     }
 
     public func value(for identifier: SecretIdentifier) throws -> String? {
@@ -156,10 +151,14 @@ public struct KeychainSecretStore: SecretStoring, Sendable {
             return try dataProtectionValue(for: identifier)
         }
         #endif
-        let result = readRaw(identifier, dataProtection: nil)
+        // Return/limit keys stay on this copy only: SecItemUpdate rejects them.
+        var query = matchingQuery(for: identifier)
+        query[kSecReturnData as String] = true
+        query[kSecMatchLimit as String] = kSecMatchLimitOne
+        let result = security.copyMatching(query as CFDictionary)
         switch result.status {
         case errSecSuccess:
-            return try decodeStrictUTF8(result.data)
+            return try decodeStrictUTF8(result.item?.data)
         case errSecItemNotFound:
             return nil
         default:
@@ -167,96 +166,13 @@ public struct KeychainSecretStore: SecretStoring, Sendable {
         }
     }
 
-    #if os(macOS)
-    private func dataProtectionValue(for identifier: SecretIdentifier) throws -> String? {
-        let primary = readRaw(identifier, dataProtection: true)
-        switch primary.status {
-        case errSecSuccess:
-            return try decodeStrictUTF8(primary.data)
-        case errSecItemNotFound:
-            break
-        default:
-            throw SecretError.keychain(primary.status)
-        }
-
-        let legacy = readRaw(identifier, dataProtection: false)
-        switch legacy.status {
-        case errSecSuccess:
-            let legacyValue = try decodeStrictUTF8(legacy.data)
-            guard let legacyData = legacy.data else { throw SecretError.invalidData }
-            return try migrateFromLegacy(identifier, legacyData: legacyData, legacyValue: legacyValue)
-        case errSecItemNotFound:
-            // A concurrent migrator may have moved and deleted legacy after our first DPK miss.
-            let retry = readRaw(identifier, dataProtection: true)
-            switch retry.status {
-            case errSecSuccess:
-                return try decodeStrictUTF8(retry.data)
-            case errSecItemNotFound:
-                return nil
-            default:
-                throw SecretError.keychain(retry.status)
-            }
-        default:
-            throw SecretError.keychain(legacy.status)
-        }
-    }
-
-    private func migrateFromLegacy(
-        _ identifier: SecretIdentifier,
-        legacyData: Data,
-        legacyValue: String
-    ) throws -> String? {
-        var addition = matchingQuery(for: identifier, dataProtection: true)
-        addition[kSecValueData as String] = legacyData
-        addition[kSecAttrAccessible as String] = kSecAttrAccessibleWhenUnlockedThisDeviceOnly
-        switch security.add(addition as CFDictionary) {
-        case errSecSuccess:
-            let verify = readRaw(identifier, dataProtection: true)
-            guard verify.status == errSecSuccess, let verifiedData = verify.data else {
-                return legacyValue
-            }
-            if verifiedData == legacyData {
-                deleteLegacyBestEffort(for: identifier)
-                return legacyValue
-            }
-            return String(data: verifiedData, encoding: .utf8) ?? legacyValue
-        case errSecDuplicateItem:
-            return try resolveDuplicateContender(for: identifier)
-        default:
-            return legacyValue
-        }
-    }
-
-    private func resolveDuplicateContender(for identifier: SecretIdentifier) throws -> String? {
-        let winner = readRaw(identifier, dataProtection: true)
-        switch winner.status {
-        case errSecSuccess:
-            let value = try decodeStrictUTF8(winner.data)
-            deleteLegacyBestEffort(for: identifier)
-            return value
-        case errSecItemNotFound:
-            return nil
-        default:
-            throw SecretError.keychain(winner.status)
-        }
-    }
-    #endif
-
     public func delete(_ identifier: SecretIdentifier) throws {
         #if os(macOS)
         if useDataProtectionKeychain {
-            let legacyStatus = security.delete(matchingQuery(for: identifier, dataProtection: false) as CFDictionary)
-            guard legacyStatus == errSecSuccess || legacyStatus == errSecItemNotFound else {
-                throw SecretError.keychain(legacyStatus)
-            }
-            let dpkStatus = security.delete(matchingQuery(for: identifier, dataProtection: true) as CFDictionary)
-            guard dpkStatus == errSecSuccess || dpkStatus == errSecItemNotFound else {
-                throw SecretError.keychain(dpkStatus)
-            }
-            return
+            return try deleteDataProtectionValue(for: identifier)
         }
         #endif
-        let status = security.delete(matchingQuery(for: identifier, dataProtection: nil) as CFDictionary)
+        let status = security.delete(matchingQuery(for: identifier) as CFDictionary)
         guard status == errSecSuccess || status == errSecItemNotFound else {
             throw SecretError.keychain(status)
         }

@@ -482,10 +482,20 @@ unset:
    updated token.
 4. Relaunch `Portavoz.app`, replace and clear the token
    (`portavoz-cli secrets clear-github-token`), and confirm legacy
-   login-keychain items for migrated secrets are gone.
-5. Reinstall the previous provisioned release (`v2.6.0` or prior) in the same
-   disposable VM and record whether it can still read the migrated secrets to
-   inform downgrade/rollback expectations.
+   login-keychain items for migrated secrets are gone and the token stays
+   cleared after another launch.
+5. Locked screen: start a recording, lock the screen (Control-Command-Q) for at
+   least two minutes, then unlock and stop. Separately run
+   `sleep 60; portavoz-cli voice status` and lock the screen before it reads.
+   The recording must name your enrolled voice, and the command must report it
+   without a Keychain error.
+6. From another Mac, run `portavoz-cli voice status` over SSH. It must report the
+   enrolled voice or a Keychain error, never a missing enrollment.
+7. Reinstall the previous provisioned release (`v2.6.0` or prior). Record whether
+   it still reads the migrated secrets, save a different GitHub token in it,
+   upgrade again, and confirm the newer token wins.
+8. Install Portavoz Dev beside the release app, enroll and delete a voice in Dev,
+   and confirm the release app still loads its own voice.
 
 ### Local-only development versus exact-ID sync qualification (D403)
 
@@ -496,7 +506,8 @@ fully local and the Sync pane reports that the build is not provisioned.
 disposable validation, launch explicitly with
 `open -na "/Applications/Portavoz Dev.app" --args -use-temp-store`. An ordinary
 manual Dev launch shares the normal default SQLite URL with release; a different
-bundle identity does not isolate that library. Do not use a normal launch to
+bundle identity does not isolate that library. Only its encrypted voices are
+separate, in `Application Support/Portavoz Dev` (D743). Do not use a normal launch to
 qualify an installation or run automated tests against real data. The
 temp-store launch also starts with an empty model root and reports managed
 Whisper models as missing, so it validates UI and storage, not transcription.

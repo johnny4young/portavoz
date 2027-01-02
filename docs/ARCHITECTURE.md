@@ -5789,11 +5789,13 @@ attention, and its end turns those three features off once.
 Credential replacement uses an injected synchronous Security boundary and atomic
 value-only updates. Missing-item creation and one duplicate-add retry preserve
 that boundary without deleting prior authority. In Data Protection mode every
-`SecItem*` call names its keychain explicitly. A read moves a login-keychain
-item over, verifies the new copy, and only then removes the old one; a failed
-step returns the old value and keeps it. Deletion removes the login-keychain
-copy first, so a failure cannot resurrect it. Provisioned and unprovisioned
-builds stop sharing a key once it migrates. Stored malformed bytes produce
+`SecItem*` call names its keychain explicitly. When the login keychain also
+holds a copy, the newest wins; a read moves it over, verifies the new item, and
+only then removes the old one. A deletion stays as an empty marker, so an older
+copy or a racing read cannot bring the secret back. A refused read falls back to
+the login copy or throws, never reporting a missing secret. Portavoz Dev keeps
+its encrypted voices and their keys apart through
+`DiarizationKit.VoiceIdentityLocation`. Stored malformed bytes produce
 a content-free error; encrypted voice-store transaction ownership is unchanged.
 CLI publishing adapters resolve a credential lazily only after ApplicationKit
 has admitted the local document or pending work, preserving local errors and
@@ -6927,7 +6929,7 @@ behind aspirational diagrams:
   encryption, atomic replacement, or deletion. It survives payload reset, so
   independent store values and current cooperating processes sharing both the
   identity root and the same keychain backend (provisioned Stable and its
-  symlinked CLI on DPK, or unprovisioned Dev/ad-hoc builds on legacy)
+  symlinked CLI on DPK, or unprovisioned ad-hoc builds on legacy; Dev has its own root)
   cannot lose a gallery update or strand ciphertext
   without its key. The lock is advisory; a still-running older binary does not
   participate and must not mutate voice identity concurrently. The

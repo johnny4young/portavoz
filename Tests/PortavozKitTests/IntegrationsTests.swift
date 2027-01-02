@@ -752,18 +752,15 @@ final class IssueExporterTests: XCTestCase {
     }
 }
 
+/// Writes to the login keychain, so it runs only on hosted CI, never on a person's Mac.
 final class KeychainSecretStoreTests: XCTestCase {
-    /// Uses a throwaway service name so it never touches real tokens.
     private let identifier = SecretIdentifier(
         rawValue: "app.portavoz.tests.\(UUID().uuidString)")
     private let secrets = KeychainSecretStore()
 
-    override func tearDown() {
-        try? secrets.delete(identifier)
-        super.tearDown()
-    }
-
     func testRoundTripAndDelete() throws {
+        try XCTSkipUnless(ProcessInfo.processInfo.environment["CI"] == "true", "needs a disposable login keychain")
+        defer { try? secrets.delete(identifier) }
         do {
             try secrets.set("secreto-123", for: identifier)
         } catch {

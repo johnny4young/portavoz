@@ -14,6 +14,8 @@ extension SecretIdentifier {
     public static let byokAPIKey = Self(rawValue: "app.portavoz.byok-api-key")
     public static let voiceprintKey = Self(rawValue: "app.portavoz.voiceprint-key")
     public static let voiceGalleryKey = Self(rawValue: "app.portavoz.voice-gallery-key")
+    public static let developmentVoiceprintKey = Self(rawValue: "app.portavoz.dev.voiceprint-key")
+    public static let developmentVoiceGalleryKey = Self(rawValue: "app.portavoz.dev.voice-gallery-key")
     public static let proLicenseActivation = Self(rawValue: "app.portavoz.pro-license-activation")
 }
 

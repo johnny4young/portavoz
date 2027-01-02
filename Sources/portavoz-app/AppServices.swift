@@ -501,17 +501,18 @@ final class AppServices {
         voiceprintStore: VoiceprintStore,
         voiceGallery: VoiceGallery
     ) {
-        let secrets: any SecretStoring
-        let directory: URL
-        if usesTemporaryStore {
-            secrets = VolatileSecretStore()
-            directory = FileManager.default.temporaryDirectory.appendingPathComponent(
-                "portavoz-automation-sensitive-\(UUID().uuidString)",
-                isDirectory: true)
-        } else {
-            secrets = KeychainSecretStore()
-            directory = VoiceprintStore.defaultDirectory
+        guard usesTemporaryStore else {
+            let secrets = KeychainSecretStore()
+            let location = VoiceIdentityLocation.current
+            return (
+                secrets,
+                VoiceprintStore(secrets: secrets, location: location),
+                VoiceGallery(secrets: secrets, location: location))
         }
+        let secrets = VolatileSecretStore()
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(
+            "portavoz-automation-sensitive-\(UUID().uuidString)",
+            isDirectory: true)
         return (
             secrets,
             VoiceprintStore(secrets: secrets, directory: directory),

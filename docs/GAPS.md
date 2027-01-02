@@ -290,13 +290,13 @@ login-keychain item on its first read (D743). Four limits remain:
 - The migration has only run against an injected Security boundary. The
   disposable-account check in `docs/RELEASING.md` is required before the first
   release that ships it.
-- Once Stable migrates a key, Dev (`make install`) and older releases no longer
-  see it. Existing voice files then fail with `missingKey` instead of being
-  replaced. Resetting voice identity in Dev against the shared Application
-  Support directory would write files that Stable cannot decrypt, so keep Dev
-  on an isolated store (`-use-temp-store`).
-- If removing the login-keychain copy fails, or the process stops before it,
-  that copy stays until the secret is next saved or deleted. Reads ignore it.
+- Once Stable migrates a secret, older releases and unprovisioned builds no
+  longer see it. After a downgrade, existing voice files fail with `missingKey`
+  instead of being replaced, and tokens and the license are entered again.
+  Portavoz Dev keeps its own voices, but still shares the login-keychain tokens
+  and license, which Stable takes over when they are newer.
+- If the login keychain refused a cleanup and the Data Protection Keychain later
+  refuses a read, the fallback can return that older copy.
 - Dev and ad-hoc builds still use the login keychain, where an in-place update
   keeps the creating binary's trust list and a differently signed binary may
   prompt or fail. The duplicate-item retry also overwrites a contender's value,
