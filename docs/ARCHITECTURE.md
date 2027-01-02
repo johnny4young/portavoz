@@ -5325,8 +5325,10 @@ consent, no model or meeting identity, and a destination scope consistent with
 the host. It stores the host but never URL path/query, question, page text,
 prompt, answer, or citation. Remote summary and Apuntador chat requests also
 require HTTPS. The Web gateway accepts only body-free GET,
-requires HTTPS for remote destinations, blocks redirects, normalizes response
-headers, and streams to a 512 KiB ceiling; all other current gateway responses
+requires HTTPS for remote destinations, refuses a name or connected peer outside
+the public Internet (`AskWebPublicAddress`; a configured proxy or PAC script skips
+the name check, and a proxy peer skips the peer check), blocks redirects, normalizes
+response headers, and streams to a 512 KiB ceiling; all other current gateway responses
 retain a 2 MiB ceiling. Per-meeting receipt projection remains unchanged.
 A 1.x library may hold `dictation-polish` attempts in that global journal. The
 operation, its classification and its consent source remain only so those rows
@@ -5348,7 +5350,10 @@ fingerprints.
 
 Loopback alone does not make a request local, because Ollama answers for its
 cloud models on the same address. The gateway refuses those models by tag and by
-the server's own model list before it records or sends anything.
+the server's own model list before it records or sends anything. Loopback
+requests, Ollama probes and local model discovery use `LoopbackURLSession`,
+which ignores the system HTTP/PAC proxies and keeps no cache, cookies or
+credentials. Remote destinations stay on sessions that follow the system proxy.
 
 License checks are the other content-free path outside the gateway.
 `PolarValidator` calls only `https://api.polar.sh`, to activate, validate and
@@ -5990,7 +5995,15 @@ dropped while pending.
 SwiftLint 0.65.0 and XcodeGen 2.46.0 come from official release archives with
 fixed SHA-256 digests instead of floating Homebrew state.
 Third-party GitHub Actions are pinned to immutable full commit SHAs with their
-human-readable versions in comments; repository hygiene rejects mutable tags.
+human-readable versions in comments. Repository hygiene accepts only a plain
+`uses:` line with a commit SHA, a local path or a `docker://` digest, in every
+`.yml` and `.yaml` file under `.github`. Workflows pass secrets by name: hygiene rejects the word
+`inherit`, in any case, outside comment lines, and any backslash or alias in an
+inline `secrets` value, which could hide it.
+The cask workflow reads its tap deploy key through the `homebrew-tap` environment
+and refuses a version older than the published cask. The website deploy reads its
+Cloudflare token through the `cloudflare-pages` environment and runs only from
+`main` or a stable release.
 
 The Swift test lane restores a compatible SwiftPM `.build` graph on every run. Cache
 identity binds the lane, a versioned build contract with its exact flags, absolute
@@ -6036,7 +6049,9 @@ verified evidence; a hosted-automation advisory fails the run. An unverified or
 cancelled run opens or updates one issue; `ui-nightly-watch.yml` is also dispatch-only
 and opens another while verified evidence on `main` is older than 48 hours. `ci-time-slo.yml`
 keeps one issue open each day while the newest 20 pull request heads miss the
-execution or total p95. A push run
+execution or total p95. `model-links.yml` checks every pinned Hugging Face
+model artifact URL each week (or on manual dispatch) and fails when one is
+unreachable. A push run
 on `main` ends with an `alert` job that keeps one issue open while the newest push
 run is red; the dispatch-only watch can repair that issue when the job could not.
 The interruption controls run only on manual dispatch, and only when a behavior
