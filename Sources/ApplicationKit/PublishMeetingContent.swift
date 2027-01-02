@@ -77,6 +77,9 @@ public struct MeetingDocumentContent: Sendable {
     public let correctionProvenance: TranscriptCorrectionExportProvenance?
     /// The language the transcript rows were translated into; nil for the original.
     public let translationLanguage: String?
+    /// Kept when corrections make the summary too old to export: still the best
+    /// hint of the language of a meeting that has none.
+    public let storedSummaryLanguage: String?
 
     public init(
         meeting: Meeting,
@@ -85,7 +88,8 @@ public struct MeetingDocumentContent: Sendable {
         summary: SummaryDraft?,
         summaryVersion: Int?,
         correctionProvenance: TranscriptCorrectionExportProvenance?,
-        translationLanguage: String? = nil
+        translationLanguage: String? = nil,
+        storedSummaryLanguage: String? = nil
     ) {
         self.meeting = meeting
         self.speakers = speakers
@@ -94,6 +98,12 @@ public struct MeetingDocumentContent: Sendable {
         self.summaryVersion = summaryVersion
         self.correctionProvenance = correctionProvenance
         self.translationLanguage = translationLanguage
+        self.storedSummaryLanguage = storedSummaryLanguage
+    }
+
+    /// The language of the exported rows.
+    public var transcriptLanguage: String? {
+        LanguageCode.first(of: translationLanguage, meeting.language, storedSummaryLanguage)?.identifier
     }
 }
 
@@ -225,7 +235,9 @@ public struct PrepareMeetingDocument: ApplicationUseCase {
     public func execute(
         _ request: PrepareMeetingDocumentRequest
     ) async throws -> PreparedMeetingDocument {
-        guard let detail = try await library.detail(request.meetingID) else {
+        guard let detail = try await library.documentDetail(
+            request.meetingID, format: request.format, options: request.options)
+        else {
             throw ExportMeetingDocumentError.meetingNotFound
         }
         let content = try MeetingDocumentProjection.make(
@@ -288,7 +300,12 @@ public struct ExportMeetingDocument: ApplicationUseCase {
     public func execute(
         _ request: ExportMeetingDocumentRequest
     ) async throws -> ExportMeetingDocumentResult {
-        guard let detail = try await library.detail(request.meetingID) else {
+        // A publisher always receives Markdown.
+        guard let detail = try await library.documentDetail(
+            request.meetingID,
+            format: publisher == nil ? request.format : .markdown,
+            options: request.options)
+        else {
             throw ExportMeetingDocumentError.meetingNotFound
         }
         let content = try MeetingDocumentProjection.make(
@@ -344,6 +361,17 @@ public struct ExportMeetingDocument: ApplicationUseCase {
     }
 }
 
+private extension QueryMeetingLibrary {
+    /// Untranslated subtitles time their cues with the stored words.
+    func documentDetail(
+        _ id: MeetingID, format: MeetingDocumentFormat, options: MeetingDocumentOptions
+    ) async throws -> MeetingLibraryDetail? {
+        format.subtitleFormat != nil && options.translationLanguage == nil
+            ? try await detailWithSegmentWords(id)
+            : try await detail(id)
+    }
+}
+
 private enum MeetingDocumentProjection {
     private struct CorrectionSnapshot {
         let content: MeetingTranscriptContent
@@ -361,6 +389,7 @@ private enum MeetingDocumentProjection {
             options.translationLanguage, detail: detail, revision: snapshot.revision)
         let segments = exportedSegments(
             from: snapshot.content,
+            sourceSegments: detail.segments,
             meetingID: meeting.id,
             translation: translation)
         let summaryIsCurrent = detail.summaryCorrectionSource.matches(snapshot.revision)
@@ -378,7 +407,8 @@ private enum MeetingDocumentProjection {
             summary: summaryIsCurrent ? detail.summary : nil,
             summaryVersion: summaryIsCurrent ? detail.summaryVersion : nil,
             correctionProvenance: provenance,
-            translationLanguage: translation?.targetLanguage)
+            translationLanguage: translation?.targetLanguage,
+            storedSummaryLanguage: detail.summary?.language)
     }
 
     /// Nil exports the original; a requested language must match the reading being exported.
@@ -457,11 +487,18 @@ private enum MeetingDocumentProjection {
 
     private static func exportedSegments(
         from content: MeetingTranscriptContent,
+        sourceSegments: [TranscriptSegment],
         meetingID: MeetingID,
         translation: TranscriptTranslation?
     ) -> [TranscriptSegment] {
-        content.rows.map { row in
+        let sourceByID = Dictionary(
+            sourceSegments.map { ($0.id, $0) },
+            uniquingKeysWith: { first, _ in first })
+        return content.rows.map { row in
             let translated = translation?.lines[row.id]
+            let source = row.sourceSegmentIDs.count == 1
+                ? row.sourceSegmentIDs.first.flatMap { sourceByID[$0] } : nil
+            let keepsSourceText = translated == nil && row.text == source?.text
             return TranscriptSegment(
                 id: row.id,
                 meetingID: meetingID,
@@ -472,7 +509,8 @@ private enum MeetingDocumentProjection {
                 startTime: row.startTime,
                 endTime: row.endTime,
                 confidence: row.confidence,
-                isFinal: row.isFinal)
+                isFinal: row.isFinal,
+                words: keepsSourceText ? source?.alignedWords : nil)
         }
     }
 

@@ -126,6 +126,7 @@ private struct SynthesisFixture {
             meetingTitle: "Planning",
             timestamp: timestamp,
             transcriptRevision: transcriptRevision,
+            meetingStartedAt: Date(timeIntervalSince1970: 997),
             text: text)
     }
 

@@ -257,7 +257,12 @@ folder instead of waiting.
 Settings › Recordings reads `InspectRecordingStorageFootprint` (ApplicationKit)
 over `MeetingStore.audioCompressionCandidates()` and the app's
 `AppRecordingStorageFootprintScanner`, which walks both active roots without
-following symlinks. `CompressMeetingLibraryBatch` runs `CompressMeetingAudio`
+following symlinks. Both `InspectRecordingStorageFootprint` and
+`CompressMeetingLibraryBatch` enforce the 7-day safety window over
+`audioSettledAnchorDate` by default (failing closed when an anchor is missing);
+recent meetings are reported separately in `RecordingStorageFootprint`, and the
+batch compresses them only after the Settings confirmation. Meeting Detail's
+per-meeting compression has no age limit. `CompressMeetingLibraryBatch` runs `CompressMeetingAudio`
 for each candidate in sequence and checks cancellation and capture activity
 between meetings. The batch lists only `ready` meetings; `needsAttention` ones
 need the per-meeting action. `AppServices` owns one
@@ -268,8 +273,9 @@ Meeting Detail compression and trim try the mutex only after taking the folder
 lock, so their wait behind Refine never blocks a move or batch. The batch holds
 the mutex for its whole run, including while it waits on a meeting's folder lock
 (for example behind Refine), so a move or a Meeting Detail compression during
-that wait is refused as busy. The batch re-checks each meeting with
-the same `ready`-only rule it used to list it. `AppServices` also owns
+that wait is refused as busy. The batch re-checks each meeting with the same
+`ready`-only rule it used to list it, and with the 7-day `audioSettledAnchorDate`
+cutoff unless the caller explicitly opted into recent meetings. `AppServices` also owns
 one `MeetingAudioPlaybackLeaseRegistry`: Meeting Detail holds a lease while a
 playback session is prepared, the batch and maintenance sweeps skip leased
 folders, manual compression ignores only its own token, bundle export holds a
@@ -5320,8 +5326,10 @@ consent, no model or meeting identity, and a destination scope consistent with
 the host. It stores the host but never URL path/query, question, page text,
 prompt, answer, or citation. Remote summary and Apuntador chat requests also
 require HTTPS. The Web gateway accepts only body-free GET,
-requires HTTPS for remote destinations, blocks redirects, normalizes response
-headers, and streams to a 512 KiB ceiling; all other current gateway responses
+requires HTTPS for remote destinations, refuses a name or connected peer outside
+the public Internet (`AskWebPublicAddress`; a configured proxy or PAC script skips
+the name check, and a proxy peer skips the peer check), blocks redirects, normalizes
+response headers, and streams to a 512 KiB ceiling; all other current gateway responses
 retain a 2 MiB ceiling. Per-meeting receipt projection remains unchanged.
 A 1.x library may hold `dictation-polish` attempts in that global journal. The
 operation, its classification and its consent source remain only so those rows
@@ -6046,7 +6054,9 @@ verified evidence; a hosted-automation advisory fails the run. An unverified or
 cancelled run opens or updates one issue; `ui-nightly-watch.yml` is also dispatch-only
 and opens another while verified evidence on `main` is older than 48 hours. `ci-time-slo.yml`
 keeps one issue open each day while the newest 20 pull request heads miss the
-execution or total p95. A push run
+execution or total p95. `model-links.yml` checks every pinned Hugging Face
+model artifact URL each week (or on manual dispatch) and fails when one is
+unreachable. A push run
 on `main` ends with an `alert` job that keeps one issue open while the newest push
 run is red; the dispatch-only watch can repair that issue when the job could not.
 The interruption controls run only on manual dispatch, and only when a behavior

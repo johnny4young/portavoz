@@ -61,11 +61,12 @@ if [[ "$REAL_RESOLVED" != "$REAL_APP/"* ]]; then
   echo "The app resolved its classifier outside its own payload: $RESOLVED" >&2
   exit 65
 fi
-if ! printf '%s\n' "$STATUS" | grep -q '^classifierLoadable=true$'; then
+# Here-strings, not pipes: under pipefail, a writer cut off by grep -q fails the check.
+if ! grep -q '^classifierLoadable=true$' <<<"$STATUS"; then
   echo "The app resolved its classifier bundle but could not load the model." >&2
   exit 65
 fi
-if ! printf '%s\n' "$STATUS" | grep -q '^displayFontRegistered=true$'; then
+if ! grep -q '^displayFontRegistered=true$' <<<"$STATUS"; then
   echo "The app could not register its bundled display font." >&2
   exit 65
 fi
@@ -82,7 +83,7 @@ SCRATCH="$(mktemp -d)"
 trap 'rm -rf "$SCRATCH"' EXIT
 HANDSHAKE='{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2024-11-05","capabilities":{},"clientInfo":{"name":"verify-app-payload","version":"1"}}}'
 REPLY="$(printf '%s\n' "$HANDSHAKE" | "$HELPER" mcp --db :memory: 2>/dev/null || true)"
-if ! printf '%s\n' "$REPLY" | grep -q '"serverInfo"'; then
+if ! grep -q '"serverInfo"' <<<"$REPLY"; then
   echo "The bundled command-line tool did not answer an MCP handshake." >&2
   exit 65
 fi

@@ -159,7 +159,7 @@ public enum PortavozCLI {
               portavoz-cli meetings <list|show <id>|search <query>> [--db <path>]
               portavoz-cli meetings refine <id> [--file <wav>] [--language es] [--vocab a,b,c]
                                    [--threshold t] [--db <path>] [--models-dir <dir>]
-              portavoz-cli ask "<question>" [--limit n] [--db <path>]
+              portavoz-cli ask "<question>" [--limit n] [--all-dates] [--db <path>]
               portavoz-cli export --meeting <uuid> [--format md|pdf|srt|vtt] [--out <path>]
                                   [--correction-provenance] [--gist [--public]] [--db <path>]
               portavoz-cli issues --meeting <uuid> (--github <owner/repo> | --linear-team <id>) [--db <path>]

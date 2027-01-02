@@ -19,7 +19,8 @@ extension MeetingStore {
     }
 
     public func meetingLibrarySnapshot(
-        _ id: MeetingID
+        _ id: MeetingID,
+        includeSegmentWords: Bool = false
     ) async throws -> MeetingLibrarySnapshot? {
         try await database.read { db in
             guard let core = try Self.fetchMeetingReviewCore(id, in: db) else {
@@ -45,7 +46,11 @@ extension MeetingStore {
             let detail = MeetingDetail(
                 meeting: core.meeting,
                 speakers: core.speakers,
-                segments: core.segments,
+                segments: includeSegmentWords
+                    ? Self.hydrateSegmentWords(
+                        core.segments,
+                        rawByID: try Self.fetchSegmentWordsData(meetingKey: key, in: db))
+                    : core.segments,
                 summaries: summaries)
             let summary = try Self.generalSummarySnapshot(
                 meetingID: id,

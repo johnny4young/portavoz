@@ -55,7 +55,7 @@ test('release-prep, Linux-only workflows, and site-only diffs require no Swift b
     ['site/feed.xml', 'site/styles.css'],
     ['AGENTS.md'],
     ['LICENSE'],
-    ['.github/workflows/pages.yml', '.github/workflows/update-cask.yml'],
+    ['.github/workflows/pages.yml', '.github/workflows/sequoia-smoke.yml', '.github/workflows/update-cask.yml'],
     ['.github/workflows/centinela.yml', '.github/workflows/centinela-execute.yml', '.github/workflows/ci-time-slo.yml'],
   ]) {
     assert.equal(swiftRequired(changed), false, JSON.stringify(changed));

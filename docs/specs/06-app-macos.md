@@ -569,7 +569,9 @@ resolution, and pending seeks.
 "n automations" pill (`skill-offer-menu`, hidden without offers), Re-transcribe
 (`detail-refine`), Share (`detail-export-menu`: recap, exports, Gist) and More
 (`detail-more-menu`: Rename… `detail-rename`, the silent-tail trim, Compress
-audio (AAC) `detail-compress-audio`, and Move to Recently deleted
+audio (AAC) `detail-compress-audio` (with a tooltip describing the irreversible
+AAC trade-off and possible speaker-separation impact on later Refine), and Move
+to Recently deleted
 `detail-delete`). `MeetingDetailRailSection` is the always-present margin beside the summary
 and transcript, or above the transcript in one column (D658, D670): three text tabs, the
 selected one in ink over a 1.5 pt rule, of which exactly one lens shows at its full height in
@@ -2763,11 +2765,21 @@ start) and retries for up to 2 seconds before reporting busy; the sweep resumes
 sweep; an AAC encode in progress stops before publication and keeps its
 lossless originals.
 Open-time reconciliation skips while the mutex is held. Each meeting's re-check
-during the batch is `ready`-only, so a meeting that needs attention after listing
-is skipped. The batch only lists `ready` meetings and runs sequentially with
+during the batch is `ready`-only and enforces the 7-day
+`audioSettledAnchorDate` safety window by default (reusing
+`canAutoCompressMeetingAudio`), so a meeting that needs attention or is
+re-settled after listing is skipped. The default batch lists only eligible
+`ready` meetings settled at least 7 days ago and runs sequentially with
 cancellable progress (`settings-recordings-compress-existing` /
 `settings-recordings-compress-cancel`) and stops before the next meeting when
-capture starts; the meeting in progress finishes. The result line counts
+capture starts; the meeting in progress finishes. Recent uncompressed meetings
+appear under `settings-recordings-recent-excluded`, and the batch compresses
+them only via `settings-recordings-compress-recent` (Meeting Detail's
+`detail-compress-audio` has no age limit), which snapshots the offer and asks
+for confirmation (`settings-recordings-compress-recent-confirm` /
+`settings-recordings-compress-recent-cancel`) warning that originals cannot be
+restored and refining later may separate speakers less accurately (especially
+in Spanish). The result line counts
 compressed, skipped (open in a player, no longer admitted, or nothing to
 compress) and failed meetings. A failed footprint scan replaces the spinner with
 *Couldn't measure audio on disk.* until the pane reopens.
@@ -3675,7 +3687,7 @@ chevrons call the same history without owning the shortcuts.
 
 ## Insights (Jul 2026) — library dashboard
 
-`Route.insights` (button in sidebar): tiles (meetings, hours, average duration, weekly streak, most active day), a 12-week × 7-day rhythm heatmap with zero weeks retained (each day is a button whose label and popover give its date and count; the grid also carries a VoiceOver summary), frequent people, pending gauge, and local findings. ApplicationKit owns `InsightsScope`, `LibraryStats`, `InsightsFindings`, and the complete storage-independent `InsightsReadModel`; calculations inject calendar/now. A per-window `InsightsModel` combines four app-mapped Store observations: live meeting chronology, participant/commitment facts, voice balance, and finding evidence for at most the 60 newest live meetings in the selected scope. Meetings without `endedAt` count but do not drag the average; no-decision findings require summarized evidence, and recurring topics exclude participant names. Everything remains 100% local. Writes refresh only the query families whose explicit base-table regions changed; scope changes restart the bounded finding observation without a process-wide reload.
+`Route.insights` (button in sidebar): tiles (meetings, hours, average duration, weekly streak, most active day), a 12-week × 7-day rhythm heatmap with zero weeks retained (each day is a button whose label and popover give its date and count; the grid also carries a VoiceOver summary), frequent people, pending gauge, and local findings. ApplicationKit owns `InsightsScope`, `LibraryStats`, `InsightsFindings`, and the complete storage-independent `InsightsReadModel`; calculations inject calendar/now. A per-window `InsightsModel` combines four app-mapped Store observations: live meeting chronology, participant/commitment facts, voice balance, and finding evidence for at most the 60 newest live meetings in the selected scope. Meetings without `endedAt` count but do not drag the average; no-decision findings require summarized evidence, and recurring topics fold case and accents (preserving display text), filter EN/ES weekdays, months, and language names, exclude participant names and their parts (ignoring bracketed text and bilingual function words; a part never hides an all-capitals term), and open the newest matching meeting. Everything remains 100% local. Writes refresh only the query families whose explicit base-table regions changed; scope changes restart the bounded finding observation without a process-wide reload.
 
 ## Resident menu bar (Jul 2026)
 
@@ -5553,3 +5565,12 @@ would leave less space than a recording needs to start, or when a
 written channel is shorter than its inputs, each part checked on its own. `delta` is never earlier than the end
 of the first transcript. Merged channels are 16-bit unless an imported PCM input
 is deeper, and use the higher sample rate and channel count of the two inputs.
+
+## Date filter in Ask and ⌘K
+
+An answer limited by date shows its dates in a chip (`ask-date-filter-*`,
+`palette-date-filter`), and its copied Markdown names them. Pressing the chip
+asks the same question over every meeting in place of that answer, without
+spending another Pro use or touching the draft. An empty range names its dates
+and offers **Search all dates**. If the wider search fails, the dated answer
+stays; ⌘K shows why in `palette-date-filter-error`.

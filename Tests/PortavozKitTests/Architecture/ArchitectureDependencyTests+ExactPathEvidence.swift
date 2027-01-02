@@ -1173,7 +1173,7 @@ final class ArchitectureExactPathEvidenceTests: ArchitectureDependencyTestCase {
         XCTAssertFalse(formatter.contains("from a 4500-char chunk"))
         XCTAssertTrue(formatter.contains("line.count > effectiveBudget"))
         XCTAssertTrue(formatter.contains("limitedBy: line.endIndex"))
-        XCTAssertTrue(provider.contains("exceededContextWindowSize"))
+        XCTAssertTrue(provider.contains("FoundationModelRecovery(error) == .shrinkPrompt"))
         XCTAssertTrue(provider.contains("nextOnDeviceRetryBudget"))
         XCTAssertTrue(intelligenceTests.contains(
             "testOnDeviceBudgetsReserveGuidedGenerationHeadroom"))

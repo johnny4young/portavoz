@@ -39,21 +39,54 @@ extension MeetingStore {
     public func searchNotes(
         _ query: String,
         limit: Int = 20,
-        requireAll: Bool = false
+        requireAll: Bool = false,
+        dateRange: AskDateRange? = nil
     ) async throws -> [NoteSearchHit] {
         guard limit > 0 else { return [] }
         let match = Self.ftsQuery(from: query, requireAll: requireAll)
         guard !match.isEmpty else { return [] }
         return try await database.read { database in
+            var arguments: StatementArguments = [match]
+            if let dateRange { arguments += [dateRange.start, dateRange.end] }
             let rows = try Row.fetchAll(
                 database,
-                sql: Self.noteSearchSQL,
-                arguments: [match, limit])
+                sql: Self.noteSearchSQL(dated: dateRange != nil),
+                arguments: arguments + [limit])
             return try rows.map(Self.noteSearchHit)
         }
     }
 
-    private static let noteSearchSQL = """
+    /// The notes of a period, one meeting after another, when no word of the question finds any.
+    public func notes(in dateRange: AskDateRange, limit: Int) async throws -> [NoteSearchHit] {
+        try await database.read { database in
+            try Row.fetchAll(
+                database,
+                sql: """
+                    SELECT contextItem.id AS noteID,
+                           contextItem.meetingID AS meetingID,
+                           meeting.title AS meetingTitle,
+                           meeting.startedAt AS meetingStartedAt,
+                           contextItem.timestamp AS timestamp,
+                           contextItem.content AS content,
+                           contextItem.content AS snippet
+                    FROM contextItem
+                    JOIN meeting ON meeting.id = contextItem.meetingID
+                    WHERE contextItem.kind = 'note'
+                      AND contextItem.deletedAt IS NULL
+                      AND meeting.deletedAt IS NULL
+                      AND meeting.startedAt >= ? AND meeting.startedAt < ?
+                    ORDER BY ROW_NUMBER() OVER (
+                                 PARTITION BY meeting.id ORDER BY contextItem.timestamp, contextItem.id
+                             ), meeting.startedAt DESC
+                    LIMIT ?
+                    """,
+                arguments: [dateRange.start, dateRange.end, limit]
+            ).map(Self.noteSearchHit)
+        }
+    }
+
+    private static func noteSearchSQL(dated: Bool) -> String {
+        """
         SELECT contextItem.id AS noteID,
                contextItem.meetingID AS meetingID,
                meeting.title AS meetingTitle,
@@ -68,9 +101,11 @@ extension MeetingStore {
           AND contextItem.kind = 'note'
           AND contextItem.deletedAt IS NULL
           AND meeting.deletedAt IS NULL
+          \(dated ? "AND meeting.startedAt >= ? AND meeting.startedAt < ?" : "")
         ORDER BY rank, contextItem.timestamp, contextItem.id
         LIMIT ?
         """
+    }
 
     private static func noteSearchHit(_ row: Row) throws -> NoteSearchHit {
         let timestamp: TimeInterval = row["timestamp"]

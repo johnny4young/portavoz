@@ -60,6 +60,13 @@ bottom; the numbered sections below hold the detail behind each step.
      `README.md`, `site/**`). Otherwise dispatch
      `gh workflow run ui-nightly.yml --ref main` (the workflow has no inputs)
      and wait until `node scripts/verify_nightly_for_release.mjs` exits 0.
+   - The app launches on macOS 15 (D746): dispatch
+     `gh workflow run sequoia-smoke.yml --ref main` (the workflow has no inputs)
+     and wait until a run is green whose commit is the release commit. Or, on a
+     Mac that has the macOS 15 virtual machine, make a fresh build in a clean
+     checkout of that commit: `export PORTAVOZ_RELEASE_COMMIT="$(git rev-parse HEAD)"`,
+     `scripts/make-app.sh`, `make vm-smoke-sequoia`. Both refuse an app built
+     from another commit.
    - Locally, from a checkout of that commit: `swiftlint --strict`,
      `scripts/check-repository-hygiene.sh`, and the full suite. On an Xcode 27
      host the default build system fails to compile `mlx-swift`'s Metal

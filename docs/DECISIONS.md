@@ -14365,8 +14365,25 @@ remote named-host HTTPS URLs on the default port, without credentials or
 fragments; deterministic UI tests admit loopback HTTP/HTTPS. Redirects are
 never followed, so the disclosed address remains the only transport
 destination. URL syntax rejects literal IP and common private-name forms in
-production, but this is not complete DNS-rebinding or Internet-host trust
-protection.
+production. Without a proxy, the egress gateway also resolves a remote name and
+refuses it, before the receipt and the connection, when it does not resolve or
+any address is outside the public Internet. DNS can answer differently when URLSession connects, so the gateway
+then discards a response whose connected peer is not public. TLS bounds that
+second case: the request is sent only to a server holding a trusted certificate
+for the name in the URL, so a rebound name reaches a local service with a TLS
+handshake and nothing else. Connecting to a pinned address was rejected because
+Apple has no HTTP client for it; it would need our own HTTP parser and lose
+system proxies.
+
+These checks have limits. When the system settings send the URL to a proxy, the
+name is not looked up on this Mac, so it does not leak to the local resolver, and
+the peer is the proxy, so neither check sees the page's address. A PAC script
+counts as a proxy for the lookup; if it chooses a direct route, the peer check
+applies. 198.18.0.0/16 and fc00::/18 are allowed because fake-IP VPN clients
+answer every name from them, and under such a VPN neither check can see the real
+address. Other unique-local ranges stay blocked, even if a VPN is set up to use
+them. A globally routable address that belongs to this Mac or to a device on the
+local network, as with native IPv6, also passes.
 
 The HTTP GET contains no body, question, meeting identity, transcript, model,
 or local evidence. It crosses the receipt-before-transport gateway as
@@ -14407,7 +14424,7 @@ or private transcript is required.
 **Consequences:** direct-Web serving provides cited, freshness-aware public-
 page answers without mixing Web and meeting evidence or pretending that
 Portavoz offers broad search discovery. Explicit direct URLs can be less convenient than a
-search engine, and syntax policy cannot certify DNS resolution or page safety;
+search engine, and address checks cannot certify page safety;
 those are stated limitations, not hidden fallbacks. Physical Sequoia/Tahoe,
 installed-model quality/latency/memory, VoiceOver/Voice Control, production
 CloudKit, signed/notarized distribution, Internet variability, third-party
@@ -25225,9 +25242,9 @@ change since the nightly still requires a fresh run on the release commit.
 ## D722 — Support macOS 15 Sequoia as the deployment floor while guarding macOS 26 APIs (Dec 2026)
 
 **Context:** D585 and D599 raised Portavoz's minimum deployment target to macOS
-26 Tahoe after GitHub Actions retired `macos-15`, removing `#available(macOS 26, *)`
-guards across the codebase. Users on macOS 15 Sequoia still represent a large
-share of Apple Silicon Macs, and Portavoz's core workflows — Process Tap audio
+26 Tahoe after hosted CI moved from `macos-15` to `macos-26`, removing
+`#available(macOS 26, *)` guards across the codebase. Users on macOS 15 Sequoia
+still represent a large share of Apple Silicon Macs, and Portavoz's core workflows — Process Tap audio
 capture, Parakeet/Whisper transcription, Pyannote diarization, MLX/Ollama
 summaries, Spotlight `IndexedEntity`, and live translation through SwiftUI's
 `.translationTask` — are all natively supported on macOS 15.0. Headless
@@ -25386,7 +25403,7 @@ Turbo/Compact than as a silent default replacement.
 2. Switch `TranscriptDiscontinuitySplitter` from its private `eligibleTimedWords` helper to `segment.alignedWords`. As an intentional behavior change, a segment containing any non-finite word timestamp now falls back to proportional splitting (preserving text with `droppedWordCount == 0`) instead of discarding that word.
 3. Update `SpeakerAttributor.slice` to evaluate `segment.wordAlignment` only inside the multi-turn branch (`merged.count > 1`). When `.aligned(let words)`, build contiguous tiles from existing midpoint `cuts`, assign words with `TimedWordIntervalAlignment.assign(words, to: tiles, edgeTolerance: .infinity)` (falling back to proportional split and recording `.nonFinite` if any assignment is `nil`), absorb empty tiles into the preceding non-empty piece (or the first non-empty piece if leading), and merge adjacent pieces sharing the same `voiceLabel`. When merging collapses `[S1, S2, S1]` to a single piece, `SpeakerAttributor.attribute` preserves the source `segment.id` and `segment.words` intact; multi-piece output propagates each piece's `words` while preserving exact `TimedWord.joinedText` (for both spaced and unspaced CJK scripts) and contiguous `[segment.startTime, segment.endTime]` bounds. Live captions (`LiveSpeakerLabeler`) and segments without aligned words keep proportional attribution unchanged.
 4. Add `SpeakerAttributor.AttributionMetrics` (`multiTurnSegmentCount`, `wordTimedCount`, and per-reason fallback counts) to `SpeakerAttributor.Attribution` and wire `recordSpeakerAttribution(workflow:metrics:)` through `TranscriptProcessingDiagnostics` across `RefineMeeting`, `ProcessPostCaptureJobs`, and `ImportMeeting`, logged content-free via `AppTranscriptProcessingDiagnostics`.
-5. Local-only persistence (`v74`): add separate table `segmentWords(segmentID TEXT PRIMARY KEY NOT NULL REFERENCES segment(id) ON DELETE CASCADE, data BLOB NOT NULL)` and text-free binary `SegmentWordsCodec` (21-byte header: `version = 0x01`, `segmentStartMs: Int64 LE`, `segmentEndMs: Int64 LE`, `wordCount: UInt32 LE`; 11 bytes/word: `utf8Length: UInt16 LE`, `startDeltaMs: Int32 LE`, `endDeltaMs: Int32 LE`, `flags: UInt8` over trimmed text). Persist only eligible `.system`/`.room` word-aligned segments. Enforce strict write ordering on every transactional cast replacement (`writeTranscriptArtifact`, Refine install, `replaceCast`): tombstone → upsert `segment` → upsert-or-delete `segmentWords` → delete tombstoned `segmentWords`. Keep `detail(_:)` and UI observations untouched; hydrate `segment.words` exclusively inside `MeetingStore.postCaptureDetail(_:)` so post-capture Job 2 (diarization) receives real word timings across the Job 1 → Job 2 durable boundary. Preserve local `segmentWords` blobs across sync replay only when `text`, `startTime`, `endTime`, `channel`, and `rawText == nil` remain unchanged. Stop diarizes live captions directly and no live engine emits words, so live-caption recordings keep the proportional split.
+5. Local-only persistence (`v74`): add separate table `segmentWords(segmentID TEXT PRIMARY KEY NOT NULL REFERENCES segment(id) ON DELETE CASCADE, data BLOB NOT NULL)` and text-free binary `SegmentWordsCodec` (21-byte header: `version = 0x01`, `segmentStartMs: Int64 LE`, `segmentEndMs: Int64 LE`, `wordCount: UInt32 LE`; 11 bytes/word: `utf8Length: UInt16 LE`, `startDeltaMs: Int32 LE`, `endDeltaMs: Int32 LE`, `flags: UInt8` over trimmed text). Persist only eligible `.system`/`.room` word-aligned segments. Enforce strict write ordering on every transactional cast replacement (`writeTranscriptArtifact`, Refine install, `replaceCast`): tombstone → upsert `segment` → upsert-or-delete `segmentWords` → delete tombstoned `segmentWords`. Keep `detail(_:)` and UI observations untouched; hydrate `segment.words` inside `MeetingStore.postCaptureDetail(_:)` (for post-capture Job 2 diarization across the Job 1 → Job 2 durable boundary) and opt-in inside `MeetingStore.meetingLibrarySnapshot(_:includeSegmentWords: true)` (for untranslated, non-Gist `.srt`/`.vtt` exports through `PrepareMeetingDocument` and `ExportMeetingDocument`, dropping `words` whenever a row is rewritten, replaced, split, merged, or translated). Preserve local `segmentWords` blobs across sync replay only when `text`, `startTime`, `endTime`, `channel`, and `rawText == nil` remain unchanged. Stop diarizes live captions directly and no live engine emits words, so live-caption recordings keep the proportional split.
 6. `WhisperEngine` `wordTimestamps` (benchmark-gated opt-in): add `WhisperEngine.mapWordTimings(_:cleanedSegmentText:)` (whitespace-free Unicode scalar stream alignment with exact UTF-8 byte verification, stripping `<|...|>` tokens and caption markers, deriving `hasLeadingSpace` from `cleanedSegmentText`), update `TranscriptSegment.shifted(by:)` to shift `words` while preserving `rawText` and `liveUpdateMode`, and expose `wordTimestamps: Bool = WhisperEngine.defaultWordTimestamps` on `WhisperEngine.transcribeFile(...)`. Keep `WhisperEngine.defaultWordTimestamps = false` (explicit opt-in) because paired Apple Silicon measurement failed the identical-text / no-`seek`-drift gate (and the `<= 15%` overhead gate on short VAD slices):
    - **Paired WhisperKit `whisper-large-v3-turbo` benchmark (`wordTimestamps: false` vs `true`, AMI `IS1009a.Mix-Headset.wav`, Apple Silicon):**
      - `IS1009a_180s` (`vad-windows`, Silero VAD): `10.26 s → 13.79 s` (`+34.4%` overhead), `38/38` mapped (`100.0%` eligibility), **`exactTextMatch = false`** (`wordDiffCount = 98`; e.g. `"Okay."` diverged to `"Opening, acquaintance, tool training."`).
@@ -25563,3 +25580,28 @@ Turbo/Compact than as a silent default replacement.
 5. **Native check before release.** Unsigned tests cannot reach the Data Protection Keychain, so the first release with this migration requires the disposable-account checklist in `docs/RELEASING.md`.
 
 **Rationale:** Access no longer depends on which signed binary saved an item, and the app and its CLI share one group without new entitlements. Migrating on read avoids launch-time prompts for secrets that are not used. A launch-time sweep and a retained login-keychain copy were rejected: the first prompts for everything at once, and the second leaves the secret where this change removes it from.
+
+## D745 — Batch audio compression enforces the 7-day safety window and replaces "no audible loss" copy (Dec 2026)
+
+**Context:** Automatic audio compression already waited at least 7 days because the single Spanish multi-speaker benchmark regressed under 64 kbps mono AAC (ΔWER 2.87%, ΔDER +31.8 pp, 2 → 3 speakers). Manual batch compression ignored that window and compressed newly settled meetings immediately without confirmation, and the per-meeting tooltip promised "no audible loss for speech".
+
+**Decision:**
+1. `InspectRecordingStorageFootprint` and `CompressMeetingLibraryBatch` reuse `AudioAutoCompressionSetting.after7Days.minimumAgeSeconds` as the single source of truth for the default 7-day window over `audioSettledAnchorDate`, failing closed when a meeting anchor is missing.
+2. Default reclaimable counts and byte estimates include only eligible (`>= 7 days`) meetings; recent uncompressed meetings are tracked separately and exposed with an exclusion notice (`settings-recordings-recent-excluded`).
+3. On the default path (`includeRecent: false`), per-meeting anti-TOCTOU admission reuses `canAutoCompressMeetingAudio(relativeAudioDirectory:olderThan:)` so explicit recent directories or meetings re-settled after listing stay lossless.
+4. Opting into recent meetings requires confirmation (`settings-recordings-compress-recent`, `-confirm`, `-cancel`) using a snapshotted directory list withdrawn by refreshes that clear the offer, warning that originals cannot be restored and refining later may separate speakers less accurately (especially in Spanish).
+5. The per-meeting AAC tooltip drops the "no audible loss for speech" claim and states the irreversible trade-off and speaker-separation risk.
+
+**Rationale:** Manual batch compression must match the safety boundary of automatic compression and keep Settings reclaimable estimates honest about what the default action touches, while leaving an informed opt-in for users who explicitly want to free space sooner.
+
+## D746 — Launch the app on hosted macOS 15 on demand (Dec 2026)
+
+**Context:** D722 lowered the floor to macOS 15, but CI builds and tests only on macOS 26. `make vm-smoke-sequoia` launches the app in a clone of a local macOS 15 virtual machine, so the check depends on one Mac that has that machine. GitHub still offers `macos-15`; it is deprecated from August 2, 2027 and removed on November 29, 2027.
+
+**Decision:** `.github/workflows/sequoia-smoke.yml` runs by manual dispatch only. It builds the Debug app on `macos-26`, checks its load contract and launches it on `macos-15` with `scripts/vm-sequoia-guest-smoke.sh`, the same script the local check runs. A release candidate needs one of the two checks to pass. The local one remains after GitHub removes the image.
+
+The check passes only when the app writes a marker after its database and services are ready, stays alive and leaves no crash report. The database recovery view writes no marker. With `PORTAVOZ_RELEASE_COMMIT` set, the check refuses an app built from another commit; the workflow always sets it.
+
+Without a signing identity, the app and Sparkle are signed ad hoc separately, and library validation stops the app before it starts. The script therefore signs its own disposable copy again with the entitlement D396 reserved for the benchmark copy. This extends D396 to that copy and nothing else: an app with a real identity is launched as it is, and `make-app.sh`, local, Developer ID and release builds keep library validation.
+
+**Rationale:** A hosted launch catches missing symbols and startup crashes from any checkout, and manual dispatch keeps the shared macOS runners free for pull requests and nightlies.

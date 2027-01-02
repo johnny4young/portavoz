@@ -118,9 +118,14 @@ echo "==> Running disposable Sequoia smoke test in CoW clone of '$vm_name'"
   --isolated \
   --timeout "$timeout" \
   --env "PORTAVOZ_SMOKE_HOLD_SECONDS=$hold_seconds" \
+  --env "PORTAVOZ_RELEASE_COMMIT=${PORTAVOZ_RELEASE_COMMIT:-}" \
   --copy-in "$app_path:smoke/Portavoz.app" \
   --copy-in "$guest_script:smoke/guest-smoke.sh" \
+  --copy-in "$ROOT/packaging/portavoz-resource-bench.entitlements:smoke/adhoc.entitlements" \
   --copy-out "smoke/out:$out_dir" \
   -- /bin/bash smoke/guest-smoke.sh
 
+if [[ -z "${PORTAVOZ_RELEASE_COMMIT:-}" ]]; then
+  echo "PORTAVOZ_RELEASE_COMMIT is not set: this run does not say which commit the app came from." >&2
+fi
 echo "Sequoia smoke test passed. Receipt: $out_dir/smoke-receipt.json"

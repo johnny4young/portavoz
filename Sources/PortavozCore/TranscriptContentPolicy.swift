@@ -10,8 +10,15 @@ public enum TranscriptContentPolicy {
         text.unicodeScalars.contains { lexicalCharacters.contains($0) }
     }
 
+    private static let musicMarks = "♩♪♫♬🎵🎶"
+    // Not a CharacterSet: on macOS 26 it misses the emoji in this mix.
+    private static let musicSymbols = Set(musicMarks.unicodeScalars)
     private static let soundTag = try? NSRegularExpression(
-        pattern: #"\[[^\]]*\]|\([^)]*\)|[♪♫][^♪♫]*[♪♫]|[♪♫]"#)
+        pattern: #"\[[^\]]*\]|\([^)]*\)|[\#(musicMarks)][^\#(musicMarks)]*[\#(musicMarks)]|[\#(musicMarks)]"#)
+
+    static func containsMusicSymbol(_ text: String) -> Bool {
+        text.unicodeScalars.contains { musicSymbols.contains($0) }
+    }
 
     /// Only caption-style sound tags such as "[Music]", "(applause)" or
     /// "♪ melody ♪"; words outside the tags make it speech.

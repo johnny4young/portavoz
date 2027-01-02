@@ -72,6 +72,8 @@ public struct URLSessionAskWebSourceRetrieval: AskWebSourceRetrieving {
             response = try await gateway.perform(request, metadata: metadata)
         } catch is CancellationError {
             throw CancellationError()
+        } catch let error as AskWebRetrievalError {
+            throw error
         } catch let error as DataEgressGatewayError {
             if case .responseTooLarge = error {
                 throw AskWebRetrievalError.responseTooLarge

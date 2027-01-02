@@ -302,6 +302,16 @@ private struct CommandPaletteView: View {
     private func answerView(_ answer: CommandPaletteModel.PaletteAnswer) -> some View {
         let document = MarkdownDocument.parse(answer.text)
         return VStack(alignment: .leading, spacing: 8) {
+            if let range = answer.dateRange {
+                AskDateFilterChip(range: range, onRemove: model.searchAllDates)
+                    .accessibilityIdentifier("palette-date-filter")
+            }
+            if let error = answer.wideSearchError {
+                Text(verbatim: error)
+                    .font(.caption)
+                    .foregroundStyle(.ink3)
+                    .accessibilityIdentifier("palette-date-filter-error")
+            }
             if document.hasStructuredBlocks {
                 ScrollView {
                     MarkdownText(document: document, citationCount: answer.citations.count)
