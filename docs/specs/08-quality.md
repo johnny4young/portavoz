@@ -2449,6 +2449,12 @@ disconnect, and slow cancellation. Every attempt—including failures and
 cancellation—leaves only content-free host/policy receipt evidence. It needs no
 Internet, provider account, user meeting, or private transcript.
 
+`LoopbackURLSessionTests` registers a process-wide `URLProtocol`, which only
+`URLSession.shared` consults, and requires the default sessions of
+`OllamaService` and the egress gateway to send it nothing for loopback. It also
+pins the isolated configuration and that remote destinations follow the system
+proxy. No automated test changes the Mac's real proxy settings.
+
 The fixture binds numeric IPv4 loopback through `TCPServer.server_bind` and
 sets its HTTP name/port metadata from the bound address. It does not invoke
 `HTTPServer`'s reverse-DNS lookup: a stalled host resolver must not prevent the
