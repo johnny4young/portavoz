@@ -71,7 +71,7 @@ public actor CloudMeetingSyncCoordinator {
         let rewrites = try await meetingStore.pendingMeetingSyncRewrites()
         let encoded = try await transportStore.encodedRecord(for: recordID, at: date)
         // Read last: an account change clears the metadata this depends on.
-        let sendable = await meetingsReadableInZone()
+        let sendable = shouldProceed(at: .admission) ? await meetingsReadableInZone() : []
         let isUnsendable = rewrites.contains {
             CloudMeetingRecordCodec.recordID(for: $0) == recordID && !sendable.contains($0)
         }
@@ -333,6 +333,7 @@ public actor CloudMeetingSyncCoordinator {
         try await transportStore.markFailure(
             for: envelope,
             category: failure.category,
+            isRecordRejected: failure.isRecordRejected,
             serverRetryAfter: failure.retryAfter,
             at: date)
         return CloudSyncFailureResolution(

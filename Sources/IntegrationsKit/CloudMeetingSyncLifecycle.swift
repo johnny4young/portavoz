@@ -361,7 +361,7 @@ private extension CloudMeetingSyncLifecycle {
             else { return }
             guard queuedRewrites > 0 else { return }
             try await driver.synchronize()
-            canContinueRecovery = try await meetingStore.pendingMeetingSyncRewrites().isEmpty
+            canContinueRecovery = try await !coordinator.nextRewriteBatch().isEmpty
         } catch {
             lifecycleFailure = Self.failure(for: error, fallback: .synchronizationFailed)
         }
@@ -402,10 +402,12 @@ private extension CloudMeetingSyncLifecycle {
         if (snapshot.fullFetchCompletedVersion ?? 0) < CloudMeetingRecordCodec.currentRecoveryVersion {
             return true
         }
-        let retryIDs = await transportStore.eligibleUndecodableMeetingIDs(
-            currentAppVersion: currentAppVersion,
-            at: Date())
-        if !retryIDs.isEmpty { return true }
+        // Backoff is ignored: it can end while a recording holds recovery back.
+        let hasRetries = snapshot.undecodableRecords.contains {
+            CloudMeetingSyncStateStore.hasRetriesLeft($0, currentAppVersion: currentAppVersion)
+        }
+        if hasRetries { return true }
+        if try await !coordinator.waitingRewrites().isEmpty { return true }
         return try await !coordinator.legacyAssetRewriteCandidates().isEmpty
     }
 

@@ -35,12 +35,28 @@ extension CloudMeetingSyncCoordinator {
         return try await meetingStore.meetingsNeedingSyncRewrite().filter(readable.contains)
     }
 
-    /// One batch at a time: uploads that iCloud refuses must not pile up.
     func queueLegacyAssetRewrites(limit: Int = 5) async throws -> Int {
-        guard try await meetingStore.pendingMeetingSyncRewrites().isEmpty else { return 0 }
-        let batch = Array(try await legacyAssetRewriteCandidates().prefix(limit))
+        let batch = try await nextRewriteBatch(limit: limit)
         try await meetingStore.queueMeetingSyncRewrite(meetingIDs: batch)
         return batch.count
+    }
+
+    /// Empty while an earlier rewrite waits, so uploads refused for the whole
+    /// account do not pile up. A few records refused on their own are left
+    /// behind; a full batch of them points to a wider cause.
+    func nextRewriteBatch(limit: Int = 5) async throws -> [MeetingID] {
+        guard try await waitingRewrites().isEmpty,
+              try await meetingStore.pendingMeetingSyncRewrites().count < limit
+        else { return [] }
+        return Array(try await legacyAssetRewriteCandidates().prefix(limit))
+    }
+
+    func waitingRewrites() async throws -> [MeetingID] {
+        let rejected = Set(await transportStore.currentSnapshot().attempts
+            .filter { $0.phase == .blocked && $0.isRecordRejected == true }
+            .map(\.meetingID))
+        return try await meetingStore.pendingMeetingSyncRewrites()
+            .filter { !rejected.contains($0) }
     }
 
     /// The protected queue survives an account change, so a rewrite is checked
@@ -55,10 +71,9 @@ extension CloudMeetingSyncCoordinator {
         try await meetingStore.withdrawMeetingSyncRewrites(meetingIDs: unsendable)
     }
 
-    /// The stored digest may come from a version that encoded fewer fields.
-    /// The edit's own time tells that apart from a reused generation number.
-    /// Its format stays unproven: this Mac may lack those fields, so it must
-    /// not replace the record with its own copy.
+    /// A digest stored by an earlier version can differ because that version
+    /// dropped fields it did not know. Applying the same edit again fills them
+    /// in; storage keeps any pending local change.
     func replayDecision(for envelope: MeetingSyncEnvelope) async throws -> CloudSyncReplayDecision {
         do {
             return try await transportStore.replayDecision(
@@ -68,7 +83,7 @@ extension CloudMeetingSyncCoordinator {
             guard try await meetingStore.holdsEdit(of: envelope) else {
                 throw CloudMeetingTransportError.generationCollision
             }
-            return .ignoreDuplicate
+            return .apply
         }
     }
 

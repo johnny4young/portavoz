@@ -67,6 +67,8 @@ public struct CloudSyncAttempt: Codable, Equatable, Sendable {
     public var attemptCount: Int
     public var nextRetryAt: Date?
     public var lastFailure: CloudSyncFailureCategory?
+    /// iCloud refused this record itself, so others may still be accepted.
+    public var isRecordRejected: Bool?
 }
 
 public struct CloudSyncReplayCursor: Codable, Equatable, Sendable {

@@ -342,6 +342,7 @@ public actor CloudMeetingSyncStateStore {
     public func markFailure(
         for envelope: MeetingSyncEnvelope,
         category: CloudSyncFailureCategory,
+        isRecordRejected: Bool = false,
         serverRetryAfter: TimeInterval?,
         at date: Date
     ) throws {
@@ -349,6 +350,7 @@ public actor CloudMeetingSyncStateStore {
         try commitSnapshot {
             snapshot.attempts[index].attemptCount += 1
             snapshot.attempts[index].lastFailure = category
+            snapshot.attempts[index].isRecordRejected = isRecordRejected
             if category == .terminal {
                 snapshot.attempts[index].phase = .blocked
                 snapshot.attempts[index].nextRetryAt = nil

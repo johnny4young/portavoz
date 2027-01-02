@@ -4,8 +4,14 @@ import Foundation
 public struct CloudSyncClassifiedFailure: Equatable, Sendable {
     public let category: CloudSyncFailureCategory
     public let retryAfter: TimeInterval?
+    public let isRecordRejected: Bool
 
-    public init(category: CloudSyncFailureCategory, retryAfter: TimeInterval?) {
+    public init(
+        category: CloudSyncFailureCategory,
+        retryAfter: TimeInterval?,
+        isRecordRejected: Bool = false
+    ) {
+        self.isRecordRejected = isRecordRejected
         self.category = category
         self.retryAfter = retryAfter
     }
@@ -31,13 +37,21 @@ public enum CloudSyncFailureClassifier {
             .serverResponseLost,
             .partialFailure
         ]
+        let recordCodes: Set<CKError.Code> = [
+            .invalidArguments,
+            .constraintViolation,
+            .referenceViolation,
+            .assetFileNotFound,
+            .assetFileModified
+        ]
         let category: CloudSyncFailureCategory = transientCodes.contains(code)
             ? .transient
             : .terminal
         return CloudSyncClassifiedFailure(
             category: category,
             retryAfter: (error as? CKError)?.retryAfterSeconds
-                ?? error.userInfo[CKErrorRetryAfterKey] as? TimeInterval)
+                ?? error.userInfo[CKErrorRetryAfterKey] as? TimeInterval,
+            isRecordRejected: recordCodes.contains(code))
     }
 
     public static func serverRecord(from error: Error) -> CKRecord? {

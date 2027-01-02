@@ -12,12 +12,19 @@ extension CloudMeetingSyncStateStore {
         at date: Date
     ) -> [MeetingID] {
         snapshot.undecodableRecords.filter { entry in
-            if entry.observedAppVersion != currentAppVersion { return true }
-            return entry.reason == .other
-                && entry.retryCount < Self.maxUndecodableRetries
-                && (entry.nextRetryAt ?? .distantPast) <= date
+            guard Self.hasRetriesLeft(entry, currentAppVersion: currentAppVersion) else { return false }
+            return entry.observedAppVersion != currentAppVersion
+                || (entry.nextRetryAt ?? .distantPast) <= date
         }
         .map(\.meetingID)
+    }
+
+    static func hasRetriesLeft(
+        _ entry: CloudSyncUndecodableRecord,
+        currentAppVersion: String
+    ) -> Bool {
+        entry.observedAppVersion != currentAppVersion
+            || (entry.reason == .other && entry.retryCount < maxUndecodableRetries)
     }
 
     public func recordUndecodableRecord(

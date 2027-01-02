@@ -315,23 +315,47 @@ final class CloudMeetingSyncRecoveryTests: XCTestCase {
         XCTAssertEqual(afterReturn, .unencryptedAsset)
     }
 
-    /// An update that encodes more fields changes every stored digest.
-    func testAMeetingReceivedBeforeAnUpdateIsNotReportedAsFailed() async throws {
-        let meeting = Meeting(title: "Already here", startedAt: fixture.now)
+    /// An earlier version stored the edit, and its digest, without a field it
+    /// did not know.
+    func testAnUpdateFillsInAFieldTheEarlierVersionDropped() async throws {
+        var meeting = Meeting(title: "Already here", startedAt: fixture.now)
         let envelope = fixture.envelope(meeting)
         _ = try await fixture.meetingStore.applyRemoteMeetingSyncEnvelope(envelope)
         try await fixture.transportStore.markReplayApplied(envelope)
-        try await fixture.transportStore.replaceCursorDigests(with: String(repeating: "0", count: 64))
 
-        let result = try await fixture.coordinator.handleFetchedRecord(
-            fixture.unencryptedAssetRecord(meeting),
+        meeting.lastSessionEndedAt = fixture.now.addingTimeInterval(600)
+        let record = try fixture.unencryptedAssetRecord(meeting)
+        let first = try await fixture.coordinator.handleFetchedRecord(record, at: fixture.now)
+        XCTAssertEqual(first, .applied(.applied))
+
+        let local = try await fixture.meetingStore.liveMeeting(meeting.id)
+        XCTAssertEqual(local?.lastSessionEndedAt, meeting.lastSessionEndedAt)
+        let pending = try await fixture.meetingStore.pendingMeetingSyncChanges()
+        XCTAssertTrue(pending.isEmpty)
+        let rewrites = try await fixture.coordinator.legacyAssetRewriteCandidates()
+        XCTAssertEqual(rewrites, [meeting.id])
+        let repeated = try await fixture.coordinator.handleFetchedRecord(record, at: fixture.now)
+        XCTAssertEqual(repeated, .ignoredDuplicate)
+    }
+
+    func testFillingInADroppedFieldKeepsAPendingEdit() async throws {
+        var meeting = Meeting(title: "Original", startedAt: fixture.now)
+        let envelope = fixture.envelope(meeting)
+        _ = try await fixture.meetingStore.applyRemoteMeetingSyncEnvelope(envelope)
+        try await fixture.transportStore.markReplayApplied(envelope)
+        var edited = meeting
+        edited.title = "Edited here"
+        try await fixture.meetingStore.save(edited)
+
+        meeting.lastSessionEndedAt = fixture.now.addingTimeInterval(600)
+        _ = try await fixture.coordinator.handleFetchedRecord(
+            fixture.encryptedRecord(meeting),
             at: fixture.now)
 
-        XCTAssertEqual(result, .ignoredDuplicate)
-        let filed = await fixture.transportStore.currentSnapshot().undecodableRecords
-        XCTAssertTrue(filed.isEmpty)
-        let rewrites = try await fixture.coordinator.legacyAssetRewriteCandidates()
-        XCTAssertTrue(rewrites.isEmpty)
+        let local = try await fixture.meetingStore.liveMeeting(meeting.id)
+        XCTAssertEqual(local?.title, "Edited here")
+        let uploads = try await fixture.coordinator.stagePendingChanges(at: fixture.now)
+        XCTAssertEqual(uploads, [CloudMeetingRecordCodec.recordID(for: meeting.id)])
     }
 
     func testARecordThisVersionCannotReadIsNotRewritten() async throws {
@@ -374,7 +398,6 @@ final class CloudMeetingSyncRecoveryTests: XCTestCase {
         XCTAssertEqual(first.progress.pendingLocalChanges, 0)
         XCTAssertTrue(first.canContinueRecovery)
         let second = await lifecycle.synchronizeNow()
-        XCTAssertFalse(second.hasPendingRecovery)
         XCTAssertFalse(second.canContinueRecovery)
         for meeting in meetings {
             let encryption = try await fixture.encryption(of: meeting)
@@ -399,9 +422,86 @@ final class CloudMeetingSyncRecoveryTests: XCTestCase {
         }
     }
 
+    func testARecordRefusedOnItsOwnIsLeftBehind() async throws {
+        await fixture.driver.setServerRecords(try (0..<7).map {
+            try fixture.unencryptedAssetRecord(Meeting(title: "Legacy \($0)", startedAt: fixture.now))
+        })
+        let coordinator = fixture.coordinator
+        await fixture.driver.setOnSynchronize {
+            let staged = try await coordinator.stagePendingChanges()
+            for (index, recordID) in staged.enumerated() {
+                guard let sent = try await coordinator.encodedRecord(for: recordID) else { continue }
+                if staged.count == 5, index == 0 {
+                    _ = try await coordinator.handleFailedRecord(
+                        sent.record,
+                        error: CKError(.invalidArguments))
+                } else {
+                    _ = try await coordinator.handleSavedRecord(sent.record)
+                }
+            }
+        }
+        let lifecycle = fixture.lifecycle()
+
+        let first = await lifecycle.synchronizeNow()
+        XCTAssertEqual(first.progress.pendingLocalChanges, 1)
+        XCTAssertTrue(first.canContinueRecovery)
+        let second = await lifecycle.synchronizeNow()
+        XCTAssertEqual(second.progress.pendingLocalChanges, 1)
+        XCTAssertFalse(second.canContinueRecovery)
+        let remaining = try await coordinator.legacyAssetRewriteCandidates()
+        XCTAssertTrue(remaining.isEmpty)
+    }
+
+    func testAWholeBatchOfRefusedRecordsStopsTheQueue() async throws {
+        await fixture.driver.setServerRecords(try (0..<7).map {
+            try fixture.unencryptedAssetRecord(Meeting(title: "Legacy \($0)", startedAt: fixture.now))
+        })
+        let coordinator = fixture.coordinator
+        await fixture.driver.setOnSynchronize {
+            for recordID in try await coordinator.stagePendingChanges() {
+                guard let sent = try await coordinator.encodedRecord(for: recordID) else { continue }
+                _ = try await coordinator.handleFailedRecord(sent.record, error: CKError(.invalidArguments))
+            }
+        }
+        let lifecycle = fixture.lifecycle()
+
+        for _ in 0..<2 {
+            let status = await lifecycle.synchronizeNow()
+            XCTAssertEqual(status.progress.pendingLocalChanges, 5)
+            XCTAssertFalse(status.canContinueRecovery)
+        }
+    }
+
+    func testARewriteWaitsForARecordingToEndButAnEditDoesNot() async throws {
+        let legacy = Meeting(title: "Legacy", startedAt: fixture.now)
+        let edited = Meeting(title: "Edited here", startedAt: fixture.now)
+        try await fixture.queueRewrite(of: legacy)
+        try await fixture.meetingStore.save(edited)
+        _ = try await fixture.coordinator.stagePendingChanges(at: fixture.now)
+        let recording = CloudMeetingSyncCoordinator(
+            meetingStore: fixture.meetingStore,
+            transportStore: fixture.transportStore,
+            localDeviceID: fixture.localDeviceID,
+            maintenanceGate: DurableMaintenanceGate { _, _ in .pause },
+            currentAppVersion: "2.6.0")
+
+        let rewrite = try await recording.encodedRecord(
+            for: CloudMeetingRecordCodec.recordID(for: legacy.id),
+            at: fixture.now)
+        XCTAssertNil(rewrite)
+        let edit = try await recording.encodedRecord(
+            for: CloudMeetingRecordCodec.recordID(for: edited.id),
+            at: fixture.now)
+        XCTAssertNotNil(edit)
+        try await fixture.transportStore.markFullFetchCompleted(
+            version: CloudMeetingRecordCodec.currentRecoveryVersion)
+        let status = await fixture.lifecycle().currentStatus()
+        XCTAssertTrue(status.hasPendingRecovery)
+    }
+
     func testARetryThatCannotRunYetWaitsWithoutWakingSync() async throws {
         let corrupt = fixture.record(for: MeetingID(), payload: Data("not-json".utf8))
-        _ = try await fixture.coordinator.handleFetchedRecord(corrupt, at: fixture.now)
+        _ = try await fixture.coordinator.handleFetchedRecord(corrupt, at: Date())
         try await fixture.transportStore.markFullFetchCompleted(
             version: CloudMeetingRecordCodec.currentRecoveryVersion)
 
@@ -655,20 +755,6 @@ private struct RecoveryFixture {
         record.encryptedValues["payload"] = payload
         record.encryptedValues["payloadSHA256"] = MeetingSyncEnvelopeCodec.sha256(payload)
         return record
-    }
-}
-
-private extension CloudMeetingSyncStateStore {
-    func replaceCursorDigests(with digest: String) throws {
-        try commitSnapshot {
-            snapshot.replayCursors = snapshot.replayCursors.map {
-                CloudSyncReplayCursor(
-                    meetingID: $0.meetingID,
-                    sourceDeviceID: $0.sourceDeviceID,
-                    generation: $0.generation,
-                    payloadSHA256: digest)
-            }
-        }
     }
 }
 
