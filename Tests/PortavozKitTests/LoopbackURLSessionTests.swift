@@ -61,6 +61,21 @@ final class LoopbackURLSessionTests: XCTestCase {
         }
     }
 
+    func testWebPeerObserverRefusesAResponseThatCameFromThisMac() async throws {
+        let server = try LoopbackServerStub()
+        defer { server.stop() }
+        let port = try await server.start()
+        let url = try XCTUnwrap(URL(string: "http://localhost:\(port)/page"))
+        let observer = AskWebPeerObserver()
+
+        let (bytes, _) = try await LoopbackURLSession.shared.bytes(from: url, delegate: observer)
+        for try await _ in bytes {}
+
+        XCTAssertThrowsError(try observer.requirePublicPeers()) { error in
+            XCTAssertEqual(error as? AskWebRetrievalError, .blockedURL)
+        }
+    }
+
     func testModelRequestsDisableCookiesAndCache() throws {
         let endpoint = try XCTUnwrap(URL(string: "http://localhost:11434/v1"))
         for request in [

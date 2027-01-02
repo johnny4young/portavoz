@@ -9,6 +9,8 @@ public struct URLSessionDataEgressGateway: DataEgressGateway {
     private let receiptRecorder: any DataEgressEventRecorder
     private let now: @Sendable () -> Date
     private let makeEventID: @Sendable () -> DataEgressEventID
+    var usesProxy: @Sendable (URL) -> Bool = AskWebPublicAddress.usesSystemProxy
+    var resolveWebHost: @Sendable (String) async -> [String] = AskWebPublicAddress.systemAddresses
 
     /// The recorder is required by type, not by composition discipline: a
     /// gateway that cannot persist the attempt must not exist, so the
@@ -31,6 +33,7 @@ public struct URLSessionDataEgressGateway: DataEgressGateway {
         metadata: DataEgressRequest
     ) async throws -> DataEgressResponse {
         try Self.validate(networkRequest, metadata: metadata)
+        let webPeers = try await remoteWebPeerObserver(for: networkRequest, metadata: metadata)
         let session = self.session(for: metadata.destination.scope)
         try await LoopbackModelGuard(session: session).verify(networkRequest, metadata: metadata)
         try await receiptRecorder.recordDataEgressEvent(DataEgressEvent(
@@ -39,7 +42,7 @@ public struct URLSessionDataEgressGateway: DataEgressGateway {
             attemptedAt: now()))
         let (bytes, response) = try await session.bytes(
             for: networkRequest,
-            delegate: DataEgressRedirectBlocker())
+            delegate: webPeers ?? DataEgressRedirectBlocker())
         guard let http = response as? HTTPURLResponse else {
             throw DataEgressGatewayError.nonHTTPResponse
         }
@@ -63,6 +66,7 @@ public struct URLSessionDataEgressGateway: DataEgressGateway {
             }
             data.append(byte)
         }
+        try webPeers?.requirePublicPeers()
         return DataEgressResponse(
             data: data,
             statusCode: http.statusCode,
@@ -398,6 +402,28 @@ extension URLSessionDataEgressGateway {
 }
 
 private extension URLSessionDataEgressGateway {
+    /// Nil unless a remote page is requested. Without a proxy, a name that does not
+    /// resolve or has one address outside the public Internet stops the request
+    /// before its receipt and its connection.
+    func remoteWebPeerObserver(
+        for networkRequest: URLRequest,
+        metadata: DataEgressRequest
+    ) async throws -> AskWebPeerObserver? {
+        guard metadata.operation == .webSourceRetrieval,
+              metadata.destination.scope == .remote,
+              let url = networkRequest.url,
+              let host = url.host
+        else { return nil }
+        if usesProxy(url) { return AskWebPeerObserver() }
+        let addresses = await resolveWebHost(host)
+        try Task.checkCancellation()
+        guard !addresses.isEmpty else { throw AskWebRetrievalError.transport }
+        guard addresses.allSatisfy(AskWebPublicAddress.isPublic) else {
+            throw AskWebRetrievalError.blockedURL
+        }
+        return AskWebPeerObserver()
+    }
+
     static func validateGitHubIssueStatusRequest(
         _ networkRequest: URLRequest,
         metadata: DataEgressRequest
@@ -458,7 +484,7 @@ private extension URLSessionDataEgressGateway {
 /// A validated endpoint cannot silently redirect meeting material to another
 /// destination. Provider APIs used by Portavoz have canonical final URLs; a
 /// redirect is returned to the caller as the original 3xx response.
-final class DataEgressRedirectBlocker: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
+class DataEgressRedirectBlocker: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
     func urlSession(
         _ session: URLSession,
         task: URLSessionTask,

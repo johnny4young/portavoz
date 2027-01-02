@@ -5320,8 +5320,10 @@ consent, no model or meeting identity, and a destination scope consistent with
 the host. It stores the host but never URL path/query, question, page text,
 prompt, answer, or citation. Remote summary and Apuntador chat requests also
 require HTTPS. The Web gateway accepts only body-free GET,
-requires HTTPS for remote destinations, blocks redirects, normalizes response
-headers, and streams to a 512 KiB ceiling; all other current gateway responses
+requires HTTPS for remote destinations, refuses a name or connected peer outside
+the public Internet (`AskWebPublicAddress`; a configured proxy or PAC script skips
+the name check, and a proxy peer skips the peer check), blocks redirects, normalizes
+response headers, and streams to a 512 KiB ceiling; all other current gateway responses
 retain a 2 MiB ceiling. Per-meeting receipt projection remains unchanged.
 A 1.x library may hold `dictation-polish` attempts in that global journal. The
 operation, its classification and its consent source remain only so those rows

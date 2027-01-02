@@ -1475,7 +1475,7 @@ final class ArchitectureSkillsAndIntegrationsTests: ArchitectureDependencyTestCa
         XCTAssertTrue(core.contains("public protocol DataEgressGateway"))
         XCTAssertFalse(core.contains("URLSession.shared"))
         XCTAssertTrue(adapter.contains("try Self.validate(networkRequest"))
-        XCTAssertTrue(adapter.contains("delegate: DataEgressRedirectBlocker()"))
+        XCTAssertTrue(adapter.contains("delegate: webPeers ?? DataEgressRedirectBlocker()"))
         XCTAssertTrue(byok.contains("private let gateway: any DataEgressGateway"))
         XCTAssertTrue(byok.contains("gateway.perform(networkRequest, metadata: metadata)"))
         let clientStart = try XCTUnwrap(
