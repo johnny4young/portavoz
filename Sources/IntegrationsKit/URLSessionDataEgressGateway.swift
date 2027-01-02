@@ -9,6 +9,7 @@ public struct URLSessionDataEgressGateway: DataEgressGateway {
     private let receiptRecorder: any DataEgressEventRecorder
     private let now: @Sendable () -> Date
     private let makeEventID: @Sendable () -> DataEgressEventID
+    var usesProxy: @Sendable (URL) -> Bool = AskWebPublicAddress.usesSystemProxy
     var resolveWebHost: @Sendable (String) async -> [String] = AskWebPublicAddress.systemAddresses
 
     /// The recorder is required by type, not by composition discipline: a
@@ -401,18 +402,22 @@ extension URLSessionDataEgressGateway {
 }
 
 private extension URLSessionDataEgressGateway {
-    /// Nil unless a remote page is requested. One address outside the public
-    /// Internet blocks the request before its receipt and its connection.
+    /// Nil unless a remote page is requested. Without a proxy, a name that does not
+    /// resolve or has one address outside the public Internet stops the request
+    /// before its receipt and its connection.
     func remoteWebPeerObserver(
         for networkRequest: URLRequest,
         metadata: DataEgressRequest
     ) async throws -> AskWebPeerObserver? {
         guard metadata.operation == .webSourceRetrieval,
               metadata.destination.scope == .remote,
-              let host = networkRequest.url?.host
+              let url = networkRequest.url,
+              let host = url.host
         else { return nil }
+        if usesProxy(url) { return AskWebPeerObserver() }
         let addresses = await resolveWebHost(host)
         try Task.checkCancellation()
+        guard !addresses.isEmpty else { throw AskWebRetrievalError.transport }
         guard addresses.allSatisfy(AskWebPublicAddress.isPublic) else {
             throw AskWebRetrievalError.blockedURL
         }

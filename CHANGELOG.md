@@ -147,7 +147,7 @@ catchy entry for every user-visible change — feature name + what it gives you.
 
 ## January 1, 2027
 
-- **🛡️ Web Ask stays on the public web** — a link that secretly points to your Mac or your local network is blocked, and nothing it returns reaches the answer.
+- **🛡️ Web Ask stays on the public web** — a link whose name points to a private address on your Mac or your local network is blocked.
 
 ## December 30, 2026
 

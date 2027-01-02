@@ -1,3 +1,4 @@
+import CFNetwork
 import Darwin
 import Foundation
 import Network
@@ -8,8 +9,21 @@ import PortavozCore
 /// request, and the connected peer is checked before its response is used,
 /// because DNS can answer differently the second time.
 enum AskWebPublicAddress {
-    /// Empty when the name does not resolve here in time. That is not a verdict:
-    /// behind a proxy only the proxy may resolve it.
+    /// True when the system sends this URL to a proxy, which then resolves the
+    /// name. A PAC script counts as one: if it picks a direct route, the peer
+    /// check still applies.
+    static func usesSystemProxy(for url: URL) -> Bool {
+        guard let settings = CFNetworkCopySystemProxySettings()?.takeRetainedValue() else { return false }
+        return usesProxy(for: url, settings: settings)
+    }
+
+    static func usesProxy(for url: URL, settings: CFDictionary) -> Bool {
+        let proxies = CFNetworkCopyProxiesForURL(url as CFURL, settings).takeRetainedValue() as? [[String: Any]]
+        guard let type = proxies?.first?[kCFProxyTypeKey as String] as? String else { return false }
+        return type != kCFProxyTypeNone as String
+    }
+
+    /// Empty when the name does not resolve in the time a page request gets.
     static func systemAddresses(of host: String) async -> [String] {
         // `getaddrinfo` cannot be cancelled; iterating a stream can.
         let (results, continuation) = AsyncStream<[String]>.makeStream()
@@ -18,7 +32,7 @@ enum AskWebPublicAddress {
             continuation.yield(lookUp(host))
             continuation.finish()
         }
-        queue.asyncAfter(deadline: .now() + 5) { continuation.finish() }
+        queue.asyncAfter(deadline: .now() + 8) { continuation.finish() }
         for await addresses in results { return addresses }
         return []
     }
@@ -51,6 +65,7 @@ enum AskWebPublicAddress {
         // IPv4-mapped and NAT64 addresses reach the IPv4 host in their last four bytes.
         let embedsIPv4 = [ipv4Mapped, nat64].contains { bytes.starts(with: $0) }
         if embedsIPv4 { return isPublicIPv4(bytes.suffix(4)) }
+        if matches(bytes, fakeIPv6, bits: 18) { return true }
         return matches(bytes, [0x20], bits: 3)
             && !reservedIPv6.contains { matches(bytes, $0.prefix, bits: $0.bits) }
     }
@@ -69,8 +84,11 @@ enum AskWebPublicAddress {
     private static let ipv4Mapped = [UInt8](repeating: 0, count: 10) + [0xFF, 0xFF]
     private static let nat64: [UInt8] = [0x00, 0x64, 0xFF, 0x9B, 0, 0, 0, 0, 0, 0, 0, 0]
 
-    /// 198.18.0.0/15 is left out: VPN clients answer every public name from it
-    /// and route by name, and no local network uses it.
+    /// VPN clients answer every name from fc00::/18 or 198.18.0.0/16 and route by
+    /// name. Real unique-local networks use fd00::/8.
+    private static let fakeIPv6: [UInt8] = [0xFC, 0x00, 0x00]
+
+    /// Half of the benchmarking range, 198.18.0.0/16, is left out on purpose.
     private static let reservedIPv4: [(prefix: [UInt8], bits: Int)] = [
         ([0], 8), // this network
         ([10], 8), // private
@@ -82,6 +100,7 @@ enum AskWebPublicAddress {
         ([192, 0, 2], 24), // documentation
         ([192, 88, 99], 24), // 6to4 relay
         ([192, 168], 16), // private
+        ([198, 19], 16), // benchmarking, used by local virtual machines
         ([198, 51, 100], 24), // documentation
         ([203, 0, 113], 24), // documentation
         ([224], 3) // multicast, reserved, broadcast
