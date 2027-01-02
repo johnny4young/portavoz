@@ -51,7 +51,7 @@ fi
 # D116 and Band 6 are intentionally not ticket keys and remain valid project
 # documentation.
 private_ref_pattern='(^|[^[:alnum:]_])(ENG|JIRA|TICKET|TASK|STORY|EPIC|SPIKE|PORTAVOZ|PV|APT|APUN)-[0-9]{1,6}([^[:alnum:]_]|$)'
-if ! printf 'APT-%s\nAPUN-%s\n' 7 5 | grep -Eq "$private_ref_pattern"; then
+if ! grep -Eq "$private_ref_pattern" <<<"$(printf 'APT-%s\nAPUN-%s' 7 5)"; then
   echo "Internal-reference pattern does not recognize local execution bands." >&2
   failures=1
 fi
