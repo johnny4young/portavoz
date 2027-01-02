@@ -2764,8 +2764,8 @@ start) and retries for up to 2 seconds before reporting busy; the sweep resumes
 30 seconds later. Capture start cancels a running
 sweep; an AAC encode in progress stops before publication and keeps its
 lossless originals.
-Open-time reconciliation skips while the mutex is held. Each meeting's re-check during the batch is `ready`-only and enforces the
-7-day `audioSettledAnchorDate` safety window by default (reusing
+Open-time reconciliation skips while the mutex is held. Each meeting's re-check
+during the batch is `ready`-only and enforces the 7-day `audioSettledAnchorDate` safety window by default (reusing
 `canAutoCompressMeetingAudio`), so a meeting that needs attention or is
 re-settled after listing is skipped. The default batch lists only eligible
 `ready` meetings settled at least 7 days ago and runs sequentially with

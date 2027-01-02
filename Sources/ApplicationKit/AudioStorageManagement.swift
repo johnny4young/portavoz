@@ -396,12 +396,11 @@ public struct CompressMeetingLibraryBatch: ApplicationUseCase {
         _ targets: [String],
         request: CompressMeetingLibraryBatchRequest
     ) async -> AudioBatchCompressionResult {
+        let cutoff = request.now.addingTimeInterval(
+            -InspectRecordingStorageFootprint.minimumSafetyAgeSeconds)
         let admission: any MeetingAudioCompressionChecking = request.includeRecent
             ? BatchCompressionAdmission(base: compressionAdmission)
-            : AgedBatchCompressionAdmission(
-                base: compressionAdmission,
-                cutoff: request.now.addingTimeInterval(
-                    -InspectRecordingStorageFootprint.minimumSafetyAgeSeconds))
+            : AgedCompressionAdmission(base: compressionAdmission) { cutoff }
         let single = CompressMeetingAudio(
             resolver: resolver,
             compressor: compressor,
@@ -475,18 +474,6 @@ struct BatchCompressionAdmission: MeetingAudioCompressionChecking {
 
     func canCompressMeetingAudio(relativeAudioDirectory: String) async throws -> Bool {
         try await base.canBatchCompressMeetingAudio(relativeAudioDirectory: relativeAudioDirectory)
-    }
-}
-
-/// Enforces the same `ready`-only and settled-age check as automatic compression.
-struct AgedBatchCompressionAdmission: MeetingAudioCompressionChecking {
-    let base: any MeetingAudioAutoCompressionChecking
-    let cutoff: Date
-
-    func canCompressMeetingAudio(relativeAudioDirectory: String) async throws -> Bool {
-        try await base.canAutoCompressMeetingAudio(
-            relativeAudioDirectory: relativeAudioDirectory,
-            olderThan: cutoff)
     }
 }
 
