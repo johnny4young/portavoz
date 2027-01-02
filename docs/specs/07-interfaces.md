@@ -488,3 +488,11 @@ decode with unknown capture evidence, not a complete-recording claim. No raw
 error messages or new outbound transport are introduced. Older readers may
 ignore the additive field; physical CloudKit multi-device validation remains
 separate from codec/replay tests.
+
+## Date filter in `ask`
+
+When a question says when the meeting took place, CLI and MCP `ask` start their
+output with `Date filter: 2026-12-28 to 2027-01-03` (inclusive days), also when
+nothing was found, and say when the passages are other moments of those dates.
+`--all-dates` (CLI) and `"all_dates": true` (MCP) search every meeting. Other
+answers are unchanged.

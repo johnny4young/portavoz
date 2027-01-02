@@ -6,6 +6,7 @@ catchy entry for every user-visible change — feature name + what it gives you.
 
 ## January 2, 2027
 
+- **🗓️ Ask understands dates** — "What did I commit to this week?" or "¿qué decidimos ayer?" now answers only from those days and shows the dates it used, with one click to search everything.
 - **🧠 Steadier Apple Intelligence summaries on macOS 27** — when a meeting is too dense for the on-device model, Portavoz again retries in smaller pieces instead of failing the summary.
 - **🌐 Exports in one language** — Markdown, PDF, Gist, vault notes, email digests and subtitles use English or Spanish headings, dates and labels to match the text they carry, and count "1 speaker" correctly.
 - **🔢 Numeric replies stay in your transcript** — short spoken answers that are just numbers (like "50.", "2027.", or "$1.500.000") are no longer dropped as microphone noise when captured confidently, while lone letters, repeated-digit loops and stray punctuation are still filtered out.

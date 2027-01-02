@@ -5565,3 +5565,12 @@ would leave less space than a recording needs to start, or when a
 written channel is shorter than its inputs, each part checked on its own. `delta` is never earlier than the end
 of the first transcript. Merged channels are 16-bit unless an imported PCM input
 is deeper, and use the higher sample rate and channel count of the two inputs.
+
+## Date filter in Ask and ⌘K
+
+An answer limited by date shows its dates in a chip (`ask-date-filter-*`,
+`palette-date-filter`), and its copied Markdown names them. Pressing the chip
+asks the same question over every meeting in place of that answer, without
+spending another Pro use or touching the draft. An empty range names its dates
+and offers **Search all dates**. If the wider search fails, the dated answer
+stays; ⌘K shows why in `palette-date-filter-error`.
