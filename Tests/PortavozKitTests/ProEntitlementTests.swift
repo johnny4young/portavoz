@@ -259,10 +259,15 @@ final class ProEntitlementTests: XCTestCase {
     }
 
     func testOnlyALibraryOlderThanTheFirstLicensedReleaseQualifiesAsAnEarlyUser() {
+        let formatter = ISO8601DateFormatter()
         let first = ProEntitlementPolicy.proFirstReleased
-        XCTAssertEqual(first, ISO8601DateFormatter().date(from: "2026-12-15T00:00:00Z"))
+        XCTAssertEqual(first, formatter.date(from: "2026-12-17T19:21:57Z"))
         XCTAssertTrue(ProEntitlementPolicy.qualifiesAsEarlyUser(libraryCreatedAt: first.addingTimeInterval(-1)))
+        XCTAssertTrue(ProEntitlementPolicy.qualifiesAsEarlyUser(
+            libraryCreatedAt: formatter.date(from: "2026-12-16T12:00:00Z")))
         XCTAssertFalse(ProEntitlementPolicy.qualifiesAsEarlyUser(libraryCreatedAt: first))
+        XCTAssertFalse(ProEntitlementPolicy.qualifiesAsEarlyUser(
+            libraryCreatedAt: formatter.date(from: "2026-12-18T00:00:00Z")))
         XCTAssertFalse(ProEntitlementPolicy.qualifiesAsEarlyUser(libraryCreatedAt: first.addingTimeInterval(60)))
         XCTAssertFalse(ProEntitlementPolicy.qualifiesAsEarlyUser(libraryCreatedAt: nil))
     }
