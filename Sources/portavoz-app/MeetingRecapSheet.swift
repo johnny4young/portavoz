@@ -37,7 +37,7 @@ struct MeetingRecapSheet: View {
         let recap = RecapComposer.compose(
             meeting: meeting, speakers: speakers, summary: summary)
         let drafted = MeetingExporter.render(
-            recap.markdown, format: RecapChannel.email.format)
+            recap.markdown, format: RecapChannel.email.format, language: summary.language)
         _subject = State(initialValue: recap.subject)
         _text = State(initialValue: drafted)
         _generatedText = State(initialValue: drafted)
@@ -152,7 +152,8 @@ struct MeetingRecapSheet: View {
             summary: summary,
             audience: audience)
         subject = recap.subject
-        generatedText = MeetingExporter.render(recap.markdown, format: channel.format)
+        generatedText = MeetingExporter.render(
+            recap.markdown, format: channel.format, language: summary.language)
         text = generatedText
         hasPendingChoices = false
     }

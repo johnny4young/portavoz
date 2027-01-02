@@ -94,7 +94,7 @@ public enum SummaryActionItemsHeading {
     public static let spanish = "Pendientes"
 
     public static func text(for language: String?) -> String {
-        language?.lowercased().hasPrefix("es") == true ? spanish : english
+        LanguageCode(language) == .spanish ? spanish : english
     }
 
     public static func isCanonical(_ heading: String) -> Bool {

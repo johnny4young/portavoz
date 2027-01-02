@@ -59,7 +59,7 @@ extension AppServices {
     }
 }
 
-private struct AppMeetingDocumentRenderer: MeetingDocumentRendering {
+struct AppMeetingDocumentRenderer: MeetingDocumentRendering {
     func markdown(from content: MeetingDocumentContent) async throws -> String {
         MeetingExporter.markdown(
             meeting: content.meeting,
@@ -68,7 +68,8 @@ private struct AppMeetingDocumentRenderer: MeetingDocumentRendering {
             summary: content.summary,
             summaryVersion: content.summaryVersion,
             correctionProvenance: content.correctionProvenance,
-            translationLanguage: content.translationLanguage)
+            translationLanguage: content.translationLanguage,
+            storedSummaryLanguage: content.storedSummaryLanguage)
     }
 
     func pdf(fromMarkdown markdown: String) async throws -> Data {
@@ -90,7 +91,8 @@ private struct AppMeetingDocumentRenderer: MeetingDocumentRendering {
             segments: content.segments,
             speakers: content.speakers,
             correctionProvenance: content.correctionProvenance,
-            translationLanguage: content.translationLanguage)
+            translationLanguage: content.translationLanguage,
+            language: content.transcriptLanguage)
     }
 }
 

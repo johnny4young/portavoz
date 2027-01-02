@@ -22,6 +22,11 @@ public struct LanguageCode: Codable, Hashable, Sendable {
         self.identifier = String(primary)
     }
 
+    /// The first candidate that names a language.
+    public static func first(of candidates: String?...) -> LanguageCode? {
+        candidates.lazy.compactMap { LanguageCode($0) }.first
+    }
+
     public static let english = LanguageCode(canonical: "en")
     public static let spanish = LanguageCode(canonical: "es")
 }
