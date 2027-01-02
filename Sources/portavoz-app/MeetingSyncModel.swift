@@ -337,7 +337,8 @@ private extension MeetingSyncModel {
         retryTask?.cancel()
         retryTask = nil
         guard let retryAt = status.nextRetryAt else { return }
-        scheduleSynchronization(in: \.retryTask, after: .seconds(max(0, retryAt.timeIntervalSinceNow)))
+        // A date still in the past after a sync must not become a busy loop.
+        scheduleSynchronization(in: \.retryTask, after: .seconds(max(5, retryAt.timeIntervalSinceNow)))
     }
 
     func scheduleRecoveryContinuationIfNeeded() {

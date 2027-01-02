@@ -51,6 +51,21 @@ extension CloudMeetingSyncCoordinator {
         return Array(try await legacyAssetRewriteCandidates().prefix(limit))
     }
 
+    /// Only for uploads that sync could send now. A date for one that is held
+    /// back never advances, so it would wake sync over and over.
+    func nextUploadRetry(_ snapshot: CloudMeetingSyncSnapshot) async throws -> Date? {
+        guard snapshot.isTransportReady else { return nil }
+        var held: [MeetingID] = []
+        if !shouldProceed(at: .admission) {
+            guard snapshot.initialSeedState != .requested else { return nil }
+            held = try await meetingStore.pendingMeetingSyncRewrites()
+        }
+        return snapshot.attempts
+            .filter { $0.phase == .retryWaiting && !held.contains($0.meetingID) }
+            .compactMap(\.nextRetryAt)
+            .min()
+    }
+
     func waitingRewrites() async throws -> [MeetingID] {
         let rejected = Set(await transportStore.currentSnapshot().attempts
             .filter { $0.phase == .blocked && $0.isRecordRejected == true }

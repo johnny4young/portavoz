@@ -190,7 +190,9 @@ public actor CloudMeetingSyncLifecycle {
         let journal: MeetingSyncJournalStatus
         let journalFailure: CloudMeetingSyncLifecycleFailure?
         var hasPendingRecovery = false
+        var nextRetryAt: Date?
         do {
+            nextRetryAt = try await coordinator.nextUploadRetry(snapshot)
             hasPendingRecovery = try await self.hasPendingRecovery(snapshot)
             journal = try await meetingStore.meetingSyncJournalStatus()
             journalFailure = nil
@@ -230,7 +232,7 @@ public actor CloudMeetingSyncLifecycle {
             isEnabled: enabled,
             initialSeedState: snapshot.initialSeedState,
             progress: progress,
-            nextRetryAt: retrying.compactMap(\.nextRetryAt).min(),
+            nextRetryAt: nextRetryAt,
             failure: failure ?? (delegateFailure == nil ? nil : .synchronizationFailed),
             hasPendingRecovery: hasPendingRecovery,
             canContinueRecovery: canContinueRecovery && hasPendingRecovery)

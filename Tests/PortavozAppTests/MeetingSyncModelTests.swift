@@ -314,6 +314,17 @@ final class MeetingSyncModelTests: XCTestCase {
         XCTAssertEqual(client.cancelledSynchronizations, 0)
     }
 
+    func testAPastRetryDateDoesNotRepeatSyncWithoutADelay() async throws {
+        let client = TestMeetingSyncModelClient()
+        client.onSynchronize = { .readyForTests(nextRetryAt: .distantPast) }
+        let model = MeetingSyncModel(client: client)
+        await model.start()
+        await model.send(.enable)
+        await model.send(.synchronize)
+        try await Task.sleep(for: .milliseconds(100))
+        XCTAssertEqual(client.synchronizeCount, 1)
+    }
+
     func testWorkQueuedDuringARecoveryBatchIsNotCancelled() async throws {
         let client = TestMeetingSyncModelClient()
         client.onSynchronize = {
@@ -751,7 +762,8 @@ private extension CloudMeetingSyncStatus {
 
     static func readyForTests(
         seed: CloudSyncInitialSeedState = .notRequested,
-        canContinueRecovery: Bool = false
+        canContinueRecovery: Bool = false,
+        nextRetryAt: Date? = nil
     ) -> CloudMeetingSyncStatus {
         CloudMeetingSyncStatus(
             phase: seed == .requested ? .pending : .synchronized,
@@ -763,7 +775,7 @@ private extension CloudMeetingSyncStatus {
                 queuedTransfers: 0,
                 retryingTransfers: 0,
                 failedTransfers: 0),
-            nextRetryAt: nil,
+            nextRetryAt: nextRetryAt,
             failure: nil,
             hasPendingRecovery: canContinueRecovery,
             canContinueRecovery: canContinueRecovery)

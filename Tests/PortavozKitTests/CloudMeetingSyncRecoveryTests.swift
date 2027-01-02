@@ -499,6 +499,43 @@ final class CloudMeetingSyncRecoveryTests: XCTestCase {
         XCTAssertTrue(status.hasPendingRecovery)
     }
 
+    /// A wake for an upload that cannot go out would repeat with no delay.
+    func testAFailedRewriteDoesNotWakeSyncDuringARecording() async throws {
+        try await fixture.queueRewrite(of: Meeting(title: "Legacy", startedAt: fixture.now))
+        try await fixture.failUploads(with: .networkFailure)
+
+        let recording = fixture.lifecycle(maintenanceGate: DurableMaintenanceGate { _, _ in .pause })
+        let during = await recording.synchronizeNow()
+        XCTAssertEqual(during.progress.retryingTransfers, 1)
+        XCTAssertNil(during.nextRetryAt)
+        XCTAssertTrue(during.hasPendingRecovery)
+
+        let after = await fixture.lifecycle().currentStatus()
+        XCTAssertNotNil(after.nextRetryAt)
+    }
+
+    func testAFailedEditWakesSyncOnlyWhenItCanBeSent() async throws {
+        try await fixture.meetingStore.save(Meeting(title: "Edited here", startedAt: fixture.now))
+        try await fixture.failUploads(with: .networkFailure)
+        let recording = fixture.lifecycle(maintenanceGate: DurableMaintenanceGate { _, _ in .pause })
+        let duringRecording = await recording.currentStatus()
+        XCTAssertNotNil(duringRecording.nextRetryAt)
+
+        // A library waiting to be added holds back every upload.
+        try await fixture.transportStore.requestInitialSeed(at: fixture.now)
+        let beforeSeed = await recording.currentStatus()
+        XCTAssertNil(beforeSeed.nextRetryAt)
+
+        try await fixture.transportStore.updateAccount(status: .signedOut, fingerprint: nil)
+        let signedOut = await fixture.lifecycle().currentStatus()
+        XCTAssertNil(signedOut.nextRetryAt)
+        try await fixture.transportStore.updateAccount(
+            status: .available,
+            fingerprint: RecoveryFixture.otherAccount)
+        let otherAccount = await fixture.lifecycle().currentStatus()
+        XCTAssertNil(otherAccount.nextRetryAt)
+    }
+
     func testARetryThatCannotRunYetWaitsWithoutWakingSync() async throws {
         let corrupt = fixture.record(for: MeetingID(), payload: Data("not-json".utf8))
         _ = try await fixture.coordinator.handleFetchedRecord(corrupt, at: Date())
@@ -650,7 +687,8 @@ private struct RecoveryFixture {
 
     func lifecycle(
         appVersion: String = "2.6.0",
-        account: String = RecoveryFixture.account
+        account: String = RecoveryFixture.account,
+        maintenanceGate: DurableMaintenanceGate = .unrestricted
     ) -> CloudMeetingSyncLifecycle {
         CloudMeetingSyncLifecycle(
             meetingStore: meetingStore,
@@ -661,6 +699,7 @@ private struct RecoveryFixture {
                     status: .available,
                     fingerprint: account),
                 driver: driver),
+            maintenanceGate: maintenanceGate,
             currentAppVersion: appVersion)
     }
 
@@ -682,6 +721,16 @@ private struct RecoveryFixture {
         let change = try XCTUnwrap(pending)
         try await meetingStore.acknowledgeMeetingSync(change, encryption: encryption)
         return change
+    }
+
+    func failUploads(with code: CKError.Code) async throws {
+        for recordID in try await coordinator.stagePendingChanges(at: now) {
+            let sent = try await coordinator.encodedRecord(for: recordID, at: now)
+            _ = try await coordinator.handleFailedRecord(
+                XCTUnwrap(sent).record,
+                error: CKError(code),
+                at: now)
+        }
     }
 
     func queueRewrite(of meeting: Meeting) async throws {
