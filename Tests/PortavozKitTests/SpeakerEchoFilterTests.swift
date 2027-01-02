@@ -28,6 +28,13 @@ final class SpeakerEchoFilterTests: XCTestCase {
         XCTAssertTrue(resolution.recoveredSystem.isEmpty)
     }
 
+    func testAStrayFigureOnTheSystemSideDoesNotCoverAFullSentence() {
+        let mine = segment("I can create it for staging", .microphone, 3, 8)
+        let resolution = SpeakerEchoFilter.resolve(
+            microphone: [mine], system: [segment("22.", .system, 2, 9)], profile: profile)
+        XCTAssertEqual((resolution.microphone + resolution.recoveredSystem).map(\.id), [mine.id])
+    }
+
     func testRecoveredEchoKeepsItsRawText() {
         var echo = segment("I can create it in GitHub", .microphone, 3, 8)
         echo.rawText = "I can create it in github"

@@ -656,7 +656,8 @@ extension RecordingController {
                 confidence: segment.confidence,
                 allowsTokenFragments: segment.liveUpdateMode == .tokenDelta
                     || segment.liveUpdateMode == .tokenContinuation
-                    || segment.liveUpdateMode == .tokenPreview) {
+                    || segment.liveUpdateMode == .tokenPreview,
+                keepsNumericReplies: true) {
             speechVolatileByChannel.removeValue(forKey: .microphone)
             return
         }
