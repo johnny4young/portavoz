@@ -6,13 +6,22 @@ import Security
 /// SQLite, UserDefaults, iCloud Keychain backups, sync payloads, or logs.
 public struct KeychainSecretStore: SecretStoring, Sendable {
     private static let account = "portavoz"
-    private let security: SecurityClient
+    let security: SecurityClient
+    private let installation: PortavozInstallation
+
+    /// Readable while the screen is locked, so a recording or job keeps its secrets.
+    static var accessibility: CFString { kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly }
+
+    struct StoredItem: Sendable {
+        var data: Data?
+        var generic: Data?
+    }
 
     /// Synchronous injected Security boundary. Tests use process-local values only.
     struct SecurityClient: Sendable {
         var update: @Sendable (CFDictionary, CFDictionary) -> OSStatus
         var add: @Sendable (CFDictionary) -> OSStatus
-        var copyMatching: @Sendable (CFDictionary) -> (status: OSStatus, data: Data?)
+        var copyMatching: @Sendable (CFDictionary) -> (status: OSStatus, item: StoredItem?)
         var delete: @Sendable (CFDictionary) -> OSStatus
 
         static let live = SecurityClient(
@@ -21,7 +30,14 @@ public struct KeychainSecretStore: SecretStoring, Sendable {
             copyMatching: { query in
                 var result: AnyObject?
                 let status = SecItemCopyMatching(query, &result)
-                return (status, result as? Data)
+                guard status == errSecSuccess else { return (status, nil) }
+                if let data = result as? Data { return (status, StoredItem(data: data)) }
+                let values = result as? [String: Any] ?? [:]
+                return (
+                    status,
+                    StoredItem(
+                        data: values[kSecValueData as String] as? Data,
+                        generic: values[kSecAttrGeneric as String] as? Data))
             },
             delete: { SecItemDelete($0) })
     }
@@ -29,6 +45,8 @@ public struct KeychainSecretStore: SecretStoring, Sendable {
     public enum SecretError: Error, LocalizedError {
         case keychain(OSStatus)
         case invalidData
+        /// Other processes kept replacing the item while it was being read.
+        case contended
 
         public var errorDescription: String? {
             switch self {
@@ -37,53 +55,78 @@ public struct KeychainSecretStore: SecretStoring, Sendable {
                 return "keychain error \(status): \(message)"
             case .invalidData:
                 return "keychain value has an invalid encoding"
+            case .contended:
+                return "keychain value kept changing while it was read; try again"
             }
         }
     }
 
     public init() {
-        security = .live
+        self.init(security: .live, installation: .current)
     }
 
-    init(security: SecurityClient) {
+    init(security: SecurityClient, installation: PortavozInstallation) {
         self.security = security
+        self.installation = installation
     }
 
     public func set(_ secret: String, for identifier: SecretIdentifier) throws {
-        let query = matchingQuery(for: identifier)
-        let value = Data(secret.utf8)
-        let attributes: [String: Any] = [kSecValueData as String: value]
-        var status = security.update(query as CFDictionary, attributes as CFDictionary)
-        switch status {
-        case errSecSuccess:
-            return
-        case errSecItemNotFound:
-            break
-        default:
-            throw SecretError.keychain(status)
+        #if os(macOS)
+        if installation == .release {
+            return try setDataProtectionValue(secret, for: identifier)
         }
+        // The login keychain has no accessibility classes, so only the value changes.
+        let attributes: [String: Any] = [kSecValueData as String: Data(secret.utf8)]
+        #else
+        let attributes: [String: Any] = [
+            kSecValueData as String: Data(secret.utf8),
+            kSecAttrAccessible as String: Self.accessibility
+        ]
+        #endif
+        try write(attributes, query: matchingQuery(for: identifier))
+    }
 
-        var addition = query
-        addition[kSecValueData as String] = value
-        addition[kSecAttrAccessible as String] = kSecAttrAccessibleWhenUnlockedThisDeviceOnly
-        status = security.add(addition as CFDictionary)
-        if status == errSecDuplicateItem {
-            // Another first writer won after our missing-item check. One atomic update
-            // resolves that contender; there is no destructive delete or unbounded loop.
-            status = security.update(query as CFDictionary, attributes as CFDictionary)
+    func write(_ attributes: [String: Any], query: [String: Any]) throws {
+        var status = security.update(query as CFDictionary, attributes as CFDictionary)
+        if status == errSecItemNotFound {
+            var addition = query.merging(attributes) { _, new in new }
+            addition[kSecAttrAccessible as String] = Self.accessibility
+            status = security.add(addition as CFDictionary)
+            if status == errSecDuplicateItem {
+                // Another first writer won after our missing-item check. One atomic update
+                // resolves that contender; there is no destructive delete or unbounded loop.
+                status = security.update(query as CFDictionary, attributes as CFDictionary)
+            }
         }
         guard status == errSecSuccess else { throw SecretError.keychain(status) }
     }
 
-    private func matchingQuery(for identifier: SecretIdentifier) -> [String: Any] {
-        [
+    func matchingQuery(for identifier: SecretIdentifier) -> [String: Any] {
+        let prefix = "app.portavoz."
+        let service = installation == .release
+            ? identifier.rawValue
+            : prefix + "dev." + identifier.rawValue.replacingOccurrences(of: prefix, with: "", options: .anchored)
+        return [
             kSecClass as String: kSecClassGenericPassword,
-            kSecAttrService as String: identifier.rawValue,
+            kSecAttrService as String: service,
             kSecAttrAccount as String: Self.account
         ]
     }
 
+    func decodeStrictUTF8(_ data: Data?) throws -> String {
+        // Reject malformed authority rather than returning a replacement-character value.
+        guard let data, let value = String(data: data, encoding: .utf8) else {
+            throw SecretError.invalidData
+        }
+        return value
+    }
+
     public func value(for identifier: SecretIdentifier) throws -> String? {
+        #if os(macOS)
+        if installation == .release {
+            return try dataProtectionValue(for: identifier)
+        }
+        #endif
         // Return/limit keys stay on this copy only: SecItemUpdate rejects them.
         var query = matchingQuery(for: identifier)
         query[kSecReturnData as String] = true
@@ -91,11 +134,7 @@ public struct KeychainSecretStore: SecretStoring, Sendable {
         let result = security.copyMatching(query as CFDictionary)
         switch result.status {
         case errSecSuccess:
-            // Reject malformed authority rather than returning a replacement-character value.
-            guard let data = result.data, let value = String(data: data, encoding: .utf8) else {
-                throw SecretError.invalidData
-            }
-            return value
+            return try decodeStrictUTF8(result.item?.data)
         case errSecItemNotFound:
             return nil
         default:
@@ -104,6 +143,11 @@ public struct KeychainSecretStore: SecretStoring, Sendable {
     }
 
     public func delete(_ identifier: SecretIdentifier) throws {
+        #if os(macOS)
+        if installation == .release {
+            return try deleteDataProtectionValue(for: identifier)
+        }
+        #endif
         let status = security.delete(matchingQuery(for: identifier) as CFDictionary)
         guard status == errSecSuccess || status == errSecItemNotFound else {
             throw SecretError.keychain(status)

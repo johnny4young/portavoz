@@ -388,7 +388,7 @@ actor CLIGistDocumentPublisher: MeetingDocumentPublishing {
 
     func prepare() async throws {
         guard publisher == nil else { return }
-        guard let token = await CLICredentialResolver.resolve(
+        guard let token = try await CLICredentialResolver.resolve(
             secrets: secrets,
             identifier: .gitHubToken,
             environmentVariable: "PORTAVOZ_GITHUB_TOKEN")
@@ -434,7 +434,7 @@ actor CLIMeetingActionItemPublisher: MeetingActionItemPublishing {
         guard publisher == nil else { return }
         switch destination {
         case .github(let repository):
-            guard let token = await CLICredentialResolver.resolve(
+            guard let token = try await CLICredentialResolver.resolve(
                 secrets: secrets,
                 identifier: .gitHubToken,
                 environmentVariable: "PORTAVOZ_GITHUB_TOKEN")
@@ -444,7 +444,7 @@ actor CLIMeetingActionItemPublisher: MeetingActionItemPublishing {
                 token: token,
                 gateway: gateway))
         case .linear(let teamID):
-            guard let token = await CLICredentialResolver.resolve(
+            guard let token = try await CLICredentialResolver.resolve(
                 secrets: secrets,
                 identifier: .linearToken,
                 environmentVariable: "PORTAVOZ_LINEAR_TOKEN")
@@ -485,18 +485,18 @@ actor CLIMeetingActionItemPublisher: MeetingActionItemPublishing {
     }
 }
 
-private enum CLICredentialResolver {
+enum CLICredentialResolver {
+    /// A Keychain refusal is reported, never mistaken for a token that was not saved.
     static func resolve(
         secrets: ManageSecrets,
         identifier: SecretIdentifier,
-        environmentVariable: String
-    ) async -> String? {
-        if let stored = try? await secrets.value(for: identifier), !stored.isEmpty {
-            return stored
-        }
-        guard let fallback = ProcessInfo.processInfo.environment[environmentVariable],
-              !fallback.isEmpty
-        else { return nil }
+        environmentVariable: String,
+        environment: [String: String] = ProcessInfo.processInfo.environment
+    ) async throws -> String? {
+        let fallback = environment[environmentVariable].flatMap { $0.isEmpty ? nil : $0 }
+        do {
+            if let stored = try await secrets.value(for: identifier), !stored.isEmpty { return stored }
+        } catch where fallback != nil {}
         return fallback
     }
 }

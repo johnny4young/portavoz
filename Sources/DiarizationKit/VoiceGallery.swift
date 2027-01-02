@@ -71,7 +71,7 @@ public struct VoiceGallery: Sendable {
     private let keyIdentifier: SecretIdentifier
     private let fileURL: URL
 
-    /// `~/Library/Application Support/Portavoz/voice-gallery.enc`
+    /// Stored as `voice-gallery.enc`.
     public init(
         secrets: any SecretStoring,
         directory: URL = VoiceprintStore.defaultDirectory,

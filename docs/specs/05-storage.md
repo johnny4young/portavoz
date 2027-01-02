@@ -1812,20 +1812,50 @@ Local meeting data is owner-only (best effort, `0o700` folders, `0o600` files): 
 
 `PortavozCore` defines stable `SecretIdentifier` values and the Sendable
 `SecretStoring` port. `PlatformKit.KeychainSecretStore` implements it with
-`kSecAttrAccessibleWhenUnlockedThisDeviceOnly`; app and CLI composition create
+`kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly`; app and CLI composition create
 the adapter and inject it into application credential workflows and encrypted
 voice stores. GitHub, Linear, BYOK, voiceprint, and voice-gallery secrets never
 enter SQLite, UserDefaults, sync payloads, bundles, or diagnostics.
 
-Credential replacement first uses Security's atomic update operation, changing
-only the value bytes and preserving existing accessibility attributes. A failed
-update leaves the prior credential intact. Only a missing item permits an add;
-a duplicate-add contender permits one bounded update retry. Concurrent successful
-sets have Security-operation ordering (the last successful update wins), without
-a delete/recreate gap. Explicit deletion remains a separate operation. Malformed
-stored data fails closed with a content-free error and no mutation. Injected
-Security-boundary tests cover failures and duplicate contenders without accessing
-the host Keychain; actual platform availability remains a native integration gate.
+On macOS, `PortavozInstallation` decides which secrets a process owns (D743). The
+release app is a bundle named `app.portavoz.mac` with an embedded provisioning
+profile. Links are resolved, so its `portavoz-cli` (D582) belongs to it. Every
+other build is local: its items are named `app.portavoz.dev.*`, stay in the login
+keychain, and its voice files live in `Application Support/Portavoz Dev`. iOS has
+one installation and one keychain.
+
+The release app names a keychain in every query with
+`kSecUseDataProtectionKeychain`:
+
+| Data Protection item | Login copy | Read returns |
+|---|---|---|
+| present | not read | the Data Protection value |
+| refuses access | not read | throws |
+| absent | a secret | that value, after moving it |
+| absent | absent or erased | `nil`, after one more check for a concurrent move |
+| absent | refuses access | throws |
+
+- **Access check:** an unentitled read looks like "not found", so before trusting
+  it, and before a deletion, the store deletes an item that never exists and
+  throws on -34018.
+- **Move:** add, check that the login copy still holds the value read, read the
+  new item back, then erase the login copy. If the login copy changed or vanished,
+  the store deletes only the revision it added and reads again, at most four
+  times, then throws `contended`. If the add fails, the login value is returned
+  and kept.
+- **Erase:** delete; when macOS refuses, overwrite with bytes the store reads as
+  absent (`0xFF`, or `{}` for the license). `kSecAttrGeneric` holds the revision
+  until this succeeds, then `settled`. A later read retries it.
+- **Save:** one atomic update, or an add with one bounded retry, then the same
+  verified erase. A failed erase does not fail the save.
+- **Delete:** erase the login copy, then delete the item. Either failure throws.
+
+Local builds update only the value, or add a missing item with one bounded retry.
+Malformed stored data fails closed with a content-free error and no mutation.
+`KeychainDataProtectionTests` runs these rows, the races, a downgrade to 2.6.0 and
+a crash after each Keychain call on a fake that follows the probed macOS
+behavior; the host Keychain is never used. The provisioned round trip remains a
+pre-release gate in `docs/RELEASING.md`.
 
 ## Known limits
 

@@ -6,6 +6,7 @@ catchy entry for every user-visible change — feature name + what it gives you.
 
 ## January 2, 2027
 
+- **🔐 Stronger Keychain protection on Mac** — your tokens, license and voice keys move to the Data Protection Keychain and stay available while your screen is locked. They no longer move to a new Mac with Migration Assistant: deactivate your license on the old one first, then enroll your voice again.
 - **🔄 No more meetings lost between Macs** — long meetings that an older Portavoz skipped now arrive through iCloud sync, older uploads are replaced with encrypted ones, and the privacy receipt says "encrypted on your Mac" only when that is certain. Update Portavoz on all your Macs.
 - **🗓️ Ask understands dates** — "What did I commit to this week?" or "¿qué decidimos ayer?" now answers only from those days and shows the dates it used, with one click to search everything.
 - **🧠 Steadier Apple Intelligence summaries on macOS 27** — when a meeting is too dense for the on-device model, Portavoz again retries in smaller pieces instead of failing the summary.

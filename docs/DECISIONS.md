@@ -42,7 +42,7 @@ Lightweight ADR format: each entry is a decision made, its context, and its rati
 ## D4 — Persistence: GRDB (SQLite) + schema contract frozen from v1
 
 **Decision:** GRDB + FTS5 + sqlite-vec (arrives in M1/M5; M0 without dependencies). NO SwiftData.
-**Immutable contract:** (1) UUID PKs everywhere, never autoincrement; (2) `updated_at` + `deleted_at` (tombstones) in syncable tables; (3) summaries as **versioned immutable snapshots**; (4) zero absolute paths in the DB; (5) API keys never in SQLite or UserDefaults → Keychain (`kSecAttrAccessibleWhenUnlockedThisDeviceOnly`); (6) `visibility` field reserved from v1.
+**Immutable contract:** (1) UUID PKs everywhere, never autoincrement; (2) `updated_at` + `deleted_at` (tombstones) in syncable tables; (3) summaries as **versioned immutable snapshots**; (4) zero absolute paths in the DB; (5) API keys never in SQLite or UserDefaults → Keychain (`kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly` since D743); (6) `visibility` field reserved from v1.
 **Rationale:** validated in production by MacParakeet and Humla; SwiftData does not provide FTS or a vector index; the contract makes the schema "sharing-ready" without a painful migration. Reference anti-pattern: the reference Rust app stores API keys in plain SQLite.
 
 ## D5 — Dual-channel capture: never mix before diarization
@@ -152,7 +152,7 @@ Lightweight ADR format: each entry is a decision made, its context, and its rati
 ## D21 — M6 identity: encrypted voiceprint with cross-channel "Me" + names only with verified evidence
 
 **Context:** M6 requires recognizing the user beyond the mic channel (hybrid meetings where their voice arrives through room/system) and 1-tap mapping of speakers to names.
-**Decision (voiceprint):** enrollment extracts a 256-dim WeSpeaker embedding (`extractSpeakerEmbedding`) from ~12 s of isolated speech — the source audio is not retained. `VoiceprintStore` encrypts it with AES-GCM using a 256-bit key that lives ONLY in the Keychain (`WhenUnlockedThisDeviceOnly`): file without key = unreadable by construction; `delete()` destroys the file and key in one action (D8: biometric, on-device, never synced, deletable). The diarizer registers it through `initializeKnownSpeakers` with reserved id `me`/`isPermanent` → its turns receive the label "Me", and `SpeakerAttributor` merges them with the mic's structural "Me" into a single `Speaker`.
+**Decision (voiceprint):** enrollment extracts a 256-dim WeSpeaker embedding (`extractSpeakerEmbedding`) from ~12 s of isolated speech — the source audio is not retained. `VoiceprintStore` encrypts it with AES-GCM using a 256-bit key that lives ONLY in the Keychain (`AfterFirstUnlockThisDeviceOnly` since D743): file without key = unreadable by construction; `delete()` destroys the file and key in one action (D8: biometric, on-device, never synced, deletable). The diarizer registers it through `initializeKnownSpeakers` with reserved id `me`/`isPermanent` → its turns receive the label "Me", and `SpeakerAttributor` merges them with the mic's structural "Me" into a single `Speaker`.
 **Decision (names):** `SpeakerNamer` (FM, greedy) proposes label→name ONLY with transcript evidence (self-introduction or being named around their turn), with the golden rule **never trust, verify**: every suggestion whose name does not appear literally in the transcript is discarded in code — the integration test caught the 3B inventing "John" with fabricated evidence despite the prompt. Nothing is auto-applied: chips "S1 → ¿Carolina?" with evidence in a tooltip, one tap to accept (M6 criterion).
 **Amendment (D107):** calendar attendees later widened the reviewable candidate
 set. Candidate membership is explicitly labeled as calendar evidence, never
@@ -25567,6 +25567,26 @@ Turbo/Compact than as a silent default replacement.
 6. Saved people and remembered voices are not added to the naming prompt. A proposed name must already appear in the transcript or among the invitees (D107), so the prompt would carry other people's names and gain nothing. They stay in the name sheet (D699).
 
 **Rationale:** The person knows which event a call was. The link replaces a guess by time, and every name it produces can still be refused or undone.
+
+## D743 — The release app keeps its secrets in the Data Protection Keychain, and local builds keep their own (Jan 2027)
+
+**Context:** `KeychainSecretStore` omitted `kSecUseDataProtectionKeychain` on macOS, so all six device secrets lived in the file-based login keychain, where access depends on per-binary trust lists instead of Team-ID access groups. Signed probes on macOS 15.6.1 set the limits of the design:
+- Queries without that flag, which 2.6.0 and older send, also reach the Data Protection Keychain: its item wins a read, an update writes both copies, and a new item goes to the login keychain. An update keeps `kSecAttrGeneric`.
+- A build cannot delete a login item that another build created (-25244), but can overwrite it. An empty value is ignored.
+- Without the entitlement, a flagged read answers "not found". Only writes and deletes answer -34018.
+
+**Decision:**
+1. **The release app uses the Data Protection Keychain, and it always wins.** It uses the default access group. The login keychain is read only when that keychain has no item, to move the secret over. `scripts/verify-cloudkit-capabilities.sh` rejects a signed `keychain-access-groups` entitlement, because its first entry would replace the default group; if one is ever needed, `<TeamID>.app.portavoz.mac` must stay first.
+2. **Secrets stay readable with the screen locked.** They are saved as `kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly`, which replaces the class in D4.
+3. **Moving a secret erases the old copy.** The new item is added and read back first. Then the login copy is deleted, or overwritten when macOS refuses. An item stays marked until that succeeds, and the next read tries again.
+4. **"Deleted" means no readable secret is left.** An overwritten login copy holds bytes that this app treats as absent. They are not valid text, so 2.6.0 rejects them instead of showing or sending them. A license becomes `{}`, which 2.6.0 treats as no license. There is no deletion marker in the Data Protection Keychain. A deletion erases the login copy first and throws, with the secret still in place, if that fails.
+5. **Refused access is never "missing".** A refusal throws, so no caller creates a new voice key. Before believing "not found", the app deletes an item that never exists, which fails with -34018 when the process has no access. A release build without access reports that error.
+6. **Local builds have their own secrets and voices.** Only a bundle named `app.portavoz.mac` with an embedded provisioning profile is the release app; the `portavoz-cli` inside it, and links to that tool, follow it. Portavoz Dev, ad hoc builds and `.build` tools use `app.portavoz.dev.*` items in the login keychain and the `Application Support/Portavoz Dev` voice folder. They import nothing and cannot read, change or delete the release items. The library and recordings stay shared.
+7. **Native check before release.** The first release with this change requires the checklist in `docs/RELEASING.md`.
+
+**Consequences:** these secrets do not move to a new Mac with Migration Assistant. People enroll their voice, remember voices and enter tokens again, and should deactivate the license on the old Mac first. Local builds need their tokens, license and voices entered once more. After a downgrade, 2.6.0 still reads and updates migrated secrets.
+
+**Rationale:** Comparing modification dates was rejected: login dates have whole seconds, and any same-team build could plant a newer login item that wins. A marker in `kSecAttrGeneric` was rejected because 2.6.0 keeps it when it saves a new token, which would then look deleted. A launch-time sweep was rejected because it touches secrets that are not used.
 
 ## D744 — Skipped CloudKit records are recovered, format-1 assets are rewritten, and the receipt claims encryption only when proven (Jan 2027)
 

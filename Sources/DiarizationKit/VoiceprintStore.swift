@@ -28,10 +28,18 @@ public struct VoiceprintStore: Sendable {
     private let keyIdentifier: SecretIdentifier
     private let fileURL: URL
 
-    /// The platform Application Support container under `Portavoz/voiceprint.enc`.
     public static var defaultDirectory: URL {
-        URL.applicationSupportDirectory
-            .appendingPathComponent("Portavoz", isDirectory: true)
+        defaultDirectory(for: .current)
+    }
+
+    /// Local builds cannot open the release app's keys, so sharing its folder
+    /// would let their reset destroy its voices.
+    static func defaultDirectory(
+        for installation: PortavozInstallation,
+        in applicationSupport: URL = .applicationSupportDirectory
+    ) -> URL {
+        applicationSupport.appendingPathComponent(
+            installation == .release ? "Portavoz" : "Portavoz Dev", isDirectory: true)
     }
 
     public init(

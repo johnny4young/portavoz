@@ -284,18 +284,28 @@ and external volumes before it replaces the current check.
 
 ### Keychain replacement and the file-based keychain trust list
 
-Credential replacement now updates the existing item in place, so a failed
-write keeps the previous working credential. The store does not opt into the
-data-protection keychain, so on macOS items live in the file-based keychain,
-where the creating binary's trust list controls access. The stable app, the
-Dev app and the CLI share each item. The released delete-and-recreate made the
-saving binary the new owner. An in-place update keeps the old trust list and
-the accessibility class the item was created with, so a save from a
-differently signed binary may prompt, fail, or leave reads prompting. The
-duplicate-item retry also overwrites a contender's value, which matters for
-encryption keys only when a pre-D358 binary bypasses the voice-store lease.
-Native evidence on a signed release, a Dev build and the CLI is required
-before choosing between trust repair and failure safety.
+The release app keeps its secrets in the Data Protection Keychain and moves each
+login-keychain item on its first read (D743). These limits remain:
+
+- The keychain behavior was probed with signed builds on macOS 15.6.1, but the
+  app itself has only run against an injected Security boundary. The check in
+  `docs/RELEASING.md` is required before the first release that ships it.
+- Secrets do not move to a new Mac with Migration Assistant: voices are enrolled
+  again, and the license should be deactivated on the old Mac first.
+- If 2.6.0 saves a secret after a downgrade while an erased login copy exists, it
+  writes both. After upgrading again, the login copy stays readable until that
+  secret is next saved or deleted.
+- After deleting a voice and then downgrading to 2.6.0, an erased voice key can
+  stop saving a voice there. `portavoz-cli voice delete` clears your own; for
+  remembered voices, delete the `app.portavoz.voice-gallery-key` login item.
+- A read that races a deletion and then crashes before its last check can bring
+  the deleted secret back.
+- Settings shows a token as not saved when the Keychain refuses to read it.
+- The BYOK host and its key are stored apart, so a key can outlive the host it
+  was saved for.
+- Voice files that a local build saved before it had its own folder stay in
+  `Application Support/Portavoz`, with any voices whose agreed time has ended.
+  Local builds never touch them; `docs/RELEASING.md` explains how to remove them.
 
 ### Live Parakeet token-delivery ownership needs field qualification
 
