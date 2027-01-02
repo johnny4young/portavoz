@@ -285,7 +285,7 @@ final class MeetingToolboxTests: XCTestCase {
     }
 }
 
-private actor ToolboxReaderFake: MeetingLibraryQueryReading {
+actor ToolboxReaderFake: MeetingLibraryQueryReading {
     private(set) var lastSearchLimit: Int?
     private let detail: MeetingLibraryDetail?
 

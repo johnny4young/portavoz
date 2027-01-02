@@ -367,6 +367,137 @@
     </div>
   </section>
 
+  <section id="compare" aria-labelledby="compareHeading">
+    <div class="section-wrap">
+      <h2 id="compareHeading"><span class="es">Cómo se compara Portavoz</span><span class="en">How Portavoz compares</span></h2>
+      <p class="section-lede">
+        <span class="es">Revisado el 2 de enero de 2027.</span><span class="en">Reviewed January 2, 2027.</span>
+      </p>
+
+      <div class="compare-card">
+        <div class="compare-wrap" role="region" tabindex="0" aria-labelledby="compareHeading">
+          <table class="compare-table" aria-labelledby="compareHeading">
+            <thead>
+              <tr>
+                <th scope="col" class="compare-cap-col"><span class="es">Capacidad</span><span class="en">Capability</span></th>
+                <th scope="col" class="compare-portavoz-col">Portavoz</th>
+                <th scope="col"><span class="es">Asistentes en la nube con bot</span><span class="en">Cloud bot assistants</span> (Otter, Fireflies)</th>
+                <th scope="col"><span class="es">Apps locales gratuitas</span><span class="en">Free local note-takers</span> (Meetily, Yogurt)</th>
+                <th scope="col"><span class="es">Apps de escritura por voz</span><span class="en">Voice-typing tools</span> (Wispr Flow, Superwhisper)</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <th scope="row"><span class="es">Dónde se procesan las reuniones</span><span class="en">Where meetings are processed</span></th>
+                <td class="compare-portavoz">
+                  <span class="compare-who">Portavoz</span>
+                  <span class="es">En tu Mac por defecto; los proveedores remotos son opt-in</span><span class="en">On your Mac by default; remote providers are opt-in</span>
+                  <a class="compare-proof" href="#privacy"><span class="es">ver</span><span class="en">evidence</span></a>
+                </td>
+                <td><span class="compare-who"><span class="es">Asistentes en la nube con bot</span><span class="en">Cloud bot assistants</span> (Otter, Fireflies)</span> <span class="es">Otter guarda los datos en su nube (AWS)</span><span class="en">Otter stores data in its cloud (AWS)</span></td>
+                <td><span class="compare-who"><span class="es">Apps locales gratuitas</span><span class="en">Free local note-takers</span> (Meetily, Yogurt)</span> <span class="es">En tu computador; Meetily permite usar un modelo en la nube para resumir</span><span class="en">On your computer; Meetily can optionally use a cloud model for summaries</span></td>
+                <td><span class="compare-who"><span class="es">Apps de escritura por voz</span><span class="en">Voice-typing tools</span> (Wispr Flow, Superwhisper)</span> <span class="es">Wispr Flow transcribe en la nube; Superwhisper ofrece modelos locales y en la nube</span><span class="en">Wispr Flow transcribes in the cloud; Superwhisper offers local and cloud models</span></td>
+              </tr>
+              <tr>
+                <th scope="row"><span class="es">Tu mic separado de los demás</span><span class="en">Your mic kept apart from the others</span></th>
+                <td class="compare-portavoz">
+                  <span class="compare-who">Portavoz</span>
+                  <span class="es">Sí: canales <code>microphone.caf</code> y <code>system.caf</code> separados, sin bot en la llamada</span><span class="en">Yes: separate <code>microphone.caf</code> and <code>system.caf</code> channels, no call bot</span>
+                  <a class="compare-proof" href="https://github.com/johnny4young/portavoz/blob/main/Sources/AudioCaptureKit/RecordingSession.swift" target="_blank" rel="noopener"><span class="es">código</span><span class="en">code</span></a>
+                </td>
+                <td><span class="compare-who"><span class="es">Asistentes en la nube con bot</span><span class="en">Cloud bot assistants</span> (Otter, Fireflies)</span> <span class="es">Un bot puede unirse a la llamada; Fireflies también graba sin él</span><span class="en">A bot can join the call; Fireflies can also record without one</span></td>
+                <td><span class="compare-who"><span class="es">Apps locales gratuitas</span><span class="en">Free local note-takers</span> (Meetily, Yogurt)</span> <span class="es">Yogurt graba los dos lados por separado; Meetily captura mic y audio del sistema</span><span class="en">Yogurt records the two sides separately; Meetily captures mic and system audio</span></td>
+                <td><span class="compare-who"><span class="es">Apps de escritura por voz</span><span class="en">Voice-typing tools</span> (Wispr Flow, Superwhisper)</span> <span class="es">Hechas para escribir por voz; ambas ofrecen además notas de reuniones</span><span class="en">Made for voice typing; both also offer meeting notes</span></td>
+              </tr>
+              <tr>
+                <th scope="row"><span class="es">Voces recordadas</span><span class="en">Remembered voices</span></th>
+                <td class="compare-portavoz">
+                  <span class="compare-who">Portavoz</span>
+                  <span class="es">Opt-in, con consentimiento y expiración opcional; cifradas (AES-GCM, clave en el Keychain) y borrables en un paso</span><span class="en">Opt-in, with consent and optional expiry; encrypted (AES-GCM, key in the Keychain) and erasable in one action</span>
+                  <a class="compare-proof" href="https://github.com/johnny4young/portavoz/blob/main/Sources/DiarizationKit/VoiceGallery.swift" target="_blank" rel="noopener"><span class="es">código</span><span class="en">code</span></a>
+                </td>
+                <td><span class="compare-who"><span class="es">Asistentes en la nube con bot</span><span class="en">Cloud bot assistants</span> (Otter, Fireflies)</span> <span class="es">Sin comparar</span><span class="en">Not compared</span></td>
+                <td><span class="compare-who"><span class="es">Apps locales gratuitas</span><span class="en">Free local note-takers</span> (Meetily, Yogurt)</span> <span class="es">Yogurt no conserva las voces tras la reunión; Meetily identifica hablantes en su Pro de pago</span><span class="en">Yogurt does not keep voices after a meeting; Meetily identifies speakers in its paid Pro</span></td>
+                <td><span class="compare-who"><span class="es">Apps de escritura por voz</span><span class="en">Voice-typing tools</span> (Wispr Flow, Superwhisper)</span> <span class="es">Sin comparar</span><span class="en">Not compared</span></td>
+              </tr>
+              <tr>
+                <th scope="row"><span class="es">Idiomas en una reunión</span><span class="en">Languages in one meeting</span></th>
+                <td class="compare-portavoz">
+                  <span class="compare-who">Portavoz</span>
+                  <span class="es">La autodetección respeta el idioma de cada hablante en reuniones mixtas en español e inglés</span><span class="en">Auto-detect keeps each speaker’s language in mixed Spanish/English meetings</span>
+                  <a class="compare-proof" href="https://github.com/johnny4young/portavoz/blob/main/README.md#what-you-get" target="_blank" rel="noopener"><span class="es">doc</span><span class="en">docs</span></a>
+                </td>
+                <td><span class="compare-who"><span class="es">Asistentes en la nube con bot</span><span class="en">Cloud bot assistants</span> (Otter, Fireflies)</span> <span class="es">Fireflies anuncia más de 100 idiomas</span><span class="en">Fireflies lists 100+ languages</span></td>
+                <td><span class="compare-who"><span class="es">Apps locales gratuitas</span><span class="en">Free local note-takers</span> (Meetily, Yogurt)</span> <span class="es">Yogurt ofrece 99 idiomas para reuniones en uno solo, o Auto</span><span class="en">Yogurt offers 99 languages for meetings held in one, or Auto</span></td>
+                <td><span class="compare-who"><span class="es">Apps de escritura por voz</span><span class="en">Voice-typing tools</span> (Wispr Flow, Superwhisper)</span> <span class="es">Superwhisper anuncia más de 100 idiomas</span><span class="en">Superwhisper lists 100+ languages</span></td>
+              </tr>
+              <tr>
+                <th scope="row"><span class="es">Recibo de actividad por reunión</span><span class="en">Per-meeting activity receipt</span></th>
+                <td class="compare-portavoz">
+                  <span class="compare-who">Portavoz</span>
+                  <span class="es">Propósito, host de destino y hora de los envíos registrados; sin texto de la reunión</span><span class="en">Purpose, destination host and time of tracked transfers; no meeting text</span>
+                  <a class="compare-proof" href="https://github.com/johnny4young/portavoz/blob/main/Sources/PortavozCore/DataEgress.swift" target="_blank" rel="noopener"><span class="es">código</span><span class="en">code</span></a>
+                </td>
+                <td><span class="compare-who"><span class="es">Asistentes en la nube con bot</span><span class="en">Cloud bot assistants</span> (Otter, Fireflies)</span> <span class="es">Sin comparar</span><span class="en">Not compared</span></td>
+                <td><span class="compare-who"><span class="es">Apps locales gratuitas</span><span class="en">Free local note-takers</span> (Meetily, Yogurt)</span> <span class="es">Sin comparar</span><span class="en">Not compared</span></td>
+                <td><span class="compare-who"><span class="es">Apps de escritura por voz</span><span class="en">Voice-typing tools</span> (Wispr Flow, Superwhisper)</span> <span class="es">Sin comparar</span><span class="en">Not compared</span></td>
+              </tr>
+              <tr>
+                <th scope="row"><span class="es">Servidor MCP para herramientas de IA</span><span class="en">MCP server for AI tools</span></th>
+                <td class="compare-portavoz">
+                  <span class="compare-who">Portavoz</span>
+                  <span class="es">Local, por stdio (<code>portavoz-cli mcp</code>), sin puerto de red</span><span class="en">Local, over stdio (<code>portavoz-cli mcp</code>), no network listener</span>
+                  <a class="compare-proof" href="https://github.com/johnny4young/portavoz/blob/main/Sources/IntegrationsKit/MCPServer.swift" target="_blank" rel="noopener"><span class="es">código</span><span class="en">code</span></a>
+                </td>
+                <td><span class="compare-who"><span class="es">Asistentes en la nube con bot</span><span class="en">Cloud bot assistants</span> (Otter, Fireflies)</span> <span class="es">Otter y Fireflies admiten MCP</span><span class="en">Otter and Fireflies support MCP</span></td>
+                <td><span class="compare-who"><span class="es">Apps locales gratuitas</span><span class="en">Free local note-takers</span> (Meetily, Yogurt)</span> <span class="es">Yogurt: local, apagado por defecto; Meetily: en su Pro de pago</span><span class="en">Yogurt: local, off by default; Meetily: in its paid Pro</span></td>
+                <td><span class="compare-who"><span class="es">Apps de escritura por voz</span><span class="en">Voice-typing tools</span> (Wispr Flow, Superwhisper)</span> <span class="es">Wispr Flow: en planes de pago</span><span class="en">Wispr Flow: on paid plans</span></td>
+              </tr>
+              <tr>
+                <th scope="row"><span class="es">Exportación</span><span class="en">Export</span></th>
+                <td class="compare-portavoz">
+                  <span class="compare-who">Portavoz</span>
+                  <span class="es">Markdown, PDF, SRT, WebVTT y <code>.portavoz</code>, desde una biblioteca SQLite en tu Mac</span><span class="en">Markdown, PDF, SRT, WebVTT and <code>.portavoz</code>, from a SQLite library on your Mac</span>
+                  <a class="compare-proof" href="https://github.com/johnny4young/portavoz/blob/main/Sources/IntegrationsKit/SubtitleExport.swift" target="_blank" rel="noopener"><span class="es">código</span><span class="en">code</span></a>
+                </td>
+                <td><span class="compare-who"><span class="es">Asistentes en la nube con bot</span><span class="en">Cloud bot assistants</span> (Otter, Fireflies)</span> <span class="es">Otter: MP3 y TXT en Basic; PDF, DOCX y SRT en planes de pago</span><span class="en">Otter: MP3 and TXT on Basic; PDF, DOCX and SRT on paid plans</span></td>
+                <td><span class="compare-who"><span class="es">Apps locales gratuitas</span><span class="en">Free local note-takers</span> (Meetily, Yogurt)</span> <span class="es">Yogurt: Markdown; Meetily Pro suma PDF, DOCX y Markdown con formato</span><span class="en">Yogurt: Markdown; Meetily Pro adds formatted PDF, DOCX and Markdown</span></td>
+                <td><span class="compare-who"><span class="es">Apps de escritura por voz</span><span class="en">Voice-typing tools</span> (Wispr Flow, Superwhisper)</span> <span class="es">Sin comparar</span><span class="en">Not compared</span></td>
+              </tr>
+              <tr>
+                <th scope="row"><span class="es">Cuenta</span><span class="en">Account</span></th>
+                <td class="compare-portavoz">
+                  <span class="compare-who">Portavoz</span>
+                  <span class="es">No se necesita</span><span class="en">None needed</span>
+                  <a class="compare-proof" href="#privacy"><span class="es">ver</span><span class="en">evidence</span></a>
+                </td>
+                <td><span class="compare-who"><span class="es">Asistentes en la nube con bot</span><span class="en">Cloud bot assistants</span> (Otter, Fireflies)</span> <span class="es">Otter pide registrarse</span><span class="en">Otter asks you to sign up</span></td>
+                <td><span class="compare-who"><span class="es">Apps locales gratuitas</span><span class="en">Free local note-takers</span> (Meetily, Yogurt)</span> <span class="es">Yogurt funciona sin cuenta</span><span class="en">Yogurt works without one</span></td>
+                <td><span class="compare-who"><span class="es">Apps de escritura por voz</span><span class="en">Voice-typing tools</span> (Wispr Flow, Superwhisper)</span> <span class="es">Sin comparar</span><span class="en">Not compared</span></td>
+              </tr>
+              <tr>
+                <th scope="row"><span class="es">Precio</span><span class="en">Price</span></th>
+                <td class="compare-portavoz">
+                  <span class="compare-who">Portavoz</span>
+                  <span class="es">Gratis para grabar y transcribir en local, con prueba Pro de 5 reuniones; Pro es pago único, $49 hasta el 15 de marzo de 2027 y luego $69, con 1 año de actualizaciones</span><span class="en">Free for local recording and transcription, with a 5-meeting Pro taste; Pro is one-time, $49 through March 15, 2027, then $69, with 1 year of updates</span>
+                  <a class="compare-proof" href="#pricing"><span class="es">precios</span><span class="en">pricing</span></a>
+                </td>
+                <td><span class="compare-who"><span class="es">Asistentes en la nube con bot</span><span class="en">Cloud bot assistants</span> (Otter, Fireflies)</span> <span class="es">Otter: plan gratis y suscripción por usuario; Fireflies: planes de pago por puesto</span><span class="en">Otter: free plan and per-user subscriptions; Fireflies: paid plans billed per seat</span></td>
+                <td><span class="compare-who"><span class="es">Apps locales gratuitas</span><span class="en">Free local note-takers</span> (Meetily, Yogurt)</span> <span class="es">Yogurt: gratis (MIT); Meetily: edición Community gratis (MIT) y Pro de pago</span><span class="en">Yogurt: free (MIT); Meetily: free Community edition (MIT) and paid Pro</span></td>
+                <td><span class="compare-who"><span class="es">Apps de escritura por voz</span><span class="en">Voice-typing tools</span> (Wispr Flow, Superwhisper)</span> <span class="es">Wispr Flow: plan gratis y suscripciones; Superwhisper: plan gratis y Pro (mensual, anual o de por vida)</span><span class="en">Wispr Flow: free plan and subscriptions; Superwhisper: free plan and Pro (monthly, yearly or lifetime)</span></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <p class="compare-note">
+        <span class="es">Las demás columnas describen solo las apps nombradas, según sus propias páginas públicas y no según pruebas nuestras; “Sin comparar” significa que no lo revisamos, no que la función falte. Las funciones y los precios cambian.</span><span class="en">The other columns describe only the apps named, from their own public pages, not our testing; “Not compared” means we did not check, not that the feature is missing. Features and prices change.</span>
+        <span class="es">Fuentes:</span><span class="en">Sources:</span> <a href="https://www.otter.ai/pricing" target="_blank" rel="noopener">otter.ai/pricing</a>, <a href="https://otter.ai/privacy-security" target="_blank" rel="noopener">otter.ai/privacy-security</a>, <a href="https://fireflies.ai/" target="_blank" rel="noopener">fireflies.ai</a>, <a href="https://fireflies.ai/pricing" target="_blank" rel="noopener">fireflies.ai/pricing</a>, <a href="https://github.com/Zackriya-Solutions/meetily" target="_blank" rel="noopener">github.com/Zackriya-Solutions/meetily</a>, <a href="https://github.com/FrigadeHQ/yogurt" target="_blank" rel="noopener">github.com/FrigadeHQ/yogurt</a>, <a href="https://wisprflow.ai/pricing" target="_blank" rel="noopener">wisprflow.ai/pricing</a>, <a href="https://wisprflow.ai/privacy" target="_blank" rel="noopener">wisprflow.ai/privacy</a>, <a href="https://superwhisper.com/" target="_blank" rel="noopener">superwhisper.com</a>.
+      </p>
+    </div>
+  </section>
+
   <section id="numbers">
     <div class="section-wrap">
       <h2><span class="es">Medido, no prometido.</span><span class="en">Measured, not promised.</span></h2>

@@ -89,7 +89,8 @@ extension MeetingStore {
                                 meetingSyncState.changedAt,
                                 excluded.changedAt
                             ),
-                            isDeleted = excluded.isDeleted
+                            isDeleted = excluded.isDeleted,
+                            rewriteGeneration = NULL
                         """,
                     arguments: [row.id, row.updatedAt, row.deletedAt != nil])
             }
@@ -143,7 +144,10 @@ extension MeetingStore {
 
     /// Acknowledges only the generation actually sent. If a newer local edit
     /// arrived meanwhile, it remains pending by construction.
-    public func acknowledgeMeetingSync(_ change: MeetingSyncChange) async throws {
+    public func acknowledgeMeetingSync(
+        _ change: MeetingSyncChange,
+        encryption: MeetingSyncRecordEncryption = .unknown
+    ) async throws {
         guard change.generation > 0 else {
             throw StorageError.invalidSyncState("acknowledged generation must be positive")
         }
@@ -156,67 +160,121 @@ extension MeetingStore {
                 throw StorageError.invalidSyncState(
                     "acknowledged generation is newer than local state")
             }
+            // A late acknowledgement says nothing about the newer upload.
+            if change.generation >= record.acknowledgedGeneration {
+                record.acknowledgedEncryption = encryption
+            }
             record.acknowledgedGeneration = max(
                 record.acknowledgedGeneration,
                 change.generation)
+            if let rewrite = record.rewriteGeneration, record.acknowledgedGeneration >= rewrite {
+                record.rewriteGeneration = nil
+            }
             try record.update(db)
-            try db.execute(
-                sql: """
-                    UPDATE meetingSyncState
-                       SET hasCloudCopy = 1,
-                           zoneResetGeneration = NULL
-                     WHERE meetingID = ?
-                    """,
-                arguments: [key])
         }
     }
 
-    /// Re-queues rows whose cloud copy vanished after a non-user zone deletion
-    /// or encrypted-data reset. Never resurrects purged rows (hasCloudCopy = 0),
-    /// preserves merge custody via stagedAt, and marks clean requeues with
-    /// zoneResetGeneration so a newer remote copy can still win.
-    public func resetMeetingSyncForDeletedZone(at timestamp: Date = Date()) async throws {
+    /// Fills in the format of a cloud copy acknowledged before formats were
+    /// tracked. A recorded format is never changed here: only an upload or a
+    /// remote apply can replace the cloud copy.
+    public func recordMeetingSyncEncryption(
+        _ meetingID: MeetingID,
+        encryption: MeetingSyncRecordEncryption,
+        ifItHolds edit: MeetingSyncEnvelope? = nil
+    ) async throws {
         try await database.write { db in
-            try db.execute(
-                sql: """
-                    UPDATE meetingSyncState
-                       SET stagedAt = COALESCE(stagedAt, ?),
-                           zoneResetGeneration = CASE
-                               WHEN acknowledgedGeneration = localGeneration
-                               THEN localGeneration
-                               ELSE NULL
-                           END,
-                           acknowledgedGeneration = 0,
-                           hasCloudCopy = 0
-                     WHERE hasCloudCopy = 1
-                    """,
-                arguments: [timestamp])
+            guard var record = try MeetingSyncStateRecord.fetchOne(
+                db,
+                key: meetingID.rawValue.uuidString),
+                record.acknowledgedEncryption == .unknown,
+                record.acknowledgedGeneration > 0,
+                record.localGeneration == record.acknowledgedGeneration,
+                edit.map(record.holds) ?? true
+            else { return }
+            record.acknowledgedEncryption = encryption
+            try record.update(db)
         }
     }
 
-    /// Clears cloud-copy receipts and advances the ack fence for every row
-    /// after an intentional purge so re-enabling sync never silently
-    /// re-uploads old meetings. Stamps stagedAt only where hasCloudCopy = 1 so
-    /// never-uploaded local rows remain mergeable.
-    public func resetMeetingSyncForPurgedZone(at timestamp: Date = Date()) async throws {
-        try await database.write { db in
-            try db.execute(
-                sql: """
-                    UPDATE meetingSyncState
-                       SET stagedAt = CASE
-                               WHEN hasCloudCopy = 1 THEN COALESCE(stagedAt, ?)
-                               ELSE stagedAt
-                           END,
-                           acknowledgedGeneration = localGeneration,
-                           hasCloudCopy = 0,
-                           zoneResetGeneration = NULL
-                     WHERE hasCloudCopy = 1
-                        OR acknowledgedGeneration < localGeneration
-                        OR zoneResetGeneration IS NOT NULL
-                    """,
-                arguments: [timestamp])
+    /// Meetings whose cloud copy is an asset without client-side encryption and
+    /// that have no local change already waiting to replace it.
+    public func meetingsNeedingSyncRewrite() async throws -> [MeetingID] {
+        try await database.read { db in
+            try MeetingSyncStateRecord.fetchAll(
+                db,
+                sql: "SELECT * FROM meetingSyncState WHERE \(Self.needsSyncRewrite) ORDER BY meetingID")
+                .map { try $0.syncChange.meetingID }
         }
     }
+
+    /// Queues another upload of unchanged meetings. The meeting rows and
+    /// `changedAt` stay as they are, and a repeated call matches no row.
+    public func queueMeetingSyncRewrite(meetingIDs: [MeetingID]) async throws {
+        try await database.write { db in
+            for meetingID in meetingIDs {
+                try db.execute(
+                    sql: """
+                        UPDATE meetingSyncState
+                           SET localGeneration = localGeneration + 1,
+                               rewriteGeneration = localGeneration + 1
+                         WHERE meetingID = ? AND \(Self.needsSyncRewrite)
+                        """,
+                    arguments: [meetingID.rawValue.uuidString])
+            }
+        }
+    }
+
+    /// Rewrites still waiting to be sent, without a later local edit.
+    public func pendingMeetingSyncRewrites() async throws -> [MeetingID] {
+        try await database.read { db in
+            try MeetingSyncStateRecord.fetchAll(
+                db,
+                sql: "SELECT * FROM meetingSyncState WHERE \(Self.isPendingSyncRewrite) ORDER BY meetingID")
+                .map { try $0.syncChange.meetingID }
+        }
+    }
+
+    /// The generation is spent, not reused: an upload of it may still arrive,
+    /// and another Mac would reject a second edit with the same number.
+    public func withdrawMeetingSyncRewrites(meetingIDs: [MeetingID]) async throws {
+        try await database.write { db in
+            for meetingID in meetingIDs {
+                try db.execute(
+                    sql: """
+                        UPDATE meetingSyncState
+                           SET acknowledgedGeneration = localGeneration, rewriteGeneration = NULL
+                         WHERE meetingID = ? AND \(Self.isPendingSyncRewrite)
+                        """,
+                    arguments: [meetingID.rawValue.uuidString])
+            }
+        }
+    }
+
+    /// What one account's copies were stored as says nothing about another's.
+    public func forgetMeetingSyncEncryption() async throws {
+        try await database.write { db in
+            try db.execute(sql: "UPDATE meetingSyncState SET acknowledgedEncryption = 'unknown'")
+        }
+    }
+
+    /// Whether this Mac's last change to the meeting is the envelope's edit.
+    public func holdsEdit(of envelope: MeetingSyncEnvelope) async throws -> Bool {
+        try await database.read { db in
+            try MeetingSyncStateRecord.fetchOne(
+                db,
+                key: envelope.meetingID.rawValue.uuidString)?
+                .holds(envelope) ?? false
+        }
+    }
+
+    private static let isPendingSyncRewrite =
+        "localGeneration > acknowledgedGeneration AND rewriteGeneration = localGeneration"
+
+    private static let needsSyncRewrite = """
+        isDeleted = 0 AND acknowledgedGeneration > 0
+        AND localGeneration = acknowledgedGeneration
+        AND acknowledgedEncryption = 'unencrypted-asset'
+        """
 }
 
 private struct InitialSyncMeetingRecord: FetchableRecord, Decodable {
@@ -234,7 +292,25 @@ private struct InitialSyncMeetingRecord: FetchableRecord, Decodable {
     }
 }
 
+struct MeetingSyncStateRecord: Codable, FetchableRecord, PersistableRecord {
+    static let databaseTableName = "meetingSyncState"
+
+    var meetingID: String
+    var localGeneration: Int
+    var acknowledgedGeneration: Int
+    var changedAt: Date
+    var isDeleted: Bool
+    var acknowledgedEncryption = MeetingSyncRecordEncryption.unknown
+    var rewriteGeneration: Int?
+}
+
 private extension MeetingSyncStateRecord {
+    /// Compared by time because a rewrite takes a new generation without a new
+    /// edit. SQLite keeps dates to the millisecond.
+    func holds(_ edit: MeetingSyncEnvelope) -> Bool {
+        abs(changedAt.timeIntervalSince(edit.changedAt)) < 0.002
+    }
+
     var syncChange: MeetingSyncChange {
         get throws {
             MeetingSyncChange(

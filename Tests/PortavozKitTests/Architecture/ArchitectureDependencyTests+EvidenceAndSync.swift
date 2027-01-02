@@ -352,6 +352,7 @@ final class ArchitectureEvidenceAndSyncTests: ArchitectureDependencyTestCase {
             [
                 "IntegrationsKit/CloudKitMeetingSyncPlatform.swift",
                 "IntegrationsKit/CloudMeetingRecordCodec.swift",
+                "IntegrationsKit/CloudMeetingSyncCoordinator+Recovery.swift",
                 "IntegrationsKit/CloudMeetingSyncCoordinator.swift",
                 "IntegrationsKit/CloudMeetingSyncEngineDelegate.swift",
                 "IntegrationsKit/CloudMeetingSyncRuntime.swift",
@@ -595,9 +596,9 @@ final class ArchitectureEvidenceAndSyncTests: ArchitectureDependencyTestCase {
             "meetingSync.maintenanceMayResume()"))
 
         for identifier in [
-            "settings-sync-status", "settings-sync-detail", "settings-sync-enable",
-            "settings-sync-now", "settings-sync-seed", "settings-sync-retry",
-            "settings-sync-pause", "settings-sync-remove",
+            "settings-sync-status", "settings-sync-enable", "settings-sync-now",
+            "settings-sync-seed", "settings-sync-retry", "settings-sync-pause",
+            "settings-sync-remove",
         ] {
             XCTAssertTrue(settings.contains(identifier))
         }

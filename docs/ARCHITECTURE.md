@@ -209,7 +209,7 @@ remote replacement cannot silently undo a dismissal or deferral.
 | `AudioCaptureKit` | Call-safe raw microphone capture, explicit nondefault voice processing for bounded nonmeeting tools, macOS process taps, checked PCM geometry and native buffer views, single-owner failed-source retirement, dual-channel recording sessions, callback-liveness recovery, staged CAF writing, utility-priority finalization, audio validation, checksums, levels, and recovery inspection. |
 | `TranscriptionKit` | Live Parakeet, quality Whisper, and an optional macOS 26 SpeechAnalyzer live adapter for fixed installed locales; a CLI-only non-serving Nemotron challenger; a verified streaming Silero voice-activity adapter that no app path serves, plus whole-file Silero speech regions that limit batch Whisper to speech windows with one supported language each and drop rows stretched over the channel's noise floor; transcript scheduling; language-aware operation fingerprints; model preparation tokens; segment mapping; structured SpeechAnalyzer input ownership; and one-shot CPU fallback when a verified Whisper model cannot load on its preferred accelerator. |
 | `DiarizationKit` | Pyannote/Core ML speaker turns, clustering, attribution, voice matching, session-clock-anchored live windowing, and encrypted local voice-gallery support. |
-| `IntelligenceKit` | Foundation Models, Ollama/OpenAI-compatible, and embedded MLX summary providers (MLX behind the default `EmbeddedMLX` trait); structured summaries with deterministic action/evidence admission; Apuntador plus pure bounded proactive meeting-assist admission; retrieval and answer primitives; embeddings; provider fingerprints; and egress-aware clients. |
+| `IntelligenceKit` | Foundation Models, Ollama/OpenAI-compatible, and embedded MLX summary providers (MLX on macOS only, behind the default `EmbeddedMLX` trait); structured summaries with deterministic action/evidence admission; Apuntador plus pure bounded proactive meeting-assist admission; retrieval and answer primitives; embeddings; provider fingerprints; and egress-aware clients. |
 | `StorageKit` | GRDB schema, migrations, strict record conversion, transactions, FTS5, scoped observations, query-specific projections, durable jobs, generation provenance, privacy receipts, typed evidence, immutable transcript-correction history with atomic multi-lane appends and sparse correction-search lineage, explicit topic and decision continuity with immutable evidence and append-only relationship history, explicitly confirmed decision-topic authority, local feedback, people, sync journal, aggregate replay, support-safe snapshots, and correction-fenced Spotlight projections. |
 | `AudioPlaybackKit` | Synchronized channel playback, reversible role-aware clear mixing validated on the timescale it is delivered on, stateless task-cancellable Accelerate waveform generation, silence skipping, voice-only playback, clip export, AAC compression, and verified tail trimming. |
 | `IntegrationsKit` | Canonical Markdown/PDF, identity-preserving diarized SRT/WebVTT, and issue exports; meeting bundles; EventKit mapping; MCP protocol handling; policy-checked HTTP transport and direct public-page Web retrieval; deterministic sync envelopes; protected CloudKit record/state adapters; and sync lifecycle policy. The current signed-entitlement capability probe is a macOS composition and fails closed on iOS until a signed iOS app adapter exists. |
@@ -257,7 +257,12 @@ folder instead of waiting.
 Settings › Recordings reads `InspectRecordingStorageFootprint` (ApplicationKit)
 over `MeetingStore.audioCompressionCandidates()` and the app's
 `AppRecordingStorageFootprintScanner`, which walks both active roots without
-following symlinks. `CompressMeetingLibraryBatch` runs `CompressMeetingAudio`
+following symlinks. Both `InspectRecordingStorageFootprint` and
+`CompressMeetingLibraryBatch` enforce the 7-day safety window over
+`audioSettledAnchorDate` by default (failing closed when an anchor is missing);
+recent meetings are reported separately in `RecordingStorageFootprint`, and the
+batch compresses them only after the Settings confirmation. Meeting Detail's
+per-meeting compression has no age limit. `CompressMeetingLibraryBatch` runs `CompressMeetingAudio`
 for each candidate in sequence and checks cancellation and capture activity
 between meetings. The batch lists only `ready` meetings; `needsAttention` ones
 need the per-meeting action. `AppServices` owns one
@@ -268,8 +273,9 @@ Meeting Detail compression and trim try the mutex only after taking the folder
 lock, so their wait behind Refine never blocks a move or batch. The batch holds
 the mutex for its whole run, including while it waits on a meeting's folder lock
 (for example behind Refine), so a move or a Meeting Detail compression during
-that wait is refused as busy. The batch re-checks each meeting with
-the same `ready`-only rule it used to list it. `AppServices` also owns
+that wait is refused as busy. The batch re-checks each meeting with the same
+`ready`-only rule it used to list it, and with the 7-day `audioSettledAnchorDate`
+cutoff unless the caller explicitly opted into recent meetings. `AppServices` also owns
 one `MeetingAudioPlaybackLeaseRegistry`: Meeting Detail holds a lease while a
 playback session is prepared, the batch and maintenance sweeps skip leased
 folders, manual compression ignores only its own token, bundle export holds a
@@ -407,6 +413,8 @@ without process identities or paths. Normal support requests use the stable
 V0 resource prefix; the existing benchmark explicitly requests current extended
 counters through that same bridge and retains failure on unsupported counters.
 Those extended counters include the process's lifetime peak footprint.
+iOS has no public `proc_pid_rusage`, so there the same CPU and footprint values
+come from `task_info` and extended counters always fail as unavailable.
 CPU time is cumulative process work in seconds, not gesture latency or elapsed
 meeting time. A failed read stays unavailable. Per-family memory remains an
 optional owner measurement; process memory is never apportioned among models.
@@ -1694,11 +1702,11 @@ meetings are excluded from live aggregate reads, and child records cannot make
 a tombstoned root visible again.
 
 The current schema version is 76. Version 76 adds
-device-local `meetingSyncState.hasCloudCopy` (backfilled from positive
-`acknowledgedGeneration`) and nullable `zoneResetGeneration` so cloud-copy
-receipts stay distinct from the acknowledgement fence and deleted or purged
-private zones recover safely without losing local edits or merge custody.
-Version 75
+`meetingSyncState.acknowledgedEncryption` (`'unknown'`, `'unencrypted-asset'`,
+`'client-encrypted'`, defaulting existing rows to `'unknown'`) and nullable
+`meetingSyncState.rewriteGeneration` so privacy receipts claim client-side
+encryption only when proven and background format-1 asset rewrites stay
+race-safe and idempotent. Version 75
 supports meeting merges: device-local `meetingMergeDismissal`,
 `audioDirectoryHold` and `meetingMergeRelink` tables, `meeting.lastSessionEndedAt`,
 device-local `meeting.contentStoredSince` for the privacy receipt,
@@ -5325,8 +5333,10 @@ consent, no model or meeting identity, and a destination scope consistent with
 the host. It stores the host but never URL path/query, question, page text,
 prompt, answer, or citation. Remote summary and Apuntador chat requests also
 require HTTPS. The Web gateway accepts only body-free GET,
-requires HTTPS for remote destinations, blocks redirects, normalizes response
-headers, and streams to a 512 KiB ceiling; all other current gateway responses
+requires HTTPS for remote destinations, refuses a name or connected peer outside
+the public Internet (`AskWebPublicAddress`; a configured proxy or PAC script skips
+the name check, and a proxy peer skips the peer check), blocks redirects, normalizes
+response headers, and streams to a 512 KiB ceiling; all other current gateway responses
 retain a 2 MiB ceiling. Per-meeting receipt projection remains unchanged.
 A 1.x library may hold `dictation-polish` attempts in that global journal. The
 operation, its classification and its consent source remain only so those rows
@@ -5348,7 +5358,10 @@ fingerprints.
 
 Loopback alone does not make a request local, because Ollama answers for its
 cloud models on the same address. The gateway refuses those models by tag and by
-the server's own model list before it records or sends anything.
+the server's own model list before it records or sends anything. Loopback
+requests, Ollama probes and local model discovery use `LoopbackURLSession`,
+which ignores the system HTTP/PAC proxies and keeps no cache, cookies or
+credentials. Remote destinations stay on sessions that follow the system proxy.
 
 License checks are the other content-free path outside the gateway.
 `PolarValidator` calls only `https://api.polar.sh`, to activate, validate and
@@ -5805,18 +5818,22 @@ The per-meeting privacy receipt reads this journal: an acknowledged generation
 is durable proof of a private-cloud copy and is disclosed permanently, even
 after sync is disabled. An unacknowledged entry cannot distinguish disabled
 sync from an in-flight first upload, so it changes nothing in the receipt. The
-receipt says that CloudKit fields or assets are encrypted; it does not claim
-end-to-end encryption because Apple guarantees that stronger property for
-third-party CloudKit data only when the user enables Advanced Data Protection,
-and Portavoz cannot inspect that account setting.
+receipt claims client-side encryption only when `acknowledgedEncryption` proves
+`'client-encrypted'` (inline format 1 or AES-GCM asset format 2); migrated or
+unverified rows and format-1 assets display a neutral private-iCloud statement.
+It does not claim end-to-end encryption because Apple guarantees that stronger
+property for third-party CloudKit data only when the user enables Advanced Data
+Protection, and Portavoz cannot inspect that account setting.
 
 IntegrationsKit encodes deterministic text-first envelopes and maps them to one
 private-zone record per meeting. Small payloads (at most 512 KiB) use
 `encryptedValues` (`formatVersion = 1`); large payloads are client-encrypted
 with AES-GCM (authenticated to the record name) using a fresh 256-bit key
 stored in `encryptedValues["payloadAssetKey"]` before writing a unique private
-CKAsset staging file (`formatVersion = 2`; a plaintext v1 asset from a
-development build is read only when its encrypted SHA-256 matches). Both storage paths share
+CKAsset staging file (`formatVersion = 2`; a plaintext v1 asset written by
+releases through v2.4.0 is read only when its encrypted SHA-256 matches, and is
+uploaded again in the background).
+Both storage paths share
 the same CloudKit encrypted-field key chain (with Apple guaranteeing end-to-end
 encryption when Advanced Data Protection is enabled); local staging files and
 transport state remain owner-only `0600` protected on disk. The transport store
@@ -5835,9 +5852,14 @@ Deletion is an encrypted tombstone, not a physical record deletion.
 
 Transport state is separate from the meeting database and includes hashed
 account identity, explicit consent/seed policy, opaque engine state, system
-fields, exact attempts, retries, replay cursors, and protected deferred
-payloads. A platform-neutral lifecycle owns enable, existing-library seed,
-retry, pause, remove-this-device, and account transitions.
+fields, exact attempts, retries, replay cursors, protected deferred payloads,
+the IDs of records that could not be applied, and whether the one-time recovery
+download finished. A platform-neutral lifecycle owns enable, existing-library
+seed, recovery, retry, pause, remove-this-device, and account transitions. Each
+cycle runs ordinary sync first and recovery second. An account change
+forgets proven formats, a queued rewrite is uploaded only when the current
+account's zone holds its record, and recovery checks the account again before it
+stores each record.
 
 The existing-library choice first persists account-scoped intent, then admits
 the library through deterministic bounded StorageKit batches. Each batch
@@ -5870,8 +5892,10 @@ CloudKit record, worker, app target, or UI composes this contract.
 
 `scripts/check-ios-portability.sh` is the compiler authority for the existing
 shared iOS surface. It resolves one installed iPhone Simulator SDK and
-sequentially cross-builds `PortavozCore`, `StorageKit`, `ApplicationKit`, and
-`IntegrationsKit` for `arm64-apple-ios26.0-simulator` in one scratch graph. The
+sequentially cross-builds `PortavozCore`, `PlatformKit`, `AudioCaptureKit`,
+`StorageKit`, `ApplicationKit`, and `IntegrationsKit` for
+`arm64-apple-ios26.0-simulator` in one scratch graph. It then checks that
+IntelligenceKit does not compile MLX for iOS with the default traits. The
 current-SDK CI job owns that gate separately from macOS behavior tests. Passing
 it proves source/API portability only: it does not prove an iOS app target,
 signed entitlements, CloudKit account behavior, microphone/background audio,
@@ -5983,7 +6007,15 @@ dropped while pending.
 SwiftLint 0.65.0 and XcodeGen 2.46.0 come from official release archives with
 fixed SHA-256 digests instead of floating Homebrew state.
 Third-party GitHub Actions are pinned to immutable full commit SHAs with their
-human-readable versions in comments; repository hygiene rejects mutable tags.
+human-readable versions in comments. Repository hygiene accepts only a plain
+`uses:` line with a commit SHA, a local path or a `docker://` digest, in every
+`.yml` and `.yaml` file under `.github`. Workflows pass secrets by name: hygiene rejects the word
+`inherit`, in any case, outside comment lines, and any backslash or alias in an
+inline `secrets` value, which could hide it.
+The cask workflow reads its tap deploy key through the `homebrew-tap` environment
+and refuses a version older than the published cask. The website deploy reads its
+Cloudflare token through the `cloudflare-pages` environment and runs only from
+`main` or a stable release.
 
 The Swift test lane restores a compatible SwiftPM `.build` graph on every run. Cache
 identity binds the lane, a versioned build contract with its exact flags, absolute
@@ -6029,7 +6061,9 @@ verified evidence; a hosted-automation advisory fails the run. An unverified or
 cancelled run opens or updates one issue; `ui-nightly-watch.yml` is also dispatch-only
 and opens another while verified evidence on `main` is older than 48 hours. `ci-time-slo.yml`
 keeps one issue open each day while the newest 20 pull request heads miss the
-execution or total p95. A push run
+execution or total p95. `model-links.yml` checks every pinned Hugging Face
+model artifact URL each week (or on manual dispatch) and fails when one is
+unreachable. A push run
 on `main` ends with an `alert` job that keeps one issue open while the newest push
 run is red; the dispatch-only watch can repair that issue when the job could not.
 The interruption controls run only on manual dispatch, and only when a behavior
@@ -6828,8 +6862,8 @@ behind aspirational diagrams:
   inspect signed entitlements; it does not own or store secrets. The same
   target cross-builds for iOS, where that macOS probe returns unavailable until
   a signed iOS composition supplies an equivalent public capability boundary.
-- The tracked iOS portability gate compiles Core, Storage, Application, and
-  Integrations against the real iOS 26 Simulator destination. It is not a
+- The tracked iOS portability gate compiles Core, Platform, AudioCapture,
+  Storage, Application, and Integrations against the real iOS 26 Simulator destination. It is not a
   substitute for an iOS executable, runtime tests, signing, hardware, or sync
   evidence.
 - Durable post-capture product policy enters

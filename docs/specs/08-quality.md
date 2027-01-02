@@ -251,8 +251,8 @@ on GitHub Actions
 (`.github/workflows/ci.yml`: explicit macos-26/Xcode 26.6 current-SDK
 build/test, checksum-pinned
 **SwiftLint 0.65.0 `--strict`** on Ubuntu 24.04 (its Linux build needs `libxml2.so.2`,
-which Ubuntu 26.04 dropped), a separate current-SDK iOS 17
-Simulator compile for the four shared targets, and a repository-hygiene/tooling
+which Ubuntu 26.04 dropped), a separate current-SDK iOS 26
+Simulator compile for the six shared targets, and a repository-hygiene/tooling
 gate that runs beside the macOS lanes (D617)). Each behavioral Swift lane owns one
 test invocation, so compilation and tests use the same flags instead of a
 build/test pair that can compile twice. The iOS portability lane owns only its
@@ -393,8 +393,9 @@ The existing Python collector remains unchanged. Canonical hygiene additionally
 runs the Node diagnostic and hygiene regression suites, using the newest
 patch of the `.nvmrc` LTS line in hosted CI. A failing diagnostic test stops hygiene;
 no existing check or threshold is removed. The website deploy (`pages.yml`)
-runs wrangler on the same `.nvmrc` line, and the cask bump (`update-cask.yml`)
-fails without pushing when the tap's README sync fails.
+runs wrangler on the same `.nvmrc` line, only from `main` or a stable release, and the cask bump (`update-cask.yml`)
+runs only from `main` and fails without pushing when the release DMG does not
+match its signed `appcast.xml` or the tap's README sync fails.
 
 ### Compatible Swift build reuse, not test-result reuse (D557, D596, D618)
 
@@ -839,12 +840,12 @@ while SwiftBuild produces one for each, and the pool resolves the bundle by modu
 | ProcessingOperationFingerprintTests / InitialTranscriptionOperationFingerprintTests | Length-framed SHA-256 identity; diarization segment-order stability and material/revision sensitivity; finalized audio/voiceprint/model evidence; summary provider/language/revision separation; Refine channel-order stability plus material/revision/language sensitivity and invalid-evidence rejection; and deterministic first-pass recovery identity across channel order, revision/audio changes, pending/missing/silent rejection, and canonical request policy |
 | LiveSpeakerLabelerTests | 7 cases: row split with two voices, last row untouched, idempotency, mic never relabeled, "Me" by voiceprint |
 | IntelligenceTests | PromptFactory, naming filters, **NamingExcerpt**, **LiveSummaryPolicy** |
-| ChapterExtractorTests / PlaybackRangesTests / SummarySectionsTests / VoiceHueTests / VoiceCastTests / TranscriptNoiseFilterTests | chapter boundaries/labels, safe duration-bounded voice-range complements, language-agnostic summary sections, source-ordinal-preserving generated-document projection, typed-commitment deduplication with a legacy Markdown fallback, stable speaker hues, the six-colour cast for 3, 6 and 12 voices with live relabel churn, and conservative fragment filtering without losing sentences/acronyms/short replies |
+| ChapterExtractorTests / PlaybackRangesTests / SummarySectionsTests / VoiceHueTests / VoiceCastTests / TranscriptNoiseFilterTests | chapter boundaries/labels, safe duration-bounded voice-range complements, language-agnostic summary sections, source-ordinal-preserving generated-document projection, typed-commitment deduplication with a legacy Markdown fallback, stable speaker hues, the six-colour cast for 3, 6 and 12 voices with live relabel churn, and conservative fragment filtering without losing sentences/acronyms/short replies/numeric replies |
 | VoiceStripColumnsDrawingTests / VoiceStripRenderingTests | stored voice columns folded to the drawn width by the 30% coverage rule, run-length runs, and a rendered strip whose pixels show your amber, silence as track, `only:` leaving other voices as track, the unplayed half dimmed and an empty strip drawing only its track |
 | MeetingTranscriptContentTests | Accepted-row projection, spoken-language/source-ID preservation, customized chapter labels, overlapping and gap playback semantics, split/merge-ready evidence mapping, corrected split rows seeking immutable original intervals, timestamp-route focus before playback, one-shot pending seeks, and a 20,000-row frontier lookup |
 | TranscriptCorrectionCompositionTests / TranscriptCorrectionRevisionTests / MeetingTranscriptGenerationMaterialTests | Explicit raw/refined base and accepted/composed projection lineage, including identical zero-edit readings; deterministic replace, speaker, complete split, ordered merge, suppress, restore, and linear supersession behavior; convergent effective-overlay revision identity and malformed-provenance rejection; composed generation material with ordered accepted-source evidence projection; stale/missing/overlapping/branched/provisional/non-finite/ambiguous-ID edit rejection; and mixed optional language/confidence provenance preservation without invented evidence |
-| InsightsScopeTests / LibraryStatsTests / InsightsFindingsTests | current/previous calendar windows, duration averages, zero-filled weekly cadence and heatmaps, streaks, no-decision evidence thresholds, recurring-topic ranking, stoplists, and participant exclusion |
-| InsightsReadModelTests | complete scoped projection, current/previous totals, decision evidence from summaries/actions, recurring-topic extraction, and confirmed-participant exclusion |
+| InsightsScopeTests / LibraryStatsTests / InsightsFindingsTests | current/previous calendar windows, duration averages, zero-filled weekly cadence and heatmaps, streaks, no-decision evidence thresholds, recurring-topic ranking, newest-first order-independent `mostRecent` with deterministic tie-breaking, EN/ES weekday/month/language stoplists, and folded participant exclusion |
+| InsightsReadModelTests | complete scoped projection, current/previous totals, decision evidence from summaries/actions, recurring-topic extraction, and folded multi-word participant token exclusion |
 | InsightsModelTests | complete/empty/degraded/failed phases, one read snapshot, section-local replacement, scope restart, and no-global-version behavior through a database-free client fake |
 | InsightsObservationTests | independent live-rooted meeting/fact/voice/finding observations, delete/restore conservation, and active-scope finding bounds through real `MeetingStore` adaptation |
 | MeetingDetailModelTests | complete/degraded/missing/failed review phases, one storage-independent projection, section-local replacement including privacy receipts, explicit persistence, correction-aware derived freshness and metadata reset, canonical-person, document, transcript/calendar-name, participant-voice, and playback/clip actions and effects, route-owned suggestion/audio state, exact silent versus visible failure/degradation policy, and Spotlight reconciliation requests through a database-free client fake |
@@ -1744,7 +1745,7 @@ Band 6 slice 6C2 adds five pure signed-capability tests, nine process-model
 tests, one architecture/release ratchet, and one XCUITest Settings flow. They
 prove the platform is inert until lifecycle consent, requires the exact named
 container/CloudKit/environment/push/profile evidence, checks the account before
-identity, uses the private database, and drives bounded manual fetch-first sync (fetch, send, bounded follow-up send).
+identity, uses the private database, and drives bounded manual send/fetch/send.
 The process model performs no observer/APNs work in local-only state, arms and
 disarms content-free wakeups with consent, coalesces journal bursts, responds to
 account and silent-push wakes, preserves explicit user actions FIFO during
@@ -2448,6 +2449,12 @@ disconnect, and slow cancellation. Every attempt—including failures and
 cancellation—leaves only content-free host/policy receipt evidence. It needs no
 Internet, provider account, user meeting, or private transcript.
 
+`LoopbackURLSessionTests` registers a process-wide `URLProtocol`, which only
+`URLSession.shared` consults, and requires the default sessions of
+`OllamaService` and the egress gateway to send it nothing for loopback. It also
+pins the isolated configuration and that remote destinations follow the system
+proxy. No automated test changes the Mac's real proxy settings.
+
 The fixture binds numeric IPv4 loopback through `TCPServer.server_bind` and
 sets its HTTP name/port metadata from the bound address. It does not invoke
 `HTTPServer`'s reverse-DNS lookup: a stalled host resolver must not prevent the
@@ -3083,7 +3090,7 @@ issue. GitHub lists an open pull request on its older runs with the pull request
 head, so a run's pull request link is accepted when that head is the run's commit or when it
 names the run's own branch in the same repository and was opened before the run started (one extra pull request read); any other link fails the job. Heads count
 from an hour back, so finished runs stop changing between reads, and a
-failed or timed-out attempt stays in the p95 even when a newer run cancelled it (D638). Run `node --test scripts/ci_time_slo.test.mjs`.
+failed or timed-out attempt stays in the p95 even when a newer run cancelled it (D638). Run `node --test scripts/ci_time_slo.test.mjs`. `model-links.yml` runs Mondays at 07:23 UTC and by dispatch: `scripts/model_links.mjs` reads every artifact from `Sources/ModelStoreKit` and sends one `HEAD` per file, following redirects, so no weights are downloaded. It exits 1 for a missing file (any final 4xx except 408 and 429, or a login page) or a catalog it cannot fully read, and 2 when rate limits, server errors or the network left some files unchecked after three attempts. The failed run is the alert; it opens no issue. Run `node --test scripts/model_links.test.mjs`.
 The interruption controls run only on manual dispatch, and only when one of their behavior files changes: `INTERRUPTION_CONTROL_FILES` no
 longer lists the workflow, the Makefile or the selector, and the full-catalog dispatch still
 covers those owners. The
@@ -4718,7 +4725,8 @@ The preflight also warns (via `scripts/check-url-scheme-handlers.sh`) when Launc
   Behavioral unit tests inject an immediate
   readiness gate so host thermal pressure cannot delay or invalidate their
   scenario assertions; production benchmark processes retain the real gate.
-  Ad-hoc candidate collection uses a dedicated scratch-only entitlement for
+  Ad-hoc candidate collection, like the macOS 15 launch check (D746), uses a
+  dedicated scratch-only entitlement for
   `com.apple.security.cs.disable-library-validation`, because current macOS
   rejects the separately ad-hoc-signed embedded Sparkle framework under the
   hardened runtime. A real Developer-ID collection keeps library validation
@@ -8100,7 +8108,9 @@ exact signed byte length on raw bytes before UTF-8 decoding or XML parsing, then
 requires `<rss><channel>` with `<sparkle:bundleIdentifier>app.portavoz.mac</sparkle:bundleIdentifier>`
 and one regular feed item with exact release version/build, exact GitHub DMG URL
 and byte length, embedded release notes, and one EdDSA enclosure
-signature that verifies against the DMG bytes. Isolated cases cover missing/stale signer, missing/malformed
+signature that verifies against the DMG bytes. `update-cask.yml` runs the same
+verifier with `--cask`, which skips only the build and release-notes checks
+because neither input exists outside the release Mac. Isolated cases cover missing/stale signer, missing/malformed
 public key, zero-exit missing output, symlinked output, unsigned feed, wrong
 signing key, malformed feed or enclosure signature, a DMG changed after signing, missing or wrong bundle
 identifier, stale version, wrong build, wrong URL, wrong length, and exact

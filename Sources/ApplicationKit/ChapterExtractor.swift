@@ -68,7 +68,8 @@ public enum ChapterExtractor {
         for segment in segments.prefix(6) where isSubstantial(segment) {
             return title(from: segment.text)
         }
-        return title(from: segments.first?.text ?? "")
+        let worded = segments.first { $0.text.contains(where: \.isLetter) }
+        return title(from: (worded ?? segments.first)?.text ?? "")
     }
 
     /// A line worth showing as a chapter label: not model-flagged noise, not

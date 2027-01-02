@@ -1,9 +1,7 @@
-import CloudKit
 import Foundation
-import GRDB
-@testable import IntegrationsKit
+import IntegrationsKit
 import PortavozCore
-@testable import StorageKit
+import StorageKit
 import XCTest
 
 final class CloudMeetingSyncLifecycleTests: XCTestCase {
@@ -374,200 +372,6 @@ final class CloudMeetingSyncLifecycleTests: XCTestCase {
         XCTAssertTrue(status(.retrying).canRetry)
         XCTAssertFalse(status(.synchronized).canRetry)
     }
-
-    func testPurgedZoneReportsPausedWithZoneWasPurgedAndClearsOnEnableOrAccountSwitch() async throws {
-        let fixture = try makeFixture()
-        defer { fixture.cleanup() }
-        let userB = CloudMeetingSyncAccountIdentity(
-            status: .available,
-            fingerprint: CloudMeetingSyncStateStore.accountFingerprint(forCloudRecordName: "user-b"))
-
-        _ = await fixture.lifecycle.enable()
-        try await fixture.transportStore.handleZonePurged(at: Date(timeIntervalSince1970: 1_784_600_000))
-        let purgedStatus = await fixture.lifecycle.currentStatus()
-        XCTAssertEqual(purgedStatus.phase, .paused)
-        XCTAssertFalse(purgedStatus.isEnabled)
-        XCTAssertTrue(purgedStatus.zoneWasPurged)
-
-        // Account switch clears zonePurgedAt while keeping un-replayed pendingZoneReset.
-        try await fixture.transportStore.updateAccount(
-            status: .available,
-            fingerprint: userB.fingerprint)
-        let afterSwitch = await fixture.transportStore.currentSnapshot()
-        XCTAssertNil(afterSwitch.zonePurgedAt)
-        XCTAssertEqual(afterSwitch.pendingZoneReset, .purged)
-        XCTAssertFalse(afterSwitch.awaitingZoneRecreation)
-
-        // Purge again and verify enable replays pendingZoneReset, clears zonePurgedAt,
-        // and sets awaitingZoneRecreation.
-        await fixture.platform.setIdentity(userB)
-        _ = await fixture.lifecycle.enable()
-        try await fixture.transportStore.handleZonePurged(at: Date(timeIntervalSince1970: 1_784_600_100))
-        let reenabled = await fixture.lifecycle.enable()
-        XCTAssertTrue(reenabled.isEnabled)
-        XCTAssertFalse(reenabled.zoneWasPurged)
-        let reenabledSnapshot = await fixture.transportStore.currentSnapshot()
-        XCTAssertTrue(reenabledSnapshot.awaitingZoneRecreation)
-        XCTAssertNil(reenabledSnapshot.pendingZoneReset)
-    }
-
-    func testPendingZoneResetReplaysBeforeResumeAndEnableAndFailsClosedOnJournalError() async throws {
-        let fixture = try makeFixture()
-        defer { fixture.cleanup() }
-
-        let meeting = Meeting(title: "Pending replay", startedAt: Date())
-        try await fixture.meetingStore.save(meeting)
-        _ = await fixture.lifecycle.enable()
-        try await fixture.transportStore.handleZonePurged(at: Date(timeIntervalSince1970: 1_784_601_000))
-        let afterPurgeSnapshot = await fixture.transportStore.currentSnapshot()
-        XCTAssertEqual(afterPurgeSnapshot.pendingZoneReset, .purged)
-
-        // Simulate a StorageKit write failure during replay.
-        try await fixture.meetingStore.database.write { db in
-            try db.execute(sql: """
-                CREATE TRIGGER fail_sync_reset BEFORE UPDATE ON meetingSyncState
-                BEGIN SELECT RAISE(ABORT, 'simulated failure'); END
-                """)
-        }
-        let blockedEnable = await fixture.lifecycle.enable()
-        XCTAssertEqual(blockedEnable.failure, .journalUnavailable)
-        XCTAssertFalse(blockedEnable.isEnabled)
-        let stillPendingSnapshot = await fixture.transportStore.currentSnapshot()
-        XCTAssertEqual(stillPendingSnapshot.pendingZoneReset, .purged)
-
-        // Drop trigger and confirm resumeIfConsented replays even with nil consent.
-        try await fixture.meetingStore.database.write { db in
-            try db.execute(sql: "DROP TRIGGER fail_sync_reset")
-        }
-        let resumed = await fixture.lifecycle.resumeIfConsented()
-        XCTAssertEqual(resumed.phase, .paused)
-        XCTAssertTrue(resumed.zoneWasPurged)
-        let afterResumeSnapshot = await fixture.transportStore.currentSnapshot()
-        XCTAssertNil(afterResumeSnapshot.pendingZoneReset)
-        let remainingPending = try await fixture.meetingStore.pendingMeetingSyncChanges()
-        XCTAssertTrue(remainingPending.isEmpty)
-    }
-
-    func testPerformSyncDropsDriverWhenTransportBecomesNotReadyEvenIfSynchronizeThrows() async throws {
-        let fixture = try makeFixture()
-        defer { fixture.cleanup() }
-        let transportStore = fixture.transportStore
-        await fixture.driver.setOnSynchronize {
-            try? await transportStore.handleZonePurged(at: Date())
-            throw CloudMeetingSyncPlatformError.synchronizationFailed
-        }
-
-        let status = await fixture.lifecycle.enable()
-        XCTAssertEqual(status.failure, .synchronizationFailed)
-        let cancels = await fixture.driver.cancelCount()
-        XCTAssertEqual(cancels, 1)
-    }
-
-    func testIncludeExistingLibraryReplaysPendingZoneResetAndFailsClosedOnJournalError() async throws {
-        let fixture = try makeFixture()
-        defer { fixture.cleanup() }
-        let now = Date(timeIntervalSince1970: 1_784_602_000)
-        let meeting = Meeting(title: "Clean before delete", startedAt: now)
-        try await fixture.meetingStore.save(meeting)
-        if let change = try await fixture.meetingStore.pendingMeetingSyncChange(for: meeting.id) {
-            try await fixture.meetingStore.acknowledgeMeetingSync(change)
-        }
-        _ = await fixture.lifecycle.enable()
-        try await fixture.transportStore.handleZoneDisappeared(at: now.addingTimeInterval(5))
-        try await fixture.meetingStore.database.write { db in
-            try db.execute(sql: """
-                CREATE TRIGGER fail_sync_reset BEFORE UPDATE ON meetingSyncState
-                BEGIN SELECT RAISE(ABORT, 'simulated failure'); END
-                """)
-        }
-
-        let status = await fixture.lifecycle.includeExistingLibrary(at: now.addingTimeInterval(10))
-        XCTAssertEqual(status.failure, .journalUnavailable)
-        let snapshot = await fixture.transportStore.currentSnapshot()
-        XCTAssertNil(snapshot.initialSeedRequestedAt)
-        XCTAssertEqual(snapshot.pendingZoneReset, .deleted)
-    }
-
-    func testCurrentStatusDoesNotSetZoneWasPurgedAlongsideSynchronizationFailed() async throws {
-        let fixture = try makeFixture()
-        defer { fixture.cleanup() }
-        let now = Date(timeIntervalSince1970: 1_784_603_000)
-        let meeting = Meeting(title: "Partial purge failure", startedAt: now)
-        try await fixture.meetingStore.save(meeting)
-        try await fixture.meetingStore.database.write { db in
-            try db.execute(sql: """
-                CREATE TRIGGER fail_sync_reset BEFORE UPDATE ON meetingSyncState
-                BEGIN SELECT RAISE(ABORT, 'simulated failure'); END
-                """)
-        }
-        let platform = fixture.platform
-        await fixture.driver.setOnSynchronize {
-            guard let delegate = await platform.capturedDelegate() else { return }
-            await delegate.handleFetchedDatabaseDeletions(
-                [CloudSyncZoneDeletion(zoneID: CloudMeetingRecordCodec.zoneID, reason: .purged)],
-                clearPendingChanges: {})
-        }
-
-        let status = await fixture.lifecycle.enable()
-        XCTAssertEqual(status.phase, .failed)
-        XCTAssertEqual(status.failure, .synchronizationFailed)
-        XCTAssertFalse(status.zoneWasPurged)
-    }
-
-    func testRemoveThisDeviceReplaysPendingZoneResetWhenReachableAndStillSucceedsIfStoreFails() async throws {
-        // Reachable StorageKit converges hasCloudCopy and acknowledgedGeneration before wiping transport state.
-        do {
-            let fixture = try makeFixture()
-            defer { fixture.cleanup() }
-            let now = Date(timeIntervalSince1970: 1_784_604_000)
-            let meeting = Meeting(title: "Pending purge before remove", startedAt: now)
-            try await fixture.meetingStore.save(meeting)
-            if let change = try await fixture.meetingStore.pendingMeetingSyncChange(for: meeting.id) {
-                try await fixture.meetingStore.acknowledgeMeetingSync(change)
-            }
-            _ = await fixture.lifecycle.enable()
-            try await fixture.transportStore.handleZonePurged(at: now.addingTimeInterval(5))
-
-            let status = await fixture.lifecycle.removeThisDevice()
-            XCTAssertEqual(status.phase, .localOnly)
-            XCTAssertFalse(status.isEnabled)
-            let pending = try await fixture.meetingStore.pendingMeetingSyncChanges()
-            XCTAssertTrue(pending.isEmpty)
-            try await fixture.meetingStore.database.read { db in
-                let row = try XCTUnwrap(Row.fetchOne(
-                    db,
-                    sql: "SELECT hasCloudCopy, localGeneration, acknowledgedGeneration FROM meetingSyncState WHERE meetingID = ?",
-                    arguments: [meeting.id.rawValue.uuidString]))
-                XCTAssertEqual(row["hasCloudCopy"] as Int, 0)
-                XCTAssertEqual(row["acknowledgedGeneration"] as Int, row["localGeneration"] as Int)
-            }
-        }
-
-        // Unwritable StorageKit still lets removeThisDevice wipe transport state as an escape hatch.
-        do {
-            let fixture = try makeFixture()
-            defer { fixture.cleanup() }
-            let now = Date(timeIntervalSince1970: 1_784_604_500)
-            let meeting = Meeting(title: "Unwritable before remove", startedAt: now)
-            try await fixture.meetingStore.save(meeting)
-            _ = await fixture.lifecycle.enable()
-            try await fixture.transportStore.handleZonePurged(at: now.addingTimeInterval(5))
-            try await fixture.meetingStore.database.write { db in
-                try db.execute(sql: """
-                    CREATE TRIGGER fail_sync_reset BEFORE UPDATE ON meetingSyncState
-                    BEGIN SELECT RAISE(ABORT, 'simulated failure'); END
-                    """)
-            }
-
-            let status = await fixture.lifecycle.removeThisDevice()
-            XCTAssertEqual(status.phase, .localOnly)
-            XCTAssertFalse(status.isEnabled)
-            XCTAssertNil(status.failure)
-            let snapshot = await fixture.transportStore.currentSnapshot()
-            XCTAssertNil(snapshot.pendingZoneReset)
-            XCTAssertNil(snapshot.consentedAccountFingerprint)
-        }
-    }
 }
 
 private final class TestDurableMaintenanceGate: @unchecked Sendable {
@@ -636,18 +440,19 @@ private struct LifecycleFixture {
 private actor TestCloudMeetingSyncDriver: CloudMeetingSyncEngineDriving {
     private var synchronizations = 0
     private var cancellations = 0
-    private var onSynchronize: (@Sendable () async throws -> Void)?
-
-    func setOnSynchronize(_ handler: (@Sendable () async throws -> Void)?) {
-        onSynchronize = handler
-    }
 
     func synchronize() async throws {
         synchronizations += 1
-        if let onSynchronize {
-            try await onSynchronize()
-        }
     }
+
+    func recoverAllRecords(
+        expectedAccountFingerprint: String
+    ) async throws -> CloudMeetingRecoveryFetchOutcome {
+        _ = expectedAccountFingerprint
+        return .completed
+    }
+
+    func recoverRecords(for _: [MeetingID], expectedAccountFingerprint _: String) async throws {}
 
     func cancel() async {
         cancellations += 1
@@ -663,7 +468,6 @@ private actor TestCloudMeetingSyncPlatform: CloudMeetingSyncPlatform {
     private var accountError: CloudMeetingSyncPlatformError?
     private var accountRequests = 0
     private var driverRequests = 0
-    private var lastDelegate: CloudMeetingSyncEngineDelegate?
 
     init(
         identity: CloudMeetingSyncAccountIdentity,
@@ -682,13 +486,9 @@ private actor TestCloudMeetingSyncPlatform: CloudMeetingSyncPlatform {
     func makeDriver(
         delegate: CloudMeetingSyncEngineDelegate
     ) async throws -> any CloudMeetingSyncEngineDriving {
-        lastDelegate = delegate
+        _ = delegate
         driverRequests += 1
         return driver
-    }
-
-    func capturedDelegate() -> CloudMeetingSyncEngineDelegate? {
-        lastDelegate
     }
 
     func setIdentity(_ identity: CloudMeetingSyncAccountIdentity) {

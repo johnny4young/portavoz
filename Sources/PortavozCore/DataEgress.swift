@@ -273,12 +273,18 @@ public enum PrivacyReceiptSyncDisclosure: String, Codable, Equatable, Sendable {
     /// knows, this meeting's text has no private-cloud copy.
     case noCloudCopyRecorded = "no-cloud-copy-recorded"
     /// The user's private cloud database acknowledged at least one generation
-    /// of this meeting's text aggregate: its text left the Mac already
-    /// encrypted, in CloudKit encrypted fields or a client-encrypted asset.
-    /// End-to-end protection additionally depends on the user's Advanced Data
-    /// Protection setting, which Portavoz cannot inspect and therefore does
-    /// not claim here.
+    /// of this meeting's text aggregate. End-to-end protection additionally
+    /// depends on the user's Advanced Data Protection setting, which Portavoz
+    /// cannot inspect and therefore does not claim here.
     case acknowledgedByPrivateCloud = "acknowledged-by-private-cloud"
+}
+
+/// Content-free record of the upload encryption format proven for the
+/// acknowledged generation of a meeting.
+public enum MeetingSyncRecordEncryption: String, Codable, Equatable, Sendable {
+    case unknown
+    case unencryptedAsset = "unencrypted-asset"
+    case clientEncrypted = "client-encrypted"
 }
 
 /// Local, content-free audit projection for one meeting.
@@ -289,6 +295,7 @@ public struct PrivacyReceipt: Equatable, Sendable {
     public let generation: [PrivacyReceiptGeneration]
     public let egressEvents: [DataEgressEvent]
     public let syncDisclosure: PrivacyReceiptSyncDisclosure
+    public let syncEncryption: MeetingSyncRecordEncryption
 
     public init(
         meetingID: MeetingID,
@@ -296,7 +303,8 @@ public struct PrivacyReceipt: Equatable, Sendable {
         trackingStartedAt: Date,
         generationRuns: [GenerationRun],
         egressEvents: [DataEgressEvent],
-        syncDisclosure: PrivacyReceiptSyncDisclosure
+        syncDisclosure: PrivacyReceiptSyncDisclosure,
+        syncEncryption: MeetingSyncRecordEncryption = .unknown
     ) {
         self.meetingID = meetingID
         self.coverage = meetingStoredAt >= trackingStartedAt
@@ -306,6 +314,7 @@ public struct PrivacyReceipt: Equatable, Sendable {
         self.generation = generationRuns.map(PrivacyReceiptGeneration.init)
         self.egressEvents = egressEvents
         self.syncDisclosure = syncDisclosure
+        self.syncEncryption = syncEncryption
     }
 
     public var remoteEvents: [DataEgressEvent] {

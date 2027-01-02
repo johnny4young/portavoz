@@ -60,6 +60,7 @@ final class MeetingSyncModel {
     @ObservationIgnored private var accountTask: Task<Void, Never>?
     @ObservationIgnored private var debounceTask: Task<Void, Never>?
     @ObservationIgnored private var retryTask: Task<Void, Never>?
+    @ObservationIgnored private var continuationTask: Task<Void, Never>?
     /// Cross-Mac sync is Pro: enabling it and each day it runs spend the day's taste slot.
     @ObservationIgnored weak var proAccess: (any ProAccessGate)?
 
@@ -169,10 +170,12 @@ final class MeetingSyncModel {
         }
     }
 
-    /// Protected capture completion is a content-free maintenance wake. Only
-    /// an already-consented, explicitly requested seed needs this signal.
+    /// Protected capture completion is a content-free maintenance wake. An
+    /// already-consented pending seed or recovery batch resumes here.
     func maintenanceMayResume() {
-        guard status.isEnabled, status.initialSeedState == .requested else { return }
+        guard status.isEnabled,
+              status.initialSeedState == .requested || status.hasPendingRecovery
+        else { return }
         Task { @MainActor [weak self] in
             await self?.requestSynchronization()
         }
@@ -260,6 +263,7 @@ private extension MeetingSyncModel {
         startJournalObserverIfNeeded()
         startAccountObserverIfNeeded()
         scheduleRetryWake()
+        scheduleRecoveryContinuationIfNeeded()
     }
 
     func startJournalObserverIfNeeded() {
@@ -277,13 +281,7 @@ private extension MeetingSyncModel {
                         continue
                     }
                     self.journalRestartAttempts = 0
-                    self.debounceTask?.cancel()
-                    self.debounceTask = Task { @MainActor [weak self] in
-                        guard let self else { return }
-                        try? await Task.sleep(for: self.journalDebounce)
-                        guard !Task.isCancelled else { return }
-                        await self.requestSynchronization()
-                    }
+                    self.scheduleSynchronization(in: \.debounceTask, after: self.journalDebounce)
                 }
                 guard !Task.isCancelled, let self, self.journalGeneration == generation else { return }
                 guard self.status.isEnabled else {
@@ -339,10 +337,28 @@ private extension MeetingSyncModel {
         retryTask?.cancel()
         retryTask = nil
         guard let retryAt = status.nextRetryAt else { return }
-        let delay = max(0, retryAt.timeIntervalSinceNow)
-        retryTask = Task { @MainActor [weak self] in
-            try? await Task.sleep(for: .seconds(delay))
+        // A date still in the past after a sync must not become a busy loop.
+        scheduleSynchronization(in: \.retryTask, after: .seconds(max(5, retryAt.timeIntervalSinceNow)))
+    }
+
+    func scheduleRecoveryContinuationIfNeeded() {
+        continuationTask?.cancel()
+        continuationTask = nil
+        guard status.canContinueRecovery else { return }
+        scheduleSynchronization(in: \.continuationTask, after: .zero)
+    }
+
+    /// The slot is emptied when the wait ends, so a later schedule or stop can
+    /// cancel only a wait, never the sync it started.
+    func scheduleSynchronization(
+        in slot: ReferenceWritableKeyPath<MeetingSyncModel, Task<Void, Never>?>,
+        after delay: Duration
+    ) {
+        self[keyPath: slot]?.cancel()
+        self[keyPath: slot] = Task { @MainActor [weak self] in
+            try? await Task.sleep(for: delay)
             guard !Task.isCancelled, let self else { return }
+            self[keyPath: slot] = nil
             await self.requestSynchronization()
         }
     }
@@ -353,10 +369,12 @@ private extension MeetingSyncModel {
         accountTask?.cancel()
         debounceTask?.cancel()
         retryTask?.cancel()
+        continuationTask?.cancel()
         journalTask = nil
         accountTask = nil
         debounceTask = nil
         retryTask = nil
+        continuationTask = nil
         journalRestartAttempts = 0
         synchronizationRequested = false
         accountRefreshRequested = false
@@ -520,18 +538,8 @@ final class LifecycleMeetingSyncClient: MeetingSyncModelClient {
 /// transport is involved while Settings behavior remains fully testable.
 @MainActor
 final class UITestMeetingSyncClient: MeetingSyncModelClient {
-    private var status: CloudMeetingSyncStatus
+    private var status = CloudMeetingSyncStatus.localOnly
     private var journalContinuations: [AsyncThrowingStream<MeetingSyncJournalStatus, Error>.Continuation] = []
-
-    init(arguments: [String] = []) {
-        if let index = arguments.firstIndex(of: "-sync-test-state"),
-           arguments.indices.contains(index + 1),
-           arguments[index + 1] == "purged" {
-            status = Self.purgedStatus()
-        } else {
-            status = .localOnly
-        }
-    }
 
     func resumeIfConsented() async -> CloudMeetingSyncStatus { status }
 
@@ -541,7 +549,12 @@ final class UITestMeetingSyncClient: MeetingSyncModelClient {
     }
 
     func accountDidChange() async -> CloudMeetingSyncStatus { status }
-    func synchronizeNow() async -> CloudMeetingSyncStatus { status }
+    func synchronizeNow() async -> CloudMeetingSyncStatus {
+        if ProcessInfo.processInfo.arguments.contains("-uitest-sync-unsupported-format") {
+            status = readyStatus(seed: status.initialSeedState, unsupportedFormats: 1)
+        }
+        return status
+    }
     func retryNow() async -> CloudMeetingSyncStatus { status }
 
     func includeExistingLibrary() async -> CloudMeetingSyncStatus {
@@ -584,9 +597,12 @@ final class UITestMeetingSyncClient: MeetingSyncModelClient {
         _ = enabled
     }
 
-    private func readyStatus(seed: CloudSyncInitialSeedState) -> CloudMeetingSyncStatus {
+    private func readyStatus(
+        seed: CloudSyncInitialSeedState,
+        unsupportedFormats: Int = 0
+    ) -> CloudMeetingSyncStatus {
         CloudMeetingSyncStatus(
-            phase: .synchronized,
+            phase: unsupportedFormats > 0 ? .failed : .synchronized,
             accountStatus: .available,
             isEnabled: true,
             initialSeedState: seed,
@@ -594,24 +610,9 @@ final class UITestMeetingSyncClient: MeetingSyncModelClient {
                 pendingLocalChanges: 0,
                 queuedTransfers: 0,
                 retryingTransfers: 0,
-                failedTransfers: 0),
+                failedTransfers: 0,
+                unsupportedFormatCount: unsupportedFormats),
             nextRetryAt: nil,
             failure: nil)
-    }
-
-    private static func purgedStatus() -> CloudMeetingSyncStatus {
-        CloudMeetingSyncStatus(
-            phase: .paused,
-            accountStatus: .available,
-            isEnabled: false,
-            initialSeedState: .blocked,
-            progress: CloudMeetingSyncProgress(
-                pendingLocalChanges: 0,
-                queuedTransfers: 0,
-                retryingTransfers: 0,
-                failedTransfers: 0),
-            nextRetryAt: nil,
-            failure: nil,
-            zoneWasPurged: true)
     }
 }

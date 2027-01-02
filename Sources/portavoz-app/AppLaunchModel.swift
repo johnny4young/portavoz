@@ -236,6 +236,12 @@ final class AppLaunchModel {
             await services.configureInitialSummaryProviderIfNeeded()
         }
 
+        announceServicesReady()
+    }
+}
+
+private extension AppLaunchModel {
+    func announceServicesReady() {
         // The AppKit delegate may already have observed application launch
         // while the database was unavailable. Clear unavailability and
         // re-publish any unexpired buffered App Intent now that routes exist.
@@ -243,10 +249,9 @@ final class AppLaunchModel {
         PortavozAppIntentBridge.notifyPendingStartRecordingRequest()
         PortavozAppIntentBridge.notifyPendingStopRecordingRequest()
         PortavozAppIntentBridge.notifyPendingNavigationRequest()
+        BenchResourceLaunchProbe.reportServicesReadyIfRequested(arguments: arguments)
     }
-}
 
-private extension AppLaunchModel {
     func openServices() {
         guard let servicesFactory else { return }
         do {

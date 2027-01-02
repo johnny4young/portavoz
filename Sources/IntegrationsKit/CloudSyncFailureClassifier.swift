@@ -1,37 +1,19 @@
 import CloudKit
 import Foundation
 
-public enum CloudSyncFailureRecovery: String, Codable, Equatable, Sendable {
-    case retry
-    case resolveConflict
-    case forgetRecordAndRetry
-    case pauseForUserDeletedZone
-    case block
-}
-
 public struct CloudSyncClassifiedFailure: Equatable, Sendable {
     public let category: CloudSyncFailureCategory
     public let retryAfter: TimeInterval?
-    public let recovery: CloudSyncFailureRecovery
+    public let isRecordRejected: Bool
 
     public init(
         category: CloudSyncFailureCategory,
         retryAfter: TimeInterval?,
-        recovery: CloudSyncFailureRecovery? = nil
+        isRecordRejected: Bool = false
     ) {
+        self.isRecordRejected = isRecordRejected
         self.category = category
         self.retryAfter = retryAfter
-        self.recovery = recovery ?? Self.defaultRecovery(for: category)
-    }
-
-    private static func defaultRecovery(
-        for category: CloudSyncFailureCategory
-    ) -> CloudSyncFailureRecovery {
-        switch category {
-        case .transient: .retry
-        case .serverConflict: .resolveConflict
-        case .terminal: .block
-        }
     }
 }
 
@@ -44,24 +26,7 @@ public enum CloudSyncFailureClassifier {
             return CloudSyncClassifiedFailure(category: .terminal, retryAfter: nil)
         }
         if code == .serverRecordChanged {
-            return CloudSyncClassifiedFailure(
-                category: .serverConflict,
-                retryAfter: nil,
-                recovery: .resolveConflict)
-        }
-        let retryAfter = (error as? CKError)?.retryAfterSeconds
-            ?? error.userInfo[CKErrorRetryAfterKey] as? TimeInterval
-        if code == .userDeletedZone {
-            return CloudSyncClassifiedFailure(
-                category: .terminal,
-                retryAfter: nil,
-                recovery: .pauseForUserDeletedZone)
-        }
-        if code == .unknownItem || code == .zoneNotFound {
-            return CloudSyncClassifiedFailure(
-                category: .transient,
-                retryAfter: retryAfter,
-                recovery: .forgetRecordAndRetry)
+            return CloudSyncClassifiedFailure(category: .serverConflict, retryAfter: nil)
         }
         let transientCodes: Set<CKError.Code> = [
             .networkUnavailable,
@@ -72,12 +37,21 @@ public enum CloudSyncFailureClassifier {
             .serverResponseLost,
             .partialFailure
         ]
+        let recordCodes: Set<CKError.Code> = [
+            .invalidArguments,
+            .constraintViolation,
+            .referenceViolation,
+            .assetFileNotFound,
+            .assetFileModified
+        ]
         let category: CloudSyncFailureCategory = transientCodes.contains(code)
             ? .transient
             : .terminal
         return CloudSyncClassifiedFailure(
             category: category,
-            retryAfter: retryAfter)
+            retryAfter: (error as? CKError)?.retryAfterSeconds
+                ?? error.userInfo[CKErrorRetryAfterKey] as? TimeInterval,
+            isRecordRejected: recordCodes.contains(code))
     }
 
     public static func serverRecord(from error: Error) -> CKRecord? {

@@ -13,7 +13,7 @@ public actor CloudMeetingSyncStateStore {
     private let payloadDirectory: URL
     private let stateFileURL: URL
     private let codec: CloudMeetingRecordCodec
-    private let retryPolicy: CloudSyncRetryPolicy
+    let retryPolicy: CloudSyncRetryPolicy
     var snapshot: CloudMeetingSyncSnapshot
     /// Ciphertext handed to CloudKit and not yet settled, oldest first. Files
     /// from an earlier process are removed as orphans at launch.
@@ -71,6 +71,8 @@ public actor CloudMeetingSyncStateStore {
                 snapshot.recordMetadata = []
                 snapshot.replayCursors = []
                 snapshot.deferredReplays = []
+                snapshot.undecodableRecords = []
+                snapshot.fullFetchCompletedVersion = nil
                 // Local unsent work survives an account switch, but a fence
                 // held by a replay that was just cleared cannot. Leaving it
                 // would make the snapshot fail its own validator on this and
@@ -84,8 +86,6 @@ public actor CloudMeetingSyncStateStore {
                 snapshot.initialSeedCompletedAt = nil
                 snapshot.initialSeedAccountFingerprint = nil
                 snapshot.initialSeedCursorMeetingID = nil
-                snapshot.zonePurgedAt = nil
-                snapshot.awaitingZoneRecreation = false
             }
             snapshot.accountStatus = status
             snapshot.currentAccountFingerprint = availableFingerprint
@@ -107,10 +107,6 @@ public actor CloudMeetingSyncStateStore {
         try commitSnapshot {
             snapshot.consentedAccountFingerprint = fingerprint
             snapshot.consentGrantedAt = date
-            if snapshot.zonePurgedAt != nil {
-                snapshot.zonePurgedAt = nil
-                snapshot.awaitingZoneRecreation = true
-            }
         }
     }
 
@@ -346,6 +342,7 @@ public actor CloudMeetingSyncStateStore {
     public func markFailure(
         for envelope: MeetingSyncEnvelope,
         category: CloudSyncFailureCategory,
+        isRecordRejected: Bool = false,
         serverRetryAfter: TimeInterval?,
         at date: Date
     ) throws {
@@ -353,6 +350,7 @@ public actor CloudMeetingSyncStateStore {
         try commitSnapshot {
             snapshot.attempts[index].attemptCount += 1
             snapshot.attempts[index].lastFailure = category
+            snapshot.attempts[index].isRecordRejected = isRecordRejected
             if category == .terminal {
                 snapshot.attempts[index].phase = .blocked
                 snapshot.attempts[index].nextRetryAt = nil
@@ -410,62 +408,6 @@ public actor CloudMeetingSyncStateStore {
 }
 
 extension CloudMeetingSyncStateStore {
-    /// Commits transport-side reset for a non-user zone deletion or encrypted
-    /// data reset while preserving consent, existing attempts, and engine state.
-    public func handleZoneDisappeared(at date: Date = Date()) throws {
-        let deferredFiles = snapshot.deferredReplays.map(\.payloadFileName)
-        try commitSnapshot {
-            snapshot.recordMetadata = []
-            snapshot.replayCursors = []
-            snapshot.deferredReplays = []
-            reopenAttemptsFencedByClearedReplays(at: date)
-            if snapshot.pendingZoneReset != .purged {
-                snapshot.pendingZoneReset = .deleted
-            }
-        }
-        removePayloadFiles(deferredFiles)
-    }
-
-    /// Fails closed after an intentional user purge or unknown deletion reason:
-    /// revokes consent, drops remote/engine state and queued uploads, and marks
-    /// a durable reset so StorageKit receipts converge even across crashes.
-    public func handleZonePurged(at date: Date = Date()) throws {
-        let payloadFiles = snapshot.attempts.map(\.payloadFileName)
-            + snapshot.deferredReplays.map(\.payloadFileName)
-        try commitSnapshot {
-            snapshot.consentedAccountFingerprint = nil
-            snapshot.consentGrantedAt = nil
-            snapshot.initialSeedRequestedAt = nil
-            snapshot.initialSeedPreparedAt = nil
-            snapshot.initialSeedCompletedAt = nil
-            snapshot.initialSeedAccountFingerprint = nil
-            snapshot.initialSeedCursorMeetingID = nil
-            snapshot.recordMetadata = []
-            snapshot.replayCursors = []
-            snapshot.deferredReplays = []
-            snapshot.attempts = []
-            snapshot.engineStateData = nil
-            snapshot.awaitingZoneRecreation = false
-            snapshot.zonePurgedAt = date
-            snapshot.pendingZoneReset = .purged
-        }
-        removePayloadFiles(payloadFiles)
-    }
-
-    public func clearPendingZoneReset() throws {
-        guard snapshot.pendingZoneReset != nil else { return }
-        try commitSnapshot {
-            snapshot.pendingZoneReset = nil
-        }
-    }
-
-    public func markZoneRecreated() throws {
-        guard snapshot.awaitingZoneRecreation else { return }
-        try commitSnapshot {
-            snapshot.awaitingZoneRecreation = false
-        }
-    }
-
     public func replayDecision(
         for envelope: MeetingSyncEnvelope,
         localDeviceID: UUID
@@ -511,7 +453,8 @@ extension CloudMeetingSyncStateStore {
     public func stageDeferredReplay(
         _ envelope: MeetingSyncEnvelope,
         from record: CKRecord,
-        blocksOutgoing: Bool = false
+        blocksOutgoing: Bool = false,
+        encryption: MeetingSyncRecordEncryption = .unknown
     ) throws {
         let decoded = try codec.decode(record)
         let decodedPayload = try MeetingSyncEnvelopeCodec.encode(decoded)
@@ -529,7 +472,8 @@ extension CloudMeetingSyncStateStore {
             envelope: envelope,
             payloadDigest: digest,
             record: record,
-            blocksOutgoing: blocksOutgoing
+            blocksOutgoing: blocksOutgoing,
+            encryption: encryption
         ) {
             return
         }
@@ -555,7 +499,8 @@ extension CloudMeetingSyncStateStore {
                     payloadFileName: fileName,
                     payloadSHA256: digest,
                     payloadByteCount: payload.count,
-                    blocksOutgoing: blocksOutgoing))
+                    blocksOutgoing: blocksOutgoing,
+                    encryption: encryption))
                 if blocksOutgoing {
                     blockOutgoingAttempt(for: envelope.meetingID)
                 } else if wasBlocking {
@@ -575,6 +520,12 @@ extension CloudMeetingSyncStateStore {
     }
 
     public func deferredEnvelope(for meetingID: MeetingID) throws -> MeetingSyncEnvelope? {
+        try deferredReplayEntry(for: meetingID)?.envelope
+    }
+
+    public func deferredReplayEntry(
+        for meetingID: MeetingID
+    ) throws -> (envelope: MeetingSyncEnvelope, encryption: MeetingSyncRecordEncryption)? {
         guard let replay = snapshot.deferredReplays.first(where: {
             $0.meetingID == meetingID
         }) else { return nil }
@@ -586,7 +537,7 @@ extension CloudMeetingSyncStateStore {
         else {
             throw CloudMeetingTransportError.payloadCorrupted
         }
-        return try MeetingSyncEnvelopeCodec.decode(payload)
+        return (try MeetingSyncEnvelopeCodec.decode(payload), replay.encryption)
     }
 
     public func discardDeferredReplay(for meetingID: MeetingID) throws {
@@ -645,17 +596,14 @@ extension CloudMeetingSyncStateStore {
         guard let meetingID = Self.meetingID(for: recordID) else { return }
         try commitSnapshot {
             snapshot.recordMetadata.removeAll { $0.meetingID == meetingID }
+            snapshot.undecodableRecords.removeAll { $0.meetingID == meetingID }
         }
     }
 
     public func persistEngineState(_ state: CKSyncEngine.State.Serialization) throws {
         let encoded = try Self.encoder().encode(state)
-        try persistEngineStateData(encoded)
-    }
-
-    func persistEngineStateData(_ data: Data) throws {
         try commitSnapshot {
-            snapshot.engineStateData = data
+            snapshot.engineStateData = encoded
         }
     }
 
@@ -775,6 +723,9 @@ extension CloudMeetingSyncStateStore {
             return left < right
         }
         snapshot.recordMetadata.sort {
+            $0.meetingID.rawValue.uuidString < $1.meetingID.rawValue.uuidString
+        }
+        snapshot.undecodableRecords.sort {
             $0.meetingID.rawValue.uuidString < $1.meetingID.rawValue.uuidString
         }
     }

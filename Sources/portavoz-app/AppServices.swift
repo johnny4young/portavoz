@@ -436,7 +436,6 @@ final class AppServices {
             historyClient: AppCommandPaletteHistoryClient(manager: searchQueryHistory)))
         meetingSync = Self.makeMeetingSyncModel(
             store: store, usesTemporaryStore: usesTemporaryStore,
-            arguments: arguments,
             telemetry: workloadTelemetry, captureState: resourceCaptureState)
         libraryMarkdownBackup = Self.makeLibraryMarkdownBackupModel(
             store: store, captureState: resourceCaptureState, usesTemporaryStore: usesTemporaryStore)

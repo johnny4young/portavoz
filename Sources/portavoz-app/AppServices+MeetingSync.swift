@@ -9,13 +9,12 @@ extension AppServices {
     static func makeMeetingSyncModel(
         store: MeetingStore,
         usesTemporaryStore: Bool,
-        arguments: [String] = [],
         telemetry: ResourceWorkloadTelemetry,
         captureState: AppResourceCaptureState
     ) -> MeetingSyncModel {
         if usesTemporaryStore {
             return MeetingSyncModel(
-                client: UITestMeetingSyncClient(arguments: arguments),
+                client: UITestMeetingSyncClient(),
                 telemetry: telemetry)
         }
 
@@ -34,7 +33,8 @@ extension AppServices {
                 transportStore: transportStore,
                 localDeviceID: localDeviceID,
                 platform: CloudKitMeetingSyncPlatform(),
-                maintenanceGate: maintenanceGate)
+                maintenanceGate: maintenanceGate,
+                currentAppVersion: Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0")
         }
         return MeetingSyncModel(
             client: client,

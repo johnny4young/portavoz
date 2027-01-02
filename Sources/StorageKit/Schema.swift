@@ -305,7 +305,7 @@ public enum StorageSchema {
         registerSegmentRawTextMigration(in: &migrator)
         registerSegmentWordsMigration(in: &migrator)
         registerMeetingMergeMigration(in: &migrator)
-        registerMeetingSyncCloudCopyMigration(in: &migrator)
+        registerMeetingSyncEncryptionMigration(in: &migrator)
 
         return migrator
     }

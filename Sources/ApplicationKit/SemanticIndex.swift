@@ -22,6 +22,13 @@ public protocol SemanticIndexSearching: Sendable {
         profile: SemanticEmbeddingProfile,
         limit: Int
     ) async throws -> [[SearchHit]]
+
+    func search(
+        _ queries: [[Float]],
+        profile: SemanticEmbeddingProfile,
+        limit: Int,
+        dateRange: AskDateRange?
+    ) async throws -> [[SearchHit]]
 }
 
 public extension SemanticIndexSearching {
@@ -37,6 +44,16 @@ public extension SemanticIndexSearching {
                 try await search(query, profile: profile, limit: limit))
         }
         return results
+    }
+
+    func search(
+        _ queries: [[Float]],
+        profile: SemanticEmbeddingProfile,
+        limit: Int,
+        dateRange: AskDateRange?
+    ) async throws -> [[SearchHit]] {
+        guard dateRange == nil else { throw AskSourcePolicyError.dateFilterUnavailable }
+        return try await search(queries, profile: profile, limit: limit)
     }
 }
 
@@ -72,5 +89,14 @@ public struct AccelerateExactSemanticIndex: SemanticIndexSearching {
             queries,
             profile: profile,
             limit: limit)
+    }
+
+    public func search(
+        _ queries: [[Float]],
+        profile: SemanticEmbeddingProfile,
+        limit: Int,
+        dateRange: AskDateRange?
+    ) async throws -> [[SearchHit]] {
+        try await store.searchSemantic(queries, profile: profile, limit: limit, dateRange: dateRange)
     }
 }

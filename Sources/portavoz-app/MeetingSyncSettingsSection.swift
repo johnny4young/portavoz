@@ -108,7 +108,7 @@ struct MeetingSyncSettingsSection: View {
                     .font(.caption)
                     .foregroundStyle(.ink3)
                     .fixedSize(horizontal: false, vertical: true)
-                    .accessibilityIdentifier("settings-sync-detail")
+                    .accessibilityIdentifier("settings-sync-status-detail")
                 if status.isEnabled {
                     Text(progressText)
                         .font(.caption.monospacedDigit())
@@ -167,7 +167,9 @@ struct MeetingSyncSettingsSection: View {
         }
     }
 
-    private var statusDetail: String {
+    private var statusDetail: String { Self.statusDetail(for: status) }
+
+    static func statusDetail(for status: CloudMeetingSyncStatus) -> String {
         if let failure = status.failure {
             return failureDetail(failure)
         }
@@ -182,15 +184,12 @@ struct MeetingSyncSettingsSection: View {
                     status.progress.conflictCount)
         }
         if !status.isEnabled {
-            if status.zoneWasPurged {
-                return L10n.text(
-                    "iCloud data was deleted in Settings. Turn sync back on to upload new changes.")
-            }
             return L10n.text("Off. Portavoz has not contacted iCloud for meeting sync.")
         }
         switch status.accountStatus {
         case .available:
-            return L10n.text("Connected to your private iCloud database.")
+            return recoveryDetail(status.progress)
+                ?? L10n.text("Connected to your private iCloud database.")
         case .signedOut:
             return L10n.text("Sign in to iCloud on this Mac to continue.")
         case .restricted:
@@ -202,7 +201,26 @@ struct MeetingSyncSettingsSection: View {
         }
     }
 
-    private func failureDetail(_ failure: CloudMeetingSyncLifecycleFailure) -> String {
+    private static func recoveryDetail(_ progress: CloudMeetingSyncProgress) -> String? {
+        if progress.unsupportedFormatCount > 0 {
+            return progress.unsupportedFormatCount == 1
+                ? L10n.text("1 synced meeting needs another version of Portavoz to open.")
+                : L10n.format(
+                    "%d synced meetings need another version of Portavoz to open.",
+                    progress.unsupportedFormatCount)
+        }
+        if progress.failedRecoveryCount > 0 {
+            return progress.failedRecoveryCount == 1
+                ? L10n.text(
+                    "1 synced meeting could not be downloaded or decoded. Try again later or tap Retry now.")
+                : L10n.format(
+                    "%d synced meetings could not be downloaded or decoded. Try again later or tap Retry now.",
+                    progress.failedRecoveryCount)
+        }
+        return nil
+    }
+
+    private static func failureDetail(_ failure: CloudMeetingSyncLifecycleFailure) -> String {
         switch failure {
         case .capabilityUnavailable:
             return L10n.text(
@@ -225,17 +243,30 @@ struct MeetingSyncSettingsSection: View {
     }
 
     private var progressText: String {
-        let base = L10n.format(
-            "%d local · %d queued · %d retrying · %d failed",
-            status.progress.pendingLocalChanges,
-            status.progress.queuedTransfers,
-            status.progress.retryingTransfers,
-            status.progress.failedTransfers)
-        guard status.progress.conflictCount > 0 else { return base }
-        let conflictSuffix = status.progress.conflictCount == 1
-            ? L10n.text("1 conflict")
-            : L10n.format("%d conflicts", status.progress.conflictCount)
-        return "\(base) · \(conflictSuffix)"
+        var parts = [
+            L10n.format(
+                "%d local · %d queued · %d retrying · %d failed",
+                status.progress.pendingLocalChanges,
+                status.progress.queuedTransfers,
+                status.progress.retryingTransfers,
+                status.progress.failedTransfers)
+        ]
+        if status.progress.conflictCount > 0 {
+            parts.append(status.progress.conflictCount == 1
+                ? L10n.text("1 conflict")
+                : L10n.format("%d conflicts", status.progress.conflictCount))
+        }
+        if status.progress.unsupportedFormatCount > 0 {
+            parts.append(status.progress.unsupportedFormatCount == 1
+                ? L10n.text("1 needs update")
+                : L10n.format("%d need update", status.progress.unsupportedFormatCount))
+        }
+        if status.progress.failedRecoveryCount > 0 {
+            parts.append(status.progress.failedRecoveryCount == 1
+                ? L10n.text("1 recovery issue")
+                : L10n.format("%d recovery issues", status.progress.failedRecoveryCount))
+        }
+        return parts.joined(separator: " · ")
     }
 
     private func run(_ action: MeetingSyncModel.Action) {

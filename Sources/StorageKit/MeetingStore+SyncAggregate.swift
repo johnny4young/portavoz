@@ -248,10 +248,7 @@ public struct MeetingSyncAggregate: Codable, Sendable {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         formatVersion = try container.decode(Int.self, forKey: .formatVersion)
         guard Self.supportedFormatVersions.contains(formatVersion) else {
-            throw DecodingError.dataCorruptedError(
-                forKey: .formatVersion,
-                in: container,
-                debugDescription: "Unsupported meeting aggregate format version.")
+            throw MeetingSyncUnsupportedVersionError(formatVersion: formatVersion)
         }
         meeting = try container.decode(
             MeetingSyncTimed<Meeting>.self,
@@ -332,11 +329,20 @@ public struct MeetingSyncEnvelope: Codable, Sendable {
     }
 }
 
+public struct MeetingSyncUnsupportedVersionError: Error, Equatable, Sendable {
+    public let formatVersion: Int?
+
+    public init(formatVersion: Int? = nil) {
+        self.formatVersion = formatVersion
+    }
+}
+
 public enum MeetingSyncRemoteApplyResult: Equatable, Sendable {
     case applied
     case localChangePending(generation: Int)
     case correctionConflict(localGeneration: Int)
     case deletionWon(discardedLocalGeneration: Int?)
+    case rewriteSuperseded
 }
 
 private struct PendingTranscriptCorrectionConflict: Error {
@@ -387,16 +393,21 @@ extension MeetingStore {
     /// Live-on-live concurrency fails closed and leaves local work untouched;
     /// a remote deletion wins but remains recoverable in Recently Deleted.
     public func applyRemoteMeetingSyncEnvelope(
-        _ envelope: MeetingSyncEnvelope
+        _ envelope: MeetingSyncEnvelope,
+        encryption: MeetingSyncRecordEncryption = .unknown
     ) async throws -> MeetingSyncRemoteApplyResult {
-        guard envelope.formatVersion == MeetingSyncEnvelope.currentFormatVersion,
-              envelope.generation > 0
-        else {
+        guard envelope.formatVersion == MeetingSyncEnvelope.currentFormatVersion else {
+            throw MeetingSyncUnsupportedVersionError(formatVersion: envelope.formatVersion)
+        }
+        guard envelope.generation > 0 else {
             throw StorageError.invalidSyncState("unsupported remote sync envelope")
         }
         do {
             return try await database.write { db in
-                try Self.applyRemoteMeetingSyncEnvelope(envelope, in: db)
+                try Self.applyRemoteMeetingSyncEnvelope(
+                    envelope,
+                    encryption: encryption,
+                    in: db)
             }
         } catch let conflict as PendingTranscriptCorrectionConflict {
             return .correctionConflict(
@@ -406,6 +417,7 @@ extension MeetingStore {
 
     private static func applyRemoteMeetingSyncEnvelope(
         _ envelope: MeetingSyncEnvelope,
+        encryption: MeetingSyncRecordEncryption,
         in db: Database
     ) throws -> MeetingSyncRemoteApplyResult {
         let key = envelope.meetingID.rawValue.uuidString
@@ -425,6 +437,7 @@ extension MeetingStore {
                 meetingID: envelope.meetingID,
                 changedAt: envelope.changedAt,
                 isDeleted: true,
+                encryption: encryption,
                 in: db)
             return pendingGeneration.map {
                 .deletionWon(discardedLocalGeneration: $0)
@@ -435,6 +448,7 @@ extension MeetingStore {
                 envelope: envelope,
                 state: state,
                 pendingGeneration: pendingGeneration,
+                encryption: encryption,
                 in: db)
         }
     }
@@ -444,6 +458,7 @@ extension MeetingStore {
         envelope: MeetingSyncEnvelope,
         state: MeetingSyncStateRecord?,
         pendingGeneration: Int?,
+        encryption: MeetingSyncRecordEncryption,
         in db: Database
     ) throws -> MeetingSyncRemoteApplyResult {
         try validateRemoteMeetingSyncAggregate(
@@ -455,24 +470,20 @@ extension MeetingStore {
                 meetingID: envelope.meetingID,
                 changedAt: envelope.changedAt,
                 isDeleted: false,
+                encryption: encryption,
                 in: db)
             return .applied
         }
-        if state?.isDeleted != true,
-           let state,
-           let zoneResetGeneration = try Int.fetchOne(
-               db,
-               sql: "SELECT zoneResetGeneration FROM meetingSyncState WHERE meetingID = ?",
-               arguments: [envelope.meetingID.rawValue.uuidString]),
-           zoneResetGeneration == state.localGeneration,
-           envelope.changedAt >= state.changedAt {
+        // A rewrite carries no edit, so a remote edit must win over it.
+        if state?.isDeleted != true, state?.rewriteGeneration == pendingGeneration {
             try replaceWithRemoteMeetingSyncAggregate(aggregate, in: db)
             try settleRemoteMeetingMutation(
                 meetingID: envelope.meetingID,
                 changedAt: envelope.changedAt,
                 isDeleted: false,
+                encryption: encryption,
                 in: db)
-            return .applied
+            return .rewriteSuperseded
         }
         guard state?.isDeleted != true, aggregate.formatVersion >= 2 else {
             return .localChangePending(generation: pendingGeneration)

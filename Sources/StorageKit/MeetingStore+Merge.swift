@@ -189,7 +189,7 @@ extension MeetingStore {
         try Bool.fetchOne(
             db,
             sql: """
-                SELECT hasCloudCopy = 1 OR stagedAt IS NOT NULL
+                SELECT acknowledgedGeneration > 0 OR stagedAt IS NOT NULL
                 FROM meetingSyncState WHERE meetingID = ?
                 """,
             arguments: [meetingKey]) ?? false

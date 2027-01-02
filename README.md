@@ -6,7 +6,7 @@ Portavoz records your meetings, transcribes them live, and tells apart every voi
 
 **[portavoz.app](https://portavoz.app)** · `brew install --cask johnny4young/tap/portavoz` · [Releases](https://github.com/johnny4young/portavoz/releases) · [Discussions](https://github.com/johnny4young/portavoz/discussions)
 
-[Why Portavoz](#why-portavoz) · [macOS compatibility](#macos-compatibility) · [MCP & CLI quick start](#mcp--cli-quick-start) · [Benchmarks](#benchmarks) · [Models](#models) · [Build from source](#build-from-source) · [Privacy](#privacy)
+[Why Portavoz](#why-portavoz) · [How Portavoz compares](#how-portavoz-compares) · [macOS compatibility](#macos-compatibility) · [MCP & CLI quick start](#mcp--cli-quick-start) · [Benchmarks](#benchmarks) · [Models](#models) · [Build from source](#build-from-source) · [Privacy](#privacy)
 
 [![CI](https://github.com/johnny4young/portavoz/actions/workflows/ci.yml/badge.svg)](https://github.com/johnny4young/portavoz/actions/workflows/ci.yml)
 [![License: FSL-1.1-MIT](https://img.shields.io/badge/License-FSL--1.1--MIT-blue.svg)](LICENSE)
@@ -44,6 +44,24 @@ Portavoz records your meetings, transcribes them live, and tells apart every voi
 - **Built for developers.** Action items that become GitHub/Linear issues, decision records, a local MCP server so your AI tools can ask "what did I agree to yesterday?", native Siri/Shortcuts recording, and Shortcuts automation on meeting end.
 - **Open format.** Your meetings are SQLite you own, with Markdown, SRT, WebVTT, and portable `.portavoz` exports. No accounts, no lock-in.
 
+## How Portavoz compares
+
+*Reviewed January 2, 2027.* Every Portavoz cell links to code or documentation in this repository.
+
+| Capability | Portavoz | Cloud bot assistants (Otter, Fireflies) | Free local note-takers (Meetily, Yogurt) | Voice-typing tools (Wispr Flow, Superwhisper) |
+|---|---|---|---|---|
+| **Where meetings are processed** | On your Mac by default; remote providers are opt-in ([evidence](#privacy)) | Otter stores data in its cloud (AWS) | On your computer; Meetily can optionally use a cloud model for summaries | Wispr Flow transcribes in the cloud; Superwhisper offers local and cloud models |
+| **Your mic kept apart from the others** | Yes: separate `microphone.caf` and `system.caf` channels, no call bot ([code](Sources/AudioCaptureKit/RecordingSession.swift)) | A bot can join the call; Fireflies can also record without one | Yogurt records the two sides separately; Meetily captures mic and system audio | Made for voice typing; both also offer meeting notes |
+| **Remembered voices** | Opt-in, with consent and optional expiry; encrypted (AES-GCM, key in the Keychain) and erasable in one action ([code](Sources/DiarizationKit/VoiceGallery.swift)) | Not compared | Yogurt does not keep voices after a meeting; Meetily identifies speakers in its paid Pro | Not compared |
+| **Languages in one meeting** | Auto-detect keeps each speaker’s language in mixed Spanish/English meetings ([docs](#what-you-get)) | Fireflies lists 100+ languages | Yogurt offers 99 languages for meetings held in one, or Auto | Superwhisper lists 100+ languages |
+| **Per-meeting activity receipt** | Purpose, destination host and time of tracked transfers; no meeting text ([code](Sources/PortavozCore/DataEgress.swift)) | Not compared | Not compared | Not compared |
+| **MCP server for AI tools** | Local, over stdio (`portavoz-cli mcp`), no network listener ([code](Sources/IntegrationsKit/MCPServer.swift)) | Otter and Fireflies support MCP | Yogurt: local, off by default; Meetily: in its paid Pro | Wispr Flow: on paid plans |
+| **Export** | Markdown, PDF, SRT, WebVTT and `.portavoz`, from a SQLite library on your Mac ([code](Sources/IntegrationsKit/SubtitleExport.swift)) | Otter: MP3 and TXT on Basic; PDF, DOCX and SRT on paid plans | Yogurt: Markdown; Meetily Pro adds formatted PDF, DOCX and Markdown | Not compared |
+| **Account** | None needed ([evidence](#privacy)) | Otter asks you to sign up | Yogurt works without one | Not compared |
+| **Price** | Free for local recording and transcription, with a 5-meeting Pro taste; Pro is one-time, $49 through March 15, 2027, then $69, with 1 year of updates ([pricing](#status)) | Otter: free plan and per-user subscriptions; Fireflies: paid plans billed per seat | Yogurt: free (MIT); Meetily: free Community edition (MIT) and paid Pro | Wispr Flow: free plan and subscriptions; Superwhisper: free plan and Pro (monthly, yearly or lifetime) |
+
+<sub>The other columns describe only the apps named, from their own public pages, not our testing; "Not compared" means we did not check, not that the feature is missing. Features and prices change. Sources: [otter.ai/pricing](https://www.otter.ai/pricing), [otter.ai/privacy-security](https://otter.ai/privacy-security), [fireflies.ai](https://fireflies.ai/), [fireflies.ai/pricing](https://fireflies.ai/pricing), [github.com/Zackriya-Solutions/meetily](https://github.com/Zackriya-Solutions/meetily), [github.com/FrigadeHQ/yogurt](https://github.com/FrigadeHQ/yogurt), [wisprflow.ai/pricing](https://wisprflow.ai/pricing), [wisprflow.ai/privacy](https://wisprflow.ai/privacy), [superwhisper.com](https://superwhisper.com/).</sub>
+
 ## Status
 
 **Current release: 2.6.0. Shipping and self-updating on macOS 15 Sequoia and later.** Releases from 2.6.0 onward run on macOS 15 Sequoia+ (Apple Intelligence, Apple Speech, and transcript translation require macOS 26 Tahoe+); Macs on macOS 14.4 Sonoma keep 1.2.0, and neither Sparkle nor Homebrew offers them a newer version. Global dictation moved to its own companion app (**Secreteo**) in 2.0.0 so Portavoz stays focused exclusively on meetings. Install with Homebrew or grab the notarized DMG from [Releases](https://github.com/johnny4young/portavoz/releases); updates arrive automatically via Sparkle:
@@ -72,7 +90,7 @@ Capture, live + refine transcription, on-device diarization, bilingual summaries
 
 ### MCP & CLI quick start
 
-Homebrew links `portavoz-cli` onto your path. With the DMG, install it from **Settings › Automations**, which also copies a `claude mcp add` command. The server speaks stdio and opens no network listener; a client you connect can read every meeting.
+Homebrew links `portavoz-cli` onto your path. With the DMG, install it from **Settings › Automations**, which also copies a `claude mcp add` command. The server speaks stdio and opens no network listener; a client you connect can read every meeting. See [MCP client setup recipes](docs/integrations/mcp.md) for Claude Code, Claude Desktop, Cursor, Windsurf, and example prompts.
 
 ```sh
 # Connect Claude Code to your local Portavoz meeting library
@@ -127,7 +145,7 @@ Everything below runs on your Mac. Grouped by what you're doing:
 
 **Own your data**
 - **Open format** — a WAL-mode SQLite file (`DatabasePool`) you own, canonical Markdown, opt-in automatic **Markdown / Obsidian vault sync** (preserving your own notes outside Portavoz's managed markers), diarized SRT/WebVTT subtitles, and portable `.portavoz` bundles. Full-library backup reads one consistent snapshot, shows partial progress honestly, resumes safe interrupted work after relaunch, and publishes Markdown without replacing existing files; per-meeting bundles optionally include audio, and **trash** restores meetings before automatic purge after 30 days. No accounts, no lock-in.
-- **iCloud sync that asks first** *(next release; production field validation pending)* — optionally sync encrypted meeting text and portable metadata through your private iCloud database. Future changes and the existing library are separate choices; the existing-library pass yields to active recording and resumes from a durable checkpoint. Settings always shows this Mac's real state. Audio, local paths, voiceprints, secrets, and embeddings never sync, and Pause/Remove never delete your local meetings or remote records. Public enablement waits for the documented production-container and two-Mac release matrix.
+- **iCloud sync that asks first** *(production field validation pending)* — optionally sync encrypted meeting text and portable metadata through your private iCloud database. Future changes and the existing library are separate choices; the existing-library pass yields to active recording and resumes from a durable checkpoint. Settings always shows this Mac's real state. Audio, local paths, voiceprints, secrets, and embeddings never sync, and Pause/Remove never delete your local meetings or remote records. The two-Mac field validation matrix is still open, so treat sync as new.
 - **Activity chip** — every meeting explains whether tracked processing stayed on your Mac, a remote transfer was attempted, or iCloud acknowledged an encrypted private copy. It shows purpose, destination host, and time but no copied transcript, prompt, notes, summary, or action-item text. Upgraded libraries state the exact date tracking began instead of guessing about older activity.
 
 ## Benchmarks
@@ -240,7 +258,7 @@ Distributed as a notarized DMG with Sparkle auto-updates, plus the Homebrew cask
 
 ## Privacy
 
-Audio, transcripts, summaries, and voice embeddings stay on-device by default. API keys live in the Keychain, never in the database or preferences. Apuntador BYOK sends only an explicitly enabled knowledge question; OpenAI-compatible summaries send their declared transcript/notes/glossary material only after the user selects that provider. Both cross one policy-checked gateway that distinguishes provable loopback from remote destinations. Explicit Gist, GitHub Issue, and Linear Issue publishing cross the same boundary with separate document/action-item classifications and consent. The gateway validates metadata, persists an immutable content-free attempt, blocks redirects, and only then hands bytes to URLSession; if the receipt cannot be stored, the transfer does not start. Meeting Detail renders those attempts beside generation provenance and marks pre-v7 history as only partially covered. Model downloads are checksum-verified. The MCP server communicates exclusively over process stdio with no network listener. See [SECURITY.md](SECURITY.md) for the full commitments and how to report a vulnerability.
+Audio, transcripts, summaries, and voice embeddings stay on-device by default. API keys live in the Keychain, never in the database or preferences. Apuntador BYOK sends only an explicitly enabled knowledge question; OpenAI-compatible summaries send their declared transcript/notes/glossary material only after the user selects that provider. Both cross one policy-checked gateway that distinguishes provable loopback from remote destinations. Explicit Gist, GitHub Issue, and Linear Issue publishing cross the same boundary with separate document/action-item classifications and consent. The gateway validates metadata, persists an immutable content-free attempt, blocks redirects, and only then hands bytes to URLSession; if the receipt cannot be stored, the transfer does not start. Meeting Detail renders those attempts beside generation provenance and marks pre-v7 history as only partially covered. Model downloads are checksum-verified. The MCP server communicates exclusively over process stdio with no network listener. See [SECURITY.md](SECURITY.md) for the full commitments and how to report a vulnerability, and the [5-minute privacy verification guide](docs/VERIFY-PRIVACY.md) to audit sockets, SQLite egress logs, and diagnostics yourself.
 
 The current Developer ID distribution uses Hardened Runtime and notarization,
 but **does not claim App Sandbox**. A signed sandbox/control probe showed that a

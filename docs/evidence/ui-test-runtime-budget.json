@@ -1,10 +1,10 @@
 {
   "catalog": {
-    "expectedCaseCount": 195
+    "expectedCaseCount": 194
   },
   "fullSuite": {
     "maximumP95Seconds": 30.0,
-    "maximumTestDurationSecondsPerLocale": 2060.0
+    "maximumTestDurationSecondsPerLocale": 2050.0
   },
   "historicalBaseline": {
     "caseCount": 109,
@@ -159,7 +159,6 @@
     "SettingsUITests/testRecordingsPaneConfirmsShorteningRetentionAndAppliesLengtheningImmediately()": 25.0,
     "SettingsUITests/testRecordingsPaneAuditsAndCleansUpOldOrphanAudioFolder()": 25.0,
     "SettingsUITests/testSyncPaneKeepsOptInAndExistingLibrarySeparate()": 20.0,
-    "SettingsUITests/testSyncPaneShowsPurgedZoneRecoveryState()": 20.0,
     "SettingsUITests/testUnreadableVoiceStorageStaysVisibleAndOffersExplicitRecovery()": 20.0,
     "SettingsUITests/testIntelligencePaneShowsFourMLXProfilesAndAllowsSelection()": 20.0,
     "SettingsUITests/testMLXDownloadPausesResumesAndCancelsWhileTheInstalledModelStaysActive()": 25.0,

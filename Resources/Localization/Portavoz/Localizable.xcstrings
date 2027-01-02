@@ -389,6 +389,46 @@
         }
       }
     },
+    "%d recovery issues": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%d errores de recuperación"
+          }
+        }
+      }
+    },
+    "%d synced meetings could not be downloaded or decoded. Try again later or tap Retry now.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se pudieron descargar ni decodificar %d reuniones sincronizadas. Inténtalo más tarde o pulsa Reintentar ahora."
+          }
+        }
+      }
+    },
+    "%d need update": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%d requieren actualización"
+          }
+        }
+      }
+    },
+    "%d synced meetings need another version of Portavoz to open.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%d reuniones sincronizadas necesitan otra versión de Portavoz para abrirse."
+          }
+        }
+      }
+    },
     "%d conflicts": {
       "localizations": {
         "es": {
@@ -999,6 +1039,46 @@
           "stringUnit": {
             "state": "translated",
             "value": "1 elemento confirmado en Radar de la segunda reunión pasará a la reunión unida."
+          }
+        }
+      }
+    },
+    "1 recovery issue": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 error de recuperación"
+          }
+        }
+      }
+    },
+    "1 synced meeting could not be downloaded or decoded. Try again later or tap Retry now.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se pudo descargar ni decodificar 1 reunión sincronizada. Inténtalo más tarde o pulsa Reintentar ahora."
+          }
+        }
+      }
+    },
+    "1 needs update": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 requiere actualización"
+          }
+        }
+      }
+    },
+    "1 synced meeting needs another version of Portavoz to open.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 reunión sincronizada necesita otra versión de Portavoz para abrirse."
           }
         }
       }
@@ -5154,16 +5234,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Controles"
-          }
-        }
-      }
-    },
-    "Converts audio to AAC to save disk space, with no audible loss for speech": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Convierte el audio a AAC para ahorrar espacio, sin pérdida audible en voz"
           }
         }
       }
@@ -12535,6 +12605,16 @@
         }
       }
     },
+    "No match for your words. Other moments from %@:": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nada coincide con tus palabras. Otros momentos de %@:"
+          }
+        }
+      }
+    },
     "No matches": {
       "localizations": {
         "es": {
@@ -12812,12 +12892,12 @@
         }
       }
     },
-    "No uncompressed recordings left to compress.": {
+    "No recordings older than 7 days are ready to compress.": {
       "localizations": {
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "No quedan grabaciones sin comprimir."
+            "value": "No hay grabaciones de más de 7 días listas para comprimir."
           }
         }
       }
@@ -21406,6 +21486,16 @@
         }
       }
     },
+    "Stored in your private iCloud database.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Guardado en tu base de datos privada de iCloud."
+          }
+        }
+      }
+    },
     "This meeting's text was encrypted on your Mac before it was stored in your private iCloud database.": {
       "localizations": {
         "es": {
@@ -23955,16 +24045,6 @@
         }
       }
     },
-    "iCloud data was deleted in Settings. Turn sync back on to upload new changes.": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Los datos de iCloud se eliminaron en Configuración. Activa la sincronización para subir nuevos cambios."
-          }
-        }
-      }
-    },
     "iCloud is temporarily unavailable. Portavoz will retry.": {
       "localizations": {
         "es": {
@@ -24984,6 +25064,106 @@
           "stringUnit": {
             "state": "translated",
             "value": "Portavoz se detuvo antes de iniciar trabajo en segundo plano. Tu biblioteca original no se modificó ni se eliminó."
+          }
+        }
+      }
+    },
+    "Replaces originals with AAC; irreversible. Refine may separate speakers worse.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reemplaza los originales por AAC; irreversible. Refinar puede separar peor las voces."
+          }
+        }
+      }
+    },
+    "1 recent meeting kept uncompressed for 7 days.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 reunión reciente se conserva sin comprimir durante 7 días."
+          }
+        }
+      }
+    },
+    "%d recent meetings kept uncompressed for 7 days.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%d reuniones recientes se conservan sin comprimir durante 7 días."
+          }
+        }
+      }
+    },
+    "Compress recent recordings…": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Comprimir grabaciones recientes…"
+          }
+        }
+      }
+    },
+    "Compress recent recordings?": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "¿Comprimir grabaciones recientes?"
+          }
+        }
+      }
+    },
+    "Compress anyway": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Comprimir de todos modos"
+          }
+        }
+      }
+    },
+    "Audio settled within the last 7 days will be replaced with compressed AAC (1 meeting, ~%@ reclaimable). Originals cannot be restored, and refining later may separate speakers less accurately (especially in Spanish).": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El audio finalizado en los últimos 7 días se reemplazará por AAC comprimido (1 reunión, ~%@ recuperables). Los originales no se pueden restaurar y refinar después puede separar peor a los hablantes (en especial en español)."
+          }
+        }
+      }
+    },
+    "Audio settled within the last 7 days will be replaced with compressed AAC (%d meetings, ~%@ reclaimable). Originals cannot be restored, and refining later may separate speakers less accurately (especially in Spanish).": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El audio finalizado en los últimos 7 días se reemplazará por AAC comprimido (%d reuniones, ~%@ recuperables). Los originales no se pueden restaurar y refinar después puede separar peor a los hablantes (en especial en español)."
+          }
+        }
+      }
+    },
+    "Nothing related found for %@.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se encontró nada relacionado para %@."
+          }
+        }
+      }
+    },
+    "Search all dates": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Buscar en todas las fechas"
           }
         }
       }

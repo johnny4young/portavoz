@@ -1,6 +1,9 @@
 // swift-tools-version:6.2
 import PackageDescription
 
+// An iOS app in Xcode keeps the default traits, so the trait alone would bring MLX to iOS (D747).
+let embeddedMLX = TargetDependencyCondition.when(platforms: [.macOS], traits: ["EmbeddedMLX"])
+
 let package = Package(
     name: "Portavoz",
     defaultLocalization: "en",
@@ -55,7 +58,7 @@ let package = Package(
         // exact: the package renamed itself at 1.0 and moves API fast.
         .package(url: "https://github.com/argmaxinc/WhisperKit.git", exact: "1.1.1"),
         // Auto-updates for the direct-download channel (D10).
-        .package(url: "https://github.com/sparkle-project/Sparkle.git", .upToNextMajor(from: "2.11.1")),
+        .package(url: "https://github.com/sparkle-project/Sparkle.git", .upToNextMajor(from: "2.11.2")),
         // Embedded local LLM (MLX, MIT) — D25's last mile: summaries on
         // Macs with neither Apple Intelligence nor Ollama. Pinned exact:
         // the LLM API surface moves between minors. No default traits: the
@@ -63,8 +66,9 @@ let package = Package(
         .package(url: "https://github.com/ml-explore/mlx-swift-lm.git", exact: "3.33.0", traits: []),
         // Tokenizer runtime for the embedded summarizer: mlx-swift-lm 3.x
         // deliberately decoupled swift-transformers — the app provides it
-        // through the MLXHuggingFace macros.
-        .package(url: "https://github.com/huggingface/swift-transformers.git", .upToNextMinor(from: "1.4.0")),
+        // through the MLXHuggingFace macros. 1.4.1 is the floor: it keeps
+        // Hub tokens out of URLCache and requires swift-huggingface 1.0.4.
+        .package(url: "https://github.com/huggingface/swift-transformers.git", .upToNextMinor(from: "1.4.1")),
     ],
     targets: [
         // Shared domain primitives every Kit builds on.
@@ -115,10 +119,10 @@ let package = Package(
             name: "IntelligenceKit",
             dependencies: [
                 "PortavozCore",
-                .product(name: "MLXLLM", package: "mlx-swift-lm", condition: .when(traits: ["EmbeddedMLX"])),
-                .product(name: "MLXLMCommon", package: "mlx-swift-lm", condition: .when(traits: ["EmbeddedMLX"])),
-                .product(name: "MLXHuggingFace", package: "mlx-swift-lm", condition: .when(traits: ["EmbeddedMLX"])),
-                .product(name: "Transformers", package: "swift-transformers", condition: .when(traits: ["EmbeddedMLX"])),
+                .product(name: "MLXLLM", package: "mlx-swift-lm", condition: embeddedMLX),
+                .product(name: "MLXLMCommon", package: "mlx-swift-lm", condition: embeddedMLX),
+                .product(name: "MLXHuggingFace", package: "mlx-swift-lm", condition: embeddedMLX),
+                .product(name: "Transformers", package: "swift-transformers", condition: embeddedMLX),
             ],
             resources: [
                 .copy("Resources/PortavozLiveQuestionClassifier.mlmodelc"),

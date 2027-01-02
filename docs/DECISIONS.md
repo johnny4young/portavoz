@@ -2738,7 +2738,7 @@ The codec accepts an existing record only when its type, zone, and deterministic
 identity match, so later sends can retain CloudKit system fields/change tags.
 It validates format, storage, checksum, and meeting identity before decoding.
 Inline payloads are always format 1. A format-2 asset without its valid key
-never falls back to plaintext; a format-1 asset, written by development builds
+never falls back to plaintext; a format-1 asset, written by releases through v2.4.0
 before client encryption, is read only when its bytes match the SHA-256 held in
 `encryptedValues`.
 A meeting deletion remains an encrypted `.delete` envelope saved to that same
@@ -14365,8 +14365,25 @@ remote named-host HTTPS URLs on the default port, without credentials or
 fragments; deterministic UI tests admit loopback HTTP/HTTPS. Redirects are
 never followed, so the disclosed address remains the only transport
 destination. URL syntax rejects literal IP and common private-name forms in
-production, but this is not complete DNS-rebinding or Internet-host trust
-protection.
+production. Without a proxy, the egress gateway also resolves a remote name and
+refuses it, before the receipt and the connection, when it does not resolve or
+any address is outside the public Internet. DNS can answer differently when URLSession connects, so the gateway
+then discards a response whose connected peer is not public. TLS bounds that
+second case: the request is sent only to a server holding a trusted certificate
+for the name in the URL, so a rebound name reaches a local service with a TLS
+handshake and nothing else. Connecting to a pinned address was rejected because
+Apple has no HTTP client for it; it would need our own HTTP parser and lose
+system proxies.
+
+These checks have limits. When the system settings send the URL to a proxy, the
+name is not looked up on this Mac, so it does not leak to the local resolver, and
+the peer is the proxy, so neither check sees the page's address. A PAC script
+counts as a proxy for the lookup; if it chooses a direct route, the peer check
+applies. 198.18.0.0/16 and fc00::/18 are allowed because fake-IP VPN clients
+answer every name from them, and under such a VPN neither check can see the real
+address. Other unique-local ranges stay blocked, even if a VPN is set up to use
+them. A globally routable address that belongs to this Mac or to a device on the
+local network, as with native IPv6, also passes.
 
 The HTTP GET contains no body, question, meeting identity, transcript, model,
 or local evidence. It crosses the receipt-before-transport gateway as
@@ -14407,7 +14424,7 @@ or private transcript is required.
 **Consequences:** direct-Web serving provides cited, freshness-aware public-
 page answers without mixing Web and meeting evidence or pretending that
 Portavoz offers broad search discovery. Explicit direct URLs can be less convenient than a
-search engine, and syntax policy cannot certify DNS resolution or page safety;
+search engine, and address checks cannot certify page safety;
 those are stated limitations, not hidden fallbacks. Physical Sequoia/Tahoe,
 installed-model quality/latency/memory, VoiceOver/Voice Control, production
 CloudKit, signed/notarized distribution, Internet variability, third-party
@@ -24913,8 +24930,8 @@ Every Pro feature was free before the release that added licensing (D708), so
 an update would have taken features away from people already using them.
 
 **Decision:** (1) A Mac whose meeting library (`MeetingStore.defaultDatabaseURL`)
-was created before `ProEntitlementPolicy.proFirstReleased` (2026-12-15T00:00:00Z,
-the day the first licensed release shipped) is an early user and
+was created before `ProEntitlementPolicy.proFirstReleased` (2026-12-17T19:21:57Z,
+when v2.5.0, the first licensed release, was published) is an early user and
 has every Pro feature, with no license and no taste spent, until
 `ProEntitlementPolicy.earlyAdopterEnds` (2027-03-16T12:00:00Z, the end of
 March 15 everywhere), the same instant that ends the Early Adopter price. (2)
@@ -24928,7 +24945,12 @@ once and records the answer in UserDefaults
 (`portavoz.proEarlyUserGranted`), so deleting meetings never revokes the grant
 and a library created by a licensed build never qualifies under a later one: the
 line is that fixed date, never the running build's `PortavozBuildReleaseDate`,
-so a missing answer cannot move it. Without the library's date nothing is
+so a missing answer cannot move it. A stored `false` written before the cutoff
+was corrected from 2026-12-15T00:00:00Z to v2.5.0's publish timestamp is
+re-evaluated once before `earlyAdopterEnds` and marked under
+`portavoz.proEarlyUserV250CutoffReevaluated`; if it becomes `true`, the taste
+spent while on Free is cleared first. A stored `true` is never
+re-evaluated. Without the library's date nothing is
 recorded and the next launch decides. A build
 without Polar pins stays `.unlockedBuild` and records nothing. (4) A
 `-use-temp-store` launch never grants it unless a UI test passes
@@ -25220,9 +25242,9 @@ change since the nightly still requires a fresh run on the release commit.
 ## D722 — Support macOS 15 Sequoia as the deployment floor while guarding macOS 26 APIs (Dec 2026)
 
 **Context:** D585 and D599 raised Portavoz's minimum deployment target to macOS
-26 Tahoe after GitHub Actions retired `macos-15`, removing `#available(macOS 26, *)`
-guards across the codebase. Users on macOS 15 Sequoia still represent a large
-share of Apple Silicon Macs, and Portavoz's core workflows — Process Tap audio
+26 Tahoe after hosted CI moved from `macos-15` to `macos-26`, removing
+`#available(macOS 26, *)` guards across the codebase. Users on macOS 15 Sequoia
+still represent a large share of Apple Silicon Macs, and Portavoz's core workflows — Process Tap audio
 capture, Parakeet/Whisper transcription, Pyannote diarization, MLX/Ollama
 summaries, Spotlight `IndexedEntity`, and live translation through SwiftUI's
 `.translationTask` — are all natively supported on macOS 15.0. Headless
@@ -25381,7 +25403,7 @@ Turbo/Compact than as a silent default replacement.
 2. Switch `TranscriptDiscontinuitySplitter` from its private `eligibleTimedWords` helper to `segment.alignedWords`. As an intentional behavior change, a segment containing any non-finite word timestamp now falls back to proportional splitting (preserving text with `droppedWordCount == 0`) instead of discarding that word.
 3. Update `SpeakerAttributor.slice` to evaluate `segment.wordAlignment` only inside the multi-turn branch (`merged.count > 1`). When `.aligned(let words)`, build contiguous tiles from existing midpoint `cuts`, assign words with `TimedWordIntervalAlignment.assign(words, to: tiles, edgeTolerance: .infinity)` (falling back to proportional split and recording `.nonFinite` if any assignment is `nil`), absorb empty tiles into the preceding non-empty piece (or the first non-empty piece if leading), and merge adjacent pieces sharing the same `voiceLabel`. When merging collapses `[S1, S2, S1]` to a single piece, `SpeakerAttributor.attribute` preserves the source `segment.id` and `segment.words` intact; multi-piece output propagates each piece's `words` while preserving exact `TimedWord.joinedText` (for both spaced and unspaced CJK scripts) and contiguous `[segment.startTime, segment.endTime]` bounds. Live captions (`LiveSpeakerLabeler`) and segments without aligned words keep proportional attribution unchanged.
 4. Add `SpeakerAttributor.AttributionMetrics` (`multiTurnSegmentCount`, `wordTimedCount`, and per-reason fallback counts) to `SpeakerAttributor.Attribution` and wire `recordSpeakerAttribution(workflow:metrics:)` through `TranscriptProcessingDiagnostics` across `RefineMeeting`, `ProcessPostCaptureJobs`, and `ImportMeeting`, logged content-free via `AppTranscriptProcessingDiagnostics`.
-5. Local-only persistence (`v74`): add separate table `segmentWords(segmentID TEXT PRIMARY KEY NOT NULL REFERENCES segment(id) ON DELETE CASCADE, data BLOB NOT NULL)` and text-free binary `SegmentWordsCodec` (21-byte header: `version = 0x01`, `segmentStartMs: Int64 LE`, `segmentEndMs: Int64 LE`, `wordCount: UInt32 LE`; 11 bytes/word: `utf8Length: UInt16 LE`, `startDeltaMs: Int32 LE`, `endDeltaMs: Int32 LE`, `flags: UInt8` over trimmed text). Persist only eligible `.system`/`.room` word-aligned segments. Enforce strict write ordering on every transactional cast replacement (`writeTranscriptArtifact`, Refine install, `replaceCast`): tombstone → upsert `segment` → upsert-or-delete `segmentWords` → delete tombstoned `segmentWords`. Keep `detail(_:)` and UI observations untouched; hydrate `segment.words` exclusively inside `MeetingStore.postCaptureDetail(_:)` so post-capture Job 2 (diarization) receives real word timings across the Job 1 → Job 2 durable boundary. Preserve local `segmentWords` blobs across sync replay only when `text`, `startTime`, `endTime`, `channel`, and `rawText == nil` remain unchanged. Stop diarizes live captions directly and no live engine emits words, so live-caption recordings keep the proportional split.
+5. Local-only persistence (`v74`): add separate table `segmentWords(segmentID TEXT PRIMARY KEY NOT NULL REFERENCES segment(id) ON DELETE CASCADE, data BLOB NOT NULL)` and text-free binary `SegmentWordsCodec` (21-byte header: `version = 0x01`, `segmentStartMs: Int64 LE`, `segmentEndMs: Int64 LE`, `wordCount: UInt32 LE`; 11 bytes/word: `utf8Length: UInt16 LE`, `startDeltaMs: Int32 LE`, `endDeltaMs: Int32 LE`, `flags: UInt8` over trimmed text). Persist only eligible `.system`/`.room` word-aligned segments. Enforce strict write ordering on every transactional cast replacement (`writeTranscriptArtifact`, Refine install, `replaceCast`): tombstone → upsert `segment` → upsert-or-delete `segmentWords` → delete tombstoned `segmentWords`. Keep `detail(_:)` and UI observations untouched; hydrate `segment.words` inside `MeetingStore.postCaptureDetail(_:)` (for post-capture Job 2 diarization across the Job 1 → Job 2 durable boundary) and opt-in inside `MeetingStore.meetingLibrarySnapshot(_:includeSegmentWords: true)` (for untranslated, non-Gist `.srt`/`.vtt` exports through `PrepareMeetingDocument` and `ExportMeetingDocument`, dropping `words` whenever a row is rewritten, replaced, split, merged, or translated). Preserve local `segmentWords` blobs across sync replay only when `text`, `startTime`, `endTime`, `channel`, and `rawText == nil` remain unchanged. Stop diarizes live captions directly and no live engine emits words, so live-caption recordings keep the proportional split.
 6. `WhisperEngine` `wordTimestamps` (benchmark-gated opt-in): add `WhisperEngine.mapWordTimings(_:cleanedSegmentText:)` (whitespace-free Unicode scalar stream alignment with exact UTF-8 byte verification, stripping `<|...|>` tokens and caption markers, deriving `hasLeadingSpace` from `cleanedSegmentText`), update `TranscriptSegment.shifted(by:)` to shift `words` while preserving `rawText` and `liveUpdateMode`, and expose `wordTimestamps: Bool = WhisperEngine.defaultWordTimestamps` on `WhisperEngine.transcribeFile(...)`. Keep `WhisperEngine.defaultWordTimestamps = false` (explicit opt-in) because paired Apple Silicon measurement failed the identical-text / no-`seek`-drift gate (and the `<= 15%` overhead gate on short VAD slices):
    - **Paired WhisperKit `whisper-large-v3-turbo` benchmark (`wordTimestamps: false` vs `true`, AMI `IS1009a.Mix-Headset.wav`, Apple Silicon):**
      - `IS1009a_180s` (`vad-windows`, Silero VAD): `10.26 s → 13.79 s` (`+34.4%` overhead), `38/38` mapped (`100.0%` eligibility), **`exactTextMatch = false`** (`wordDiffCount = 98`; e.g. `"Okay."` diverged to `"Opening, acquaintance, tool training."`).
@@ -25450,6 +25472,8 @@ Turbo/Compact than as a silent default replacement.
 **Rationale:** Closes `.pkg` installer escalation and unsigned/cross-app feed tampering end-to-end across both the client updater and the release pipeline without breaking backwards upgrades for existing users or losing Developer ID key-rotation recovery.
 
 **Update (December 25, 2026):** the floor and the pin are now `2.11.1`, which rejects negative control lengths in binary deltas (`GHSA-gp69-q8j4-86h7`, affects `<= 2.11.0`). The feed settings above stay as they are. Because the `sparkle:bundleIdentifier` marker cannot tell `2.11.0` from `2.11.1`, `scripts/make-release.sh` also requires, after the build and before notarization, that `generate_appcast` is byte-identical to the one in the pinned Sparkle artifact.
+
+**Update (December 31, 2026):** the floor and the pin are now `2.11.2` (`GHSA-x8vx-9cjg-vr2f`, affects `<= 2.11.1`). The advisory's primary exploit precondition requires an `Autoupdate` binary with no Team ID (matching ad-hoc builds) and an installer running as root; Developer ID builds re-sign all four Sparkle helpers with the release signing identity, and `scripts/make-app.sh` now fails fast if any helper signing command fails instead of suppressing errors. The advisory also documents a remaining limitation when an elevated installer updates an app outside folders that only root or administrators can modify; standard `/Applications` installation addresses that operationally.
 
 ## D735 — Safe orphan audio directory auditing, leak closures, and confirmed cleanup (Dec 2026)
 
@@ -25544,13 +25568,51 @@ Turbo/Compact than as a silent default replacement.
 
 **Rationale:** The person knows which event a call was. The link replaces a guess by time, and every name it produces can still be refused or undone.
 
-## D742 — Deleted and purged CloudKit zones reset cloud-copy receipts; encrypted-data resets re-upload while purges pause (Dec 2026)
+## D744 — Skipped CloudKit records are recovered, format-1 assets are rewritten, and the receipt claims encryption only when proven (Jan 2027)
 
-**Context:** Previously, `CloudMeetingSyncEngineDelegate` ignored `.fetchedDatabaseChanges` and `.sentDatabaseChanges`, `unknownItem`/`zoneNotFound`/`userDeletedZone` fell into `.terminal`, and privacy receipts derived `.acknowledgedByPrivateCloud` permanently from `acknowledgedGeneration > 0`. Deleting or resetting the private zone left status at "Up to date" and blocked edited meetings.
+**Context:** CloudKit's change token moves past a record even when Portavoz could not apply it, so a long meeting in format 2 never reached a Mac that had run v2.4.0. Releases through v2.4.0 also uploaded long meetings as format-1 assets without client-side encryption, while the receipt said every synced meeting was encrypted on the Mac.
 
 **Decision:**
-1. Amend D115: privacy receipts and support diagnostics project `meetingSyncState.hasCloudCopy` (schema v76, backfilled from `acknowledgedGeneration > 0`), which resets to `0` (`.noCloudCopyRecorded`) when the private zone is deleted, reset, or purged. Disabling sync or editing locally still preserves `hasCloudCopy`.
-2. Distinguish deletion reasons: `.deleted` and `.encryptedDataReset` follow Apple's Swift API docs and `CKFetchDatabaseChangesOperation.h` guidance to minimize data loss by keeping consent and re-uploading previously synced rows (marked with `zoneResetGeneration` when clean so newer remote copies can win without overwriting local edits). `.purged`, `.userDeletedZone`, and `@unknown default` fail closed: revoke consent, clear engine state/attempts/cursors, keep all local meetings on-device (the local library is the source of truth, not a disposable cloud cache), advance `acknowledgedGeneration = localGeneration` so re-enabling never silently re-uploads, stamp `stagedAt` strictly where `hasCloudCopy = 1` to preserve merge custody while keeping never-uploaded rows mergeable, and surface `.paused` with `zoneWasPurged = true`.
-3. `CloudKitMeetingSyncDriver.synchronize()` runs fetch-first, guarded by transport readiness, blocking failures, and `pendingZoneReset`. Transport commits `pendingZoneReset` before StorageKit resets and replays it at the start of every lifecycle entry point. Re-enabling after a purge sets `awaitingZoneRecreation` until `.sentDatabaseChanges` confirms the zone was recreated.
+1. Every fetched meeting record that cannot be applied is filed by ID in the transport state. An unknown format waits for another app version. Any other failure is retried up to five times, each at the first sync after its backoff, then on **Retry now**. The backoff itself never wakes sync. A new app version gives every filed record one more attempt. The local meeting is not touched, and a record is never uploaded over one that could not be read. When a record carries the edit this Mac already holds but the digest differs, an earlier version may have dropped fields it did not know, so the edit is applied again and fills them in. A pending local change is never overwritten: the record is filed or deferred, and the next upload of that change goes out without the dropped fields.
+2. The first version with this change downloads the whole zone once, after ordinary sync and never during a recording. A record that still fails is filed, so it cannot make the download repeat. The account, consent and recording are checked again before each record is stored and before each batch of 50 retries.
+3. Schema v76 adds `meetingSyncState.acknowledgedEncryption` (`unknown`, `unencrypted-asset`, `client-encrypted`). Rows from earlier versions stay `unknown` until CloudKit delivers their record. Only `client-encrypted` shows the encryption sentence; the others say "Stored in your private iCloud database." Changing the account, or removing this Mac from sync and enabling it again, sets every row back to `unknown`.
+4. Meetings with an unencrypted asset are uploaded again in batches of five, and only when the current account's zone holds their record. The journal is the queue, so there is no second list to keep in step. `rewriteGeneration` marks an upload that carries no edit: a remote edit replaces it, and a later local edit ends it. No batch is queued while one is waiting, so uploads refused for the whole account, such as full storage, do not pile up. A record that iCloud refuses on its own is left behind until **Retry now**; five of them stop the queue. Queued rewrites are not sent during a recording and do not wake sync until it ends, and a filed record with retries left resumes recovery when the recording ends. Each rewrite is checked when it is staged and again when it is encoded, so one queued under another account is withdrawn instead of uploaded, even if the app quit during the change. Local edits stay queued.
 
-**Rationale:** Distinguishing accidental/reset deletions from intentional user purges prevents silent re-upload after a user deliberately deletes their iCloud data while keeping receipts, merge custody, and recovery truthful.
+**Consequence:** A Mac still on v2.4.0 keeps its local copy but cannot read a rewritten record until it is updated.
+
+## D745 — Batch audio compression enforces the 7-day safety window and replaces "no audible loss" copy (Dec 2026)
+
+**Context:** Automatic audio compression already waited at least 7 days because the single Spanish multi-speaker benchmark regressed under 64 kbps mono AAC (ΔWER 2.87%, ΔDER +31.8 pp, 2 → 3 speakers). Manual batch compression ignored that window and compressed newly settled meetings immediately without confirmation, and the per-meeting tooltip promised "no audible loss for speech".
+
+**Decision:**
+1. `InspectRecordingStorageFootprint` and `CompressMeetingLibraryBatch` reuse `AudioAutoCompressionSetting.after7Days.minimumAgeSeconds` as the single source of truth for the default 7-day window over `audioSettledAnchorDate`, failing closed when a meeting anchor is missing.
+2. Default reclaimable counts and byte estimates include only eligible (`>= 7 days`) meetings; recent uncompressed meetings are tracked separately and exposed with an exclusion notice (`settings-recordings-recent-excluded`).
+3. On the default path (`includeRecent: false`), per-meeting anti-TOCTOU admission reuses `canAutoCompressMeetingAudio(relativeAudioDirectory:olderThan:)` so explicit recent directories or meetings re-settled after listing stay lossless.
+4. Opting into recent meetings requires confirmation (`settings-recordings-compress-recent`, `-confirm`, `-cancel`) using a snapshotted directory list withdrawn by refreshes that clear the offer, warning that originals cannot be restored and refining later may separate speakers less accurately (especially in Spanish).
+5. The per-meeting AAC tooltip drops the "no audible loss for speech" claim and states the irreversible trade-off and speaker-separation risk.
+
+**Rationale:** Manual batch compression must match the safety boundary of automatic compression and keep Settings reclaimable estimates honest about what the default action touches, while leaving an informed opt-in for users who explicitly want to free space sooner.
+
+## D746 — Launch the app on hosted macOS 15 on demand (Dec 2026)
+
+**Context:** D722 lowered the floor to macOS 15, but CI builds and tests only on macOS 26. `make vm-smoke-sequoia` launches the app in a clone of a local macOS 15 virtual machine, so the check depends on one Mac that has that machine. GitHub still offers `macos-15`; it is deprecated from August 2, 2027 and removed on November 29, 2027.
+
+**Decision:** `.github/workflows/sequoia-smoke.yml` runs by manual dispatch only. It builds the Debug app on `macos-26`, checks its load contract and launches it on `macos-15` with `scripts/vm-sequoia-guest-smoke.sh`, the same script the local check runs. A release candidate needs one of the two checks to pass. The local one remains after GitHub removes the image.
+
+The check passes only when the app writes a marker after its database and services are ready, stays alive and leaves no crash report. The database recovery view writes no marker. With `PORTAVOZ_RELEASE_COMMIT` set, the check refuses an app built from another commit; the workflow always sets it.
+
+Without a signing identity, the app and Sparkle are signed ad hoc separately, and library validation stops the app before it starts. The script therefore signs its own disposable copy again with the entitlement D396 reserved for the benchmark copy. This extends D396 to that copy and nothing else: an app with a real identity is launched as it is, and `make-app.sh`, local, Developer ID and release builds keep library validation.
+
+**Rationale:** A hosted launch catches missing symbols and startup crashes from any checkout, and manual dispatch keeps the shared macOS runners free for pull requests and nightlies.
+
+## D747 — MLX stays a macOS engine, and the iOS gate covers every shared Kit an app needs (Jan 2027)
+
+**Context:** The `EmbeddedMLX` trait (D635) is on by default. The iOS gate turns it off, but an Xcode app target resolves the default traits, so a future iOS app would compile MLX and its C++ for an engine nobody has admitted on a phone. The gate also never built PlatformKit, which did not compile for iOS: `proc_pid_rusage` is not public there. AudioCaptureKit compiled, but nothing kept it so.
+
+**Decision:**
+1. IntelligenceKit links MLX and Transformers only when the platform is macOS and the trait is on. The default trait does not change, so every macOS build behaves as before. On iOS, `MLXSummaryRuntime` keeps its surface and reports `notPrepared`. Admitting MLX on iOS needs its own evidence and decision.
+2. `scripts/check-ios-portability.sh` also builds PlatformKit and AudioCaptureKit. It then builds IntelligenceKit with the default traits and fails if an MLX module was compiled.
+3. On iOS, `OwnProcessResourceUsage` reads `TASK_ABSOLUTETIME_INFO` and `TASK_VM_INFO`. They return the same units as macOS and include finished threads; `getrusage` rounds each thread. Extended counters fail as unavailable.
+4. The gate stays local and on manual dispatch. Pull requests run no macOS job for it.
+
+**Rationale:** An iOS app can use the shared Kits without first paying for, or shipping, an engine it cannot use, and the units behind support reports stay comparable between platforms.

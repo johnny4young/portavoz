@@ -227,16 +227,21 @@ remove it. The root cause is open, and it has not been measured on a physical Ma
 ### macOS 15 Sequoia runtime awaits a real Sequoia launch
 
 D722 lowers the floor to macOS 15 while hosted CI only builds and tests on
-macOS 26. The guarded Foundation Models, SpeechAnalyzer and App Intents paths
-are proven at compile time and by the packaging load-contract check, not on
-Sequoia. `-simulate-sequoia-capabilities` reaches only the app capability state,
+macOS 26. Two manual checks launch the app on macOS 15 (D746): the
+`sequoia-smoke.yml` workflow on a hosted runner and `make vm-smoke-sequoia` in a
+local virtual machine. They prove that the app opens its database and services,
+stays alive and leaves no crash report; they do not look at the window, onboarding or Settings.
+The guarded Foundation Models, SpeechAnalyzer and App Intents paths are proven
+at compile time and by the packaging load-contract check, not on Sequoia.
+`-simulate-sequoia-capabilities` reaches only the app capability state,
 the Apple Speech choice, the Translate menu and the First Listen copy, through
 unit tests; direct `FoundationModelSummaryProvider` callers (catch-up, next
 question, Ask, meeting type, brief, objectives, speaker naming) still take the
-Tahoe path under it, and no UI test runs with it. A release candidate needs one
-launch, recording, transcription, summary and Sparkle update on a physical or
-virtual macOS 15 Mac, plus a look at the Home, Ask, Radar and Meeting Detail
-toolbars, whose trailing actions use `.automatic` placement below macOS 26.
+Tahoe path under it, and no UI test runs with it. A release candidate still
+needs onboarding, Settings, one recording, transcription, summary and Sparkle
+update on a physical or virtual macOS 15 Mac, plus a look at the Home, Ask,
+Radar and Meeting Detail toolbars, whose trailing actions use `.automatic`
+placement below macOS 26.
 
 Transcript translation stays Tahoe-only: the headless
 `TranslationSession(installedSource:target:)` the worker uses needs macOS 26,
@@ -902,7 +907,7 @@ distribution cell.
 | **Release blocker — final admission** | **SCHEMA-2 LEDGER IMPLEMENTED (D391):** adjacent green evidence and prior-version receipts do not count; missing candidate, integration, sync, assistive, distribution, hardware, or field evidence remains visibly blocked. The production artifact now carries an exact source-commit stamp which the distribution verifier must read back before it can write its receipt. | All 29 D147 proof cells report `pass`, and the scorecard reports **PASS** for the exact version, build, commit, and artifact digest. |
 | **Accepted 1.0 limitation / claim gate** | Quick Look is absent; exact semantic retrieval remains O(n); model-gated coverage remains a required local lane; graph authority stays relational and source-backed; other pending real-feature checks stay honestly open. | Release notes and marketing exclude any unverified performance, hardware, App Intent, graph, search, sync, web/provider, accessibility, or external-effect claim. A reproduced crash, data-loss defect, or D147 failure is promoted to a code blocker. |
 | **Commercial launch blocker, not a free-release blocker** | Activation, revalidation, and deactivation against Polar are implemented but not qualified with a real purchase. The early-user grant (D712) is proven with fixture dates only; an update over a real pre-Pro library on a signed build is unverified. Polar's expired-key answer is matched by its exact detail text from Polar's source, not by a live expired key. Whether a Polar renewal extends the same key or issues a new one is unverified; both paths reuse the activation. Whether Polar's activate endpoint refuses an expired key is unverified; both answers are handled. An activation whose reply is lost may hold a seat that only Polar's customer portal can free, because the key-only API has no lookup by label. | Buy, activate, revoke, and move one license between two Macs with a pinned release build before selling PRO; let a test key expire and confirm a build released before the expiry stays Pro and a newer one asks to renew; a free candidate must not imply that commerce exists. |
-| **Post-1.0 backlog** | Quick Look, broader user-authored actions, visual graph, broader graph CLI/MCP/sync/export, and alternate retrieval/ASR authorities remain unstarted. **Mobile foundation implemented (D438):** the shared Core/Storage/Application/Integrations targets compile for iOS 17, compatible commitment histories have a deterministic merge, and heavy Mac work has a content-free lease/CAS contract. There is still no iOS/iPadOS/watchOS app target, mobile capture owner, signed CloudKit adapter, transport/persistence composition, mobile UI/XCUITest host, model/resource evidence, PiP/Watch feature, or physical field proof. | Follow `docs/IOS.md` after 1.0.0 qualification: read-only text continuity → in-person mic capture → notes/review/corrections/commitments → explicit heavy-work handoff → bounded iPad/Watch feasibility. Require the autonomous and physical matrices there; never promote package compilation into a shipping claim. |
+| **Post-1.0 backlog** | Quick Look, broader user-authored actions, visual graph, broader graph CLI/MCP/sync/export, and alternate retrieval/ASR authorities remain unstarted. **Mobile foundation implemented (D438):** the shared Core/Platform/AudioCapture/Storage/Application/Integrations targets compile for iOS 26, compatible commitment histories have a deterministic merge, and heavy Mac work has a content-free lease/CAS contract. There is still no iOS/iPadOS/watchOS app target, mobile capture owner, signed CloudKit adapter, transport/persistence composition, mobile UI/XCUITest host, model/resource evidence, PiP/Watch feature, or physical field proof. | Follow `docs/IOS.md` after 1.0.0 qualification: read-only text continuity → in-person mic capture → notes/review/corrections/commitments → explicit heavy-work handoff → bounded iPad/Watch feasibility. Require the autonomous and physical matrices there; never promote package compilation into a shipping claim. |
 
 ### Post-2.2 hardware, account, and field-gated horizon (Band D)
 
@@ -1474,3 +1479,24 @@ engine or claim a general speed/accuracy improvement until those gates pass.
 4. **Real clock-jump rate unmeasured (D726):** the `100 ms` jitter floor and `2.0 s` cumulative limit for `requiresAttention` come from synthetic cases, not field data; the steady-state `.clockJump` pad rate on long real calls is still to be measured.
 5. **Separate non-goal tracked outside D725:** live process-list updates via `kAudioTapPropertyDescription` instead of full aggregate rebuilds when a call helper joins. (The `CaptureDeliveryBuffer.Limits.production` packet descriptor cap was raised to `4_096` in D726.)
 6. **Discontinuity drop-count edge cases & offline persistence:** (a) a short real-timed segment that falls wholly inside a gap yet within `0.25 s` of the gap edge is dropped by `trimEdges == nil` (counted in `droppedWordCount`/`droppedSegmentCount`), whereas the same words inside a longer spanning segment survive via D727's `0.25 s` edge tolerance — observe real-world frequency via these drop counters before changing trim behavior; and (b) `ProcessPostCaptureJobs` does not persist a transcription `GenerationRun` (and `SupportDiagnosticsReport.GenerationEvidence` does not export `metricsJSON`), so post-capture drop counts are currently emitted only through the content-free `TranscriptProcessingDiagnostics` app logger: lines carry no meeting identity, and a retried or lease-expired job logs its counts again.
+
+## Speech-tuned AAC benchmark follow-up (D731, D745)
+
+1. **Expanded Spanish and mixed-language bitrate comparison:** the existing AAC gate in `docs/specs/08-quality.md` measured one English call (PASS) and one Spanish call (FAIL: `ΔWER = 2.87%`, `ΔDER = +31.8 pp`, 2 → 3 speakers) at 64 kbps mono AAC-LC against each uncompressed `.caf` output. Expand the benchmark to 5–10 Spanish and mixed-language calls comparing 64 kbps vs 96 kbps against human or high-confidence references before revisiting the 7-day safety window or target bitrate.
+
+## Pinned model mirror failover
+
+`model-links.yml` reports unreachable Hugging Face artifact URLs weekly, but downloads still depend on a single origin (`huggingface.co`). Adding HTTPS-only `fallbackBases: [URL]` failover (preserving SHA-256 and `sizeBytes` verification) belongs in the external `local-model-store` package (pinned at `0.1.3` in `Package.swift`), alongside hosting mirror copies for critical first-run models.
+
+## Competitive-delta evaluations and unshipped follow-ups
+
+Unshipped or unverified engineering follow-ups surfaced by the December 2026 competitive snapshots (`PRODUCT.md`):
+
+1. **Local-only Granola file importer (unstarted):** `Sources/` currently contains no Granola importer (only architectural comments noting the note-enhancement pattern in `EnhanceMeetingNotes.swift`, `PromptFactory.swift`, and `EnhancedNote.swift`). A local-only file-based CSV/JSON importer (no OAuth, zero network calls, idempotent deduplication, ES/EN UTF-8) remains unstarted.
+2. **Cohere Transcribe 2 Nano INT8 evaluation (gated on `FluidAudio 0.18.8`):** `Package.resolved` pins `FluidAudio 0.18.7` (`a4a2679591e9c9c2fa73c417f60c5cdc1930bdfb`), and `ModelCatalog+CohereTranscribe2.swift` ships only the 17-artifact FP16 runtime (`4.3 GB` on disk, `16 GB+` RAM). Nano INT8 (`DecoderVariant.v5Int8`) requires paired ES/EN WER, RTF, RAM, and disk benchmarks against FP16 and Whisper `large-v3-turbo` before adding a `ModelDescriptor`; CJK punctuation and script consistency apply only if `CohereTranscribe2Engine` expands beyond ES/EN.
+3. **Browser companion extension for Meet/Teams speaker names and chat (not planned without ADR):** `SECURITY.md` forbids Accessibility (`AXUIElement`) scraping. If user demand warrants browser participant names or meeting chat, only an explicit separate ADR for an opt-in, user-installed browser extension over an authenticated local bridge will be considered.
+4. **LAN handoff Bonjour hostname privacy (design requirement):** Future zero-cloud iPhone ↔ Mac LAN handoff must advertise an opaque `Portavoz-<id>.local` mDNS hostname rather than `os.hostname()` or `Host.current().name`, backed by DHCP and non-`.local` resolution tests.
+5. **On-open pre-meeting brief queueing (unevaluated UX):** `PreMeetingBriefOffers` currently targets resident menu-bar proposals and standing rules rather than auto-queueing briefs when a calendar event is opened.
+6. **Active-call Core Audio mic enumeration check (unverified):** `AudioDeviceCatalog.inputDevices()` enumerates devices in-process without spawning helper binaries, but active FaceTime/Meet call field verification (confirming no 15 s `coreaudiod` dropouts) remains open.
+7. **macOS 27.2 WhisperKit crash check (unverified):** `Package.resolved` pins `WhisperKit 1.1.1` (`1bbc57cb7fe6410248a685b1c5a3c6d56adc2ed4`). `WhisperEngine.loadPrepared(_:)` (`Sources/TranscriptionKit/WhisperEngine.swift:115-128`) tries `computeOptions: nil` first inside `AcceleratorFallback.run` and falls back to `.cpuOnly` only in `cpuFallback` (never unconditional `.cpuOnly`). Both primary and fallback load paths need smoke verification on macOS 27.2 when evaluating `WhisperKit 1.2.0` (#559) so load failures surface gracefully instead of crashing.
+8. **Subtitle export UX defaults and optional reference-doc RAG (unstarted):** Evaluate `42`-character / `2`-line splitting, `min 833 ms` duration, and joining short same-speaker remarks for subtitle export work (#566), plus optional `EmbeddingGemma 2` ES/EN benchmarks for local reference-document RAG in Apuntador.

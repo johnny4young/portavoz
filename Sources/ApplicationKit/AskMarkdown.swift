@@ -4,16 +4,17 @@ import Foundation
 /// citations, so a pasted response never loses its receipts.
 public enum AskMarkdown {
     public static func format(
-        question: String, answer: String, citations: [AskCitation]
+        question: String, answer: String, citations: [AskCitation], dates: String? = nil
     ) -> String {
-        format(question: question, answer: answer, sources: citations.map { ($0, nil) })
+        format(question: question, answer: answer, sources: citations.map { ($0, nil) }, dates: dates)
     }
 
     /// Each citation led by who said it, when known.
     public static func format(
-        question: String, answer: String, sources: [(citation: AskCitation, speaker: String?)]
+        question: String, answer: String, sources: [(citation: AskCitation, speaker: String?)],
+        dates: String? = nil
     ) -> String {
-        var lines = ["> \(question)", "", answer]
+        var lines = ["> \(question)" + (dates.map { " (\($0))" } ?? ""), "", answer]
         if !sources.isEmpty {
             lines.append("")
             for (citation, speaker) in sources {

@@ -59,11 +59,20 @@ public struct MeetingLibraryDetail: Sendable {
 public protocol MeetingLibraryQueryReading: Sendable {
     func meetingLibraryMeetings(limit: Int?) async throws -> [Meeting]
     func meetingLibraryDetail(_ id: MeetingID) async throws -> MeetingLibraryDetail?
+    func meetingLibraryDetailWithSegmentWords(_ id: MeetingID) async throws -> MeetingLibraryDetail?
     func meetingLibrarySearch(
         _ query: String,
         limit: Int
     ) async throws -> [LibrarySearchHit]
     func meetingLibraryOpenItems(limit: Int) async throws -> [LibraryOpenItem]
+}
+
+public extension MeetingLibraryQueryReading {
+    func meetingLibraryDetailWithSegmentWords(
+        _ id: MeetingID
+    ) async throws -> MeetingLibraryDetail? {
+        try await meetingLibraryDetail(id)
+    }
 }
 
 public enum MeetingLibraryQueryRequest: Sendable {
@@ -117,6 +126,10 @@ public struct QueryMeetingLibrary: ApplicationUseCase {
         try await reader.meetingLibraryDetail(id)
     }
 
+    public func detailWithSegmentWords(_ id: MeetingID) async throws -> MeetingLibraryDetail? {
+        try await reader.meetingLibraryDetailWithSegmentWords(id)
+    }
+
     public func search(
         _ query: String,
         limit: Int = 20
@@ -143,7 +156,23 @@ private struct LocalMeetingLibraryQueryReader: MeetingLibraryQueryReading {
     func meetingLibraryDetail(
         _ id: MeetingID
     ) async throws -> MeetingLibraryDetail? {
-        guard let snapshot = try await store.meetingLibrarySnapshot(id) else {
+        try await meetingLibraryDetail(id, includeSegmentWords: false)
+    }
+
+    func meetingLibraryDetailWithSegmentWords(
+        _ id: MeetingID
+    ) async throws -> MeetingLibraryDetail? {
+        try await meetingLibraryDetail(id, includeSegmentWords: true)
+    }
+
+    private func meetingLibraryDetail(
+        _ id: MeetingID,
+        includeSegmentWords: Bool
+    ) async throws -> MeetingLibraryDetail? {
+        guard let snapshot = try await store.meetingLibrarySnapshot(
+            id,
+            includeSegmentWords: includeSegmentWords)
+        else {
             return nil
         }
         return MeetingLibraryDetail(

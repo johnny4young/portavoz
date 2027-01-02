@@ -1,5 +1,6 @@
 import CloudKit
 import Foundation
+import PortavozCore
 #if os(macOS)
 import Security
 #endif
@@ -142,50 +143,105 @@ public actor CloudKitMeetingSyncPlatform: CloudMeetingSyncPlatform {
     }
 }
 
-struct CloudKitMeetingSyncDriverSteps: Sendable {
-    var fetchChanges: @Sendable () async throws -> Void
-    var preparePendingChanges: @Sendable () async throws -> Int
-    var sendChanges: @Sendable () async throws -> Void
-    var canSend: @Sendable () async -> Bool
-    var cancel: @Sendable () async -> Void
-}
-
-/// A bounded fetch-first manual cycle for the automaticallySync=false engine.
-/// Fetching first surfaces zone deletions/purges before any zone creation or
-/// upload, then sends staged work and runs at most one bounded follow-up pass.
+/// A bounded manual cycle for the automaticallySync=false engine. Sending
+/// first creates the custom zone and publishes already-staged work; fetching
+/// then applies remote generations, and the final send publishes any local
+/// generation produced by deterministic replay/conflict resolution.
 public actor CloudKitMeetingSyncDriver: CloudMeetingSyncEngineDriving {
-    private let steps: CloudKitMeetingSyncDriverSteps
+    private let engine: CKSyncEngine
+    private let delegate: CloudMeetingSyncEngineDelegate
 
     public init(
         engine: CKSyncEngine,
         delegate: CloudMeetingSyncEngineDelegate
     ) {
-        steps = CloudKitMeetingSyncDriverSteps(
-            fetchChanges: { try await engine.fetchChanges() },
-            preparePendingChanges: { try await delegate.preparePendingChanges(in: engine) },
-            sendChanges: { try await engine.sendChanges() },
-            canSend: {
-                guard await delegate.isTransportReady() else { return false }
-                guard !(await delegate.hasBlockingFailure()) else { return false }
-                return !(await delegate.hasPendingZoneReset())
-            },
-            cancel: { await engine.cancelOperations() })
-    }
-
-    init(steps: CloudKitMeetingSyncDriverSteps) {
-        self.steps = steps
+        self.engine = engine
+        self.delegate = delegate
     }
 
     public func synchronize() async throws {
         do {
-            try await steps.fetchChanges()
-            guard await steps.canSend() else { return }
-            _ = try await steps.preparePendingChanges()
-            try await steps.sendChanges()
-            guard await steps.canSend() else { return }
-            let followUpPrepared = try await steps.preparePendingChanges()
-            if followUpPrepared > 0 {
-                try await steps.sendChanges()
+            _ = try await delegate.preparePendingChanges(in: engine)
+            try await engine.sendChanges()
+            try await engine.fetchChanges()
+            _ = try await delegate.preparePendingChanges(in: engine)
+            try await engine.sendChanges()
+        } catch is CancellationError {
+            throw CancellationError()
+        } catch {
+            throw CloudMeetingSyncPlatformError.synchronizationFailed
+        }
+    }
+
+    public func recoverAllRecords(
+        expectedAccountFingerprint: String
+    ) async throws -> CloudMeetingRecoveryFetchOutcome {
+        var token: CKServerChangeToken?
+        var moreComing = true
+        while moreComing {
+            try Task.checkCancellation()
+            guard await delegate.canContinueRecovery(for: expectedAccountFingerprint) else {
+                return .paused
+            }
+            guard let page = try await fetchZoneChangePage(since: token) else {
+                return .completed
+            }
+            try Task.checkCancellation()
+            let deleted = page.deletions.map { ($0.recordID, Result<CKRecord, Error>.failure(CKError(.unknownItem))) }
+            for (recordID, result) in page.modifications.mapValues({ $0.map(\.record) }) + deleted {
+                guard await delegate.handleRecovered(
+                    result,
+                    for: recordID,
+                    account: expectedAccountFingerprint)
+                else { return .paused }
+            }
+            token = page.changeToken
+            moreComing = page.moreComing
+        }
+        return .completed
+    }
+
+    private struct ZoneChangePage {
+        let modifications: [CKRecord.ID: Result<CKDatabase.RecordZoneChange.Modification, Error>]
+        let deletions: [CKDatabase.RecordZoneChange.Deletion]
+        let changeToken: CKServerChangeToken
+        let moreComing: Bool
+    }
+
+    private func fetchZoneChangePage(
+        since token: CKServerChangeToken?
+    ) async throws -> ZoneChangePage? {
+        do {
+            let result = try await engine.database.recordZoneChanges(
+                inZoneWith: CloudMeetingRecordCodec.zoneID,
+                since: token)
+            return ZoneChangePage(
+                modifications: result.modificationResultsByID,
+                deletions: result.deletions,
+                changeToken: result.changeToken,
+                moreComing: result.moreComing)
+        } catch let error as CKError where error.code == .zoneNotFound {
+            return nil
+        } catch is CancellationError {
+            throw CancellationError()
+        } catch {
+            throw CloudMeetingSyncPlatformError.synchronizationFailed
+        }
+    }
+
+    public func recoverRecords(
+        for meetingIDs: [MeetingID],
+        expectedAccountFingerprint: String
+    ) async throws {
+        do {
+            let results = try await engine.database.records(
+                for: meetingIDs.map(CloudMeetingRecordCodec.recordID(for:)))
+            for (recordID, result) in results {
+                guard await delegate.handleRecovered(
+                    result,
+                    for: recordID,
+                    account: expectedAccountFingerprint)
+                else { return }
             }
         } catch is CancellationError {
             throw CancellationError()
@@ -195,7 +251,7 @@ public actor CloudKitMeetingSyncDriver: CloudMeetingSyncEngineDriving {
     }
 
     public func cancel() async {
-        await steps.cancel()
+        await engine.cancelOperations()
     }
 }
 
