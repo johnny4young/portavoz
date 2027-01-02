@@ -389,7 +389,9 @@ public actor WhisperEngine {
             return segments
         }
         let retried = try await sequential()
-        return coverage(of: retried) > coverage(of: segments) ? retried : segments
+        if coverage(of: retried) > coverage(of: segments) { return retried }
+        if let failure { throw failure }
+        return segments
     }
 
     static func shouldDetectLanguage(for hints: TranscriptionHints) -> Bool {
@@ -435,13 +437,22 @@ public actor WhisperEngine {
         return segments
     }
 
-    /// A cough or click in a window of at most a second decodes as a confident
-    /// "Bye." or "you", so confidence cannot reject it. Real one-word replies
-    /// decode at temperature 0; those sounds only pass after a fallback.
+    /// Lowest average log probability, over sampled tokens only, that a brief
+    /// window needs when its text is not a known short reply.
+    static let briefSoundLogProbThreshold: Float = -0.5
+
+    /// A cough or click in a window of at most a second decodes as "Bye." or
+    /// "you", and `avgLogprob` counts prompt tokens as certain. Real replies
+    /// decode at temperature 0, and known ones ("no", "ok") need no score.
     static func isGuessFromBriefSound(
         _ segment: TranscriptionSegment, audioSampleCount: Int
     ) -> Bool {
-        segment.temperature > 0 && audioSampleCount - segment.seek <= WhisperKit.sampleRate
+        guard audioSampleCount - segment.seek <= WhisperKit.sampleRate else { return false }
+        if segment.temperature > 0 { return true }
+        let words = cleanSegmentText(segment.text).split(whereSeparator: \.isWhitespace)
+        guard !TranscriptNoiseFilter.isShortReply(words) else { return false }
+        let sampled = segment.tokenLogProbs.flatMap(\.values).drop { $0 == 0 }
+        return sampled.reduce(0, +) < briefSoundLogProbThreshold * Float(sampled.count)
     }
 
     static func postprocessSegments(_ segments: [TranscriptSegment]) -> [TranscriptSegment] {

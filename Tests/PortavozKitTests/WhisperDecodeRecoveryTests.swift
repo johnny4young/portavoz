@@ -45,6 +45,15 @@ final class WhisperDecodeRecoveryTests: XCTestCase {
         }
     }
 
+    func testFailureSurfacesWhenTheRetryFindsNothing() async {
+        do {
+            _ = try await Self.decode(sequential: { [] }) { throw ChunkFailure() }
+            XCTFail("a failed decode must not look like an empty transcript")
+        } catch {
+            XCTAssertTrue(error is ChunkFailure)
+        }
+    }
+
     func testSparseDecodeRetriesAndKeepsTheBetterCoverage() async throws {
         let better = try await Self.decode(sequential: { Self.speech(seconds: 200) }) { Self.speech(seconds: 5) }
         XCTAssertEqual(WhisperEngine.coverage(of: better), 200)
@@ -179,6 +188,29 @@ final class WhisperDecodeRecoveryTests: XCTestCase {
         // The last second of a whole file counts from its own window.
         XCTAssertEqual(texts(temperature: 0.2, seek: rate * 30, samples: rate * 61 / 2), [])
         XCTAssertEqual(texts(temperature: 0.2, seek: rate * 30, samples: rate * 40), ["Yes."])
+    }
+
+    func testBriefWindowDropsUncertainGreedyTextButKeepsShortReplies() {
+        func texts(_ text: String, sampled: [Float], samples: Int = WhisperKit.sampleRate / 2) -> [String] {
+            let window = Self.rescore(Self.window(sampled: sampled, end: -0.05))
+            XCTAssertNil(window.fallback)
+            let segment = TranscriptionSegment(
+                start: 0, end: 0.5, text: "<|0.00|>\(text)<|0.50|>", tokenLogProbs: window.tokenLogProbs,
+                temperature: 0, avgLogprob: window.avgLogProb)
+            return WhisperEngine.buildSegments(
+                from: [TranscriptionResult(
+                    text: "", segments: [segment], language: "en", timings: TranscriptionTimings())],
+                meetingID: MeetingID(), channel: .system, language: "en", audioSampleCount: samples
+            ).map(\.text)
+        }
+        // Scores 0.64 with the prompt counted, 0.41 over its own tokens.
+        let click: [Float] = [-1.4, -1, -1.1]
+        XCTAssertEqual(texts("you.", sampled: click), [])
+        XCTAssertEqual(texts("you.", sampled: click, samples: WhisperKit.sampleRate * 3 / 2), ["you."])
+        for reply in ["Sí.", "No.", "Ok."] {
+            XCTAssertEqual(texts(reply, sampled: click), [reply])
+        }
+        XCTAssertEqual(texts("Tuesday.", sampled: [-0.6, -0.2, -0.7]), ["Tuesday."])
     }
 }
 
