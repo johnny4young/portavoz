@@ -503,6 +503,30 @@ cp "${fx.dir}/\${url##*/}" "$out"
   }
 }
 
+test('the cask workflow refuses a version older than the published one', () => {
+  const workflow = readFileSync(join(ROOT, '.github', 'workflows', 'update-cask.yml'), 'utf8');
+  const step = workflow.split('- name: Refuse to downgrade the cask\n')[1];
+  const body = step.split('run: |\n')[1].split(/\n\s*\n/)[0].replace(/^ {10}/gm, '');
+  const dir = mkdtempSync(join(tmpdir(), 'portavoz-cask-downgrade-'));
+  try {
+    mkdirSync(join(dir, 'tap', 'Casks'), {recursive: true});
+    const run = (cask, version) => {
+      writeFileSync(join(dir, 'tap', 'Casks', 'portavoz.rb'), cask);
+      return spawnSync('bash', ['-e', '-c', body], {cwd: dir, encoding: 'utf8', env: {PATH: '/usr/bin:/bin', VERSION: version}});
+    };
+    const cask = 'cask "portavoz" do\n  version "2.9.1"\n';
+    for (const version of ['2.9.1', '2.10.0', '3.0.0']) assert.equal(run(cask, version).status, 0, version);
+    for (const version of ['2.9.0', '2.6.0', '1.10.0']) {
+      const older = run(cask, version);
+      assert.equal(older.status, 1, version);
+      assert.match(older.stderr, /downgrade/);
+    }
+    assert.equal(run('cask "portavoz" do\n', '2.9.1').status, 1);
+  } finally {
+    rmSync(dir, {recursive: true, force: true});
+  }
+});
+
 test('the cask step publishes a checksum only for a DMG the signed appcast vouches for', () => {
   const dmgBytes = Buffer.from('dmg-bytes');
   const ok = runCaskStep({fixture: {dmgBytes}});

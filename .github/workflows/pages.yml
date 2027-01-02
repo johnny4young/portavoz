@@ -11,8 +11,12 @@ name: Website
 #       npx wrangler pages project create portavoz-web --production-branch=main
 #   - Add the custom domain portavoz.app to the portavoz-web project
 #     (Cloudflare dashboard → Pages → Custom domains), with DNS on Cloudflare.
-#   - Set repo secrets CLOUDFLARE_API_TOKEN (scoped to Pages:Edit) and
-#     CLOUDFLARE_ACCOUNT_ID. Without them the deploy step skips cleanly.
+#   - Store CLOUDFLARE_API_TOKEN (scoped to Pages:Edit) only in the
+#     `cloudflare-pages` environment, limited to `main` and `v*` tags (a release
+#     event runs on its tag). The `if` below cannot protect the token, because
+#     another branch can edit this file.
+#   - Set the repo secret CLOUDFLARE_ACCOUNT_ID. Without the token the run fails
+#     here; in a fork only the deploy is skipped.
 
 on:
   push:
@@ -38,13 +42,22 @@ concurrency:
 jobs:
   cloudflare:
     name: Deploy landing to Cloudflare Pages
-    # A prerelease must not replace the stable DMG size.
-    if: ${{ github.event_name != 'release' || !github.event.release.prerelease }}
+    # Production deploys from main or a stable release; a prerelease must not
+    # replace the stable DMG size.
+    if: ${{ github.ref == 'refs/heads/main' || (github.event_name == 'release' && !github.event.release.prerelease) }}
+    environment: cloudflare-pages
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
     steps:
+      # An empty environment secret hides a working repository one.
+      - name: Require the Cloudflare token
+        if: ${{ env.CLOUDFLARE_API_TOKEN == '' && github.repository == 'johnny4young/portavoz' }}
+        run: |
+          echo "::error::CLOUDFLARE_API_TOKEN is missing or empty in the cloudflare-pages environment; the site was not deployed" >&2
+          exit 1
+
       # A release event's own ref is the tag, which can predate later site fixes.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -92,8 +105,7 @@ jobs:
           PUBLIC_TURNSTILE_SITE_KEY: ${{ vars.PUBLIC_TURNSTILE_SITE_KEY }}
         run: node scripts/inject_site_config.mjs site/index.html
 
-      # Guarded by the Cloudflare secrets so a fork (or this repo before the
-      # secrets exist) doesn't fail the workflow.
+      # Guarded by the token so a fork doesn't fail the workflow.
       - name: Deploy to Cloudflare Pages
         if: ${{ env.CLOUDFLARE_API_TOKEN != '' }}
         env:

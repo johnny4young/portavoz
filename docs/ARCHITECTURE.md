@@ -5978,10 +5978,15 @@ dropped while pending.
 SwiftLint 0.65.0 and XcodeGen 2.46.0 come from official release archives with
 fixed SHA-256 digests instead of floating Homebrew state.
 Third-party GitHub Actions are pinned to immutable full commit SHAs with their
-human-readable versions in comments; repository hygiene rejects mutable tags.
-Workflows pass secrets by name: hygiene rejects the literal word `inherit`, in any
-case, outside comment lines in `.github/workflows`. This stops an accidental
-`secrets: inherit`, not an escaped or split spelling.
+human-readable versions in comments. Repository hygiene accepts only a plain
+`uses:` line with a commit SHA, a local path or a `docker://` digest, in every
+`.yml` and `.yaml` file under `.github`. Workflows pass secrets by name: hygiene rejects the word
+`inherit`, in any case, outside comment lines, and any backslash or alias in an
+inline `secrets` value, which could hide it.
+The cask workflow reads its tap deploy key through the `homebrew-tap` environment
+and refuses a version older than the published cask. The website deploy reads its
+Cloudflare token through the `cloudflare-pages` environment and runs only from
+`main` or a stable release.
 
 The Swift test lane restores a compatible SwiftPM `.build` graph on every run. Cache
 identity binds the lane, a versioned build contract with its exact flags, absolute
