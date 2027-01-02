@@ -369,7 +369,7 @@ extension TranscriptDiscontinuitySplitter {
         }
     }
 
-    private static func containsUnspacedScript(_ text: String) -> Bool {
+    public static func containsUnspacedScript(_ text: String) -> Bool {
         text.unicodeScalars.contains { scalar in
             switch scalar.value {
             case 0x0E00...0x0E7F, 0x0E80...0x0EFF, 0x0F00...0x0FFF,
@@ -387,7 +387,7 @@ extension TranscriptDiscontinuitySplitter {
     /// Splits unspaced scripts (e.g. Japanese/Chinese) into word units via
     /// `NLTokenizer`, preserving every character and falling back to graphemes
     /// when the tokenizer yields fewer than two units.
-    private static func unspacedUnits(for text: String) -> [String] {
+    public static func unspacedUnits(for text: String) -> [String] {
         guard text.count > 1 else { return [text] }
         let tokenizer = NLTokenizer(unit: .word)
         tokenizer.string = text
@@ -395,17 +395,23 @@ extension TranscriptDiscontinuitySplitter {
         var pendingPrefix = ""
         var cursor = text.startIndex
         tokenizer.enumerateTokens(in: text.startIndex..<text.endIndex) { range, _ in
-            if range.lowerBound > cursor {
-                let gap = String(text[cursor..<range.lowerBound])
+            guard !range.isEmpty else { return true }
+            let charLower = text.rangeOfComposedCharacterSequence(at: range.lowerBound).lowerBound
+            let lastScalar = text.unicodeScalars.index(before: range.upperBound)
+            let charUpper = text.rangeOfComposedCharacterSequence(at: lastScalar).upperBound
+            let safeLower = max(charLower, cursor)
+            guard charUpper > safeLower else { return true }
+            if safeLower > cursor {
+                let gap = String(text[cursor..<safeLower])
                 if !tokens.isEmpty {
                     tokens[tokens.count - 1] += gap
                 } else {
                     pendingPrefix += gap
                 }
             }
-            tokens.append(pendingPrefix + String(text[range]))
+            tokens.append(pendingPrefix + String(text[safeLower..<charUpper]))
             pendingPrefix = ""
-            cursor = range.upperBound
+            cursor = charUpper
             return true
         }
         if cursor < text.endIndex {

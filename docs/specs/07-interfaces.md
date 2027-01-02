@@ -235,7 +235,7 @@ a valid `NOTE` plus corrected-cue markers, and SRT uses only visible cue markers
 so its grammar stays portable. Malformed or revision-mismatched history fails
 closed before a renderer or publisher receives content.
 
-- `SubtitleExport` (Jul 2026): SRT and WebVTT from the diarized transcript with caption discipline — consecutive rows merge only when their `SpeakerID` matches and the rendered cue, including its speaker prefix, remains within six seconds and 84 characters. Transcript text and user-assigned speaker names collapse line whitespace and neutralize the timestamp arrow; integer-millisecond timestamps use SRT's comma and VTT's period exactly; nonlexical rows never become cues. Reached from the Meeting Detail export menu, `PrepareMeetingDocument`, and the CLI export formats `srt`/`vtt`.
+- `SubtitleExport` (Jul 2026; oversized rows split Jan 2027): SRT and WebVTT from the diarized transcript with caption discipline — consecutive rows merge only when their `SpeakerID` matches and the rendered cue, including its speaker prefix, remains within six seconds and 84 characters. A row exceeding either limit splits between words, or between word units of unspaced scripts, at the latest sentence mark, clause mark or pause of `0.3 s` that leaves both sides at least one second; an oversized single word stays intact, a very long speaker name still leaves 42 characters of speech per cue, and a row shorter than one second stays whole. Times come from hydrated `segmentWords` on untranslated rows whose text is unchanged, and are proportional to characters otherwise. Cues are ordered by start, as WebVTT requires, so a speaker who talks over a long row lands between its pieces; a continuation repeats the speaker only after another voice. Cues longer than 42 characters wrap into two even lines, never right after the prefix. Transcript text and user-assigned speaker names collapse line whitespace and neutralize the timestamp arrow; integer-millisecond timestamps use SRT's comma and VTT's period exactly; nonlexical rows never become cues. Reached from the Meeting Detail export menu, `PrepareMeetingDocument`, and the CLI export formats `srt`/`vtt`.
 - `MeetingExporter.render(_:format:)` (Jul 2026; GFM tables Dec 2026): the single channel renderer for Portavoz-authored Markdown — plain text strips markers (code fence lines included) and aligns tables, Slack emits mrkdwn (`*bold*`, `•` bullets, no `#`) with tables in fenced monospace blocks, Notion keeps pipe tables intact instead of wrapping them in callouts, and Markdown passes through canonical. Both summary copy and shareable recaps ride it so channel conventions stay in one place.
 - `MeetingExporter`: canonical Markdown (title/metadata/summary with demoted headings skipping fenced code/pending items/attributed transcript) and **PDF via pure CoreText** (without AppKit — builds for iOS; US Letter pagination verified with `CGPDFDocument`, rendering GFM tables with column alignment, inline styles, and repeating headers across page breaks; a row taller than the space left continues on the next page). A code fence counts only when a later line closes it, so one stray marker stays literal text instead of swallowing the rest of the document; the same rule applies in `MarkdownDocument`.
 - **Single-meeting document preparation/publication (D103/D105):**
@@ -273,7 +273,11 @@ diagnostics do not duplicate meeting content. OpenAI-compatible summary generati
 second consumer: app-owned Ollama calls and CLI `summarize --byok` require the
 gateway, real source `MeetingID`, full-summary classification, exact provider,
 model, destination and operation-specific consent. Only Ollama discovery stays
-direct because those requests contain no meeting material.
+direct because those requests contain no meeting material. When no session is
+injected, `URLSessionDataEgressGateway` routes `.localDevice` requests (and
+their `LoopbackModelGuard` lookups) through `LoopbackURLSession.shared`, which
+ignores system proxies and has no cache, cookie or credential storage.
+`.remote` destinations stay on the proxy-capable `URLSession.shared`.
 
 A loopback host does not prove that a model runs on this Mac, because Ollama
 answers for its cloud models on the same address (D737). The gateway refuses a
@@ -295,7 +299,9 @@ other names that Ollama resolves by itself. Ollama never lists its explicit
 the listed one. The rule covers summaries, enhanced notes, Ask, Apuntador,
 speaker naming, a BYOK endpoint that points at localhost, and CLI `summarize
 --byok`. `BYOKModelDiscovery` uses the same lookup for a loopback endpoint: it
-leaves out the cloud models and offers none when the lookup fails.
+leaves out the cloud models and offers none when the lookup fails. Its session
+uses `LoopbackURLSession.makeConfiguration()` too; only a `.remote` endpoint
+follows the system proxy.
 
 Manual Ask is the third gateway-backed model consumer. The app-owned Ollama
 adapter is pinned to `http://localhost:11434/v1`, declares

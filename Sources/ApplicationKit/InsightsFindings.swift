@@ -69,17 +69,28 @@ public enum InsightsFindings {
 
     /// Salient terms appearing in at least `minMeetings` distinct meetings,
     /// most-recurring first. A term is counted once per meeting. `exclude`
-    /// (lowercased) drops known participant names — a person who shows up a
-    /// lot is a participant, not a topic.
+    /// (case- and accent-folded) drops known participant names — a person who
+    /// shows up a lot is a participant, not a topic. `excludeUnlessAcronym`
+    /// keeps terms written in all capitals. EN/ES weekdays, months, and core
+    /// language names are filtered out too.
     ///
     /// Two passes so English sentence-openers ("Thank", "It's") never read as
     /// a topic: pass 1 builds the set of terms that are *strong* (acronym /
     /// CamelCase / letter+digit) or appear capitalized MID-sentence somewhere
     /// (the mark of a proper noun); pass 2 counts only those terms.
     public static func recurringTopics(
-        _ facts: [MeetingFact], exclude: Set<String> = [], minMeetings: Int = 2, limit: Int = 3
+        _ facts: [MeetingFact], exclude: Set<String> = [], excludeUnlessAcronym: Set<String> = [],
+        minMeetings: Int = 2, limit: Int = 3
     ) -> [RecurringTopic] {
-        let perFact = facts.map { (fact: $0, terms: termOccurrences(in: $0.transcript)) }
+        let excluded = Set(exclude.map(fold)).union(Self.nonTopicWords)
+        let excludedWords = Set(excludeUnlessAcronym.map(fold))
+        // Newest first, so display casing and `mostRecent` never depend on input order.
+        let newestFirst = facts.sorted {
+            $0.startedAt != $1.startedAt
+                ? $0.startedAt > $1.startedAt
+                : $0.id.rawValue.uuidString > $1.id.rawValue.uuidString
+        }
+        let perFact = newestFirst.map { (fact: $0, terms: termOccurrences(in: $0.transcript)) }
 
         var proper: Set<String> = []
         var display: [String: String] = [:]
@@ -90,31 +101,25 @@ public enum InsightsFindings {
             }
         }
 
-        var byTerm: [String: (ids: [MeetingID], latest: Date)] = [:]
+        var byTerm: [String: [MeetingID]] = [:]
         for entry in perFact {
-            let keys = Set(entry.terms.map(\.key)).intersection(proper).subtracting(exclude)
-            for key in keys {
-                if var acc = byTerm[key] {
-                    acc.ids.append(entry.fact.id)
-                    acc.latest = max(acc.latest, entry.fact.startedAt)
-                    byTerm[key] = acc
-                } else {
-                    byTerm[key] = (ids: [entry.fact.id], latest: entry.fact.startedAt)
-                }
+            let keys = Set(entry.terms.map(\.key)).intersection(proper).subtracting(excluded)
+            for key in keys
+            where !excludedWords.contains(key) || display[key]?.allSatisfy(\.isUppercase) == true {
+                byTerm[key, default: []].append(entry.fact.id)
             }
         }
 
         return byTerm
-            .filter { $0.value.ids.count >= minMeetings }
+            .filter { $0.value.count >= minMeetings }
             .sorted { first, second in
-                first.value.ids.count != second.value.ids.count
-                    ? first.value.ids.count > second.value.ids.count
+                first.value.count != second.value.count
+                    ? first.value.count > second.value.count
                     : first.key < second.key
             }
             .prefix(limit)
-            .map { key, value in
-                RecurringTopic(
-                    term: display[key] ?? key, meetingIDs: value.ids, mostRecent: value.ids.last!)
+            .map { key, ids in
+                RecurringTopic(term: display[key] ?? key, meetingIDs: ids, mostRecent: ids[0])
             }
     }
 
@@ -136,7 +141,7 @@ public enum InsightsFindings {
             let strong = isStrongTerm(token)
             let proper = isProperNounShape(token)
             if strong || proper {
-                let key = token.lowercased()
+                let key = fold(token)
                 var entry = map[key] ?? (token, false, false)
                 if strong { entry.strong = true }
                 if proper && !atSentenceStart { entry.mid = true }
@@ -152,6 +157,26 @@ public enum InsightsFindings {
     }
 
     private static let acronymStoplist: Set<String> = ["OK", "AM", "PM", "TV", "ID", "IDs", "URL"]
+
+    // Folded EN/ES weekdays, months, and core language names.
+    private static let nonTopicWords: Set<String> = [
+        "monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday",
+        "lunes", "martes", "miercoles", "jueves", "viernes", "sabado", "domingo",
+        "january", "february", "march", "april", "may", "june",
+        "july", "august", "september", "october", "november", "december",
+        "enero", "febrero", "marzo", "abril", "mayo", "junio",
+        "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre",
+        "english", "spanish", "french", "german", "portuguese",
+        "italian", "japanese", "chinese", "korean",
+        "ingles", "espanol", "frances", "aleman", "portugues",
+        "italiano", "japones", "chino", "coreano"
+    ]
+
+    private static func fold(_ token: String) -> String {
+        token.folding(
+            options: [.caseInsensitive, .diacriticInsensitive],
+            locale: Locale(identifier: "en_US_POSIX"))
+    }
 
     private static func trim(_ raw: Substring) -> String {
         String(raw.drop(while: { !$0.isLetter && !$0.isNumber })

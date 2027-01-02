@@ -22,8 +22,8 @@ public enum ProEntitlementPolicy {
     /// End of March 15, 2027 everywhere on Earth: the Early Adopter price and the early-user grant end here.
     public static let earlyAdopterEnds = Date(timeIntervalSince1970: 1_805_198_400)
 
-    /// The first licensed release went out on December 15, 2026; a library older than this predates Pro.
-    public static let proFirstReleased = Date(timeIntervalSince1970: 1_797_292_800)
+    /// The first licensed release (v2.5.0) was published on December 17, 2026 at 19:21:57 UTC.
+    public static let proFirstReleased = Date(timeIntervalSince1970: 1_797_535_317)
 
     /// Someone whose library predates the first licensed release used Portavoz before Pro existed (D712).
     public static func qualifiesAsEarlyUser(libraryCreatedAt: Date?) -> Bool {
