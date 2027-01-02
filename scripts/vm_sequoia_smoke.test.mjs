@@ -100,7 +100,9 @@ test('run-vm-sequoia-smoke requires a stopped golden VM and uses isolated backgr
   }
 });
 
-const writeReady = '[[ "$1 $2" == "-use-temp-store --services-ready-probe" ]] && echo portavoz-services-ready-v1 > "$3"';
+const writeReady = `[[ " $* " == *" -NSTreatUnknownArgumentsAsOpen NO "* && " $* " == *" -use-temp-store "* ]] || exit 1
+while [[ $# -gt 0 && "$1" != "--services-ready-probe" ]]; do shift; done
+echo portavoz-services-ready-v1 > "$2"`;
 
 function runGuest(dir, {osVersion = '15.7', signature = 'adhoc', env = {}, appBody}) {
   const bin = join(dir, 'bin');

@@ -55,7 +55,9 @@ count_crash_reports() {
 before_crashes="$(count_crash_reports)"
 
 rm -f "$ready_marker"
-"$app/Contents/MacOS/portavoz-app" -use-temp-store --services-ready-probe "$ready_marker" >"$out_dir/launch.log" 2>&1 &
+# Without the first option AppKit opens the marker path as a document, with no window.
+"$app/Contents/MacOS/portavoz-app" -NSTreatUnknownArgumentsAsOpen NO -ApplePersistenceIgnoreState YES \
+  -use-temp-store --services-ready-probe "$ready_marker" >"$out_dir/launch.log" 2>&1 &
 app_pid=$!
 
 # The database recovery view also keeps the process alive, so wait for the marker.
