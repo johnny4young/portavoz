@@ -279,24 +279,24 @@ and external volumes before it replaces the current check.
 
 ### Keychain replacement and the file-based keychain trust list
 
-Provisioned macOS builds now use the Data Protection Keychain with lazy,
-read-back-verified migration from the legacy file-based keychain (D742).
-Unprovisioned Dev (`make install`), ad-hoc, and `swift test` builds still use
-the legacy file-based keychain (`login.keychain-db`), where the creating
-binary's trust list controls access and in-place updates keep the old trust
-list and accessibility class. Once provisioned Stable migrates a secret to DPK
-and deletes its legacy copy, unprovisioned Dev no longer sees that key
-(`missingKey`); resetting voice identity in Dev against the shared Application
-Support directory would replace ciphertext using a legacy-only key that Stable
-cannot decrypt. Keep Dev runs on isolated stores (`-use-temp-store`).
-Failed best-effort legacy cleanup after a successful DPK write or migration is
-not automatically retried on later DPK hits. The duplicate-item retry on
-`set(_:for:)` also overwrites a contender's value, which matters for encryption
-keys only when a pre-D358 binary bypasses the voice-store lease. Native
-end-to-end verification of the provisioned DPK migration (including
-`portavoz-cli` symlinks and downgrade behavior) remains pending in a
-disposable macOS account or VMPal VM before the first release shipping D742
-(`docs/RELEASING.md`).
+Provisioned macOS builds use the Data Protection Keychain and migrate each
+login-keychain item on its first read (D743). Four limits remain:
+
+- The migration has only run against an injected Security boundary. The
+  disposable-account check in `docs/RELEASING.md` is required before the first
+  release that ships it.
+- Once Stable migrates a key, Dev (`make install`) and older releases no longer
+  see it. Existing voice files then fail with `missingKey` instead of being
+  replaced. Resetting voice identity in Dev against the shared Application
+  Support directory would write files that Stable cannot decrypt, so keep Dev
+  on an isolated store (`-use-temp-store`).
+- If removing the login-keychain copy fails, or the process stops before it,
+  that copy stays until the secret is next saved or deleted. Reads ignore it.
+- Dev and ad-hoc builds still use the login keychain, where an in-place update
+  keeps the creating binary's trust list and a differently signed binary may
+  prompt or fail. The duplicate-item retry also overwrites a contender's value,
+  which matters for encryption keys only when a pre-D358 binary bypasses the
+  voice-store lease.
 
 ### Live Parakeet token-delivery ownership needs field qualification
 

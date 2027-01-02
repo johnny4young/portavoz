@@ -455,7 +455,7 @@ capability app that notarizes but would fail at launch, never reach the intended
 container, carry a profile for another App ID, or be attributed to adjacent
 source.
 
-### First-release Data Protection Keychain migration check (D742)
+### First-release Data Protection Keychain migration check (D743)
 
 Before publishing the first release that ships Data Protection Keychain
 migration, verify the provisioned build in a disposable macOS user account or

@@ -1,6 +1,3 @@
-#if os(macOS)
-import Darwin
-#endif
 import Foundation
 import PortavozCore
 import Security
@@ -55,71 +52,30 @@ public struct KeychainSecretStore: SecretStoring, Sendable {
         self.useDataProtectionKeychain = useDataProtectionKeychain
     }
 
-    private static func liveEntitlementValue(_ key: String) -> Any? {
-        #if os(macOS)
-        guard let task = SecTaskCreateFromSelf(nil) else { return nil }
-        // SecTaskCopyValueForEntitlement is CF_RETURNS_RETAINED; Swift manages the returned reference.
-        return SecTaskCopyValueForEntitlement(task, key as CFString, nil)
-        #else
-        return nil
-        #endif
-    }
-
+    /// The application identifier is what gives a macOS process a default
+    /// Data Protection access group. macOS refuses to launch a binary that
+    /// claims it without an authorizing profile, so its presence is enough.
     static func isDataProtectionKeychainEntitled(
-        executableURL: URL? = Bundle.main.executableURL,
         entitlementValue: (String) -> Any? = Self.liveEntitlementValue
     ) -> Bool {
         #if os(macOS)
-        guard let appID = resolvedApplicationIdentifier(entitlementValue: entitlementValue),
-              let teamID = nonEmptyEntitlementString(entitlementValue("com.apple.developer.team-identifier")),
-              appID.hasPrefix("\(teamID)."),
-              appID.count > teamID.count + 1,
-              let profileURL = embeddedProvisioningProfileURL(forExecutableURL: executableURL) else {
+        guard let applicationIdentifier = entitlementValue("com.apple.application-identifier") as? String else {
             return false
         }
-        return isRegularFile(atPath: profileURL.path)
+        return !applicationIdentifier.isEmpty
         #else
         return false
         #endif
     }
 
-    #if os(macOS)
-    private static func resolvedApplicationIdentifier(entitlementValue: (String) -> Any?) -> String? {
-        var resolved: String?
-        for key in ["com.apple.application-identifier", "application-identifier"] {
-            guard let raw = entitlementValue(key) else { continue }
-            guard let value = nonEmptyEntitlementString(raw) else { return nil }
-            if let existing = resolved, existing != value {
-                return nil
-            }
-            resolved = value
-        }
-        return resolved
+    private static func liveEntitlementValue(_ key: String) -> Any? {
+        #if os(macOS)
+        guard let task = SecTaskCreateFromSelf(nil) else { return nil }
+        return SecTaskCopyValueForEntitlement(task, key as CFString, nil)
+        #else
+        return nil
+        #endif
     }
-
-    private static func nonEmptyEntitlementString(_ value: Any?) -> String? {
-        guard let text = value as? String else { return nil }
-        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        return trimmed.isEmpty ? nil : trimmed
-    }
-
-    private static func isRegularFile(atPath path: String) -> Bool {
-        var info = stat()
-        // Use lstat so a symlinked embedded.provisionprofile is rejected.
-        guard Darwin.lstat(path, &info) == 0 else { return false }
-        return (info.st_mode & S_IFMT) == S_IFREG
-    }
-
-    private static func embeddedProvisioningProfileURL(forExecutableURL executableURL: URL?) -> URL? {
-        guard let executableURL else { return nil }
-        let resolved = executableURL.resolvingSymlinksInPath().standardizedFileURL
-        let macOSURL = resolved.deletingLastPathComponent()
-        guard macOSURL.lastPathComponent == "MacOS" else { return nil }
-        let contentsURL = macOSURL.deletingLastPathComponent()
-        guard contentsURL.lastPathComponent == "Contents" else { return nil }
-        return contentsURL.appendingPathComponent("embedded.provisionprofile", isDirectory: false)
-    }
-    #endif
 
     private var activeDataProtectionMode: Bool? {
         #if os(macOS)
@@ -253,8 +209,7 @@ public struct KeychainSecretStore: SecretStoring, Sendable {
         var addition = matchingQuery(for: identifier, dataProtection: true)
         addition[kSecValueData as String] = legacyData
         addition[kSecAttrAccessible as String] = kSecAttrAccessibleWhenUnlockedThisDeviceOnly
-        let status = security.add(addition as CFDictionary)
-        switch status {
+        switch security.add(addition as CFDictionary) {
         case errSecSuccess:
             let verify = readRaw(identifier, dataProtection: true)
             guard verify.status == errSecSuccess, let verifiedData = verify.data else {
@@ -267,8 +222,6 @@ public struct KeychainSecretStore: SecretStoring, Sendable {
             return String(data: verifiedData, encoding: .utf8) ?? legacyValue
         case errSecDuplicateItem:
             return try resolveDuplicateContender(for: identifier)
-        case errSecMissingEntitlement:
-            throw SecretError.keychain(status)
         default:
             return legacyValue
         }

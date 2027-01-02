@@ -1804,16 +1804,13 @@ the adapter and inject it into application credential workflows and encrypted
 voice stores. GitHub, Linear, BYOK, voiceprint, and voice-gallery secrets never
 enter SQLite, UserDefaults, sync payloads, bundles, or diagnostics.
 
-On macOS, `KeychainSecretStore` enables the Data Protection Keychain (D742)
-only when the process has non-empty `com.apple.application-identifier` (or
-fallback `application-identifier`) and `com.apple.developer.team-identifier`
-entitlements and `Bundle.main.executableURL` resolves through symlinks to
-`Contents/MacOS/<exe>` alongside a regular `Contents/embedded.provisionprofile`.
-Because `portavoz-cli` is a symlink to `../MacOS/portavoz-app` (D582), the app,
-helper link, and external symlinks share the default DPK access group derived
-from `com.apple.application-identifier`. Unprovisioned Dev, ad-hoc, and
-`swift test` builds keep the legacy keychain path without setting
-`kSecUseDataProtectionKeychain`.
+On macOS, `KeychainSecretStore` uses the Data Protection Keychain (DPK, D743)
+when the process holds a non-empty `com.apple.application-identifier`
+entitlement, which also provides the default access group. macOS refuses to
+launch a binary that claims it without an authorizing profile, so no separate
+bundle check is needed. `portavoz-cli` is a symlink to the app executable (D582)
+and shares that group. Dev, ad-hoc, and `swift test` builds keep the login
+keychain and do not set `kSecUseDataProtectionKeychain`.
 
 In DPK mode, every `SecItem*` query explicitly passes
 `kSecUseDataProtectionKeychain: true` (DPK) or `false` (legacy) — never
@@ -1826,7 +1823,9 @@ wins), without a delete/recreate gap. After a successful DPK write, legacy
 cleanup runs best-effort without failing `set(_:for:)`.
 
 DPK reads query DPK first and fail closed on non-`errSecItemNotFound` errors
-without falling back to legacy. On a DPK miss, the adapter reads legacy; if
+without falling back to legacy. A legacy read error, such as a denied access
+prompt, also throws: reporting it as missing would let a caller replace the key.
+On a DPK miss, the adapter reads legacy; if
 legacy is also missing, it re-reads DPK once to avoid returning `nil` when a
 concurrent migrator moved and deleted legacy in between. Valid legacy data is
 migrated with add-only `SecItemAdd` (never `update`) and deleted from legacy
@@ -1845,7 +1844,7 @@ resurrecting. A narrow concurrency window remains if a reader fetches a legacy
 value just before `delete(_:)` clears legacy and DPK, then completes its
 migration `add`. Malformed stored data fails closed with a content-free error
 and no mutation. Injected Security-boundary tests cover replacement,
-migration races, entitlement/path gating, and dual-delete order without
+migration races, entitlement gating, and dual-delete order without
 accessing the host Keychain; actual provisioned DPK availability remains a
 pre-release disposable-account/VM gate in `docs/RELEASING.md`.
 

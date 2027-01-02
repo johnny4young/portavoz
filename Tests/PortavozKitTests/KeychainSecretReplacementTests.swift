@@ -240,10 +240,8 @@ final class KeychainSecretReplacementTests: XCTestCase {
         private var dpkData: Data?
         private var dpkAccessibility: String?
         private var legacyData: Data?
-        private var legacyAccessibility: String?
         private var calls: [RecordedCall] = []
         private var lastUpdateAttributes: [String] = []
-        private var updateStatuses: [OSStatus]
         private var addStatuses: [OSStatus]
         private var dpkReadStatuses: [OSStatus]
         private var legacyReadStatuses: [OSStatus]
@@ -257,8 +255,6 @@ final class KeychainSecretReplacementTests: XCTestCase {
             dpkData: Data? = nil,
             dpkAccessibility: String? = nil,
             legacyData: Data? = nil,
-            legacyAccessibility: String? = nil,
-            updateStatuses: [OSStatus] = [],
             addStatuses: [OSStatus] = [],
             dpkReadStatuses: [OSStatus] = [],
             legacyReadStatuses: [OSStatus] = [],
@@ -271,8 +267,6 @@ final class KeychainSecretReplacementTests: XCTestCase {
             self.dpkData = dpkData
             self.dpkAccessibility = dpkAccessibility
             self.legacyData = legacyData
-            self.legacyAccessibility = legacyAccessibility
-            self.updateStatuses = updateStatuses
             self.addStatuses = addStatuses
             self.dpkReadStatuses = dpkReadStatuses
             self.legacyReadStatuses = legacyReadStatuses
@@ -338,10 +332,6 @@ final class KeychainSecretReplacementTests: XCTestCase {
                 let isDPK = record("update", query: query)
                 lastUpdateAttributes = (attributes as NSDictionary).allKeys.compactMap { $0 as? String }.sorted()
                 guard isDPK == true else { return errSecParam }
-                if !updateStatuses.isEmpty {
-                    let status = updateStatuses.removeFirst()
-                    if status != errSecSuccess { return status }
-                }
                 guard dpkData != nil else { return errSecItemNotFound }
                 dpkData = (attributes as NSDictionary)[kSecValueData as String] as? Data
                 return errSecSuccess
@@ -422,7 +412,6 @@ final class KeychainSecretReplacementTests: XCTestCase {
                     }
                     guard legacyData != nil else { return errSecItemNotFound }
                     legacyData = nil
-                    legacyAccessibility = nil
                     return errSecSuccess
                 }
                 return errSecParam
@@ -507,39 +496,39 @@ final class KeychainSecretReplacementTests: XCTestCase {
     }
 
     func testFailedDPKAddReturnsLegacyValueAndKeepsLegacy() throws {
-        let fixture = DualKeychainFixture(
-            legacyData: Data("legacy-secret".utf8),
-            addStatuses: [errSecNotAvailable])
-        let store = KeychainSecretStore(security: fixture.client, useDataProtectionKeychain: true)
+        for status in [errSecNotAvailable, errSecMissingEntitlement] {
+            let fixture = DualKeychainFixture(
+                legacyData: Data("legacy-secret".utf8),
+                addStatuses: [status])
+            let store = KeychainSecretStore(security: fixture.client, useDataProtectionKeychain: true)
 
-        XCTAssertEqual(try store.value(for: identifier), "legacy-secret")
-        let state = fixture.snapshot()
-        assertExplicitDataProtection(state.calls)
-        XCTAssertNil(state.dpkData)
-        XCTAssertEqual(state.legacyData, Data("legacy-secret".utf8))
-        XCTAssertEqual(
-            state.calls.map { "\($0.operation):\($0.dataProtection!)" },
-            ["copyMatching:true", "copyMatching:false", "add:true"])
+            XCTAssertEqual(try store.value(for: identifier), "legacy-secret")
+            let state = fixture.snapshot()
+            assertExplicitDataProtection(state.calls)
+            XCTAssertNil(state.dpkData)
+            XCTAssertEqual(state.legacyData, Data("legacy-secret".utf8))
+            XCTAssertEqual(
+                state.calls.map { "\($0.operation):\($0.dataProtection!)" },
+                ["copyMatching:true", "copyMatching:false", "add:true"])
+        }
     }
 
-    func testDPKAddMissingEntitlementFailsClosedAndKeepsLegacy() throws {
+    func testLegacyReadErrorThrowsInsteadOfReportingAMissingSecret() throws {
         let fixture = DualKeychainFixture(
             legacyData: Data("legacy-secret".utf8),
-            addStatuses: [errSecMissingEntitlement])
+            legacyReadStatuses: [errSecUserCanceled])
         let store = KeychainSecretStore(security: fixture.client, useDataProtectionKeychain: true)
 
         XCTAssertThrowsError(try store.value(for: identifier)) { error in
-            guard case .keychain(errSecMissingEntitlement)? = error as? KeychainSecretStore.SecretError else {
-                return XCTFail("Expected keychain(errSecMissingEntitlement)")
+            guard case .keychain(errSecUserCanceled)? = error as? KeychainSecretStore.SecretError else {
+                return XCTFail("Expected keychain(errSecUserCanceled)")
             }
         }
-        let state = fixture.snapshot()
-        assertExplicitDataProtection(state.calls)
-        XCTAssertNil(state.dpkData)
-        XCTAssertEqual(state.legacyData, Data("legacy-secret".utf8))
         XCTAssertEqual(
-            state.calls.map { "\($0.operation):\($0.dataProtection!)" },
-            ["copyMatching:true", "copyMatching:false", "add:true"])
+            fixture.snapshot().calls.map { "\($0.operation):\($0.dataProtection!)" },
+            ["copyMatching:true", "copyMatching:false"])
+        XCTAssertEqual(try store.value(for: identifier), "legacy-secret")
+        XCTAssertNil(fixture.snapshot().legacyData)
     }
 
     func testMigrationReadBackWinnerReturnsNewerDPKValueWithoutDeletingLegacy() throws {
@@ -741,114 +730,20 @@ final class KeychainSecretReplacementTests: XCTestCase {
             ["delete:false", "delete:true"])
     }
 
-    func testDataProtectionEntitlementAndBundlePathGating() throws {
-        let root = FileManager.default.temporaryDirectory
-            .appendingPathComponent("dpk-entitlement-\(UUID().uuidString)", isDirectory: true)
-        defer { try? FileManager.default.removeItem(at: root) }
-
-        let appContents = root.appendingPathComponent("Portavoz.app/Contents", isDirectory: true)
-        let macOSDir = appContents.appendingPathComponent("MacOS", isDirectory: true)
-        let helpersDir = appContents.appendingPathComponent("Helpers", isDirectory: true)
-        let binDir = root.appendingPathComponent("bin", isDirectory: true)
-        try FileManager.default.createDirectory(at: macOSDir, withIntermediateDirectories: true)
-        try FileManager.default.createDirectory(at: helpersDir, withIntermediateDirectories: true)
-        try FileManager.default.createDirectory(at: binDir, withIntermediateDirectories: true)
-
-        let executable = macOSDir.appendingPathComponent("portavoz-app")
-        try Data("exe".utf8).write(to: executable)
-        let helperLink = helpersDir.appendingPathComponent("portavoz-cli")
-        try FileManager.default.createSymbolicLink(
-            atPath: helperLink.path, withDestinationPath: "../MacOS/portavoz-app")
-        let externalLink = binDir.appendingPathComponent("portavoz-cli")
-        try FileManager.default.createSymbolicLink(
-            atPath: externalLink.path, withDestinationPath: helperLink.path)
-        let standalone = binDir.appendingPathComponent("standalone")
-        try Data("exe".utf8).write(to: standalone)
-        let profile = appContents.appendingPathComponent("embedded.provisionprofile")
-
-        let validEntitlements: [String: Any] = [
-            "com.apple.application-identifier": "TEAMID1234.app.portavoz.mac",
-            "com.apple.developer.team-identifier": "TEAMID1234"
+    func testDataProtectionRequiresTheApplicationIdentifierEntitlement() {
+        let key = "com.apple.application-identifier"
+        let cases: [(entitlements: [String: Any], expected: Bool)] = [
+            ([key: "TEAMID1234.app.portavoz.mac"], true),
+            ([:], false),
+            (["com.apple.developer.team-identifier": "TEAMID1234"], false),
+            ([key: ""], false),
+            ([key: 123], false)
         ]
-        let fallbackEntitlements: [String: Any] = [
-            "application-identifier": "TEAMID1234.app.portavoz.mac",
-            "com.apple.developer.team-identifier": "TEAMID1234"
-        ]
-
-        // Missing profile returns false even with valid entitlements.
-        XCTAssertFalse(
-            KeychainSecretStore.isDataProtectionKeychainEntitled(
-                executableURL: executable,
-                entitlementValue: { validEntitlements[$0] }))
-
-        // Directory at embedded.provisionprofile returns false.
-        try FileManager.default.createDirectory(at: profile, withIntermediateDirectories: true)
-        XCTAssertFalse(
-            KeychainSecretStore.isDataProtectionKeychainEntitled(
-                executableURL: executable,
-                entitlementValue: { validEntitlements[$0] }))
-        try FileManager.default.removeItem(at: profile)
-
-        // Symlinked embedded.provisionprofile returns false (must be a regular file).
-        let externalProfile = binDir.appendingPathComponent("real.provisionprofile")
-        try Data("profile".utf8).write(to: externalProfile)
-        try FileManager.default.createSymbolicLink(
-            atPath: profile.path, withDestinationPath: externalProfile.path)
-        XCTAssertFalse(
-            KeychainSecretStore.isDataProtectionKeychainEntitled(
-                executableURL: executable,
-                entitlementValue: { validEntitlements[$0] }))
-        try FileManager.default.removeItem(at: profile)
-
-        // Regular profile enables direct exe, helper symlink, and double external symlink.
-        try Data("profile".utf8).write(to: profile)
-        for url in [executable, helperLink, externalLink] {
-            XCTAssertTrue(
-                KeychainSecretStore.isDataProtectionKeychainEntitled(
-                    executableURL: url,
-                    entitlementValue: { validEntitlements[$0] }))
-        }
-        XCTAssertTrue(
-            KeychainSecretStore.isDataProtectionKeychainEntitled(
-                executableURL: externalLink,
-                entitlementValue: { fallbackEntitlements[$0] }))
-
-        // Standalone executable outside .app/Contents/MacOS/ returns false.
-        XCTAssertFalse(
-            KeychainSecretStore.isDataProtectionKeychainEntitled(
-                executableURL: standalone,
-                entitlementValue: { validEntitlements[$0] }))
-
-        // Missing, empty, whitespace-only, or non-string entitlements return false.
-        let invalidCases: [[String: Any]] = [
-            [:],
-            ["com.apple.application-identifier": "TEAMID1234.app.portavoz.mac"],
-            ["com.apple.developer.team-identifier": "TEAMID1234"],
-            ["com.apple.application-identifier": "", "com.apple.developer.team-identifier": "TEAMID1234"],
-            ["com.apple.application-identifier": "   ", "com.apple.developer.team-identifier": "TEAMID1234"],
-            ["com.apple.application-identifier": 123, "com.apple.developer.team-identifier": "TEAMID1234"],
-            ["com.apple.application-identifier": "TEAMID1234.app.portavoz.mac",
-             "com.apple.developer.team-identifier": "  "],
-            ["com.apple.application-identifier": "TEAMID1234.app.portavoz.mac",
-             "com.apple.developer.team-identifier": true],
-            ["com.apple.application-identifier": "",
-             "application-identifier": "TEAMID1234.app.portavoz.mac",
-             "com.apple.developer.team-identifier": "TEAMID1234"],
-            ["com.apple.application-identifier": "TEAMID1234.app.portavoz.mac",
-             "application-identifier": "TEAMID1234.app.portavoz.other",
-             "com.apple.developer.team-identifier": "TEAMID1234"],
-            ["com.apple.application-identifier": "OTHERTEAM1.app.portavoz.mac",
-             "com.apple.developer.team-identifier": "TEAMID1234"],
-            ["com.apple.application-identifier": "TEAMID1234",
-             "com.apple.developer.team-identifier": "TEAMID1234"],
-            ["com.apple.application-identifier": "TEAMID1234.",
-             "com.apple.developer.team-identifier": "TEAMID1234"]
-        ]
-        for entitlements in invalidCases {
-            XCTAssertFalse(
-                KeychainSecretStore.isDataProtectionKeychainEntitled(
-                    executableURL: executable,
-                    entitlementValue: { entitlements[$0] }))
+        for (entitlements, expected) in cases {
+            XCTAssertEqual(
+                KeychainSecretStore.isDataProtectionKeychainEntitled { entitlements[$0] },
+                expected,
+                "\(entitlements)")
         }
     }
 }
