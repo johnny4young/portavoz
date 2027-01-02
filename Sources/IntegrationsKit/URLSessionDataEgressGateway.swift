@@ -5,7 +5,7 @@ import PortavozCore
 /// Outbound adapter for policy-checked meeting-data transfers. Metadata is
 /// validated before URLSession can observe the payload.
 public struct URLSessionDataEgressGateway: DataEgressGateway {
-    private let session: URLSession
+    private let injectedSession: URLSession?
     private let receiptRecorder: any DataEgressEventRecorder
     private let now: @Sendable () -> Date
     private let makeEventID: @Sendable () -> DataEgressEventID
@@ -15,12 +15,12 @@ public struct URLSessionDataEgressGateway: DataEgressGateway {
     /// "immutable attempt persisted before transport" invariant cannot be
     /// silently skipped by a forgotten argument.
     public init(
-        session: URLSession = .shared,
+        session: URLSession? = nil,
         receiptRecorder: any DataEgressEventRecorder,
         now: @escaping @Sendable () -> Date = { Date() },
         makeEventID: @escaping @Sendable () -> DataEgressEventID = { DataEgressEventID() }
     ) {
-        self.session = session
+        self.injectedSession = session
         self.receiptRecorder = receiptRecorder
         self.now = now
         self.makeEventID = makeEventID
@@ -31,6 +31,7 @@ public struct URLSessionDataEgressGateway: DataEgressGateway {
         metadata: DataEgressRequest
     ) async throws -> DataEgressResponse {
         try Self.validate(networkRequest, metadata: metadata)
+        let session = self.session(for: metadata.destination.scope)
         try await LoopbackModelGuard(session: session).verify(networkRequest, metadata: metadata)
         try await receiptRecorder.recordDataEgressEvent(DataEgressEvent(
             id: makeEventID(),
@@ -382,6 +383,17 @@ public struct URLSessionDataEgressGateway: DataEgressGateway {
         else { return false }
         return components[2] != "." && components[2] != ".."
             && components[3] != "." && components[3] != ".."
+    }
+}
+
+extension URLSessionDataEgressGateway {
+    /// Remote providers keep the shared session, so a corporate proxy still works.
+    func session(for scope: DataEgressDestinationScope) -> URLSession {
+        if let injectedSession { return injectedSession }
+        switch scope {
+        case .localDevice: return LoopbackURLSession.shared
+        case .remote: return .shared
+        }
     }
 }
 

@@ -5343,7 +5343,10 @@ fingerprints.
 
 Loopback alone does not make a request local, because Ollama answers for its
 cloud models on the same address. The gateway refuses those models by tag and by
-the server's own model list before it records or sends anything.
+the server's own model list before it records or sends anything. Loopback
+requests, Ollama probes and local model discovery use `LoopbackURLSession`,
+which ignores the system HTTP/PAC proxies and keeps no cache, cookies or
+credentials. Remote destinations stay on sessions that follow the system proxy.
 
 License checks are the other content-free path outside the gateway.
 `PolarValidator` calls only `https://api.polar.sh`, to activate, validate and

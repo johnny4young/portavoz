@@ -779,6 +779,7 @@ final class DataEgressGatewayTests: XCTestCase {
             XCTAssertEqual(result.error as? DataEgressGatewayError, .cloudModel("notes"), endpoint)
             XCTAssertEqual(result.lookup?.url?.absoluteString, list)
             XCTAssertEqual(result.lookup?.value(forHTTPHeaderField: "Authorization"), "Bearer ollama")
+            XCTAssertEqual(result.lookup?.httpShouldHandleCookies, false)
         }
     }
 

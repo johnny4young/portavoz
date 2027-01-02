@@ -148,6 +148,7 @@ catchy entry for every user-visible change — feature name + what it gives you.
 ## December 30, 2026
 
 - **🎁 Early-user Pro fix** — people who installed v2.4.0 between December 15 and 17 now keep Pro free until March 15, 2027 as promised.
+- **🔒 Local model requests skip system proxies** — Ollama and localhost BYOK calls now connect directly without using system HTTP/PAC proxies, caches, cookies, or saved credentials.
 
 ## December 29, 2026
 
