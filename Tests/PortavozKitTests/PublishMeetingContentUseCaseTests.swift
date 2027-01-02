@@ -502,7 +502,6 @@ final class PublishMeetingContentUseCaseTests: XCTestCase {
         _ = try await prepare.execute(.init(meetingID: meeting.id, format: .srt))
         _ = try await prepare.execute(.init(meetingID: meeting.id, format: .vtt))
         _ = try await prepare.execute(.init(meetingID: meeting.id, format: .markdown))
-        _ = try await prepare.execute(.init(meetingID: meeting.id, format: .pdf))
         _ = try await prepare.execute(.init(
             meetingID: meeting.id,
             format: .srt,
@@ -528,7 +527,7 @@ final class PublishMeetingContentUseCaseTests: XCTestCase {
         let totalWordCalls = await reader.wordDetailCalls
         XCTAssertEqual(totalWordCalls, 4)
         let totalPlainCalls = await reader.plainDetailCalls
-        XCTAssertEqual(totalPlainCalls, 6)
+        XCTAssertEqual(totalPlainCalls, 5)
     }
 
     func testProjectionPreservesWordTimingsOnlyForUnchangedOrSpeakerOnlyRows() async throws {

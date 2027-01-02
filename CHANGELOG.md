@@ -4,6 +4,11 @@ Public releases are summarized first; the dated ledger keeps every
 user-visible change in the order it landed. Contributors: add one short,
 catchy entry for every user-visible change — feature name + what it gives you.
 
+## January 2, 2027
+
+- **🎬 Caption-sized subtitles** — long SRT and WebVTT captions now split at sentences, commas and pauses into cues of about six seconds and two lines.
+- **🛡️ Safer batch audio compression** — recordings from the last 7 days keep their original audio unless you confirm, and the AAC tooltip now says what you give up.
+
 ## 2.6.0 — December 24, 2026
 
 **Merge split calls, lighter audio, and macOS 15 Sequoia.**
@@ -145,9 +150,14 @@ catchy entry for every user-visible change — feature name + what it gives you.
 - **⚙️ Settings, seven panes and a window you can resize** — voice and Apuntador live with Intelligence, sync and background activity with Your data; every automation shows its switch and when it last ran.
 - **🎯 Plainer words, one icon per idea, warnings unlike errors** — "sources" instead of "evidence", "activity" instead of "receipts", one privacy line instead of five, a single icon for each concept, and an orange circle for "keep an eye on it" versus a red triangle for "stopped".
 
+## January 1, 2027
+
+- **🛡️ Web Ask stays on the public web** — a link whose name points to a private address on your Mac or your local network is blocked.
+
 ## December 30, 2026
 
-- **🎬 Caption-sized SRT and WebVTT exports** — long transcript rows now split at natural sentence, comma, and pause breaks into balanced two-line cues (≤ 6 s, ≤ 84 chars, speaker shown once on continuations) using local word timings when available.
+- **🎁 Early-user Pro fix** — people who installed v2.4.0 between December 15 and 17 now keep Pro free until March 15, 2027 as promised.
+- **🔒 Local model requests skip system proxies** — Ollama and localhost BYOK calls now connect directly without using system HTTP/PAC proxies, caches, cookies, or saved credentials.
 
 ## December 29, 2026
 

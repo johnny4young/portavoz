@@ -33,14 +33,14 @@ public extension AudioRetentionStore {
 
 extension MeetingStore: AudioRetentionStore {}
 
-/// Age-aware admission for automatic compression.
+/// Age-aware admission for automatic and default batch compression.
 public protocol MeetingAudioAutoCompressionChecking: Sendable {
     func canAutoCompressMeetingAudio(relativeAudioDirectory: String, olderThan cutoff: Date) async throws -> Bool
 }
 
 extension MeetingStore: MeetingAudioAutoCompressionChecking {}
 
-private struct AgedCompressionAdmission: MeetingAudioCompressionChecking {
+struct AgedCompressionAdmission: MeetingAudioCompressionChecking {
     let base: any MeetingAudioAutoCompressionChecking
     /// Nil once automatic compression is Manual.
     let cutoff: @Sendable () -> Date?

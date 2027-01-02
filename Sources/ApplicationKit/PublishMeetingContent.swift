@@ -225,12 +225,9 @@ public struct PrepareMeetingDocument: ApplicationUseCase {
     public func execute(
         _ request: PrepareMeetingDocumentRequest
     ) async throws -> PreparedMeetingDocument {
-        let needsSegmentWords = request.format.subtitleFormat != nil
-            && request.options.translationLanguage == nil
-        let loaded = needsSegmentWords
-            ? try await library.detailWithSegmentWords(request.meetingID)
-            : try await library.detail(request.meetingID)
-        guard let detail = loaded else {
+        guard let detail = try await library.documentDetail(
+            request.meetingID, format: request.format, options: request.options)
+        else {
             throw ExportMeetingDocumentError.meetingNotFound
         }
         let content = try MeetingDocumentProjection.make(
@@ -293,13 +290,12 @@ public struct ExportMeetingDocument: ApplicationUseCase {
     public func execute(
         _ request: ExportMeetingDocumentRequest
     ) async throws -> ExportMeetingDocumentResult {
-        let needsSegmentWords = publisher == nil
-            && request.format.subtitleFormat != nil
-            && request.options.translationLanguage == nil
-        let loaded = needsSegmentWords
-            ? try await library.detailWithSegmentWords(request.meetingID)
-            : try await library.detail(request.meetingID)
-        guard let detail = loaded else {
+        // A publisher always receives Markdown.
+        guard let detail = try await library.documentDetail(
+            request.meetingID,
+            format: publisher == nil ? request.format : .markdown,
+            options: request.options)
+        else {
             throw ExportMeetingDocumentError.meetingNotFound
         }
         let content = try MeetingDocumentProjection.make(
@@ -352,6 +348,17 @@ public struct ExportMeetingDocument: ApplicationUseCase {
             try await files.write(data, to: outputURL)
             return .written(path: outputURL.path, bytes: data.count)
         }
+    }
+}
+
+private extension QueryMeetingLibrary {
+    /// Untranslated subtitles time their cues with the stored words.
+    func documentDetail(
+        _ id: MeetingID, format: MeetingDocumentFormat, options: MeetingDocumentOptions
+    ) async throws -> MeetingLibraryDetail? {
+        format.subtitleFormat != nil && options.translationLanguage == nil
+            ? try await detailWithSegmentWords(id)
+            : try await detail(id)
     }
 }
 
@@ -478,19 +485,9 @@ private enum MeetingDocumentProjection {
             uniquingKeysWith: { first, _ in first })
         return content.rows.map { row in
             let translated = translation?.lines[row.id]
-            let words: [TimedWord]?
-            if translated == nil,
-               row.sourceSegmentIDs.count == 1,
-               let sourceID = row.sourceSegmentIDs.first,
-               let source = sourceByID[sourceID],
-               source.rawText == nil,
-               row.startTime == source.startTime,
-               row.endTime == source.endTime,
-               row.text == source.text {
-                words = source.words
-            } else {
-                words = nil
-            }
+            let source = row.sourceSegmentIDs.count == 1
+                ? row.sourceSegmentIDs.first.flatMap { sourceByID[$0] } : nil
+            let keepsSourceText = translated == nil && row.text == source?.text
             return TranscriptSegment(
                 id: row.id,
                 meetingID: meetingID,
@@ -502,7 +499,7 @@ private enum MeetingDocumentProjection {
                 endTime: row.endTime,
                 confidence: row.confidence,
                 isFinal: row.isFinal,
-                words: words)
+                words: keepsSourceText ? source?.alignedWords : nil)
         }
     }
 
