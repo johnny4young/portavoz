@@ -491,6 +491,8 @@ separate from codec/replay tests.
 
 ## Date filter in `ask`
 
-When a question names dates, CLI and MCP `ask` start their output with
-`Date filter: 2026-12-28 to 2027-01-03` (inclusive days), also when nothing was
-found. Other answers are unchanged.
+When a question says when the meeting took place, CLI and MCP `ask` start their
+output with `Date filter: 2026-12-28 to 2027-01-03` (inclusive days), also when
+nothing was found, and say when the passages are other moments of those dates.
+`--all-dates` (CLI) and `"all_dates": true` (MCP) search every meeting. Other
+answers are unchanged.

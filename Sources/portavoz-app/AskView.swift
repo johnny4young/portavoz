@@ -290,7 +290,8 @@ struct AskView: View {
 
     private func copy(_ exchange: AskModel.Exchange) {
         let markdown = AskEvidencePresentation.markdown(
-            question: exchange.question, answer: exchange.answer, rows: exchange.rows)
+            question: exchange.question, answer: exchange.answer, rows: exchange.rows,
+            dateRange: exchange.dateRange)
         guard PasteboardCopy.copy(markdown) else { return }
         copiedExchange = exchange.id
         Task {

@@ -172,7 +172,6 @@ public enum RAGAnswerPrompt {
         \(PromptFactory.sourceMaterialGuard())
         Write a direct answer of one to three full sentences — never output a bare citation.
         After each claim, add the marker of the passage that supports it, e.g. "… media hora de latencia [2]."
-        When the question names a time, answer only from meetings of that time; each passage has its meeting's date.
         If the context does not contain the answer, say so plainly — never guess.
         """
 

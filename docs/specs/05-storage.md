@@ -2880,6 +2880,7 @@ asset. Compressing that audio later does not restart the count.
 `search`, `searchSemantic` and `searchNotes` take an optional half-open
 `AskDateRange` applied in SQL to every correction lane. A dated semantic search
 scans the vectors of those meetings directly, because the in-memory vector pack
-holds no dates. `datedEvidence` returns the moments behind confirmed commitments
-or decisions and the unreviewed ones of the latest summaries, without dismissed,
-superseded or reversed records.
+holds no dates. `datedEvidence` returns the moments behind the user's commitments
+or the decisions, confirmed or not yet reviewed in the latest summaries, without
+dismissed, superseded or reversed records; a topic is matched before the limit.
+Without such a subject it returns the longest moments of each meeting in turn.

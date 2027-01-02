@@ -7,12 +7,17 @@ enum AskAnswerPresentation {
         guard !result.citations.isEmpty else {
             return result.dateRange.map(nothingFound) ?? L10n.text("Nothing related in your meetings yet.")
         }
-        return result.generatedText
-            ?? L10n.text("Closest passages from your meetings:")
+        return otherMoments(result.showsOtherMoments, in: result.dateRange)
+            + (result.generatedText ?? L10n.text("Closest passages from your meetings:"))
     }
 
     private static func nothingFound(in range: AskDateRange) -> String {
         L10n.format("Nothing related found for %@.", dates(of: range))
+    }
+
+    private static func otherMoments(_ isShown: Bool, in range: AskDateRange?) -> String {
+        guard isShown, let range else { return "" }
+        return L10n.format("No match for your words. Other moments from %@:", dates(of: range)) + "\n\n"
     }
 
     /// "Dec 28 – Jan 3"; the year shows unless the whole range is in the current one.
@@ -69,7 +74,7 @@ enum AskAnswerPresentation {
         guard !result.citations.isEmpty else {
             return result.dateRange.map(nothingFound) ?? L10n.text("Nothing related in your notes yet.")
         }
-        return result.generatedText
-            ?? L10n.text("Closest raw notes:")
+        return otherMoments(result.showsOtherMoments, in: result.dateRange)
+            + (result.generatedText ?? L10n.text("Closest raw notes:"))
     }
 }

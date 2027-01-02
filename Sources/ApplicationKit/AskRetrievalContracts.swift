@@ -72,6 +72,8 @@ public struct AskMeetingAnswer: Equatable, Sendable {
     public let generationOutcome: AskGenerationOutcome
     /// The meeting dates the answer was limited to, for the surface to disclose.
     public var dateRange: AskDateRange?
+    /// No passage matched the question's words, so these are other moments of those dates.
+    public var showsOtherMoments = false
 
     public init(
         question: String,

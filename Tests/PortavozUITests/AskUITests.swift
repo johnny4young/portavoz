@@ -81,7 +81,7 @@ final class AskUITests: PortavozUITestCase {
         attachScreenshot(of: app, named: "pr-ask-who-said-it-narrow-dark")
 
         field.click()
-        typeText("presupuesto 2020-01-01", in: app)
+        typeText("Qué se dijo el 2020-01-01", in: app)
         submit.click()
         let dates = element("ask-date-filter-", in: app)
         let searchAllDates = element("ask-search-all-dates-", in: app)

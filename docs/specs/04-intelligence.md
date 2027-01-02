@@ -2790,22 +2790,34 @@ to the meeting's start date using Monday-to-Sunday week indexing
 
 ## Dates in Ask questions
 
-`AskDatedQuestion` (PortavozCore) reads one English or Spanish date expression
-without a model and splits it from the searched words: today, yesterday, this
-and last week, month or year, "last N days/weeks/months", "in November",
-ISO days, and "since" any of them. Weeks follow the calendar's first weekday and
-a month without a year is the latest one that is not in the future. Two
-expressions, another named day, or a lead such as "before", "until", "due" or
-"para" give no filter, because a wrong range would hide the answer.
+`AskDatedQuestion` (PortavozCore) reads dates without a model and filters only
+when a complete phrase says when the meeting took place. A wrong range hides the
+answer and a missed one behaves like an undated question, so every other use of
+a date gives no filter. The phrase must:
+
+- be one of: today, yesterday, this or last week or month, "last N days/weeks",
+  "in <month> [year]", an ISO day, or "since" any of them, with their Spanish
+  forms;
+- stand at the start or the end of the question;
+- belong to a word about the conversation ("decide", "said", "meetings",
+  "hablamos"), directly or after "about" and a topic. A month or a day only
+  counts directly, because "the launch in March" dates the launch.
+
+A second date, a limit, an obligation or a quote anywhere gives no filter. Weeks
+follow the calendar's first weekday, and a month without a year is the latest
+one that is not in the future.
 
 `AskMeetings.answer` (library scope only) and `AskNotes.answer` filter by
 `meeting.startedAt` and return the applied `dateRange`; surfaces must show it.
 `AskMeetings.search`, `evidence` and questions about one meeting are never
-filtered. A dated question also drops question words from its lexical terms.
-Questions about commitments or decisions start from the stored ones of the
-period, those on the question's topic first. A question that names only dates
-falls back to the period's own moments. Retrieval adapters that cannot filter
-throw `dateFilterUnavailable` instead of widening the search.
+filtered. Lexical terms of a dated question are its topic: words of four letters
+or more and short names in capitals. Decision questions start from the stored
+decisions of the period, and "What did I commit to" from the user's own
+commitments; with a topic, only those that mention it. When nothing matches, the
+answer uses other moments of the period, spread over its meetings, and
+`showsOtherMoments` makes the surface say so. Retrieval adapters that cannot
+filter throw `dateFilterUnavailable` instead of widening the search.
 
 Answer prompts state today's date, and transcript passages carry the day of
-their meeting.
+their meeting when it is known. Retrieval enforces the range, so the prompt adds
+no rule about it.

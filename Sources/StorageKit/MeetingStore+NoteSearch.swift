@@ -56,7 +56,7 @@ extension MeetingStore {
         }
     }
 
-    /// The latest notes of a period, for a question that names nothing but dates.
+    /// The notes of a period, one meeting after another, when no word of the question finds any.
     public func notes(in dateRange: AskDateRange, limit: Int) async throws -> [NoteSearchHit] {
         try await database.read { database in
             try Row.fetchAll(
@@ -75,7 +75,9 @@ extension MeetingStore {
                       AND contextItem.deletedAt IS NULL
                       AND meeting.deletedAt IS NULL
                       AND meeting.startedAt >= ? AND meeting.startedAt < ?
-                    ORDER BY meeting.startedAt DESC, contextItem.timestamp, contextItem.id
+                    ORDER BY ROW_NUMBER() OVER (
+                                 PARTITION BY meeting.id ORDER BY contextItem.timestamp, contextItem.id
+                             ), meeting.startedAt DESC
                     LIMIT ?
                     """,
                 arguments: [dateRange.start, dateRange.end, limit]

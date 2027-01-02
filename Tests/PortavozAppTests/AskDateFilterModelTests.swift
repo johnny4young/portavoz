@@ -68,6 +68,19 @@ final class AskDateFilterModelTests: XCTestCase {
         }
     }
 
+    func testSearchingAllDatesKeepsThePlaceInTheConversation() async {
+        let model = AskModel(client: Client())
+        for question in ["First?", "Second?"] {
+            model.updateDraft(question)
+            model.submit()
+            await settle { model.state.isAsking }
+        }
+        model.searchAllDates(for: model.state.exchanges[0])
+        await settle { model.state.isAsking }
+        XCTAssertEqual(model.state.exchanges.map(\.question), ["First?", "Second?"])
+        XCTAssertEqual(model.state.exchanges.map(\.dateRange), [nil, Self.week])
+    }
+
     func testFailedSearchOfAllDatesKeepsTheDatedAnswer() async {
         let client = Client()
         client.failsOnAllDates = true
@@ -92,6 +105,33 @@ final class AskDateFilterModelTests: XCTestCase {
         await settle { palette.state.isAnswering }
         XCTAssertEqual(client.scopes, [.automatic, .allDates])
         XCTAssertNil(palette.state.answer?.dateRange)
+    }
+
+    func testPaletteKeepsTheDatedAnswerWhenAllDatesFail() async throws {
+        let client = Client()
+        client.failsOnAllDates = true
+        let palette = CommandPaletteModel(client: client)
+        palette.updateQuery("Pricing this week?")
+        palette.submit()
+        await settle { palette.state.isAnswering }
+        let dated = try XCTUnwrap(palette.state.answer)
+        palette.searchAllDates()
+        await settle { palette.state.isAnswering }
+        XCTAssertEqual(palette.state.answer?.text, dated.text)
+        XCTAssertEqual(palette.state.answer?.dateRange, Self.week)
+        XCTAssertNotNil(palette.state.answer?.wideSearchError)
+    }
+
+    func testCopiedMarkdownNamesTheDates() async throws {
+        let dates = AskAnswerPresentation.dates(of: Self.week)
+        XCTAssertTrue(
+            AskEvidencePresentation.markdown(question: "Q", answer: "A", rows: [], dateRange: Self.week)
+                .hasPrefix("> Q (\(dates))"))
+        let palette = CommandPaletteModel(client: Client())
+        palette.updateQuery("Pricing this week?")
+        palette.submit()
+        await settle { palette.state.isAnswering }
+        XCTAssertTrue(try XCTUnwrap(palette.markdownAnswer()).contains(dates))
     }
 
     func testAnEmptyRangeNamesItsDates() async {

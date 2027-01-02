@@ -143,6 +143,11 @@ extension LocalAskMeetingRetrieval {
         }
         _ = try Self.meetingID(for: source)
         try Task.checkCancellation()
+        let topic = dateFilter == nil ? [] : AskQuestionWords.topic(of: question)
+        if let dateFilter, dateFilter.subject == .anything, topic.isEmpty {
+            // "What happened yesterday" has no words to search for, only a period.
+            return try await store.datedEvidence(dateFilter, limit: limit).map(Self.citation)
+        }
         let queries = await trace.measure(.expansion) { [lexicalExpander] in
             lexicalExpander.expand(question)
         }
@@ -174,9 +179,7 @@ extension LocalAskMeetingRetrieval {
             limit: limit,
             trace: trace)
 
-        // Model variants of "what happened" find nothing a period's own moments do not.
-        let topic = dateFilter.map { _ in AskDatedQuestion.topicWords(in: question) }
-        if citations.isEmpty, topic?.isEmpty != true {
+        if citations.isEmpty, dateFilter == nil || !topic.isEmpty {
             citations = try await lateFallback(
                 question: question,
                 excluding: queries,
@@ -185,8 +188,9 @@ extension LocalAskMeetingRetrieval {
                 limit: limit,
                 onEvidence: onEvidence)
         }
-        if let dateFilter, let topic {
-            citations = try await datedCitations(citations, topic: topic, filter: dateFilter, limit: limit)
+        if let dateFilter, dateFilter.subject != .anything {
+            let stored = try await store.datedEvidence(dateFilter, topic: topic, limit: limit).map(Self.citation)
+            citations = Self.merge(stored, citations, limit: limit)
         }
         try Task.checkCancellation()
         await onEvidence(AskEvidenceUpdate(
@@ -196,25 +200,9 @@ extension LocalAskMeetingRetrieval {
         return citations
     }
 
-    /// Puts the period's stored commitments or decisions around the search
-    /// results: first those on the question's topic, last the others.
-    private func datedCitations(
-        _ found: [AskCitation],
-        topic: [String],
-        filter: AskDateFilter,
-        limit: Int
-    ) async throws -> [AskCitation] {
-        guard filter.subject != .anything || (found.isEmpty && topic.isEmpty) else { return found }
-        var stored = try await store.datedEvidence(filter, limit: 100)
-        if stored.isEmpty, found.isEmpty, topic.isEmpty {
-            stored = try await store.datedEvidence(AskDateFilter(range: filter.range), limit: limit)
-        }
-        let citations = stored.map(Self.citation)
-        let onTopic = topic.isEmpty ? citations : citations.filter { citation in
-            !Set(AskQuestionWords.contentWords(in: citation.text)).isDisjoint(with: topic)
-        }
+    private static func merge(_ stored: [AskCitation], _ found: [AskCitation], limit: Int) -> [AskCitation] {
         var seen = Set<UUID>()
-        return Array((onTopic + found + citations)
+        return Array((stored + found)
             .filter { $0.segmentID.map { seen.insert($0).inserted } ?? true }
             .prefix(limit))
     }
@@ -447,7 +435,7 @@ extension LocalAskMeetingRetrieval {
         guard limit > 0 else { return [] }
         let meetingID = try meetingID(for: source)
         try Task.checkCancellation()
-        let queryTerms = queries.map(dateRange == nil ? Self.contentTerms : AskQuestionWords.contentWords)
+        let queryTerms = queries.map(dateRange == nil ? Self.contentTerms : AskQuestionWords.topic)
         let terms = Self.uniqueTerms(queryTerms.flatMap { $0 })
         guard !terms.isEmpty else { return [] }
 

@@ -42,7 +42,7 @@ public struct LocalAskNoteRetrieval: AskNoteRetrieving {
         }
         let searched = dateRange == nil
             ? question
-            : AskQuestionWords.contentWords(in: question).joined(separator: " ")
+            : AskQuestionWords.topic(of: question).joined(separator: " ")
         let queries = searched.isEmpty ? [] : expander.expand(searched).prefix(Self.maximumQueryVariants)
         var seen = Set<UUID>()
         var candidates: [NoteSearchHit] = []

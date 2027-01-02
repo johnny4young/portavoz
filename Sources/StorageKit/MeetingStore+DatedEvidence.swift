@@ -3,15 +3,25 @@ import GRDB
 import PortavozCore
 
 extension MeetingStore {
-    /// Transcript evidence of a period, newest meeting first, when the words of
-    /// a question are not enough to find it: the moments behind its stored
-    /// commitments or decisions, or any moment when the question names only dates.
-    public func datedEvidence(_ filter: AskDateFilter, limit: Int) async throws -> [SearchHit] {
+    /// Transcript evidence of a period when the words of a question are not
+    /// enough to find it: the moments behind its stored commitments or decisions,
+    /// newest meeting first, or for any other question the longest moments of
+    /// each meeting in turn. A topic keeps only the moments that mention it.
+    public func datedEvidence(
+        _ filter: AskDateFilter,
+        topic: [String] = [],
+        limit: Int
+    ) async throws -> [SearchHit] {
         try await database.read { database in
-            try Self.searchHits(from: Row.fetchAll(
+            let rows = try Row.fetchCursor(
                 database,
                 sql: DatedEvidenceSQL.query(filter.subject),
-                arguments: ["start": filter.range.start, "end": filter.range.end, "limit": limit]))
+                arguments: ["start": filter.range.start, "end": filter.range.end])
+            var kept: [Row] = []
+            while kept.count < limit, let row = try rows.next() {
+                if topic.isEmpty || AskQuestionWords.text(row["text"], mentions: topic) { kept.append(row.copy()) }
+            }
+            return try Self.searchHits(from: kept)
         }
     }
 }
@@ -20,7 +30,7 @@ private enum DatedEvidenceSQL {
     static func query(_ subject: AskDateFilter.Subject) -> String {
         let evidence = switch subject {
         case .anything: ""
-        case .commitments: commitments
+        case .myCommitments: myCommitments
         case .decisions: decisions
         }
         // A merged or split row is evidence when any segment it came from is.
@@ -31,7 +41,7 @@ private enum DatedEvidenceSQL {
                 WHERE source.resultID = structural.resultID AND source.segmentID IN (\(evidence))
             )
             """
-        return """
+        let moments = """
             SELECT segment.id AS segmentID, segment.startTime AS startTime,
                    segment.text AS text, segment.text AS snippet,
                    '0:' || segment.id AS sourceSegmentIDs, \(meetingColumns)
@@ -62,8 +72,16 @@ private enum DatedEvidenceSQL {
             JOIN transcriptCorrection AS correction ON correction.id = structural.correctionID
             WHERE \(meetingScope) \(structuralScope)
               AND \(MeetingStore.currentStructuralTextSourceSQL)
-            ORDER BY meetingStartedAt DESC, startTime, segmentID
-            LIMIT :limit
+            """
+        guard evidence.isEmpty else {
+            return moments + "\nORDER BY meetingStartedAt DESC, startTime, segmentID"
+        }
+        return """
+            SELECT *, ROW_NUMBER() OVER (
+                PARTITION BY meetingID ORDER BY LENGTH(text) DESC, startTime, segmentID
+            ) AS turn
+            FROM (\(moments))
+            ORDER BY turn, meetingStartedAt DESC, segmentID
             """
     }
 
@@ -74,19 +92,21 @@ private enum DatedEvidenceSQL {
     private static let meetingScope =
         "meeting.deletedAt IS NULL AND meeting.startedAt >= :start AND meeting.startedAt < :end"
 
-    /// Confirmed commitments, and action items of the latest summaries nobody reviewed yet.
-    private static let commitments = """
+    /// The user's confirmed commitments, and their action items nobody reviewed yet.
+    private static let myCommitments = """
         SELECT evidence.segmentID
         FROM commitment
         JOIN commitmentSource AS source ON source.commitmentID = commitment.id
         JOIN commitmentEvidenceSegment AS evidence ON evidence.sourceID = source.id
         WHERE commitment.deletedAt IS NULL
           AND commitment.status IN ('confirmed', 'done')
+          AND commitment.assigneeKind = 'me'
           AND evidence.segmentID IS NOT NULL
         UNION
         SELECT evidence.segmentID
         FROM actionItem
         JOIN summary ON summary.id = actionItem.summaryID
+        JOIN speaker AS owner ON owner.id = actionItem.ownerSpeakerID AND owner.isMe AND owner.deletedAt IS NULL
         JOIN summaryActionItemEvidence AS item ON item.actionItemID = actionItem.id
         JOIN summaryActionItemEvidenceSegment AS evidence ON evidence.evidenceID = item.id
         WHERE actionItem.deletedAt IS NULL

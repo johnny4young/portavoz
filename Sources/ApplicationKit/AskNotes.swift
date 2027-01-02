@@ -109,6 +109,8 @@ public struct AskNoteAnswer: Equatable, Sendable {
     public let citations: [AskNoteCitation]
     public let generationOutcome: AskGenerationOutcome
     public var dateRange: AskDateRange?
+    /// No note matched the question's words, so these are other notes of those dates.
+    public var showsOtherMoments = false
 
     public init(
         question: String,
@@ -210,16 +212,23 @@ public struct AskNotes: ApplicationUseCase {
     ) async throws -> AskNoteAnswer {
         let gate = AskNoteEvidenceGate(limit: limit)
         let firstEvidence = AskNoteFirstEvidenceMilestone(trace: trace)
-        let returned = try await retrieval.retrieve(
-            question: dated.text,
-            limit: limit,
-            dateRange: dated.filter?.range
-        ) { update in
-            guard !Task.isCancelled,
-                  let admitted = await gate.admit(update)
-            else { return }
-            await firstEvidence.reachIfNeeded(admitted.citations)
-            await onEvidence(admitted)
+        let range = dated.filter?.range
+        func retrieve(_ text: String) async throws -> [AskNoteCitation] {
+            try await retrieval.retrieve(question: text, limit: limit, dateRange: range) { update in
+                // Empty results of a period are final only after its own notes were read.
+                guard !Task.isCancelled,
+                      !(range != nil && !text.isEmpty && update.citations.isEmpty),
+                      let admitted = await gate.admit(update)
+                else { return }
+                await firstEvidence.reachIfNeeded(admitted.citations)
+                await onEvidence(admitted)
+            }
+        }
+        var returned = try await retrieve(dated.text)
+        var showsOtherMoments = false
+        if returned.isEmpty, range != nil {
+            returned = try await retrieve("")
+            showsOtherMoments = !AskQuestionWords.topic(of: dated.text).isEmpty
         }
         try Task.checkCancellation()
         let finalized = try await gate.finalize(returned)
@@ -236,10 +245,11 @@ public struct AskNotes: ApplicationUseCase {
                 generationOutcome: .insufficientEvidence)
         }
 
-        let result = try await generate(
+        var result = try await generate(
             question: question,
             citations: finalized.citations,
             trace: trace)
+        result.showsOtherMoments = showsOtherMoments
         await gate.close()
         return result
     }

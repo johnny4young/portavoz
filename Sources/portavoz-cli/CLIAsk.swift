@@ -2,7 +2,7 @@ import ApplicationKit
 import Foundation
 import PortavozCore
 
-/// `portavoz-cli ask "what did we agree about the budget?" [--db <path>]`
+/// `portavoz-cli ask "what did we agree about the budget?" [--db <path>] [--all-dates]`
 ///
 /// Local RAG (M8): the same AskMeetings workflow used by the macOS surfaces
 /// retrieves hybrid evidence and optionally answers on device.
@@ -14,6 +14,7 @@ enum AskCommand {
         var positional: [String] = []
         var dbPath: String?
         var limit = 6
+        var dates = AskDateScope.automatic
 
         do {
             var index = 0
@@ -30,6 +31,8 @@ enum AskCommand {
                         index: &index,
                         option: "--limit",
                         range: CLIOptionBounds.askLimit)
+                case "--all-dates":
+                    dates = .allDates
                 default:
                     guard !arguments[index].hasPrefix("--") else {
                         return CLIDiagnostics.usage("Unknown option: \(arguments[index])")
@@ -44,7 +47,8 @@ enum AskCommand {
 
         let question = positional.joined(separator: " ")
         guard !question.isEmpty else {
-            return CLIDiagnostics.usage("Usage: portavoz-cli ask \"<pregunta>\" [--db <path>] [--limit n]")
+            return CLIDiagnostics.usage(
+                "Usage: portavoz-cli ask \"<pregunta>\" [--db <path>] [--limit n] [--all-dates]")
         }
 
         do {
@@ -55,31 +59,42 @@ enum AskCommand {
             let result = try await application.ask.answer(
                 question,
                 source: .library,
-                limit: limit)
-            if let range = result.dateRange { print(dateFilterLine(range)) }
-            guard !result.citations.isEmpty else {
-                print("No encuentro nada relacionado en tus reuniones.")
-                return CLIExitStatus.success
-            }
-
-            if let answer = result.generatedText {
-                print(answer)
-            } else {
-                print("(Apple Intelligence unavailable — this is the most relevant context I found:)")
-            }
-            print("\nfuentes:")
-            for (index, citation) in result.citations.enumerated() {
-                print("  [\(index + 1)] \(citation.meetingTitle) · \(CLISupport.timestamp(citation.timestamp)) · \(citation.text.prefix(90))")
-            }
+                limit: limit,
+                dates: dates,
+                onEvidence: { _ in },
+                onAnswer: { _ in })
+            report(result)
             return CLIExitStatus.success
         } catch {
             return CLIDiagnostics.failure("error: \(error.localizedDescription)")
         }
     }
 
+    private static func report(_ result: AskMeetingAnswer) {
+        print(dateFilterLines(result), terminator: "")
+        guard !result.citations.isEmpty else {
+            print("No encuentro nada relacionado en tus reuniones.")
+            return
+        }
+
+        if let answer = result.generatedText {
+            print(answer)
+        } else {
+            print("(Apple Intelligence unavailable — this is the most relevant context I found:)")
+        }
+        print("\nfuentes:")
+        for (index, citation) in result.citations.enumerated() {
+            print("  [\(index + 1)] \(citation.meetingTitle) · \(CLISupport.timestamp(citation.timestamp)) · \(citation.text.prefix(90))")
+        }
+    }
+
     /// Names the applied dates: this output has no chip to remove a misread range.
-    static func dateFilterLine(_ range: AskDateRange, calendar: Calendar = .current) -> String {
+    static func dateFilterLines(_ answer: AskMeetingAnswer, calendar: Calendar = .current) -> String {
+        guard let range = answer.dateRange else { return "" }
         let last = range.end.addingTimeInterval(-1)
-        return "Date filter: \(range.start.isoDay(in: calendar)) to \(last.isoDay(in: calendar))"
+        let dates = "Date filter: \(range.start.isoDay(in: calendar)) to \(last.isoDay(in: calendar))\n"
+        return answer.showsOtherMoments
+            ? dates + "No passage matched the question; these are other moments of those dates.\n"
+            : dates
     }
 }

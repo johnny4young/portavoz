@@ -23,6 +23,8 @@ final class CommandPaletteModel {
         let citations: [AskCitation]
         let generationOutcome: AskGenerationOutcome
         var dateRange: AskDateRange?
+        /// Why the search of all dates failed; the dated answer stays.
+        var wideSearchError: String?
     }
 
     struct State {
@@ -225,7 +227,7 @@ final class CommandPaletteModel {
         answerTask?.cancel()
         searchTask = nil
         state.isAnswering = true
-        state.answer = nil
+        if dates == .automatic { state.answer = nil }
         answerTask = Task { [weak self] in
             await self?.answer(question, dates: dates, generation: requestGeneration)
         }
@@ -236,7 +238,8 @@ final class CommandPaletteModel {
         return AskMarkdown.format(
             question: answer.question,
             answer: answer.text,
-            citations: answer.citations)
+            citations: answer.citations,
+            dates: answer.dateRange.map { AskAnswerPresentation.dates(of: $0) })
     }
 
     private func search(_ query: String, generation requestGeneration: Int) async {
@@ -283,9 +286,14 @@ final class CommandPaletteModel {
             return
         } catch {
             guard !Task.isCancelled, generation == requestGeneration else { return }
+            let message = L10n.format("Search failed: %@", error.localizedDescription)
+            guard dates == .automatic else {
+                state.answer?.wideSearchError = message
+                return
+            }
             answer = PaletteAnswer(
                 question: question,
-                text: L10n.format("Search failed: %@", error.localizedDescription),
+                text: message,
                 citations: [],
                 generationOutcome: .failed)
         }

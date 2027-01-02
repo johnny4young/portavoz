@@ -280,8 +280,11 @@ final class AskModel {
         generation requestGeneration: Int
     ) -> Bool {
         guard !Task.isCancelled, generation == requestGeneration else { return false }
-        state.exchanges.removeAll { $0.id == replacedID }
-        state.exchanges.append(exchange)
+        if let index = state.exchanges.firstIndex(where: { $0.id == replacedID }) {
+            state.exchanges[index] = exchange
+        } else {
+            state.exchanges.append(exchange)
+        }
         if state.exchanges.count > 20 {
             state.exchanges.removeFirst(state.exchanges.count - 20)
         }

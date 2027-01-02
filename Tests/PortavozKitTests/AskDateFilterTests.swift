@@ -78,7 +78,7 @@ final class AskDateFilterTests: XCTestCase {
         ])
         let ask = ask(store, now: utcDate(2026, 12, 30))
 
-        for question in ["What did I commit to this week?", "Pricing this week", "¿A qué me comprometí esta semana?"] {
+        for question in ["What did I commit to this week?", "What did we say about pricing this week?", "¿A qué me comprometí esta semana?"] {
             let answer = try await ask.answer(question, source: .library)
             XCTAssertEqual(Set(answer.citations.map(\.meetingID)), [current.id], question)
             XCTAssertEqual(answer.dateRange, range(utcDate(2026, 12, 28, 0), utcDate(2027, 1, 4, 0)))
@@ -87,14 +87,24 @@ final class AskDateFilterTests: XCTestCase {
         XCTAssertTrue(empty.citations.isEmpty)
         XCTAssertNotNil(empty.dateRange, "an empty range is disclosed, never widened")
 
-        let everywhere = try await ask.answer("Pricing this week", source: .library, dates: .allDates, onEvidence: { _ in }, onAnswer: { _ in })
+        let everywhere = try await ask.answer("What did we say about pricing this week?", source: .library, dates: .allDates, onEvidence: { _ in }, onAnswer: { _ in })
         XCTAssertEqual(Set(everywhere.citations.map(\.meetingID)), [old.id, current.id])
         XCTAssertNil(everywhere.dateRange)
+        let tool = try XCTUnwrap(
+            MeetingToolbox.tools(library: QueryMeetingLibrary(reader: ToolboxReaderFake()), ask: ask).first { $0.name == "ask" })
+        let question = #""question":"What did we say about pricing this week?""#
+        let filtered = try await tool.handler(Data("{\(question)}".utf8))
+        XCTAssertTrue(filtered.hasPrefix("Date filter: 2026-12-2"), filtered)
+        XCTAssertFalse(filtered.contains("Summer"))
+        let wide = try await tool.handler(Data("{\(question),\"all_dates\":true}".utf8))
+        XCTAssertTrue(wide.contains("Summer"), wide)
+        XCTAssertFalse(wide.contains("Date filter"))
+        XCTAssertTrue(tool.description.contains("all_dates"))
         let undated = try await ask.answer("Who talked about pricing?", source: .library)
         XCTAssertEqual(Set(undated.citations.map(\.meetingID)), [old.id, current.id])
         XCTAssertNil(undated.dateRange)
         // "Today" inside one chosen meeting must not hide that meeting.
-        let oneMeeting = try await ask.answer("What about pricing today?", source: .meeting(old.id))
+        let oneMeeting = try await ask.answer("What did we say about pricing today?", source: .meeting(old.id))
         XCTAssertEqual(oneMeeting.citations.map(\.meetingID), [old.id])
         XCTAssertNil(oneMeeting.dateRange)
     }
@@ -204,6 +214,7 @@ final class AskDateFilterTests: XCTestCase {
         let decidedSupersededSeg = TranscriptSegment(meetingID: meeting.id, channel: .microphone, text: "We decided to use SQLite only.", startTime: 65, endTime: 70, isFinal: true)
         let decidedReversedSeg = TranscriptSegment(meetingID: meeting.id, channel: .microphone, text: "We decided to pause billing.", startTime: 75, endTime: 80, isFinal: true)
         let oldSeg = TranscriptSegment(meetingID: oldMeeting.id, channel: .microphone, text: "I commit to pricing in July.", startTime: 10, endTime: 15, isFinal: true)
+        let othersSeg = TranscriptSegment(meetingID: meeting.id, channel: .system, text: "Ana commits to pricing slides.", startTime: 85, endTime: 90, isFinal: true)
         var extraSegs: [TranscriptSegment] = []
         for idx in 0..<7 {
             extraSegs.append(TranscriptSegment(
@@ -212,7 +223,7 @@ final class AskDateFilterTests: XCTestCase {
                 startTime: Double(100 + idx * 5), endTime: Double(104 + idx * 5), isFinal: true))
         }
         try await store.save(
-            [pricingSeg, confirmedSeg, dismissedCommitSeg, dismissedReviewSeg, suppressedSeg, decidedConfirmedSeg, decidedSupersededSeg, decidedReversedSeg, oldSeg] + extraSegs)
+            [pricingSeg, confirmedSeg, dismissedCommitSeg, dismissedReviewSeg, suppressedSeg, decidedConfirmedSeg, decidedSupersededSeg, decidedReversedSeg, oldSeg, othersSeg] + extraSegs)
 
         // Suppress suppressedSeg
         _ = try await store.appendTranscriptCorrection(TranscriptCorrectionEvent(
@@ -220,6 +231,7 @@ final class AskDateFilterTests: XCTestCase {
             targetSegmentIDs: [suppressedSeg.id], kind: .suppress,
             sourceDeviceID: UUID(), createdAt: utcDate(2026, 12, 29, 12)))
 
+        let me = UUID().uuidString
         let t0 = utcDate(2026, 12, 29, 11)
         let t1 = utcDate(2026, 12, 29, 12)
         let extraSegments = extraSegs
@@ -229,10 +241,12 @@ final class AskDateFilterTests: XCTestCase {
             try db.execute(sql: "INSERT INTO summary (id, meetingID, recipeID, language, markdown, version, createdAt) VALUES (?, ?, 'general', 'en', 'old', 1, ?)", arguments: [sumOld, meeting.id.rawValue.uuidString, t0])
             try db.execute(sql: "INSERT INTO summary (id, meetingID, recipeID, language, markdown, version, createdAt) VALUES (?, ?, 'general', 'en', 'new', 2, ?)", arguments: [sumNew, meeting.id.rawValue.uuidString, t1])
 
+            try db.execute(sql: "INSERT INTO speaker (id, meetingID, label, isMe, createdAt, updatedAt) VALUES (?, ?, 'S1', 1, ?, ?)", arguments: [me, meeting.id.rawValue.uuidString, t1, t1])
+
             func addActionItem(summaryID: String, segID: UUID, text: String) throws -> String {
                 let ai = UUID().uuidString
                 let ev = UUID().uuidString
-                try db.execute(sql: "INSERT INTO actionItem (id, summaryID, meetingID, text, isDone, createdAt, updatedAt) VALUES (?, ?, ?, ?, 0, ?, ?)", arguments: [ai, summaryID, meeting.id.rawValue.uuidString, text, t1, t1])
+                try db.execute(sql: "INSERT INTO actionItem (id, summaryID, meetingID, text, ownerSpeakerID, isDone, createdAt, updatedAt) VALUES (?, ?, ?, ?, ?, 0, ?, ?)", arguments: [ai, summaryID, meeting.id.rawValue.uuidString, text, segID == othersSeg.id ? nil : me, t1, t1])
                 try db.execute(sql: "INSERT INTO summaryActionItemEvidence (id, actionItemID, sourceTranscriptRevision, createdAt) VALUES (?, ?, 0, ?)", arguments: [ev, ai, t1])
                 try db.execute(sql: "INSERT INTO summaryActionItemEvidenceSegment (id, evidenceID, segmentID, ordinal, createdAt) VALUES (?, ?, ?, 0, ?)", arguments: [UUID().uuidString, ev, segID.uuidString, t1])
                 return ai
@@ -244,6 +258,7 @@ final class AskDateFilterTests: XCTestCase {
             for seg in extraSegments {
                 _ = try addActionItem(summaryID: sumNew, segID: seg.id, text: seg.text)
             }
+            _ = try addActionItem(summaryID: sumNew, segID: othersSeg.id, text: "Ana sends pricing")
             // Dismissed review action item (row stays in actionItem!)
             let dismissedAI = try addActionItem(summaryID: sumNew, segID: dismissedReviewSeg.id, text: "Dismissed review")
             try db.execute(sql: "INSERT INTO commitmentReviewDecision (actionItemID, disposition, revisitAt, createdAt, updatedAt) VALUES (?, 'dismissed', NULL, ?, ?)", arguments: [dismissedAI, t1, t1])
@@ -251,9 +266,16 @@ final class AskDateFilterTests: XCTestCase {
             // Confirmed commitment
             let cConf = UUID().uuidString
             let csConf = UUID().uuidString
-            try db.execute(sql: "INSERT INTO commitment (id, title, status, createdAt, updatedAt) VALUES (?, 'Send report', 'confirmed', ?, ?)", arguments: [cConf, t1, t1])
+            try db.execute(sql: "INSERT INTO commitment (id, title, status, assigneeKind, createdAt, updatedAt) VALUES (?, 'Send report', 'confirmed', 'me', ?, ?)", arguments: [cConf, t1, t1])
             try db.execute(sql: "INSERT INTO commitmentSource (id, commitmentID, kind, meetingID, transcriptRevision, firstSeenAt) VALUES (?, ?, 'manual', ?, NULL, ?)", arguments: [csConf, cConf, meeting.id.rawValue.uuidString, t1])
             try db.execute(sql: "INSERT INTO commitmentEvidenceSegment (sourceID, segmentID, role, ordinal) VALUES (?, ?, 'promise', 0)", arguments: [csConf, confirmedSeg.id.uuidString])
+
+            // Confirmed, but nobody said it is the user's
+            let cOther = UUID().uuidString
+            let csOther = UUID().uuidString
+            try db.execute(sql: "INSERT INTO commitment (id, title, status, assigneeKind, createdAt, updatedAt) VALUES (?, 'Pricing slides', 'confirmed', 'unassigned', ?, ?)", arguments: [cOther, t1, t1])
+            try db.execute(sql: "INSERT INTO commitmentSource (id, commitmentID, kind, meetingID, transcriptRevision, firstSeenAt) VALUES (?, ?, 'manual', ?, NULL, ?)", arguments: [csOther, cOther, meeting.id.rawValue.uuidString, t1])
+            try db.execute(sql: "INSERT INTO commitmentEvidenceSegment (sourceID, segmentID, role, ordinal) VALUES (?, ?, 'promise', 0)", arguments: [csOther, othersSeg.id.uuidString])
 
             // Dismissed commitment (linked to actionItem so it must NOT leak back)
             let dAI = try addActionItem(summaryID: sumNew, segID: dismissedCommitSeg.id, text: "Dismissed promise")
@@ -299,7 +321,7 @@ final class AskDateFilterTests: XCTestCase {
         }
 
         let commitments = try await store.datedEvidence(
-            AskDateFilter(range: thisWeek, subject: .commitments), limit: 20)
+            AskDateFilter(range: thisWeek, subject: .myCommitments), limit: 20)
         XCTAssertEqual(
             Set(commitments.map(\.segmentID)),
             Set([pricingSeg.id, confirmedSeg.id] + extraSegs.map(\.id)))
@@ -311,9 +333,57 @@ final class AskDateFilterTests: XCTestCase {
         let onTopic = try await ask.answer("What did I commit to about pricing this week?", source: .library, limit: 4)
         XCTAssertEqual(onTopic.dateRange, thisWeek)
         XCTAssertEqual(onTopic.citations.first?.segmentID, pricingSeg.id)
-        let latest = try await ask.answer("What happened yesterday?", source: .library, limit: 4)
-        XCTAssertEqual(latest.citations.map(\.segmentID).first, pricingSeg.id)
-        XCTAssertEqual(latest.citations.count, 4)
+        XCTAssertFalse(onTopic.citations.contains { $0.text.contains("Unrelated") || $0.segmentID == confirmedSeg.id })
+    }
+
+    /// Words nobody said must not read as an empty period.
+    func testAPeriodWithoutMatchesShowsMomentsOfEveryMeeting() async throws {
+        let store = try MeetingStore.inMemory()
+        let meetings = (28...30).map { Meeting(title: "Day \($0)", startedAt: utcDate(2026, 12, $0, 9), language: "en") }
+        for meeting in meetings {
+            try await store.save(meeting)
+            try await store.save((0..<6).map { index in
+                TranscriptSegment(
+                    meetingID: meeting.id, channel: .microphone,
+                    text: index == 3 ? "The long line of \(meeting.title) about hiring." : "Hi \(index).",
+                    startTime: Double(index), endTime: Double(index + 1), isFinal: true)
+            })
+            try await store.save([
+                ContextItem(meetingID: meeting.id, kind: .note, content: "First note of \(meeting.title).", timestamp: 1),
+                ContextItem(meetingID: meeting.id, kind: .note, content: "Second note of \(meeting.title).", timestamp: 2)
+            ])
+        }
+        let ask = ask(store, now: utcDate(2026, 12, 30))
+        let missed = try await ask.answer("What did we say about zebras this week?", source: .library, limit: 3)
+        XCTAssertEqual(missed.citations.map(\.text), [30, 29, 28].map { "The long line of Day \($0) about hiring." })
+        XCTAssertTrue(missed.showsOtherMoments)
+        XCTAssertTrue(AskCommand.dateFilterLines(missed, calendar: utcCalendar()).contains("No passage matched"))
+
+        let period = try await ask.answer("What happened this week?", source: .library, limit: 3)
+        XCTAssertEqual(period.citations, missed.citations)
+        XCTAssertFalse(period.showsOtherMoments)
+
+        var notes = AskNotes(retrieval: LocalAskNoteRetrieval(store: store), answering: FakeAnswering())
+        let now = utcDate(2026, 12, 30)
+        notes.now = { now }
+        notes.calendar = utcCalendar()
+        let missedNotes = try await notes.answer("What did we say about zebras this week?", limit: 3)
+        XCTAssertEqual(missedNotes.citations.map(\.text), [30, 29, 28].map { "First note of Day \($0)." })
+        XCTAssertTrue(missedNotes.showsOtherMoments)
+    }
+
+    func testShortNamesFindTheirPassage() async throws {
+        let store = try MeetingStore.inMemory()
+        let meeting = Meeting(title: "Sync", startedAt: utcDate(2026, 12, 29), language: "en")
+        try await store.save(meeting)
+        try await store.save([(0, "We talked about a very long hiring plan for next year."), (5, "SSO ships first.")].map {
+            TranscriptSegment(
+                meetingID: meeting.id, channel: .microphone, text: $0.1, startTime: $0.0, endTime: $0.0 + 1, isFinal: true)
+        })
+        let answer = try await ask(store, now: utcDate(2026, 12, 30))
+            .answer("What did we say about SSO this week?", source: .library)
+        XCTAssertEqual(answer.citations.map(\.text), ["SSO ships first."])
+        XCTAssertFalse(answer.showsOtherMoments)
     }
 
     func testNotesStayInsideTheRange() async throws {
@@ -331,12 +401,12 @@ final class AskDateFilterTests: XCTestCase {
         notes.now = { now }
         notes.calendar = utcCalendar()
 
-        for question in ["Budget today?", "What happened today?"] {
+        for question in ["What did we say about the budget today?", "What happened today?"] {
             let answer = try await notes.answer(question)
             XCTAssertEqual(answer.citations.map(\.meetingID), [current.id], question)
             XCTAssertNotNil(answer.dateRange)
         }
-        let everywhere = try await notes.answer("Budget today?", dates: .allDates)
+        let everywhere = try await notes.answer("What did we say about the budget today?", dates: .allDates)
         XCTAssertEqual(Set(everywhere.citations.map(\.meetingID)), [old.id, current.id])
         XCTAssertNil(everywhere.dateRange)
     }
@@ -350,8 +420,12 @@ final class AskDateFilterTests: XCTestCase {
             question: "When?", passages: [passage], today: utcDate(2026, 12, 30), calendar: calendar).user
         XCTAssertTrue(prompt.hasPrefix("Today: 2026-12-30\n"), prompt)
         XCTAssertTrue(prompt.contains("meeting=\"Sprint\" date=\"2026-12-29\" at=\"00:10\""), prompt)
+        XCTAssertFalse(RAGAnswerPrompt.instructions.contains("names a time"), "undated passages could never answer")
+
+        var answer = AskMeetingAnswer(question: "q", generatedText: nil, citations: [])
+        XCTAssertEqual(AskCommand.dateFilterLines(answer, calendar: calendar), "")
+        answer.dateRange = range(utcDate(2026, 12, 28, 0), utcDate(2027, 1, 4, 0))
         XCTAssertEqual(
-            AskCommand.dateFilterLine(range(utcDate(2026, 12, 28, 0), utcDate(2027, 1, 4, 0)), calendar: calendar),
-            "Date filter: 2026-12-28 to 2027-01-03")
+            AskCommand.dateFilterLines(answer, calendar: calendar), "Date filter: 2026-12-28 to 2027-01-03\n")
     }
 }

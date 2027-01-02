@@ -205,18 +205,26 @@ enum MeetingToolbox {
 
             MCPTool(
                 name: "ask",
-                description: "Answer a natural-language question about the user's meetings using local RAG (hybrid retrieval + on-device model), with citations. E.g. 'what did I agree to yesterday?'.",
+                description: "Answer a natural-language question about the user's meetings using local RAG (hybrid retrieval + on-device model), with citations. E.g. 'what did I agree to yesterday?'. A question that says when the meeting took place searches only those dates, and the answer starts with 'Date filter:'; set all_dates to true to search every meeting.",
                 inputSchema: """
-                    {"type":"object","properties":{"question":{"type":"string","description":"The question, any language"}},"required":["question"]}
+                    {"type":"object","properties":{"question":{"type":"string","description":"The question, any language"},"all_dates":{"type":"boolean","description":"Ignore dates in the question and search every meeting"}},"required":["question"]}
                     """
             ) { data in
-                struct Args: Decodable { var question: String }
-                let args = try JSONDecoder().decode(Args.self, from: data)
+                struct Args: Decodable {
+                    var question: String
+                    var allDates: Bool?
+                }
+                let decoder = JSONDecoder()
+                decoder.keyDecodingStrategy = .convertFromSnakeCase
+                let args = try decoder.decode(Args.self, from: data)
                 let result = try await ask.answer(
                     args.question,
                     source: .library,
-                    limit: 6)
-                let dates = result.dateRange.map { AskCommand.dateFilterLine($0) + "\n" } ?? ""
+                    limit: 6,
+                    dates: args.allDates == true ? .allDates : .automatic,
+                    onEvidence: { _ in },
+                    onAnswer: { _ in })
+                let dates = AskCommand.dateFilterLines(result)
                 guard !result.citations.isEmpty else {
                     return dates + "Nothing related found in the meeting library."
                 }

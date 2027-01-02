@@ -622,11 +622,15 @@ private extension AskMeetings {
             milestone: evidenceMilestone,
             receiver: onEvidence)
         do {
-            let citations = try await retrieveProgressiveCitations(
-                dated: dated,
-                source: source,
-                limit: limit,
-                context: evidenceContext)
+            var citations = try await retrieveProgressiveCitations(
+                question: dated.text, filter: dated.filter, source: source, limit: limit, context: evidenceContext)
+            var showsOtherMoments = false
+            if citations.isEmpty, let filter = dated.filter {
+                citations = try await retrieveProgressiveCitations(
+                    question: "", filter: AskDateFilter(range: filter.range), source: source, limit: limit,
+                    context: evidenceContext)
+                showsOtherMoments = !citations.isEmpty && !AskQuestionWords.topic(of: dated.text).isEmpty
+            }
             guard !citations.isEmpty else {
                 await updates.close()
                 return AskMeetingAnswer(
@@ -650,13 +654,15 @@ private extension AskMeetings {
                     await onAnswer(update)
                 },
                 onTimeout: { await updates.stopAnswering() })
-            return try await finalizeProgressiveAnswer(
+            var answer = try await finalizeProgressiveAnswer(
                 question: question,
                 citations: citations,
                 generation: generation,
                 updates: updates,
                 publication: AskAnswerPublication(
                     deadline: deadline, milestone: answerMilestone, receiver: onAnswer))
+            answer.showsOtherMoments = showsOtherMoments
+            return answer
         } catch {
             await updates.close()
             throw error
@@ -664,19 +670,22 @@ private extension AskMeetings {
     }
 
     func retrieveProgressiveCitations(
-        dated: AskDatedQuestion,
+        question: String,
+        filter: AskDateFilter?,
         source: AskSourceScope,
         limit: Int,
         context: AskProgressiveEvidenceContext
     ) async throws -> [AskCitation] {
         let retrieved = try await retrieval.retrieve(
-            question: dated.text,
+            question: question,
             source: source,
             limit: limit,
-            dateFilter: dated.filter,
+            dateFilter: filter,
             trace: context.trace,
             onEvidence: { update in
+                // Empty results of a period are final only after its own moments were read.
                 guard !Task.isCancelled,
+                      !(filter != nil && !question.isEmpty && update.citations.isEmpty),
                       let update = await context.updates.admitEvidence(update),
                       !Task.isCancelled
                 else { return }
@@ -687,6 +696,7 @@ private extension AskMeetings {
             })
         try Task.checkCancellation()
         try Self.validate(retrieved, for: source)
+        if filter != nil, !question.isEmpty, retrieved.isEmpty { return [] }
         let finalEvidence = try await context.updates.finalizeEvidence(retrieved)
         if let update = finalEvidence.update {
             try Task.checkCancellation()
