@@ -221,7 +221,7 @@ runtime constructs or warms an AVAudioEngine input graph.
 
 ## Structure
 
-`portavoz-app` is an SPM `executableTarget` (SwiftUI + Observation, @MainActor). Every bundle stamps `PortavozBuildReleaseDate` (UTC ISO 8601; `PORTAVOZ_BUILD_RELEASE_DATE` or the build time, required by `make-release.sh`) for the Pro license rule in D708. `scripts/make-app.sh [--release]` builds it with SwiftPM's native build system (`PORTAVOZ_SCRATCH` and `PORTAVOZ_SWIFT_JOBS` optionally set the scratch path and job count) and wraps `dist/Portavoz.app`: embeds the MLX `mlx-swift_Cmlx.bundle` from `scripts/build-mlx-metallib.sh` (a release fails without a valid metallib, a debug build warns; D693), Info.plist (usage descriptions in English: mic, system audio, calendar, Desktop/Documents/Downloads/removable volumes folders), embeds `Sparkle.framework` + rpath, exports `Resources/Localization/Portavoz/*.xcstrings` to `Contents/Resources/{en,es}.lproj/{Localizable,InfoPlist}.strings`, declares `CFBundleDevelopmentRegion=en` + `CFBundleLocalizations=[en, es]`, signs internal XPCs, hardened runtime (`--options runtime`) + `--timestamp` with real identity + entitlement `com.apple.security.device.audio-input` (without it, the hardened runtime blocks the mic). **No sandbox.** `--release` writes `dist/Portavoz.app.dSYM` from the bundled executable, refuses to continue when it has no debug info, and strips local and debug symbols (`strip -x -S`) before signing; `make-release.sh` keeps that dSYM under `dist/dsym/`.
+`portavoz-app` is an SPM `executableTarget` (SwiftUI + Observation, @MainActor). Every bundle stamps `PortavozBuildReleaseDate` (UTC ISO 8601; `PORTAVOZ_BUILD_RELEASE_DATE` or the build time, required by `make-release.sh`) for the Pro license rule in D708. `scripts/make-app.sh [--release]` builds it with SwiftPM's native build system (`PORTAVOZ_SCRATCH` and `PORTAVOZ_SWIFT_JOBS` optionally set the scratch path and job count) and wraps `dist/Portavoz.app`: embeds the MLX `mlx-swift_Cmlx.bundle` from `scripts/build-mlx-metallib.sh` (a release fails without a valid metallib, a debug build warns; D693), Info.plist (usage descriptions in English: mic, system audio, calendar, Desktop/Documents/Downloads/removable volumes folders), embeds `Sparkle.framework` + rpath, exports `Resources/Localization/Portavoz/*.xcstrings` to `Contents/Resources/{en,es}.lproj/{Localizable,InfoPlist}.strings`, declares `CFBundleDevelopmentRegion=en` + `CFBundleLocalizations=[en, es]`, signs all four Sparkle helpers (`Downloader.xpc`, `Installer.xpc`, `Autoupdate`, `Updater.app`) fail-fast before `Sparkle.framework` (a missing or unsignable helper stops the build), hardened runtime (`--options runtime`) + `--timestamp` with real identity + entitlement `com.apple.security.device.audio-input` (without it, the hardened runtime blocks the mic). **No sandbox.** `--release` writes `dist/Portavoz.app.dSYM` from the bundled executable, refuses to continue when it has no debug info, and strips local and debug symbols (`strip -x -S`) before signing; `make-release.sh` keeps that dSYM under `dist/dsym/`.
 
 ### Database launch state (D319)
 
@@ -3393,10 +3393,15 @@ under the temporary store.
 
 **Early-user grant (D712).** `ProEntitlementModel.live` asks `EarlyUserGrantRecord`
 once per Mac: a meeting library whose file was created before
-`ProEntitlementPolicy.proFirstReleased` (2026-12-15T00:00:00Z,
-`qualifiesAsEarlyUser`) is an early user, and the answer is stored in `portavoz.proEarlyUserGranted`, so
-deleting meetings or a later build never changes it. Without a stored, unrevoked
-license the plan is `.earlyUserGrant(until:)` until
+`ProEntitlementPolicy.proFirstReleased` (2026-12-17T19:21:57Z, when v2.5.0 was
+published, `qualifiesAsEarlyUser`) is an early user, and the answer is stored in
+`portavoz.proEarlyUserGranted`, so deleting meetings or a later build never
+changes it. A stored `false` written before that cutoff correction is
+re-evaluated once before `earlyAdopterEnds` (tracked by
+`portavoz.proEarlyUserV250CutoffReevaluated`), leaving a missing library date
+pending for the next launch and never re-evaluating a stored `true`. A `false`
+that becomes `true` first clears the taste spent while on Free. Without a stored,
+unrevoked license the plan is `.earlyUserGrant(until:)` until
 `ProEntitlementPolicy.earlyAdopterEnds` (`ProPricing` reads the same constant):
 every check is `.allowedPro`, no taste is spent, revalidation contacts nobody,
 and the paywall never opens. Under a stored license the plan follows it, but
