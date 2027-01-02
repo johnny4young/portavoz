@@ -1,5 +1,6 @@
 import AppKit
 import PortavozCore
+import PortavozDesignKit
 import SwiftUI
 
 /// Native upgrade & key activation sheet for Portavoz Pro.

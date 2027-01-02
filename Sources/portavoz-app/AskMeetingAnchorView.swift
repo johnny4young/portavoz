@@ -1,4 +1,5 @@
 import PortavozCore
+import PortavozDesignKit
 import SwiftUI
 
 /// Exact temporal-baseline selector for ChangeSince. Titles are discovery

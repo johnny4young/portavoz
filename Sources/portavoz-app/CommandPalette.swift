@@ -1,6 +1,7 @@
 import AppKit
 import ApplicationKit
 import PortavozCore
+import PortavozDesignKit
 import SwiftUI
 
 /// The ⌘K ask-your-week palette: AppKit owns only panel, navigation, and

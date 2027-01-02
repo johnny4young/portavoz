@@ -1,4 +1,5 @@
 import PortavozCore
+import PortavozDesignKit
 import SwiftUI
 
 /// Original or translated reading, plus the request, progress and failure of a translation.

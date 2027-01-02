@@ -1,5 +1,6 @@
 import Foundation
 import PortavozCore
+import PortavozDesignKit
 import SwiftUI
 
 /// Settings › Data & privacy: the copies of the database kept from before each migration.

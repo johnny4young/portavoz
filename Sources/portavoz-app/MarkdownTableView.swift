@@ -1,4 +1,5 @@
 import PortavozCore
+import PortavozDesignKit
 import SwiftUI
 
 /// Pure column-width solver for GFM tables across wide, narrow, and scrolling panes.

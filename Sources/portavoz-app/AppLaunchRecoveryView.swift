@@ -1,5 +1,6 @@
 import AppKit
 import Darwin
+import PortavozDesignKit
 import SwiftUI
 import UniformTypeIdentifiers
 

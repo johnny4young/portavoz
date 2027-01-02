@@ -2,6 +2,7 @@ import ApplicationKit
 import Foundation
 import IntelligenceKit
 import PortavozCore
+import PortavozDesignKit
 import SwiftUI
 
 /// External intelligence credentials stay behind the application secret

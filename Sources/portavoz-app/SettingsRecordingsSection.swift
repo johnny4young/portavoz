@@ -2,6 +2,7 @@ import AppKit
 import ApplicationKit
 import Combine
 import PortavozCore
+import PortavozDesignKit
 import SwiftUI
 
 /// Settings › Data & privacy › Recordings: audio footprint, automatic

@@ -1,6 +1,7 @@
 import ApplicationKit
 import Foundation
 import PortavozCore
+import PortavozDesignKit
 import SwiftUI
 
 /// What one suggestion row in Radar's To review list draws, independent of SwiftUI.

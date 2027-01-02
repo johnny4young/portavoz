@@ -1,5 +1,6 @@
 import ApplicationKit
 import IntelligenceKit
+import PortavozDesignKit
 import SwiftUI
 
 struct SummaryEngineCapabilityNotice: View {

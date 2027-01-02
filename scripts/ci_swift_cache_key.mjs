@@ -33,6 +33,7 @@ export const IOS_BUILD_CONTRACT = Object.freeze({
   triple: 'arm64-apple-ios26.0-simulator',
   targets: Object.freeze([
     'PortavozCore', 'PlatformKit', 'AudioCaptureKit', 'StorageKit', 'ApplicationKit', 'IntegrationsKit',
+    'PortavozDesignKit',
   ]),
 });
 

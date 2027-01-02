@@ -1,4 +1,5 @@
 import PortavozCore
+import PortavozDesignKit
 import SwiftUI
 
 /// The coauthoring input (D28): jot notes while the meeting happens. Each note

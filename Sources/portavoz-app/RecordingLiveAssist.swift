@@ -2,6 +2,7 @@ import AppKit
 import Foundation
 import IntelligenceKit
 import PortavozCore
+import PortavozDesignKit
 import SwiftUI
 
 /// The live-assist surfaces as standalone views, keeping the

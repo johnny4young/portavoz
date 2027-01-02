@@ -1,5 +1,6 @@
 import AppKit
 import ApplicationKit
+@testable import PortavozDesignKit
 import XCTest
 
 @testable import portavoz_app

@@ -1,6 +1,7 @@
 import ApplicationKit
 import Foundation
 import PortavozCore
+import PortavozDesignKit
 import SwiftUI
 
 /// Global triage for generated work: each suggestion says who said it and

@@ -1,4 +1,5 @@
 import Foundation
+import PortavozDesignKit
 import SwiftUI
 
 /// Apuntador in Settings: one status with three values, one cause line, and

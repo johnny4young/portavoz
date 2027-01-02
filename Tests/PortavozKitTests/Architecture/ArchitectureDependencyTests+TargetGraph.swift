@@ -86,13 +86,14 @@ extension ArchitectureDependencyTests {
         let targets = try TargetManifestParser.declarations(
             in: Self.contents(of: "Package.swift"))
         let productionTargets = Set([
-            "PortavozCore", "ApplicationKit", "PlatformKit", "ModelStoreKit",
+            "PortavozCore", "PortavozDesignKit", "ApplicationKit", "PlatformKit", "ModelStoreKit",
             "AudioCaptureKit", "TranscriptionKit", "DiarizationKit",
             "IntelligenceKit", "StorageKit", "AudioPlaybackKit",
             "IntegrationsKit", "PortavozCLIKit", "portavoz-app", "portavoz-cli",
         ])
         let expected: [String: Set<String>] = [
             "PortavozCore": [],
+            "PortavozDesignKit": [],
             "PlatformKit": ["PortavozCore"],
             "ModelStoreKit": ["PortavozCore"],
             "AudioCaptureKit": ["PortavozCore"],
@@ -106,7 +107,8 @@ extension ArchitectureDependencyTests {
                 "AudioPlaybackKit", "DiarizationKit", "IntelligenceKit",
                 "PortavozCore", "StorageKit", "TranscriptionKit",
             ],
-            "PortavozCLIKit": productionTargets.subtracting(["portavoz-app", "portavoz-cli", "PortavozCLIKit"]),
+            "PortavozCLIKit": productionTargets
+                .subtracting(["portavoz-app", "portavoz-cli", "PortavozCLIKit", "PortavozDesignKit"]),
             // The app also runs the command-line tool when started as `portavoz-cli` (D582).
             "portavoz-app": productionTargets.subtracting(["portavoz-app", "portavoz-cli"]),
             "portavoz-cli": ["PortavozCLIKit"],
@@ -120,6 +122,21 @@ extension ArchitectureDependencyTests {
                 expectedDependencies,
                 "\(target) drifted from the implemented dependency graph")
         }
+    }
+
+    /// The module's own bundle never ships in the app, so copy and resources must come from the app bundle.
+    func testDesignKitCarriesNoCopyResourcesOrKitDependency() throws {
+        let manifest = try Self.contents(of: "Package.swift")
+        XCTAssertTrue(manifest.contains(#".target(name: "PortavozDesignKit"),"#))
+        XCTAssertTrue(try Self.contents(of: "project.yml").contains("- PortavozDesignKit"))
+        XCTAssertEqual(
+            Set(try Self.imports(under: "Sources/PortavozDesignKit").map(\.module)),
+            ["AppKit", "CoreGraphics", "CoreText", "Foundation", "Synchronization", "SwiftUI", "UIKit"])
+        XCTAssertEqual(
+            try Self.sourceMatches(
+                under: "Sources/PortavozDesignKit",
+                pattern: #"Bundle\.module|#bundle|L10n\.|(?:Text|Label|Button|Toggle|String\(localized:)\(?\s*""#),
+            [])
     }
 
     func testSwiftUIPresentationDoesNotConstructCapabilitiesOrCallPersistence() throws {
@@ -227,7 +244,7 @@ extension ArchitectureDependencyTests {
 
         XCTAssertTrue(runner.contains(
             "targets=(PortavozCore PlatformKit AudioCaptureKit "
-                + "StorageKit ApplicationKit IntegrationsKit)"))
+                + "StorageKit ApplicationKit IntegrationsKit PortavozDesignKit)"))
         XCTAssertTrue(runner.contains("arm64-apple-ios26.0-simulator"))
         XCTAssertTrue(runner.contains("for target in \"${targets[@]}\""))
         XCTAssertTrue(workflow.contains("  ios-portability:"))

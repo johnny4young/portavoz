@@ -1,5 +1,6 @@
 import AppKit
 import PortavozCore
+import PortavozDesignKit
 import SwiftUI
 
 /// Settings › Pro: plan status, 5-meeting taste meter, Polar license activation,
