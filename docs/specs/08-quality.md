@@ -4725,7 +4725,8 @@ The preflight also warns (via `scripts/check-url-scheme-handlers.sh`) when Launc
   Behavioral unit tests inject an immediate
   readiness gate so host thermal pressure cannot delay or invalidate their
   scenario assertions; production benchmark processes retain the real gate.
-  Ad-hoc candidate collection uses a dedicated scratch-only entitlement for
+  Ad-hoc candidate collection, like the macOS 15 launch check (D746), uses a
+  dedicated scratch-only entitlement for
   `com.apple.security.cs.disable-library-validation`, because current macOS
   rejects the separately ad-hoc-signed embedded Sparkle framework under the
   hardened runtime. A real Developer-ID collection keeps library validation

@@ -15,10 +15,12 @@ enum BenchResourceLaunchProbe {
             "portavoz-resource-refine-runtime-prepared-v2\n"
         case summaryRuntimePrepared =
             "portavoz-resource-summary-runtime-prepared-v1\n"
+        case servicesReady = "portavoz-services-ready-v1\n"
     }
 
     static let marker = Marker.launchReady.rawValue
-    private static let option = "--bench-resource-launch-probe"
+    static let option = "--bench-resource-launch-probe"
+    static let servicesReadyOption = "--services-ready-probe"
 
     static func runIfRequested(
         arguments: [String] = ProcessInfo.processInfo.arguments
@@ -34,7 +36,14 @@ enum BenchResourceLaunchProbe {
         }
     }
 
-    static func requested(arguments: [String]) throws -> URL? {
+    /// Lets a launch check tell a working app from the database recovery view.
+    /// The write waits for the main actor, so a blocked launch leaves no marker.
+    static func reportServicesReadyIfRequested(arguments: [String]) {
+        guard let output = try? requested(arguments: arguments, option: servicesReadyOption) else { return }
+        Task { @MainActor in try? writeMarker(to: output, marker: .servicesReady) }
+    }
+
+    static func requested(arguments: [String], option: String = option) throws -> URL? {
         let indices = arguments.indices.filter { arguments[$0] == option }
         guard !indices.isEmpty else { return nil }
         guard indices.count == 1 else {
