@@ -273,7 +273,11 @@ diagnostics do not duplicate meeting content. OpenAI-compatible summary generati
 second consumer: app-owned Ollama calls and CLI `summarize --byok` require the
 gateway, real source `MeetingID`, full-summary classification, exact provider,
 model, destination and operation-specific consent. Only Ollama discovery stays
-direct because those requests contain no meeting material.
+direct because those requests contain no meeting material. When no session is
+injected, `URLSessionDataEgressGateway` routes `.localDevice` requests (and
+their `LoopbackModelGuard` lookups) through `LoopbackURLSession.shared`, which
+ignores system proxies and has no cache, cookie or credential storage.
+`.remote` destinations stay on the proxy-capable `URLSession.shared`.
 
 A loopback host does not prove that a model runs on this Mac, because Ollama
 answers for its cloud models on the same address (D737). The gateway refuses a
@@ -295,7 +299,9 @@ other names that Ollama resolves by itself. Ollama never lists its explicit
 the listed one. The rule covers summaries, enhanced notes, Ask, Apuntador,
 speaker naming, a BYOK endpoint that points at localhost, and CLI `summarize
 --byok`. `BYOKModelDiscovery` uses the same lookup for a loopback endpoint: it
-leaves out the cloud models and offers none when the lookup fails.
+leaves out the cloud models and offers none when the lookup fails. Its session
+uses `LoopbackURLSession.makeConfiguration()` too; only a `.remote` endpoint
+follows the system proxy.
 
 Manual Ask is the third gateway-backed model consumer. The app-owned Ollama
 adapter is pinned to `http://localhost:11434/v1`, declares
