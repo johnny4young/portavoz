@@ -198,51 +198,16 @@ final class RelativeDeadlineParserTests: XCTestCase {
                 "next Friday", relativeTo: mondayLateEvening, calendar: bogota))
     }
 
-    func testExtractPhrasePreservesModifiersAndRejectsForbiddenFragments() {
-        XCTAssertEqual(
-            RelativeDeadlineParser.extractPhrase(from: "Te lo paso el próximo viernes."),
-            "proximo viernes")
-        XCTAssertEqual(
-            RelativeDeadlineParser.extractPhrase(from: "I'll send the deck next Monday."),
-            "next monday")
-        XCTAssertEqual(
-            RelativeDeadlineParser.extractPhrase(from: "Te envio el reporte el proximo sabado"),
-            "proximo sabado")
-        XCTAssertEqual(
-            RelativeDeadlineParser.extractPhrase(from: "I'll finish it by the end of the week."),
-            "end of the week")
-        XCTAssertEqual(
-            RelativeDeadlineParser.extractPhrase(from: "Te lo mando al final del día."),
-            "al final del dia")
-        XCTAssertNil(RelativeDeadlineParser.extractPhrase(from: "Te lo paso como hablamos esta mañana."))
-        XCTAssertNil(RelativeDeadlineParser.extractPhrase(from: "Te lo paso pasado mañana."))
-        XCTAssertNil(RelativeDeadlineParser.extractPhrase(from: "I'll send it the day after tomorrow."))
-        XCTAssertNil(RelativeDeadlineParser.extractPhrase(from: "I'll send it by the end of next week."))
-        XCTAssertNil(RelativeDeadlineParser.extractPhrase(from: "Te lo paso el próximo fin de semana."))
-    }
-
-    func testExtractPhraseRespectsWordBoundariesWhenStrippingForbiddenFragments() {
-        XCTAssertEqual(
-            RelativeDeadlineParser.extractPhrase(from: "Te lo paso si me contesta mañana."),
-            "manana")
-        XCTAssertEqual(
-            RelativeDeadlineParser.extractPhrase(from: "Te lo envío si no molesta mañana."),
-            "manana")
-        XCTAssertEqual(
-            RelativeDeadlineParser.extractPhrase(from: "Te lo paso cuando quede la mañana libre."),
-            "manana")
-        XCTAssertEqual(
-            RelativeDeadlineParser.extractPhrase(from: "Te lo paso si me manifiesta mañana."),
-            "manana")
-    }
-
     func testWeekdayOfNextWeekTargetsFollowingWeekAndIsNotAmbiguous() {
         for refIndex in 0..<7 {
             let reference = addDays(refIndex, to: date(2026, 10, 12))
             for phrase in [
                 "Friday of next week", "by Friday next week", "next week on Friday",
                 "el viernes de la próxima semana", "para el viernes de la semana que viene",
-                "la próxima semana el viernes"
+                "la próxima semana el viernes", "Friday, next week", "Friday (next week)",
+                "next week, Friday", "next week by Friday", "Friday of the next week", "next week's Friday",
+                "el viernes, la próxima semana", "el viernes próxima semana", "Friday, end of next week",
+                "Friday at noon next week"
             ] {
                 XCTAssertEqual(
                     ymd(RelativeDeadlineParser.parse(phrase, relativeTo: reference, calendar: utc)),
@@ -275,32 +240,74 @@ final class RelativeDeadlineParserTests: XCTestCase {
             "2028-02-29")
     }
 
+    /// What the utterance gives on Monday 2026-10-12: a day, "card only", or `nil` for no deadline.
+    private func live(_ sentence: String) -> String? {
+        RelativeDeadlineParser.sentenceDeadline(
+            in: sentence, relativeTo: date(2026, 10, 12), calendar: utc).map { ymd($0.date) ?? "card only" }
+    }
+
     func testWholeSentenceGivesTheSameDateAsItsPhrase() {
         let monday = date(2026, 10, 12)
         for phrase in [
             "this Friday", "next Friday", "Friday of next week", "Friday next week", "Friday, October 30",
             "este viernes", "el viernes que viene", "el próximo viernes", "el viernes siguiente",
             "el viernes de la próxima semana", "la semana que viene", "el viernes 30 de octubre",
-            "Friday before the next standup"
+            "Friday before the next standup", "by end of day Friday", "al final del día del viernes",
+            "Friday, next week", "Friday (next week)", "next week, Friday", "next week by Friday",
+            "Friday of the next week", "next week's Friday", "el viernes, la próxima semana",
+            "el viernes próxima semana", "antes del viernes de la próxima semana", "el domingo",
+            "end of the week", "al final del día", "tomorrow"
         ] {
             let expected = RelativeDeadlineParser.parse(phrase, relativeTo: monday, calendar: utc)
             XCTAssertNotNil(expected, phrase)
-            XCTAssertEqual(
-                RelativeDeadlineParser.parse(
-                    RelativeDeadlineParser.extractPhrase(from: "I'll send it \(phrase)."),
-                    relativeTo: monday, calendar: utc),
-                expected, phrase)
+            XCTAssertEqual(live("I'll send it \(phrase)."), ymd(expected), phrase)
         }
     }
 
-    func testSentenceNamingSeveralDaysHasNoDeadline() {
-        for sentence in [
-            "I'll send it Friday or Monday.", "Te lo paso el lunes o el martes.",
-            "I'll send it the Friday after next.", "I'll send it Friday. Next week we review it."
+    func testSentenceDeadlineChoosesAmongSeveralMoments() {
+        for (sentence, expected) in [
+            ("I'll send it today for Wednesday's meeting", "2026-10-12"),
+            ("I'll send it tomorrow for next Monday's meeting", "2026-10-13"),
+            ("Te lo paso mañana para la reunión del miércoles", "2026-10-13"),
+            ("I'll send Monday's and Friday's notes tomorrow", "2026-10-13"),
+            ("I'll send Monday's deck next week", "2026-10-19"),
+            ("Te mando la presentación del lunes la próxima semana", "2026-10-19"),
+            ("I'll send it by EOD for Friday's demo", "2026-10-12"),
+            ("I'll send it by Friday's demo", "2026-10-16"),
+            ("Te lo paso al final del día del viernes", "2026-10-16"),
+            ("Te lo paso el viernes antes del fin de semana", "2026-10-16"),
+            ("Te lo paso si me contesta mañana", "2026-10-13"),
+            ("I'll send it Friday. October 30 is the launch", "2026-10-16"),
+            ("I'll send it Friday, October 29 is the launch", "2026-10-16"),
+            ("I'll send it next week, October 30 is the launch", "2026-10-19"),
+            ("I'll send what we agreed last Monday by Friday", "2026-10-16"),
+            ("Voy a enviar el contrato a Domingo el viernes", "2026-10-16")
         ] {
-            XCTAssertNil(RelativeDeadlineParser.extractPhrase(from: sentence), sentence)
+            XCTAssertEqual(live(sentence), expected, sentence)
         }
-        XCTAssertEqual(
-            RelativeDeadlineParser.extractPhrase(from: "I'll send Monday's and Friday's notes tomorrow."), "tomorrow")
+    }
+
+    func testUnclearDeadlineHasNoDateAndNonDeadlinesAreIgnored() {
+        for sentence in [
+            "I'll finish it Friday or Monday.", "Te lo paso el lunes o el martes.", "Te lo paso el sábado o domingo.",
+            "I'll send it the Friday after next.", "I'll send it Friday. Next week we review it.",
+            "I'll send it Friday, next week we review it.", "I'll send it the day after tomorrow.",
+            "Te lo paso pasado mañana.", "I'll send it by the end of next week."
+        ] {
+            XCTAssertEqual(live(sentence), "card only", sentence)
+        }
+        for sentence in [
+            "I'll send what we agreed last Sunday.", "I'll send what we agreed last Friday.",
+            "Te envío lo del domingo pasado.", "Te envío lo que vimos el viernes pasado.",
+            "Voy a enviar el contrato a Domingo.", "Te lo paso como hablamos esta mañana.",
+            "Te lo paso el próximo fin de semana."
+        ] {
+            XCTAssertNil(live(sentence), sentence)
+        }
+        for phrase in ["last Sunday", "el domingo pasado", "last Friday", "el viernes de la semana pasada",
+                       "Friday for next week's demo"] {
+            XCTAssertNil(
+                RelativeDeadlineParser.parse(phrase, relativeTo: date(2026, 10, 12), calendar: utc), phrase)
+        }
     }
 }

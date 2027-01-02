@@ -202,12 +202,9 @@ public struct LiveProactiveSignalDetector: Sendable {
         let folded = Self.fold(full)
         let hasCue = Self.commitmentCues.contains { Self.containsPhrase($0, in: folded) }
         guard hasCue else { return nil }
-        let deadlinePhrase = RelativeDeadlineParser.extractPhrase(from: folded)
-        let dueDate = deadlinePhrase.flatMap {
-            RelativeDeadlineParser.parse($0, relativeTo: now, calendar: calendar)
-        }
-        // Without an explicit date cue, require a stronger action verb to keep noise low.
-        guard dueDate != nil
+        let deadline = RelativeDeadlineParser.sentenceDeadline(in: full, relativeTo: now, calendar: calendar)
+        // Without a deadline cue, require a stronger action verb to keep noise low.
+        guard deadline != nil
                 || Self.strongCommitmentCues.contains(where: { Self.containsPhrase($0, in: folded) })
         else { return nil }
         lastEmissionByKind[.commitment] = row.endTime
@@ -215,7 +212,7 @@ public struct LiveProactiveSignalDetector: Sendable {
             kind: .commitment,
             text: Self.snippet(from: full),
             fullText: full,
-            dueDate: dueDate,
+            dueDate: deadline?.date,
             timestamp: row.startTime,
             segmentID: row.id,
             createdAt: now)

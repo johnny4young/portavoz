@@ -218,7 +218,9 @@ final class LiveProactiveSignalDetectorTests: XCTestCase {
             ("I'll send the roadmap next Monday morning.", "en", wednesday, "next Monday", "2026-10-19"),
             ("I'll share the checklist next Sunday.", "en", monday, "next Sunday", "2026-10-25"),
             ("I'll send the draft by the end of next week.", "en", monday, "end of next week", nil),
-            ("Te lo paso el próximo fin de semana.", "es", monday, "fin de semana", nil)
+            ("Te lo paso el próximo fin de semana.", "es", monday, "fin de semana", nil),
+            ("I'll finish it Friday or Monday.", "en", monday, "Friday or Monday", nil),
+            ("I'll finish it the day after tomorrow.", "en", monday, "day after tomorrow", nil)
         ]
 
         for (index, item) in cases.enumerated() {
@@ -241,6 +243,7 @@ final class LiveProactiveSignalDetectorTests: XCTestCase {
                 calendar: utc))
             let expectedFromParser = RelativeDeadlineParser.parse(
                 item.phrase, relativeTo: item.reference, calendar: utc)
+            XCTAssertEqual(signal?.kind, .commitment, item.sentence)
             XCTAssertEqual(ymd(signal?.dueDate), item.expected, item.sentence)
             XCTAssertEqual(ymd(signal?.dueDate), ymd(expectedFromParser), item.sentence)
         }

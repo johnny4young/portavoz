@@ -2775,10 +2775,13 @@ to the meeting's start date using Monday-to-Sunday week indexing
   formatted due date whenever `hasAmbiguousWeekdayModifier` is `true`, covering
   both `MeetingActionItemsView` and `MeetingExecutiveBriefView` without altering
   stored summaries or migration history.
-- `extractPhrase(from:)` returns `nil` when a sentence names several candidate
-  days (`Friday or Monday`), and keeps the date in `Friday, October 30`.
-- `LiveProactiveSignalDetector` delegates deadline phrase extraction to
-  `RelativeDeadlineParser.extractPhrase(from:)` and passes
-  `LiveProactiveSignalContext.calendar` (default `.current`) to
-  `RelativeDeadlineParser.parse`, sharing the ASCII-folded forbidden-fragment
-  list so live cards and summary tasks agree.
+- A weekday beside `last` or `pasado` is not a deadline.
+- `sentenceDeadline(in:relativeTo:calendar:)` reads a whole utterance with the
+  same phrase lists. End of week, next week, tomorrow and today outrank a
+  weekday; end of day yields to any named day. Possessive days (`Friday's deck`,
+  `la reunión del viernes`) count only when nothing else is named. An explicit
+  date after a weekday applies within the same sentence and only if it falls on
+  that weekday. `domingo` needs a day cue, since it is also a name.
+- An utterance with several candidate days (`Friday or Monday`) yields a
+  deadline without a date: `LiveProactiveSignalDetector` still shows the card.
+  It passes `LiveProactiveSignalContext.calendar` (default `.current`).

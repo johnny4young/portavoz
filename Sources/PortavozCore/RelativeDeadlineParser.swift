@@ -71,21 +71,6 @@ public enum RelativeDeadlineParser {
         return mondayIndex(of: cue.weekday) > mondayIndex(of: currentWeekday)
     }
 
-    /// Extracts the deadline phrase `parse` resolves for a whole utterance, or
-    /// `nil` when the utterance names several days that could each be the deadline.
-    public static func extractPhrase(from rawText: String) -> String? {
-        var sanitized = normalize(rawText)
-        guard !sanitized.isEmpty else { return nil }
-        for fragment in forbiddenFragments {
-            sanitized = blankingBoundedPhrase(fragment, in: sanitized)
-        }
-        guard let phrase = extractablePhrases.first(where: { containsPhrase($0, in: sanitized) })
-        else { return nil }
-        guard !weekdays(namedIn: phrase).isEmpty || namesNextWeek(phrase) else { return phrase }
-        if let dated = phraseWithExplicitDate(phrase, in: sanitized) { return dated }
-        return hasConflictingWeekdayCues(sanitized) ? nil : phrase
-    }
-
     private static func normalize(_ raw: String) -> String {
         let folded = raw
             .folding(
@@ -198,16 +183,36 @@ public enum RelativeDeadlineParser {
         "saturday": 7, "sat": 7, "sabado": 7
     ]
 
-    // ASCII-folded so Spanish phrases stay clean under the English-source gate.
-    private static let forbiddenFragments = [
-        "esta manana", "por la manana", "en la manana", "de la manana",
-        "pasado manana", "after tomorrow", "from today", "from tomorrow",
-        "end of next week", "fin de semana"
-    ]
+    // Every phrase is ASCII-folded, like the normalized text it is matched against.
+    private static let timeOfDayPattern =
+        #"\b(?:(?:esta|por la|en la|de la) manana|fin de semana)\b"#
+    private static let unsupportedMomentPattern =
+        #"\b(?:pasado manana|after tomorrow|from today|from tomorrow|end of next week)\b"#
+
+    private static let dayNames = "(?:" + weekdayNames.joined(separator: "|") + ")"
+    private static let dayTokens = "(?:" + weekdayMap.keys.sorted { $0.count > $1.count }.joined(separator: "|") + ")"
+    private static let weekTokens = "(?:" + (["next week"] + spanishNextWeeks).joined(separator: "|") + ")"
+
+    private static let pastWeekdayPattern =
+        #"\b(?:last|pasado) \#(dayTokens)\b|\b\#(dayTokens) (?:pasado|(?:of )?last week|de la semana pasada)\b"#
+    private static let nextWeekdayPattern = #"\bnext \#(dayTokens)\b|\b\#(dayTokens) next(?=$|[.,!?;])"#
+    private static let dayThenWeek = #"[\s,()]+(?:(?:at|the|end|of|de|la|en)[\s,()]+)*\#(weekTokens)\b(?!['’])"#
+    private static let weekdayOfNextWeekPattern =
+        #"\b\#(dayTokens)\#(dayThenWeek)"#
+            + #"|\b\#(weekTokens)(?:['’]s)?[\s,()]+(?:(?:on|by|the|para|el)[\s,()]+)*\#(dayTokens)\b"#
+    /// Names whose day it is ("Friday's deck", "la reunion del viernes"), not when something is due.
+    private static let possessiveDayPattern =
+        #"\b(?:\#(dayNames)|today|tomorrow|next week(?!['’]s \#(dayNames)))['’]s\b"#
+            + #"|(?<!antes |dia )\bdel \#(dayNames)\b(?!\#(dayThenWeek))"#
+    private static let personNamedDomingoPattern =
+        #"(?<!\b(?:el|del|este|proximo|siguiente|(?:viernes|sabado) [oy]) )\bdomingo\b"#
+            + #"(?! (?:proximo|siguiente|que viene|de la)\b)"#
 
     private static let todayPhrases = [
-        "today", "by today", "eod", "by eod", "end of day", "by end of day",
-        "tonight", "hoy", "para hoy", "al final del dia", "final del dia"
+        "today", "by today", "tonight", "hoy", "para hoy"
+    ]
+    private static let endOfDayPhrases = [
+        "eod", "by eod", "end of day", "by end of day", "al final del dia", "final del dia"
     ]
     private static let tomorrowPhrases = ["tomorrow", "by tomorrow", "manana", "para manana"]
     private static let endOfWeekPhrases = [
@@ -219,19 +224,6 @@ public enum RelativeDeadlineParser {
     ]
     private static let nextWeekPhrases = ["next week", "by next week"]
         + spanishNextWeeks.flatMap { [$0, "la \($0)", "para la \($0)"] }
-
-    private static let weekdayOfNextWeekPhrases = weekdayNames.flatMap { day in
-        ["\(day) of next week", "\(day) next week", "next week on \(day)", "next week \(day)"]
-            + spanishNextWeeks.flatMap { ["\(day) de la \($0)", "\($0) el \(day)"] }
-    }
-
-    private static let extractablePhrases: [String] = {
-        let weekdays = weekdayNames + weekdayNames.flatMap { day in
-            ["next \(day)", "proximo \(day)", "siguiente \(day)", "\(day) siguiente"]
-        }
-        let phrases = todayPhrases + tomorrowPhrases + endOfWeekPhrases + nextWeekPhrases + weekdays
-        return weekdayOfNextWeekPhrases + phrases.sorted { $0.count > $1.count }
-    }()
 
     private static func mondayIndex(of weekday: Int) -> Int {
         (weekday + 5) % 7
@@ -245,35 +237,28 @@ public enum RelativeDeadlineParser {
         nextWeekPhrases.contains { containsPhrase($0, in: text) }
     }
 
-    private static func namesWeekdayOfNextWeek(_ text: String) -> Bool {
-        weekdayOfNextWeekPhrases.contains { containsPhrase($0, in: text) }
-    }
-
-    private static func hasConflictingWeekdayCues(_ text: String) -> Bool {
-        let named = weekdays(namedIn: text)
-        guard !named.isEmpty else { return false }
-        return named.count > 1
-            || containsPhrase("after next", in: text)
+    private static func hasConflictingWeek(_ text: String) -> Bool {
+        containsPhrase("after next", in: text)
             || (namesNextWeek(text) && !namesWeekdayOfNextWeek(text))
     }
 
-    /// Keeps the date in "Friday, October 15" so it outranks the weekday, as in `parse`.
-    private static func phraseWithExplicitDate(_ phrase: String, in text: String) -> String? {
-        guard let range = nextBoundedRange(of: phrase, in: text, from: text.startIndex) else { return nil }
-        let tail = cleanedTokens(from: String(text[range.upperBound...]))
-        let startsWithDay = tail.first.flatMap(parseDayNumber) != nil
-        let date = tail.prefix(startsWithDay ? 3 : 2).joined(separator: " ")
-        let calendar = Calendar(identifier: .gregorian)
-        guard parseMonthDay(date, referenceDate: Date(), calendar: calendar) != nil else { return nil }
-        return "\(phrase) \(date)"
+    /// Finds "Friday next week" or "la proxima semana el viernes". Across a comma
+    /// it must close its clause: "Friday, next week we review it" names two moments.
+    private static func namesWeekdayOfNextWeek(_ text: String) -> Bool {
+        guard let range = text.range(of: weekdayOfNextWeekPattern, options: .regularExpression) else { return false }
+        let closesClause = text[range.upperBound...].first.map { ".,!?;)".contains($0) } ?? true
+        return closesClause || !text[range].contains(where: { ",()".contains($0) })
     }
 
     private static func weekdayCue(in text: String) -> WeekdayCue? {
-        guard !hasConflictingWeekdayCues(text) else { return nil }
-        let isOfNextWeek = namesWeekdayOfNextWeek(text)
-        let phrase = isOfNextWeek
-            ? nextWeekPhrases.reduce(text) { blankingBoundedPhrase($1, in: $0) }
-            : text
+        // "Friday for next week's demo" names the demo's week, not Friday's.
+        guard !matches(pastWeekdayPattern, in: text),
+              !containsPhrase("after next", in: text),
+              !matches(#"\b\#(weekTokens)['’]s\b(?! \#(dayTokens)\b)"#, in: text)
+        else { return nil }
+        let isOfNextWeek = namesNextWeek(text)
+        var phrase = blanking(#"\b\#(weekTokens)(?:['’]s)?"#, in: text, with: " ")
+        phrase = endOfDayPhrases.reduce(phrase) { blanking(#"\b\#($1)\b"#, in: $0, with: " ") }
         let tokens = cleanedTokens(from: phrase)
         guard tokens.count <= 5 else { return nil }
         // Reject ambiguous ranges/alternatives ("Monday or Tuesday", "Mon - Fri", "Mon to Wed").
@@ -281,13 +266,13 @@ public enum RelativeDeadlineParser {
             || text.contains("-") {
             return nil
         }
-        let matches = tokens.indices.filter { weekdayMap[tokens[$0]] != nil }
-        guard matches.count == 1, let index = matches.first, let weekday = weekdayMap[tokens[index]]
+        let named = tokens.indices.filter { weekdayMap[tokens[$0]] != nil }
+        guard named.count == 1, let index = named.first, let weekday = weekdayMap[tokens[index]]
         else { return nil }
         // Only an adjacent modifier applies: "Friday before the next standup" is a plain Friday.
         let before = index > 0 ? tokens[index - 1] : ""
         let after = index + 1 < tokens.count ? tokens[index + 1] : ""
-        let hasEnglishNext = before == "next"
+        let hasEnglishNext = matches(nextWeekdayPattern, in: phrase)
         let hasSpanishNext = spanishNextModifiers.contains(before) || spanishNextModifiers.contains(after)
         return WeekdayCue(
             weekday: weekday,
@@ -301,13 +286,25 @@ public enum RelativeDeadlineParser {
         calendar: Calendar
     ) -> Date? {
         guard let cue = weekdayCue(in: text) else { return nil }
+        return weekdayDate(
+            cue.weekday,
+            inFollowingWeek: cue.isInFollowingWeek,
+            referenceDate: referenceDate,
+            calendar: calendar)
+    }
+
+    private static func weekdayDate(
+        _ weekday: Int,
+        inFollowingWeek: Bool,
+        referenceDate: Date,
+        calendar: Calendar
+    ) -> Date? {
         let base = noon(of: referenceDate, calendar: calendar)
-        guard cue.isInFollowingWeek else {
-            return nextWeekday(cue.weekday, after: base, includeSameDay: false, calendar: calendar)
+        guard inFollowingWeek else {
+            return nextWeekday(weekday, after: base, includeSameDay: false, calendar: calendar)
         }
         let current = mondayIndex(of: calendar.component(.weekday, from: base))
-        return calendar.date(
-            byAdding: .day, value: 7 - current + mondayIndex(of: cue.weekday), to: base)
+        return calendar.date(byAdding: .day, value: 7 - current + mondayIndex(of: weekday), to: base)
     }
 
     private static func parseRelativeKeyword(
@@ -317,12 +314,12 @@ public enum RelativeDeadlineParser {
     ) -> Date? {
         let cleaned = cleanedTokens(from: text).joined(separator: " ")
         // Time-of-day and compound phrases contain a supported keyword but name another moment.
-        if forbiddenFragments.contains(where: { containsPhrase($0, in: cleaned) }) {
+        if matches(timeOfDayPattern, in: cleaned) || matches(unsupportedMomentPattern, in: cleaned) {
             return nil
         }
 
         let base = noon(of: referenceDate, calendar: calendar)
-        if todayPhrases.contains(cleaned) {
+        if todayPhrases.contains(cleaned) || endOfDayPhrases.contains(cleaned) {
             return base
         }
         if tomorrowPhrases.contains(cleaned) {
@@ -383,37 +380,101 @@ public enum RelativeDeadlineParser {
         return calendar.date(bySettingHour: 12, minute: 0, second: 0, of: dayStart) ?? date
     }
 
-    private static func nextBoundedRange(
-        of phrase: String,
-        in text: String,
-        from start: String.Index
-    ) -> Range<String.Index>? {
-        var searchStart = start
-        while let range = text.range(of: phrase, range: searchStart..<text.endIndex) {
-            let beforeOK = range.lowerBound == text.startIndex
-                || !text[text.index(before: range.lowerBound)].isLetter
-            let afterOK = range.upperBound == text.endIndex
-                || !text[range.upperBound].isLetter
-            if beforeOK && afterOK { return range }
-            searchStart = text.index(after: range.lowerBound)
-        }
-        return nil
+    private static func matches(_ pattern: String, in text: String) -> Bool {
+        text.range(of: pattern, options: .regularExpression) != nil
     }
 
     private static func containsPhrase(_ phrase: String, in text: String) -> Bool {
-        nextBoundedRange(of: phrase, in: text, from: text.startIndex) != nil
+        matches(#"\b\#(phrase)\b"#, in: text)
     }
 
-    private static func blankingBoundedPhrase(_ phrase: String, in text: String) -> String {
-        var emitStart = text.startIndex
-        var result = ""
-        while let range = nextBoundedRange(of: phrase, in: text, from: emitStart) {
-            result.append(contentsOf: text[emitStart..<range.lowerBound])
-            result.append(" ")
-            emitStart = range.upperBound
+    /// The separator keeps the words around a removed phrase from reading as neighbors.
+    private static func blanking(_ pattern: String, in text: String, with separator: String = " | ") -> String {
+        text.replacingOccurrences(of: pattern, with: separator, options: .regularExpression)
+    }
+}
+
+extension RelativeDeadlineParser {
+    /// A deadline named in a whole utterance. `date` is `nil` when the utterance
+    /// names a deadline that no single day can be read from.
+    public struct SentenceDeadline: Equatable, Sendable {
+        public let date: Date?
+    }
+
+    /// Finds the deadline in a spoken utterance; `nil` when it names none.
+    public static func sentenceDeadline(
+        in rawText: String,
+        relativeTo referenceDate: Date,
+        calendar: Calendar = .current
+    ) -> SentenceDeadline? {
+        var gregorian = Calendar(identifier: .gregorian)
+        gregorian.timeZone = calendar.timeZone
+        let normalized = blanking(timeOfDayPattern, in: normalize(rawText))
+        let namesUnsupportedMoment = matches(unsupportedMomentPattern, in: normalized)
+        let text = [unsupportedMomentPattern, pastWeekdayPattern, personNamedDomingoPattern]
+            .reduce(normalized) { blanking($1, in: $0) }
+
+        // "Friday's deck tomorrow" is due tomorrow, yet "by Friday's demo" alone is due Friday.
+        for candidate in [blanking(possessiveDayPattern, in: text), text] {
+            if let deadline = deadline(
+                in: candidate,
+                namesUnsupportedMoment: namesUnsupportedMoment,
+                referenceDate: referenceDate,
+                calendar: gregorian) {
+                return deadline
+            }
         }
-        guard emitStart != text.startIndex else { return text }
-        result.append(contentsOf: text[emitStart..<text.endIndex])
-        return result
+        return namesUnsupportedMoment ? SentenceDeadline(date: nil) : nil
+    }
+
+    private static func deadline(
+        in text: String,
+        namesUnsupportedMoment: Bool,
+        referenceDate: Date,
+        calendar: Calendar
+    ) -> SentenceDeadline? {
+        func keyword(_ phrases: [String]) -> SentenceDeadline? {
+            phrases.first { containsPhrase($0, in: text) }.map {
+                SentenceDeadline(date: parseRelativeKeyword($0, referenceDate: referenceDate, calendar: calendar))
+            }
+        }
+        let weekdays = weekdays(namedIn: text)
+        if let found = keyword(endOfWeekPhrases)
+            ?? (weekdays.isEmpty ? keyword(nextWeekPhrases) : nil)
+            ?? keyword(tomorrowPhrases)
+            ?? keyword(todayPhrases) {
+            return found
+        }
+        guard let weekday = weekdays.first else { return keyword(endOfDayPhrases) }
+        guard weekdays.count == 1, !namesUnsupportedMoment, !hasConflictingWeek(text) else {
+            return SentenceDeadline(date: nil)
+        }
+        let date = explicitDate(onWeekday: weekday, in: text, referenceDate: referenceDate, calendar: calendar)
+            ?? weekdayDate(
+                weekday,
+                inFollowingWeek: namesWeekdayOfNextWeek(text) || matches(nextWeekdayPattern, in: text),
+                referenceDate: referenceDate,
+                calendar: calendar)
+        return SentenceDeadline(date: date)
+    }
+
+    /// The date in "Friday, October 30", when it does fall on that weekday.
+    private static func explicitDate(
+        onWeekday weekday: Int,
+        in text: String,
+        referenceDate: Date,
+        calendar: Calendar
+    ) -> Date? {
+        guard let day = text.range(of: #"\b\#(dayNames)\b"#, options: .regularExpression) else { return nil }
+        let clause = text[day.upperBound...].prefix { !".!?;".contains($0) }
+        let tokens = cleanedTokens(from: String(clause))
+        let startsWithDay = tokens.first.flatMap(parseDayNumber) != nil
+        guard let date = parseMonthDay(
+            tokens.prefix(startsWithDay ? 3 : 2).joined(separator: " "),
+            referenceDate: referenceDate,
+            calendar: calendar),
+            calendar.component(.weekday, from: date) == weekday
+        else { return nil }
+        return date
     }
 }
