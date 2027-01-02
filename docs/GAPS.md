@@ -1475,6 +1475,10 @@ engine or claim a general speed/accuracy improvement until those gates pass.
 5. **Separate non-goal tracked outside D725:** live process-list updates via `kAudioTapPropertyDescription` instead of full aggregate rebuilds when a call helper joins. (The `CaptureDeliveryBuffer.Limits.production` packet descriptor cap was raised to `4_096` in D726.)
 6. **Discontinuity drop-count edge cases & offline persistence:** (a) a short real-timed segment that falls wholly inside a gap yet within `0.25 s` of the gap edge is dropped by `trimEdges == nil` (counted in `droppedWordCount`/`droppedSegmentCount`), whereas the same words inside a longer spanning segment survive via D727's `0.25 s` edge tolerance — observe real-world frequency via these drop counters before changing trim behavior; and (b) `ProcessPostCaptureJobs` does not persist a transcription `GenerationRun` (and `SupportDiagnosticsReport.GenerationEvidence` does not export `metricsJSON`), so post-capture drop counts are currently emitted only through the content-free `TranscriptProcessingDiagnostics` app logger: lines carry no meeting identity, and a retried or lease-expired job logs its counts again.
 
+## Speech-tuned AAC benchmark follow-up (D731, D745)
+
+1. **Expanded Spanish and mixed-language bitrate comparison:** the existing AAC gate in `docs/specs/08-quality.md` measured one English call (PASS) and one Spanish call (FAIL: `ΔWER = 2.87%`, `ΔDER = +31.8 pp`, 2 → 3 speakers) at 64 kbps mono AAC-LC against each uncompressed `.caf` output. Expand the benchmark to 5–10 Spanish and mixed-language calls comparing 64 kbps vs 96 kbps against human or high-confidence references before revisiting the 7-day safety window or target bitrate.
+
 ## Pinned model mirror failover
 
 `model-links.yml` reports unreachable Hugging Face artifact URLs weekly, but downloads still depend on a single origin (`huggingface.co`). Adding HTTPS-only `fallbackBases: [URL]` failover (preserving SHA-256 and `sizeBytes` verification) belongs in the external `local-model-store` package (pinned at `0.1.3` in `Package.swift`), alongside hosting mirror copies for critical first-run models.

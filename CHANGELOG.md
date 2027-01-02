@@ -4,6 +4,10 @@ Public releases are summarized first; the dated ledger keeps every
 user-visible change in the order it landed. Contributors: add one short,
 catchy entry for every user-visible change — feature name + what it gives you.
 
+## January 2, 2027
+
+- **🛡️ Safer batch audio compression** — recordings from the last 7 days keep their original audio unless you confirm, and the AAC tooltip now says what you give up.
+
 ## 2.6.0 — December 24, 2026
 
 **Merge split calls, lighter audio, and macOS 15 Sequoia.**
