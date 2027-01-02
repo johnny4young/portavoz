@@ -1119,10 +1119,13 @@ final class SettingsUITests: PortavozUITestCase {
 
         let usage = app.control(withIdentifier: "settings-recordings-audio-usage")
         XCTAssertTrue(usage.waitForExistenceFast(timeout: 10))
-        let compressButton = app.buttons["settings-recordings-compress-existing"]
-        XCTAssertTrue(
-            compressButton.waitForExistenceFast(timeout: 10),
-            "seeded uncompressed meeting must surface batch compression action")
+        let excluded = app.control(withIdentifier: "settings-recordings-recent-excluded")
+        XCTAssertTrue(excluded.waitForExistenceFast(timeout: 10))
+        XCTAssertFalse(
+            app.buttons["settings-recordings-compress-existing"].exists,
+            "a just-recorded meeting must stay out of the one-click batch")
+        let compressButton = app.buttons["settings-recordings-compress-recent"]
+        XCTAssertTrue(compressButton.waitForExistenceFast(timeout: 10))
         let settingsWindow = app.windows.containing(
             .any, identifier: "settings-category-list"
         ).firstMatch
@@ -1135,6 +1138,17 @@ final class SettingsUITests: PortavozUITestCase {
         attachScreenshot(of: app, named: "pr-settings-recordings-before-compress")
 
         compressButton.click()
+        let confirm = app.buttons["settings-recordings-compress-recent-confirm"]
+        let cancel = app.buttons["settings-recordings-compress-recent-cancel"]
+        XCTAssertTrue(confirm.waitForExistenceFast(timeout: 5))
+        attachScreenshot(of: app, named: "pr-settings-recordings-recent-confirm")
+        cancel.click()
+        XCTAssertTrue(confirm.waitForDisappearance(timeout: 5))
+        XCTAssertTrue(excluded.exists, "cancelling must leave the recent audio untouched")
+
+        compressButton.click()
+        XCTAssertTrue(confirm.waitForExistenceFast(timeout: 5))
+        confirm.click()
         let status = app.staticTexts["settings-recordings-compress-status"]
         XCTAssertTrue(status.waitForExistenceFast(timeout: 20))
         XCTAssertTrue(compressButton.waitForDisappearance(timeout: 10))
@@ -1165,7 +1179,7 @@ final class SettingsUITests: PortavozUITestCase {
 
         let warning = app.control(withIdentifier: "settings-recordings-root-unavailable")
         XCTAssertTrue(warning.waitForExistenceFast(timeout: 10))
-        let compressButton = app.buttons["settings-recordings-compress-existing"]
+        let compressButton = app.buttons["settings-recordings-compress-recent"]
         XCTAssertTrue(
             compressButton.waitForExistenceFast(timeout: 10),
             "the seeded default-root meeting keeps the batch action visible")

@@ -81,7 +81,13 @@ public enum InsightsFindings {
         _ facts: [MeetingFact], exclude: Set<String> = [], minMeetings: Int = 2, limit: Int = 3
     ) -> [RecurringTopic] {
         let excluded = Set(exclude.map(fold)).union(Self.nonTopicWords)
-        let perFact = facts.map { (fact: $0, terms: termOccurrences(in: $0.transcript)) }
+        // Newest first, so display casing and `mostRecent` never depend on input order.
+        let newestFirst = facts.sorted {
+            $0.startedAt != $1.startedAt
+                ? $0.startedAt > $1.startedAt
+                : $0.id.rawValue.uuidString > $1.id.rawValue.uuidString
+        }
+        let perFact = newestFirst.map { (fact: $0, terms: termOccurrences(in: $0.transcript)) }
 
         var proper: Set<String> = []
         var display: [String: String] = [:]
@@ -92,17 +98,11 @@ public enum InsightsFindings {
             }
         }
 
-        // Track unique meetings by ID with their latest start date so duplicate
-        // entries count once and `mostRecent` never depends on input order.
-        var byTerm: [String: [MeetingID: Date]] = [:]
+        var byTerm: [String: [MeetingID]] = [:]
         for entry in perFact {
             let keys = Set(entry.terms.map(\.key)).intersection(proper).subtracting(excluded)
             for key in keys {
-                if let existing = byTerm[key]?[entry.fact.id] {
-                    byTerm[key]?[entry.fact.id] = max(existing, entry.fact.startedAt)
-                } else {
-                    byTerm[key, default: [:]][entry.fact.id] = entry.fact.startedAt
-                }
+                byTerm[key, default: []].append(entry.fact.id)
             }
         }
 
@@ -114,15 +114,8 @@ public enum InsightsFindings {
                     : first.key < second.key
             }
             .prefix(limit)
-            .compactMap { key, meetings in
-                let ordered = meetings.sorted { first, second in
-                    first.value != second.value
-                        ? first.value > second.value
-                        : first.key.rawValue.uuidString > second.key.rawValue.uuidString
-                }.map(\.key)
-                guard let mostRecent = ordered.first else { return nil }
-                return RecurringTopic(
-                    term: display[key] ?? key, meetingIDs: ordered, mostRecent: mostRecent)
+            .map { key, ids in
+                RecurringTopic(term: display[key] ?? key, meetingIDs: ids, mostRecent: ids[0])
             }
     }
 

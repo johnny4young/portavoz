@@ -87,11 +87,14 @@ final class InsightsReadModelTests: XCTestCase {
         let first = fixture.meeting(daysFromNow: -1, duration: 1_800)
         let second = fixture.meeting(daysFromNow: -2, duration: 900)
         let input = InsightsFindingInput(
-            transcript: "con Marta Gómez y Jose Cruz revisamos Zephyr en DE y LA",
+            transcript: "con Marta Gómez, Jose Cruz y Jean-Pierre revisamos Zephyr en DE y LA",
             summaryMarkdown: nil,
             actionItemCount: 0)
         let facts = InsightsLibraryFacts(
-            topParticipants: [InsightsParticipant(name: "Marta Gómez", meetings: 2)],
+            topParticipants: [
+                InsightsParticipant(name: "Marta Gómez", meetings: 2),
+                InsightsParticipant(name: "Jean-Pierre", meetings: 2),
+            ],
             openActionItems: 0,
             doneActionItems: 0)
         let balance = InsightsVoiceBalance(

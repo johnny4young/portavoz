@@ -1,5 +1,5 @@
 {
-  "originHash" : "3d178e27da6968f2d236aa98dd20327dcd5380ded6d7b5b05b4d16ab12d638f8",
+  "originHash" : "eb038ad9157c7af9ea2d0ff65c27186dc506c036a41bb0c17211004afdb4854f",
   "pins" : [
     {
       "identity" : "eventsource",
@@ -68,8 +68,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/sparkle-project/Sparkle.git",
       "state" : {
-        "revision" : "7653e0fd5fedeac1951de8059ca891396f8b808c",
-        "version" : "2.11.1"
+        "revision" : "436ee087635f9632a2337e3f8ad0d91a6daeff65",
+        "version" : "2.11.2"
       }
     },
     {
@@ -113,8 +113,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/huggingface/swift-huggingface.git",
       "state" : {
-        "revision" : "84ced3d4fa31b1bc8c74f420d346f690cb6b0f35",
-        "version" : "1.0.1"
+        "revision" : "e0bd24cc1f9ea189dd345a6aaf597926b1460d11",
+        "version" : "1.0.4"
       }
     },
     {
@@ -149,8 +149,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/huggingface/swift-transformers.git",
       "state" : {
-        "revision" : "402a8a1105f52038b0949d9596981fc9e32bed17",
-        "version" : "1.4.0"
+        "revision" : "5d8d5079ebe2b032dca892239d9b76201e5f9751",
+        "version" : "1.4.1"
       }
     },
     {

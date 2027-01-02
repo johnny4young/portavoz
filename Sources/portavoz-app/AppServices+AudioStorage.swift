@@ -185,6 +185,8 @@ extension AppServices {
     }
 
     func compressMeetingLibraryBatch(
+        directories: [String]? = nil,
+        includeRecent: Bool = false,
         progress: @escaping @MainActor (AudioBatchCompressionProgress) -> Void
     ) async throws -> AudioBatchCompressionResult {
         try await CompressMeetingLibraryBatch(
@@ -199,6 +201,8 @@ extension AppServices {
             storageMutex: recordingStorageMutex,
             telemetry: workloadTelemetry
         ).execute(CompressMeetingLibraryBatchRequest(
+            directories: directories,
+            includeRecent: includeRecent,
             workloadClass: .userInitiated,
             progress: { update in
                 await MainActor.run { progress(update) }
@@ -397,9 +401,14 @@ struct AppAudioStorageSettingsClient: AudioStorageSettingsClient {
     }
 
     func compressBatch(
+        directories: [String]?,
+        includeRecent: Bool,
         progress: @escaping @MainActor (AudioBatchCompressionProgress) -> Void
     ) async throws -> AudioBatchCompressionResult {
-        try await services.compressMeetingLibraryBatch(progress: progress)
+        try await services.compressMeetingLibraryBatch(
+            directories: directories,
+            includeRecent: includeRecent,
+            progress: progress)
     }
 
     func cleanOrphanAudioDirectories(_ confirmed: Set<String>) async throws -> CleanOrphanAudioResult {

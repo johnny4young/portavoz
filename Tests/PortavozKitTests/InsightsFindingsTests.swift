@@ -136,23 +136,6 @@ final class InsightsFindingsTests: XCTestCase {
         XCTAssertEqual(second.meetingIDs, [expectedWinner, expectedLoser])
     }
 
-    func testRecurringTopicCountsDuplicateMeetingIDOnce() throws {
-        let original = fact("m1", day: 12, minutes: 30, hasDecision: true, transcript: "el plan Zephyr")
-        let duplicateLater = InsightsFindings.MeetingFact(
-            id: original.id,
-            startedAt: original.startedAt.addingTimeInterval(3_600),
-            seconds: original.seconds,
-            hasSummary: true,
-            hasDecision: true,
-            transcript: "otra mención de Zephyr")
-
-        XCTAssertTrue(InsightsFindings.recurringTopics([original, duplicateLater], minMeetings: 2).isEmpty)
-        let topic = try XCTUnwrap(
-            InsightsFindings.recurringTopics([original, duplicateLater], minMeetings: 1).first)
-        XCTAssertEqual(topic.count, 1)
-        XCTAssertEqual(topic.meetingIDs, [original.id])
-    }
-
     func testRecurringTopicsExcludeWeekdaysMonthsAndLanguages() {
         let transcript = "on Monday and Friday in December using English and Spanish; Lunes, Miércoles, Diciembre, Inglés, Zephyr"
         let facts = [

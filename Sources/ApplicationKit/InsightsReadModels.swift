@@ -192,10 +192,14 @@ private extension InsightsReadModel {
         let people = (balance?.participants.map(\.name) ?? [])
             + (facts?.topParticipants.map(\.name) ?? [])
         for name in people {
-            // Skip function words so names like "de la Cruz" never hide "DE"/"LA" acronyms.
-            for token in BilingualFunctionWords.foldedTokens(in: name)
-            where token.count >= 2 && !BilingualFunctionWords.all.contains(token) {
-                names.insert(token)
+            // Whole words keep "Jean-Pierre" excluded; their parts cover "Jean".
+            // Function words are skipped so "de la Cruz" never hides "DE"/"LA".
+            for word in name.split(whereSeparator: \.isWhitespace).map(String.init) {
+                for token in [word] + BilingualFunctionWords.foldedTokens(in: word)
+                where token.count >= 2
+                    && !BilingualFunctionWords.all.contains(token.lowercased()) {
+                    names.insert(token)
+                }
             }
         }
         return names

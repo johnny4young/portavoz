@@ -92,6 +92,10 @@ public struct RecordingStorageFootprint: Equatable, Sendable {
     public let compressibleDirectories: [String]
     public let orphanDirectories: Set<String>
     public let orphanBytes: Int64
+    public let recentUncompressedMeetingCount: Int
+    public let recentUncompressedRawBytes: Int64
+    public let recentEstimatedReclaimableBytes: Int64
+    public let recentUncompressedDirectories: [String]
 
     public var orphanDirectoryCount: Int { orphanDirectories.count }
 
@@ -107,7 +111,11 @@ public struct RecordingStorageFootprint: Equatable, Sendable {
         unavailableCustomRootPath: String? = nil,
         compressibleDirectories: [String] = [],
         orphanDirectories: Set<String> = [],
-        orphanBytes: Int64 = 0
+        orphanBytes: Int64 = 0,
+        recentUncompressedMeetingCount: Int = 0,
+        recentUncompressedRawBytes: Int64 = 0,
+        recentEstimatedReclaimableBytes: Int64 = 0,
+        recentUncompressedDirectories: [String] = []
     ) {
         self.totalAudioBytes = totalAudioBytes
         self.compressibleMeetingCount = compressibleMeetingCount
@@ -117,30 +125,40 @@ public struct RecordingStorageFootprint: Equatable, Sendable {
         self.compressibleDirectories = compressibleDirectories
         self.orphanDirectories = orphanDirectories
         self.orphanBytes = orphanBytes
+        self.recentUncompressedMeetingCount = recentUncompressedMeetingCount
+        self.recentUncompressedRawBytes = recentUncompressedRawBytes
+        self.recentEstimatedReclaimableBytes = recentEstimatedReclaimableBytes
+        self.recentUncompressedDirectories = recentUncompressedDirectories
     }
 }
 
 /// Computes total audio bytes on disk and duration-based AAC savings using
 /// `AudioTranscoder.admittedBitrate` as the single source of truth.
 public struct InspectRecordingStorageFootprint: ApplicationUseCase {
+    public static let minimumSafetyAgeSeconds: TimeInterval =
+        AudioAutoCompressionSetting.after7Days.minimumAgeSeconds ?? 7 * 86_400
+
     private let candidates: any AudioCompressionCandidateListing
     private let scanner: any RecordingStorageFootprintScanning
     private let referencedDirectories: (any AudioReferencedDirectoryListing)?
     private let orphanFiles: (any OrphanAudioFiles)?
     private let now: @Sendable () -> Date
+    private let compressionNow: @Sendable () -> Date
 
     public init(
         candidates: any AudioCompressionCandidateListing,
         scanner: any RecordingStorageFootprintScanning,
         referencedDirectories: (any AudioReferencedDirectoryListing)? = nil,
         orphanFiles: (any OrphanAudioFiles)? = nil,
-        now: @escaping @Sendable () -> Date = Date.init
+        now: @escaping @Sendable () -> Date = Date.init,
+        compressionNow: @escaping @Sendable () -> Date = Date.init
     ) {
         self.candidates = candidates
         self.scanner = scanner
         self.referencedDirectories = referencedDirectories
         self.orphanFiles = orphanFiles
         self.now = now
+        self.compressionNow = compressionNow
     }
 
     public func execute(_ request: Void = ()) async throws -> RecordingStorageFootprint {
@@ -149,17 +167,33 @@ public struct InspectRecordingStorageFootprint: ApplicationUseCase {
         try Task.checkCancellation()
         let raw = try await scanner.scanAudioStorage(candidates: settled)
 
+        let anchorByMeetingID = Dictionary(
+            settled.map { ($0.meetingID, $0.settledAnchorDate) },
+            uniquingKeysWith: { max($0, $1) })
+        let cutoff = compressionNow().addingTimeInterval(-Self.minimumSafetyAgeSeconds)
+
         var compressibleDirectories: [String] = []
         var totalRawBytes: Int64 = 0
         var totalEstimatedCompressedBytes: Int64 = 0
+        var recentDirectories: [String] = []
+        var recentRawBytes: Int64 = 0
+        var recentEstimatedCompressedBytes: Int64 = 0
 
         for candidate in raw.compressibleCandidates where !candidate.losslessChannels.isEmpty {
             let candidateRaw = candidate.rawBytes
             guard candidateRaw > 0 else { continue }
-            compressibleDirectories.append(candidate.relativeAudioDirectory)
-            totalRawBytes += candidateRaw
-            for channel in candidate.losslessChannels {
-                totalEstimatedCompressedBytes += Self.estimatedCompressedBytes(for: channel)
+            let candidateCompressed = candidate.losslessChannels.reduce(Int64(0)) {
+                $0 + Self.estimatedCompressedBytes(for: $1)
+            }
+            if let anchor = anchorByMeetingID[candidate.meetingID], anchor <= cutoff {
+                compressibleDirectories.append(candidate.relativeAudioDirectory)
+                totalRawBytes += candidateRaw
+                totalEstimatedCompressedBytes += candidateCompressed
+            } else {
+                // Missing anchors fail closed into the recent safety bucket.
+                recentDirectories.append(candidate.relativeAudioDirectory)
+                recentRawBytes += candidateRaw
+                recentEstimatedCompressedBytes += candidateCompressed
             }
         }
 
@@ -184,7 +218,11 @@ public struct InspectRecordingStorageFootprint: ApplicationUseCase {
             unavailableCustomRootPath: raw.unavailableCustomRootPath,
             compressibleDirectories: compressibleDirectories,
             orphanDirectories: Set(orphanAudit.orphans.map(\.relativePath)),
-            orphanBytes: orphanAudit.totalOrphanBytes)
+            orphanBytes: orphanAudit.totalOrphanBytes,
+            recentUncompressedMeetingCount: recentDirectories.count,
+            recentUncompressedRawBytes: recentRawBytes,
+            recentEstimatedReclaimableBytes: max(0, recentRawBytes - recentEstimatedCompressedBytes),
+            recentUncompressedDirectories: recentDirectories)
     }
 
     public static func estimatedCompressedBytes(for channel: ScannedLosslessChannel) -> Int64 {
@@ -260,15 +298,21 @@ public enum CompressMeetingLibraryBatchError: Error, Equatable, LocalizedError, 
 
 public struct CompressMeetingLibraryBatchRequest: Sendable {
     public let directories: [String]?
+    public let includeRecent: Bool
+    public let now: Date
     public let workloadClass: ResourceWorkloadClass
     public let progress: (@Sendable (AudioBatchCompressionProgress) async -> Void)?
 
     public init(
         directories: [String]? = nil,
+        includeRecent: Bool = false,
+        now: Date = Date(),
         workloadClass: ResourceWorkloadClass = .userInitiated,
         progress: (@Sendable (AudioBatchCompressionProgress) async -> Void)? = nil
     ) {
         self.directories = directories
+        self.includeRecent = includeRecent
+        self.now = now
         self.workloadClass = workloadClass
         self.progress = progress
     }
@@ -281,7 +325,7 @@ public struct CompressMeetingLibraryBatch: ApplicationUseCase {
     private let scanner: any RecordingStorageFootprintScanning
     private let resolver: any MeetingAudioChannelResolving
     private let compressor: any MeetingAudioCompressing
-    private let compressionAdmission: any MeetingAudioBatchCompressionChecking
+    private let compressionAdmission: any MeetingAudioBatchCompressionChecking & MeetingAudioAutoCompressionChecking
     private let assetStore: (any MeetingCompressedAudioAssetStoring)?
     private let activity: (any RecordingStorageActivity)?
     private let directoryLock: MeetingAudioDirectoryLock
@@ -294,7 +338,7 @@ public struct CompressMeetingLibraryBatch: ApplicationUseCase {
         scanner: any RecordingStorageFootprintScanning,
         resolver: any MeetingAudioChannelResolving,
         compressor: any MeetingAudioCompressing,
-        compressionAdmission: any MeetingAudioBatchCompressionChecking,
+        compressionAdmission: any MeetingAudioBatchCompressionChecking & MeetingAudioAutoCompressionChecking,
         assetStore: (any MeetingCompressedAudioAssetStoring)? = nil,
         activity: (any RecordingStorageActivity)? = nil,
         directoryLock: MeetingAudioDirectoryLock = .shared,
@@ -338,21 +382,29 @@ public struct CompressMeetingLibraryBatch: ApplicationUseCase {
         if let explicit = request.directories { return explicit }
         let footprint = try await InspectRecordingStorageFootprint(
             candidates: candidates,
-            scanner: scanner).execute(())
+            scanner: scanner,
+            compressionNow: { request.now }).execute(())
         if let unavailable = footprint.unavailableCustomRootPath {
             throw CompressMeetingLibraryBatchError.customRootUnavailable(unavailable)
         }
-        return footprint.compressibleDirectories
+        return request.includeRecent
+            ? footprint.compressibleDirectories + footprint.recentUncompressedDirectories
+            : footprint.compressibleDirectories
     }
 
     private func processTargets(
         _ targets: [String],
         request: CompressMeetingLibraryBatchRequest
     ) async -> AudioBatchCompressionResult {
+        let cutoff = request.now.addingTimeInterval(
+            -InspectRecordingStorageFootprint.minimumSafetyAgeSeconds)
+        let admission: any MeetingAudioCompressionChecking = request.includeRecent
+            ? BatchCompressionAdmission(base: compressionAdmission)
+            : AgedCompressionAdmission(base: compressionAdmission) { cutoff }
         let single = CompressMeetingAudio(
             resolver: resolver,
             compressor: compressor,
-            compressionAdmission: BatchCompressionAdmission(base: compressionAdmission),
+            compressionAdmission: admission,
             assetStore: assetStore,
             lock: directoryLock,
             waitForFolderLock: false,

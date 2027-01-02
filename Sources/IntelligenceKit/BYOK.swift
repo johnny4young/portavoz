@@ -132,6 +132,8 @@ public enum OpenAICompatibleChatCodec {
         var urlRequest = URLRequest(url: endpoint.appendingPathComponent("chat/completions"))
         urlRequest.httpMethod = "POST"
         urlRequest.timeoutInterval = max(5, timeoutInterval)
+        urlRequest.httpShouldHandleCookies = false
+        urlRequest.cachePolicy = .reloadIgnoringLocalCacheData
         urlRequest.setValue("application/json", forHTTPHeaderField: "Content-Type")
         urlRequest.setValue("Bearer \(apiKey)", forHTTPHeaderField: "Authorization")
         urlRequest.httpBody = try JSONSerialization.data(withJSONObject: body)
@@ -147,6 +149,8 @@ public enum OpenAICompatibleChatCodec {
         var urlRequest = URLRequest(url: endpoint.appendingPathComponent("models"))
         urlRequest.httpMethod = "GET"
         urlRequest.timeoutInterval = max(5, timeoutInterval)
+        urlRequest.httpShouldHandleCookies = false
+        urlRequest.cachePolicy = .reloadIgnoringLocalCacheData
         urlRequest.setValue("application/json", forHTTPHeaderField: "Accept")
         if let apiKey = apiKey?.trimmingCharacters(in: .whitespacesAndNewlines), !apiKey.isEmpty {
             urlRequest.setValue("Bearer \(apiKey)", forHTTPHeaderField: "Authorization")
