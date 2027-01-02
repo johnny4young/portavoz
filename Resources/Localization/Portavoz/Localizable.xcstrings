@@ -12802,12 +12802,12 @@
         }
       }
     },
-    "No uncompressed recordings left to compress.": {
+    "No recordings older than 7 days are ready to compress.": {
       "localizations": {
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "No quedan grabaciones sin comprimir."
+            "value": "No hay grabaciones de más de 7 días listas para comprimir."
           }
         }
       }

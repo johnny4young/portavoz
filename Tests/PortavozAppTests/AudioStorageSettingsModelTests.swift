@@ -161,6 +161,12 @@ struct AudioStorageSettingsModelTests {
             compressedCount: 0, skippedCount: 1, failedCount: 0,
             totalCandidates: 1, bytesFreed: 0, wasCancelled: false, stoppedForRecording: false))
         #expect(skipped == L10n.text("1 meeting skipped."))
+
+        // Recent uncompressed meetings may remain when the default batch finds nothing.
+        let nothingAged = AudioStorageSettingsModel.formatBatchResult(AudioBatchCompressionResult(
+            compressedCount: 0, skippedCount: 0, failedCount: 0,
+            totalCandidates: 0, bytesFreed: 0, wasCancelled: false, stoppedForRecording: false))
+        #expect(nothingAged == L10n.text("No recordings older than 7 days are ready to compress."))
     }
 
     @Test

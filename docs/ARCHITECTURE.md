@@ -260,8 +260,9 @@ over `MeetingStore.audioCompressionCandidates()` and the app's
 following symlinks. Both `InspectRecordingStorageFootprint` and
 `CompressMeetingLibraryBatch` enforce the 7-day safety window over
 `audioSettledAnchorDate` by default (failing closed when an anchor is missing);
-recent meetings are reported separately in `RecordingStorageFootprint` and
-compressed only through explicit confirmation in Settings. `CompressMeetingLibraryBatch` runs `CompressMeetingAudio`
+recent meetings are reported separately in `RecordingStorageFootprint`, and the
+batch compresses them only after the Settings confirmation. Meeting Detail's
+per-meeting compression has no age limit. `CompressMeetingLibraryBatch` runs `CompressMeetingAudio`
 for each candidate in sequence and checks cancellation and capture activity
 between meetings. The batch lists only `ready` meetings; `needsAttention` ones
 need the per-meeting action. `AppServices` owns one

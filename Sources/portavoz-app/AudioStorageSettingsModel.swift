@@ -516,7 +516,7 @@ extension AudioStorageSettingsModel {
             parts.append(L10n.format("%d meetings couldn't be compressed.", result.failedCount))
         }
         return parts.isEmpty
-            ? L10n.text("No uncompressed recordings left to compress.")
+            ? L10n.text("No recordings older than 7 days are ready to compress.")
             : parts.joined(separator: " ")
     }
 
