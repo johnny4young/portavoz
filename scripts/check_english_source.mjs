@@ -197,7 +197,6 @@ function isAllowedSpanishDomainData(relative, line) {
   }
   if (relative === 'Sources/IntegrationsKit/MeetingExporter.swift') {
     const allowedLines = new Set([
-      '/// the document\'s summary heading ("## Summary" / "## Resumen").',
       'return count == 1 ? "1 hablante" : "\\(count) hablantes"',
       'case .spanish: language == .spanish ? "español" : "Spanish"',
       'case .english: language == .spanish ? "inglés" : "English"',

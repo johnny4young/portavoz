@@ -14365,8 +14365,25 @@ remote named-host HTTPS URLs on the default port, without credentials or
 fragments; deterministic UI tests admit loopback HTTP/HTTPS. Redirects are
 never followed, so the disclosed address remains the only transport
 destination. URL syntax rejects literal IP and common private-name forms in
-production, but this is not complete DNS-rebinding or Internet-host trust
-protection.
+production. Without a proxy, the egress gateway also resolves a remote name and
+refuses it, before the receipt and the connection, when it does not resolve or
+any address is outside the public Internet. DNS can answer differently when URLSession connects, so the gateway
+then discards a response whose connected peer is not public. TLS bounds that
+second case: the request is sent only to a server holding a trusted certificate
+for the name in the URL, so a rebound name reaches a local service with a TLS
+handshake and nothing else. Connecting to a pinned address was rejected because
+Apple has no HTTP client for it; it would need our own HTTP parser and lose
+system proxies.
+
+These checks have limits. When the system settings send the URL to a proxy, the
+name is not looked up on this Mac, so it does not leak to the local resolver, and
+the peer is the proxy, so neither check sees the page's address. A PAC script
+counts as a proxy for the lookup; if it chooses a direct route, the peer check
+applies. 198.18.0.0/16 and fc00::/18 are allowed because fake-IP VPN clients
+answer every name from them, and under such a VPN neither check can see the real
+address. Other unique-local ranges stay blocked, even if a VPN is set up to use
+them. A globally routable address that belongs to this Mac or to a device on the
+local network, as with native IPv6, also passes.
 
 The HTTP GET contains no body, question, meeting identity, transcript, model,
 or local evidence. It crosses the receipt-before-transport gateway as
@@ -14407,7 +14424,7 @@ or private transcript is required.
 **Consequences:** direct-Web serving provides cited, freshness-aware public-
 page answers without mixing Web and meeting evidence or pretending that
 Portavoz offers broad search discovery. Explicit direct URLs can be less convenient than a
-search engine, and syntax policy cannot certify DNS resolution or page safety;
+search engine, and address checks cannot certify page safety;
 those are stated limitations, not hidden fallbacks. Physical Sequoia/Tahoe,
 installed-model quality/latency/memory, VoiceOver/Voice Control, production
 CloudKit, signed/notarized distribution, Internet variability, third-party
@@ -24913,8 +24930,8 @@ Every Pro feature was free before the release that added licensing (D708), so
 an update would have taken features away from people already using them.
 
 **Decision:** (1) A Mac whose meeting library (`MeetingStore.defaultDatabaseURL`)
-was created before `ProEntitlementPolicy.proFirstReleased` (2026-12-15T00:00:00Z,
-the day the first licensed release shipped) is an early user and
+was created before `ProEntitlementPolicy.proFirstReleased` (2026-12-17T19:21:57Z,
+when v2.5.0, the first licensed release, was published) is an early user and
 has every Pro feature, with no license and no taste spent, until
 `ProEntitlementPolicy.earlyAdopterEnds` (2027-03-16T12:00:00Z, the end of
 March 15 everywhere), the same instant that ends the Early Adopter price. (2)
@@ -24928,7 +24945,12 @@ once and records the answer in UserDefaults
 (`portavoz.proEarlyUserGranted`), so deleting meetings never revokes the grant
 and a library created by a licensed build never qualifies under a later one: the
 line is that fixed date, never the running build's `PortavozBuildReleaseDate`,
-so a missing answer cannot move it. Without the library's date nothing is
+so a missing answer cannot move it. A stored `false` written before the cutoff
+was corrected from 2026-12-15T00:00:00Z to v2.5.0's publish timestamp is
+re-evaluated once before `earlyAdopterEnds` and marked under
+`portavoz.proEarlyUserV250CutoffReevaluated`; if it becomes `true`, the taste
+spent while on Free is cleared first. A stored `true` is never
+re-evaluated. Without the library's date nothing is
 recorded and the next launch decides. A build
 without Polar pins stays `.unlockedBuild` and records nothing. (4) A
 `-use-temp-store` launch never grants it unless a UI test passes
@@ -25381,7 +25403,7 @@ Turbo/Compact than as a silent default replacement.
 2. Switch `TranscriptDiscontinuitySplitter` from its private `eligibleTimedWords` helper to `segment.alignedWords`. As an intentional behavior change, a segment containing any non-finite word timestamp now falls back to proportional splitting (preserving text with `droppedWordCount == 0`) instead of discarding that word.
 3. Update `SpeakerAttributor.slice` to evaluate `segment.wordAlignment` only inside the multi-turn branch (`merged.count > 1`). When `.aligned(let words)`, build contiguous tiles from existing midpoint `cuts`, assign words with `TimedWordIntervalAlignment.assign(words, to: tiles, edgeTolerance: .infinity)` (falling back to proportional split and recording `.nonFinite` if any assignment is `nil`), absorb empty tiles into the preceding non-empty piece (or the first non-empty piece if leading), and merge adjacent pieces sharing the same `voiceLabel`. When merging collapses `[S1, S2, S1]` to a single piece, `SpeakerAttributor.attribute` preserves the source `segment.id` and `segment.words` intact; multi-piece output propagates each piece's `words` while preserving exact `TimedWord.joinedText` (for both spaced and unspaced CJK scripts) and contiguous `[segment.startTime, segment.endTime]` bounds. Live captions (`LiveSpeakerLabeler`) and segments without aligned words keep proportional attribution unchanged.
 4. Add `SpeakerAttributor.AttributionMetrics` (`multiTurnSegmentCount`, `wordTimedCount`, and per-reason fallback counts) to `SpeakerAttributor.Attribution` and wire `recordSpeakerAttribution(workflow:metrics:)` through `TranscriptProcessingDiagnostics` across `RefineMeeting`, `ProcessPostCaptureJobs`, and `ImportMeeting`, logged content-free via `AppTranscriptProcessingDiagnostics`.
-5. Local-only persistence (`v74`): add separate table `segmentWords(segmentID TEXT PRIMARY KEY NOT NULL REFERENCES segment(id) ON DELETE CASCADE, data BLOB NOT NULL)` and text-free binary `SegmentWordsCodec` (21-byte header: `version = 0x01`, `segmentStartMs: Int64 LE`, `segmentEndMs: Int64 LE`, `wordCount: UInt32 LE`; 11 bytes/word: `utf8Length: UInt16 LE`, `startDeltaMs: Int32 LE`, `endDeltaMs: Int32 LE`, `flags: UInt8` over trimmed text). Persist only eligible `.system`/`.room` word-aligned segments. Enforce strict write ordering on every transactional cast replacement (`writeTranscriptArtifact`, Refine install, `replaceCast`): tombstone → upsert `segment` → upsert-or-delete `segmentWords` → delete tombstoned `segmentWords`. Keep `detail(_:)` and UI observations untouched; hydrate `segment.words` exclusively inside `MeetingStore.postCaptureDetail(_:)` so post-capture Job 2 (diarization) receives real word timings across the Job 1 → Job 2 durable boundary. Preserve local `segmentWords` blobs across sync replay only when `text`, `startTime`, `endTime`, `channel`, and `rawText == nil` remain unchanged. Stop diarizes live captions directly and no live engine emits words, so live-caption recordings keep the proportional split.
+5. Local-only persistence (`v74`): add separate table `segmentWords(segmentID TEXT PRIMARY KEY NOT NULL REFERENCES segment(id) ON DELETE CASCADE, data BLOB NOT NULL)` and text-free binary `SegmentWordsCodec` (21-byte header: `version = 0x01`, `segmentStartMs: Int64 LE`, `segmentEndMs: Int64 LE`, `wordCount: UInt32 LE`; 11 bytes/word: `utf8Length: UInt16 LE`, `startDeltaMs: Int32 LE`, `endDeltaMs: Int32 LE`, `flags: UInt8` over trimmed text). Persist only eligible `.system`/`.room` word-aligned segments. Enforce strict write ordering on every transactional cast replacement (`writeTranscriptArtifact`, Refine install, `replaceCast`): tombstone → upsert `segment` → upsert-or-delete `segmentWords` → delete tombstoned `segmentWords`. Keep `detail(_:)` and UI observations untouched; hydrate `segment.words` inside `MeetingStore.postCaptureDetail(_:)` (for post-capture Job 2 diarization across the Job 1 → Job 2 durable boundary) and opt-in inside `MeetingStore.meetingLibrarySnapshot(_:includeSegmentWords: true)` (for untranslated, non-Gist `.srt`/`.vtt` exports through `PrepareMeetingDocument` and `ExportMeetingDocument`, dropping `words` whenever a row is rewritten, replaced, split, merged, or translated). Preserve local `segmentWords` blobs across sync replay only when `text`, `startTime`, `endTime`, `channel`, and `rawText == nil` remain unchanged. Stop diarizes live captions directly and no live engine emits words, so live-caption recordings keep the proportional split.
 6. `WhisperEngine` `wordTimestamps` (benchmark-gated opt-in): add `WhisperEngine.mapWordTimings(_:cleanedSegmentText:)` (whitespace-free Unicode scalar stream alignment with exact UTF-8 byte verification, stripping `<|...|>` tokens and caption markers, deriving `hasLeadingSpace` from `cleanedSegmentText`), update `TranscriptSegment.shifted(by:)` to shift `words` while preserving `rawText` and `liveUpdateMode`, and expose `wordTimestamps: Bool = WhisperEngine.defaultWordTimestamps` on `WhisperEngine.transcribeFile(...)`. Keep `WhisperEngine.defaultWordTimestamps = false` (explicit opt-in) because paired Apple Silicon measurement failed the identical-text / no-`seek`-drift gate (and the `<= 15%` overhead gate on short VAD slices):
    - **Paired WhisperKit `whisper-large-v3-turbo` benchmark (`wordTimestamps: false` vs `true`, AMI `IS1009a.Mix-Headset.wav`, Apple Silicon):**
      - `IS1009a_180s` (`vad-windows`, Silero VAD): `10.26 s → 13.79 s` (`+34.4%` overhead), `38/38` mapped (`100.0%` eligibility), **`exactTextMatch = false`** (`wordDiffCount = 98`; e.g. `"Okay."` diverged to `"Opening, acquaintance, tool training."`).
@@ -25450,6 +25472,8 @@ Turbo/Compact than as a silent default replacement.
 **Rationale:** Closes `.pkg` installer escalation and unsigned/cross-app feed tampering end-to-end across both the client updater and the release pipeline without breaking backwards upgrades for existing users or losing Developer ID key-rotation recovery.
 
 **Update (December 25, 2026):** the floor and the pin are now `2.11.1`, which rejects negative control lengths in binary deltas (`GHSA-gp69-q8j4-86h7`, affects `<= 2.11.0`). The feed settings above stay as they are. Because the `sparkle:bundleIdentifier` marker cannot tell `2.11.0` from `2.11.1`, `scripts/make-release.sh` also requires, after the build and before notarization, that `generate_appcast` is byte-identical to the one in the pinned Sparkle artifact.
+
+**Update (December 31, 2026):** the floor and the pin are now `2.11.2` (`GHSA-x8vx-9cjg-vr2f`, affects `<= 2.11.1`). The advisory's primary exploit precondition requires an `Autoupdate` binary with no Team ID (matching ad-hoc builds) and an installer running as root; Developer ID builds re-sign all four Sparkle helpers with the release signing identity, and `scripts/make-app.sh` now fails fast if any helper signing command fails instead of suppressing errors. The advisory also documents a remaining limitation when an elevated installer updates an app outside folders that only root or administrators can modify; standard `/Applications` installation addresses that operationally.
 
 ## D735 — Safe orphan audio directory auditing, leak closures, and confirmed cleanup (Dec 2026)
 
@@ -25543,3 +25567,16 @@ Turbo/Compact than as a silent default replacement.
 6. Saved people and remembered voices are not added to the naming prompt. A proposed name must already appear in the transcript or among the invitees (D107), so the prompt would carry other people's names and gain nothing. They stay in the name sheet (D699).
 
 **Rationale:** The person knows which event a call was. The link replaces a guess by time, and every name it produces can still be refused or undone.
+
+## D745 — Batch audio compression enforces the 7-day safety window and replaces "no audible loss" copy (Dec 2026)
+
+**Context:** Automatic audio compression already waited at least 7 days because the single Spanish multi-speaker benchmark regressed under 64 kbps mono AAC (ΔWER 2.87%, ΔDER +31.8 pp, 2 → 3 speakers). Manual batch compression ignored that window and compressed newly settled meetings immediately without confirmation, and the per-meeting tooltip promised "no audible loss for speech".
+
+**Decision:**
+1. `InspectRecordingStorageFootprint` and `CompressMeetingLibraryBatch` reuse `AudioAutoCompressionSetting.after7Days.minimumAgeSeconds` as the single source of truth for the default 7-day window over `audioSettledAnchorDate`, failing closed when a meeting anchor is missing.
+2. Default reclaimable counts and byte estimates include only eligible (`>= 7 days`) meetings; recent uncompressed meetings are tracked separately and exposed with an exclusion notice (`settings-recordings-recent-excluded`).
+3. On the default path (`includeRecent: false`), per-meeting anti-TOCTOU admission reuses `canAutoCompressMeetingAudio(relativeAudioDirectory:olderThan:)` so explicit recent directories or meetings re-settled after listing stay lossless.
+4. Opting into recent meetings requires confirmation (`settings-recordings-compress-recent`, `-confirm`, `-cancel`) using a snapshotted directory list withdrawn by refreshes that clear the offer, warning that originals cannot be restored and refining later may separate speakers less accurately (especially in Spanish).
+5. The per-meeting AAC tooltip drops the "no audible loss for speech" claim and states the irreversible trade-off and speaker-separation risk.
+
+**Rationale:** Manual batch compression must match the safety boundary of automatic compression and keep Settings reclaimable estimates honest about what the default action touches, while leaving an informed opt-in for users who explicitly want to free space sooner.

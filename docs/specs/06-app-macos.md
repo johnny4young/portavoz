@@ -221,7 +221,7 @@ runtime constructs or warms an AVAudioEngine input graph.
 
 ## Structure
 
-`portavoz-app` is an SPM `executableTarget` (SwiftUI + Observation, @MainActor). Every bundle stamps `PortavozBuildReleaseDate` (UTC ISO 8601; `PORTAVOZ_BUILD_RELEASE_DATE` or the build time, required by `make-release.sh`) for the Pro license rule in D708. `scripts/make-app.sh [--release]` builds it with SwiftPM's native build system (`PORTAVOZ_SCRATCH` and `PORTAVOZ_SWIFT_JOBS` optionally set the scratch path and job count) and wraps `dist/Portavoz.app`: embeds the MLX `mlx-swift_Cmlx.bundle` from `scripts/build-mlx-metallib.sh` (a release fails without a valid metallib, a debug build warns; D693), Info.plist (usage descriptions in English: mic, system audio, calendar, Desktop/Documents/Downloads/removable volumes folders), embeds `Sparkle.framework` + rpath, exports `Resources/Localization/Portavoz/*.xcstrings` to `Contents/Resources/{en,es}.lproj/{Localizable,InfoPlist}.strings`, declares `CFBundleDevelopmentRegion=en` + `CFBundleLocalizations=[en, es]`, signs internal XPCs, hardened runtime (`--options runtime`) + `--timestamp` with real identity + entitlement `com.apple.security.device.audio-input` (without it, the hardened runtime blocks the mic). **No sandbox.** `--release` writes `dist/Portavoz.app.dSYM` from the bundled executable, refuses to continue when it has no debug info, and strips local and debug symbols (`strip -x -S`) before signing; `make-release.sh` keeps that dSYM under `dist/dsym/`.
+`portavoz-app` is an SPM `executableTarget` (SwiftUI + Observation, @MainActor). Every bundle stamps `PortavozBuildReleaseDate` (UTC ISO 8601; `PORTAVOZ_BUILD_RELEASE_DATE` or the build time, required by `make-release.sh`) for the Pro license rule in D708. `scripts/make-app.sh [--release]` builds it with SwiftPM's native build system (`PORTAVOZ_SCRATCH` and `PORTAVOZ_SWIFT_JOBS` optionally set the scratch path and job count) and wraps `dist/Portavoz.app`: embeds the MLX `mlx-swift_Cmlx.bundle` from `scripts/build-mlx-metallib.sh` (a release fails without a valid metallib, a debug build warns; D693), Info.plist (usage descriptions in English: mic, system audio, calendar, Desktop/Documents/Downloads/removable volumes folders), embeds `Sparkle.framework` + rpath, exports `Resources/Localization/Portavoz/*.xcstrings` to `Contents/Resources/{en,es}.lproj/{Localizable,InfoPlist}.strings`, declares `CFBundleDevelopmentRegion=en` + `CFBundleLocalizations=[en, es]`, signs all four Sparkle helpers (`Downloader.xpc`, `Installer.xpc`, `Autoupdate`, `Updater.app`) fail-fast before `Sparkle.framework` (a missing or unsignable helper stops the build), hardened runtime (`--options runtime`) + `--timestamp` with real identity + entitlement `com.apple.security.device.audio-input` (without it, the hardened runtime blocks the mic). **No sandbox.** `--release` writes `dist/Portavoz.app.dSYM` from the bundled executable, refuses to continue when it has no debug info, and strips local and debug symbols (`strip -x -S`) before signing; `make-release.sh` keeps that dSYM under `dist/dsym/`.
 
 ### Database launch state (D319)
 
@@ -569,7 +569,9 @@ resolution, and pending seeks.
 "n automations" pill (`skill-offer-menu`, hidden without offers), Re-transcribe
 (`detail-refine`), Share (`detail-export-menu`: recap, exports, Gist) and More
 (`detail-more-menu`: Rename… `detail-rename`, the silent-tail trim, Compress
-audio (AAC) `detail-compress-audio`, and Move to Recently deleted
+audio (AAC) `detail-compress-audio` (with a tooltip describing the irreversible
+AAC trade-off and possible speaker-separation impact on later Refine), and Move
+to Recently deleted
 `detail-delete`). `MeetingDetailRailSection` is the always-present margin beside the summary
 and transcript, or above the transcript in one column (D658, D670): three text tabs, the
 selected one in ink over a 1.5 pt rule, of which exactly one lens shows at its full height in
@@ -2763,11 +2765,21 @@ start) and retries for up to 2 seconds before reporting busy; the sweep resumes
 sweep; an AAC encode in progress stops before publication and keeps its
 lossless originals.
 Open-time reconciliation skips while the mutex is held. Each meeting's re-check
-during the batch is `ready`-only, so a meeting that needs attention after listing
-is skipped. The batch only lists `ready` meetings and runs sequentially with
+during the batch is `ready`-only and enforces the 7-day
+`audioSettledAnchorDate` safety window by default (reusing
+`canAutoCompressMeetingAudio`), so a meeting that needs attention or is
+re-settled after listing is skipped. The default batch lists only eligible
+`ready` meetings settled at least 7 days ago and runs sequentially with
 cancellable progress (`settings-recordings-compress-existing` /
 `settings-recordings-compress-cancel`) and stops before the next meeting when
-capture starts; the meeting in progress finishes. The result line counts
+capture starts; the meeting in progress finishes. Recent uncompressed meetings
+appear under `settings-recordings-recent-excluded`, and the batch compresses
+them only via `settings-recordings-compress-recent` (Meeting Detail's
+`detail-compress-audio` has no age limit), which snapshots the offer and asks
+for confirmation (`settings-recordings-compress-recent-confirm` /
+`settings-recordings-compress-recent-cancel`) warning that originals cannot be
+restored and refining later may separate speakers less accurately (especially
+in Spanish). The result line counts
 compressed, skipped (open in a player, no longer admitted, or nothing to
 compress) and failed meetings. A failed footprint scan replaces the spinner with
 *Couldn't measure audio on disk.* until the pane reopens.
@@ -3383,10 +3395,15 @@ under the temporary store.
 
 **Early-user grant (D712).** `ProEntitlementModel.live` asks `EarlyUserGrantRecord`
 once per Mac: a meeting library whose file was created before
-`ProEntitlementPolicy.proFirstReleased` (2026-12-15T00:00:00Z,
-`qualifiesAsEarlyUser`) is an early user, and the answer is stored in `portavoz.proEarlyUserGranted`, so
-deleting meetings or a later build never changes it. Without a stored, unrevoked
-license the plan is `.earlyUserGrant(until:)` until
+`ProEntitlementPolicy.proFirstReleased` (2026-12-17T19:21:57Z, when v2.5.0 was
+published, `qualifiesAsEarlyUser`) is an early user, and the answer is stored in
+`portavoz.proEarlyUserGranted`, so deleting meetings or a later build never
+changes it. A stored `false` written before that cutoff correction is
+re-evaluated once before `earlyAdopterEnds` (tracked by
+`portavoz.proEarlyUserV250CutoffReevaluated`), leaving a missing library date
+pending for the next launch and never re-evaluating a stored `true`. A `false`
+that becomes `true` first clears the taste spent while on Free. Without a stored,
+unrevoked license the plan is `.earlyUserGrant(until:)` until
 `ProEntitlementPolicy.earlyAdopterEnds` (`ProPricing` reads the same constant):
 every check is `.allowedPro`, no taste is spent, revalidation contacts nobody,
 and the paywall never opens. Under a stored license the plan follows it, but
@@ -3670,7 +3687,7 @@ chevrons call the same history without owning the shortcuts.
 
 ## Insights (Jul 2026) — library dashboard
 
-`Route.insights` (button in sidebar): tiles (meetings, hours, average duration, weekly streak, most active day), a 12-week × 7-day rhythm heatmap with zero weeks retained (each day is a button whose label and popover give its date and count; the grid also carries a VoiceOver summary), frequent people, pending gauge, and local findings. ApplicationKit owns `InsightsScope`, `LibraryStats`, `InsightsFindings`, and the complete storage-independent `InsightsReadModel`; calculations inject calendar/now. A per-window `InsightsModel` combines four app-mapped Store observations: live meeting chronology, participant/commitment facts, voice balance, and finding evidence for at most the 60 newest live meetings in the selected scope. Meetings without `endedAt` count but do not drag the average; no-decision findings require summarized evidence, and recurring topics exclude participant names. Everything remains 100% local. Writes refresh only the query families whose explicit base-table regions changed; scope changes restart the bounded finding observation without a process-wide reload.
+`Route.insights` (button in sidebar): tiles (meetings, hours, average duration, weekly streak, most active day), a 12-week × 7-day rhythm heatmap with zero weeks retained (each day is a button whose label and popover give its date and count; the grid also carries a VoiceOver summary), frequent people, pending gauge, and local findings. ApplicationKit owns `InsightsScope`, `LibraryStats`, `InsightsFindings`, and the complete storage-independent `InsightsReadModel`; calculations inject calendar/now. A per-window `InsightsModel` combines four app-mapped Store observations: live meeting chronology, participant/commitment facts, voice balance, and finding evidence for at most the 60 newest live meetings in the selected scope. Meetings without `endedAt` count but do not drag the average; no-decision findings require summarized evidence, and recurring topics fold case and accents (preserving display text), filter EN/ES weekdays, months, and language names, exclude participant names and their parts (ignoring bracketed text and bilingual function words; a part never hides an all-capitals term), and open the newest matching meeting. Everything remains 100% local. Writes refresh only the query families whose explicit base-table regions changed; scope changes restart the bounded finding observation without a process-wide reload.
 
 ## Resident menu bar (Jul 2026)
 

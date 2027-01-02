@@ -95,12 +95,22 @@ test('the shipped page shows one DMG size on both download CTAs and states what 
   assert.match(features, /Apuntador answers with your own API key and sends only the question/);
 });
 
-test('release deploys publish main with the published release size and skip prereleases', () => {
+test('site deploys run from main or a stable release, in the protected environment', () => {
   const workflow = readFileSync(new URL('.github/workflows/pages.yml', ROOT), 'utf8');
   assert.match(workflow, /ref: \$\{\{ github\.event_name == 'release' && github\.event\.repository\.default_branch \|\| '' \}\}/);
-  assert.match(workflow, /if: \$\{\{ github\.event_name != 'release' \|\| !github\.event\.release\.prerelease \}\}/);
+  assert.match(workflow, /if: \$\{\{ github\.ref == 'refs\/heads\/main' \|\| \(github\.event_name == 'release' && !github\.event\.release\.prerelease\) \}\}/);
+  assert.match(workflow, /^    environment: cloudflare-pages$/m);
   assert.match(workflow, /RELEASE_TAG: \$\{\{ github\.event\.release\.tag_name \}\}/);
   assert.match(workflow, /--from-github-release "\$\{RELEASE_TAG:-latest\}"/);
+});
+
+test('a missing Cloudflare token fails the deploy here and only skips it in a fork', () => {
+  const workflow = readFileSync(new URL('.github/workflows/pages.yml', ROOT), 'utf8');
+  const [first] = workflow.split('    steps:\n')[1].split(/\n\s*\n/);
+  assert.match(first, /if: \$\{\{ env\.CLOUDFLARE_API_TOKEN == '' && github\.repository == 'johnny4young\/portavoz' \}\}/);
+  const result = spawnSync('bash', ['-e', '-c', first.split('run: |\n')[1]], {encoding: 'utf8'});
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /::error::CLOUDFLARE_API_TOKEN/);
 });
 
 function runSyncStep(event, {lookupFails}) {

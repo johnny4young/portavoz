@@ -245,94 +245,32 @@ final class MarkdownVaultExporterTests: XCTestCase {
         XCTAssertFalse(spanishBlock.contains("due:"))
     }
 
-    func testTranscriptHeadingFollowsSummaryThenMeetingLanguage() {
-        let spanishMeeting = Meeting(
-            title: "Planificación",
-            startedAt: Date(timeIntervalSince1970: 1_760_000_000),
-            language: "es")
-        let englishMeeting = Meeting(
-            title: "Planning",
-            startedAt: Date(timeIntervalSince1970: 1_760_000_000),
-            language: "en")
-        let line = MarkdownVaultTranscriptLine(
-            startTime: 12,
-            speaker: "Ana",
-            text: "Listo.")
+    func testManagedBlockFollowsSummaryThenMeetingLanguage() {
+        func block(meetingLanguage: String, summaryLanguage: String?) -> String {
+            let meeting = Meeting(
+                title: "Sync", startedAt: Date(timeIntervalSince1970: 1_760_000_000), language: meetingLanguage)
+            return MarkdownVaultExporter.renderManagedBlock(
+                meeting: meeting,
+                speakers: [],
+                transcriptLines: [MarkdownVaultTranscriptLine(startTime: 12, speaker: "Ana", text: "OK")],
+                summary: summaryLanguage.map {
+                    SummaryDraft(
+                        meetingID: meeting.id, recipeID: Recipe.general.id, language: $0, markdown: "OK.",
+                        actionItems: [ActionItem(text: "OK", deadlineText: "15/10")])
+                })
+        }
 
-        let spanishFromMeeting = MarkdownVaultExporter.renderManagedBlock(
-            meeting: spanishMeeting,
-            speakers: [],
-            transcriptLines: [line],
-            summary: nil)
-        XCTAssertTrue(spanishFromMeeting.contains("## Transcripción"))
-        XCTAssertFalse(spanishFromMeeting.contains("## Transcript"))
-
-        let spanishSummary = SummaryDraft(
-            meetingID: englishMeeting.id,
-            recipeID: Recipe.general.id,
-            language: "es-CO",
-            markdown: "Resumen.",
-            actionItems: [])
-        let spanishFromSummary = MarkdownVaultExporter.renderManagedBlock(
-            meeting: englishMeeting,
-            speakers: [],
-            transcriptLines: [line],
-            summary: spanishSummary)
-        XCTAssertTrue(spanishFromSummary.contains("## Transcripción"))
-        XCTAssertFalse(spanishFromSummary.contains("## Transcript"))
-
-        let englishBlock = MarkdownVaultExporter.renderManagedBlock(
-            meeting: englishMeeting,
-            speakers: [],
-            transcriptLines: [line],
-            summary: nil)
-        XCTAssertTrue(englishBlock.contains("## Transcript"))
-        XCTAssertFalse(englishBlock.contains("## Transcripción"))
-
-        let item = ActionItem(text: "Enviar", deadlineText: "Lunes")
-        let blankOnSpanish = SummaryDraft(
-            meetingID: spanishMeeting.id,
-            recipeID: Recipe.general.id,
-            language: "und",
-            markdown: "Resumen.",
-            actionItems: [item])
-        let blankBlock = MarkdownVaultExporter.renderManagedBlock(
-            meeting: spanishMeeting,
-            speakers: [],
-            transcriptLines: [line],
-            summary: blankOnSpanish)
-        XCTAssertTrue(blankBlock.contains("## Pendientes"))
-        XCTAssertTrue(blankBlock.contains("## Transcripción"))
-        XCTAssertFalse(blankBlock.contains("due:"))
-
-        let untrimmedSpanish = SummaryDraft(
-            meetingID: englishMeeting.id,
-            recipeID: Recipe.general.id,
-            language: "  es-CO",
-            markdown: "Resumen.",
-            actionItems: [item])
-        let untrimmedBlock = MarkdownVaultExporter.renderManagedBlock(
-            meeting: englishMeeting,
-            speakers: [],
-            transcriptLines: [line],
-            summary: untrimmedSpanish)
-        XCTAssertTrue(untrimmedBlock.contains("## Pendientes"))
-        XCTAssertTrue(untrimmedBlock.contains("## Transcripción"))
-        XCTAssertFalse(untrimmedBlock.contains("due:"))
-
-        let estonianSummary = SummaryDraft(
-            meetingID: englishMeeting.id,
-            recipeID: Recipe.general.id,
-            language: "est",
-            markdown: "Kokkuvõte.",
-            actionItems: [item])
-        let estonianBlock = MarkdownVaultExporter.renderManagedBlock(
-            meeting: englishMeeting,
-            speakers: [],
-            transcriptLines: [line],
-            summary: estonianSummary)
-        XCTAssertTrue(estonianBlock.contains("## Action Items"))
-        XCTAssertTrue(estonianBlock.contains("(due: Lunes)"))
-        XCTAssertFalse(estonianBlock.contains("## Pendientes"))
+        XCTAssertTrue(block(meetingLanguage: "es", summaryLanguage: nil).contains("## Transcripción\n"))
+        for spanish in [
+            block(meetingLanguage: "en", summaryLanguage: "es-CO"),
+            block(meetingLanguage: "es", summaryLanguage: "und"),
+        ] {
+            XCTAssertTrue(spanish.contains("## Transcripción\n"), spanish)
+            XCTAssertTrue(spanish.contains("## Pendientes\n"), spanish)
+            XCTAssertFalse(spanish.contains("due:"), spanish)
+        }
+        let english = block(meetingLanguage: "es", summaryLanguage: "en")
+        XCTAssertTrue(english.contains("## Transcript\n"), english)
+        XCTAssertTrue(english.contains("(due: 15/10)"), english)
     }
 }

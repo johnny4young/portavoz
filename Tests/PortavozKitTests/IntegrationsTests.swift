@@ -156,190 +156,119 @@ final class MeetingExporterTests: XCTestCase {
         XCTAssertTrue(markdown.contains("## Transcript"))
     }
 
-    func testMarkdownAndPDFStayInDocumentLanguageAcrossMetadataFallbackAndProvenance() throws {
-        let startedAt = Date(timeIntervalSince1970: 1_700_000_000)
-        let endedAt = startedAt.addingTimeInterval(1_800)
-        let oneSpeaker = [Speaker(meetingID: meeting, label: "S1", displayName: "Ana")]
-        let twoSpeakers = [
-            Speaker(meetingID: meeting, label: "Me", isMe: true),
-            oneSpeaker[0],
-        ]
-        let segment = TranscriptSegment(
-            meetingID: meeting,
-            speakerID: oneSpeaker[0].id,
-            channel: .system,
-            text: "Hola equipo",
-            startTime: 0,
-            endTime: 2,
-            isFinal: true)
-
-        let englishMeeting = Meeting(
-            id: meeting, title: "Sync", startedAt: startedAt, endedAt: endedAt, language: "en")
-        let englishMarkdown = MeetingExporter.markdown(
-            meeting: englishMeeting,
-            speakers: oneSpeaker,
-            segments: [segment],
-            translationLanguage: "es",
-            timeZone: .gmt)
-        XCTAssertTrue(englishMarkdown.contains("Nov 14, 2023"))
-        XCTAssertTrue(englishMarkdown.contains("1 speaker"))
-        XCTAssertTrue(englishMarkdown.contains("transcribed locally by Portavoz"))
-        XCTAssertTrue(englishMarkdown.contains("## Transcript (Spanish translation, made on this Mac)"))
-        for leaked in ["speaker(s)", "transcrito", "hablante", "## Resumen", "## Transcripción"] {
-            XCTAssertFalse(englishMarkdown.contains(leaked), "English export leaked \(leaked)")
+    private func document(
+        meetingLanguage: String?,
+        summaryLanguage: String? = nil,
+        translationLanguage: String? = nil,
+        speakerCount: Int = 1,
+        provenance: TranscriptCorrectionExportProvenance? = nil
+    ) -> String {
+        let speakers = (0..<speakerCount).map {
+            Speaker(meetingID: meeting, label: "S\($0)", displayName: "Ana \($0)")
         }
-
-        let spanishMeeting = Meeting(
-            id: meeting, title: "Sincronización", startedAt: startedAt, endedAt: endedAt, language: "es")
-        let revision = try XCTUnwrap(TranscriptCorrectionRevision(
-            rawValue: String(repeating: "d", count: 64)))
-        let rowID = UUID(uuidString: "F0000000-0000-4000-8000-000000000003")!
-        let provenance = TranscriptCorrectionExportProvenance(
-            baseTranscriptRevision: 4,
-            correctionRevision: revision,
-            activeCorrectionIDs: [UUID()],
-            sourceSegmentIDsByExportedSegmentID: [rowID: [segment.id]])
-        let spanishMarkdown = MeetingExporter.markdown(
-            meeting: spanishMeeting,
-            speakers: oneSpeaker,
-            segments: [segment],
+        return MeetingExporter.markdown(
+            meeting: Meeting(
+                id: meeting, title: "Sync", startedAt: Date(timeIntervalSince1970: 1_700_000_000),
+                language: meetingLanguage),
+            speakers: speakers,
+            segments: [TranscriptSegment(
+                meetingID: meeting, speakerID: speakers.first?.id, channel: .system,
+                text: "OK", startTime: 0, endTime: 2, isFinal: true)],
+            summary: summaryLanguage.map {
+                SummaryDraft(
+                    meetingID: meeting, recipeID: "general", language: $0,
+                    markdown: "OK.", actionItems: [ActionItem(text: "OK")])
+            },
             correctionProvenance: provenance,
-            translationLanguage: "en",
+            translationLanguage: translationLanguage,
             timeZone: .gmt)
-        XCTAssertTrue(spanishMarkdown.contains("14 nov 2023"))
-        XCTAssertTrue(spanishMarkdown.contains("1 hablante"))
-        XCTAssertTrue(spanishMarkdown.contains("transcrito localmente por Portavoz"))
-        XCTAssertTrue(spanishMarkdown.contains("## Transcripción (traducción al inglés, hecha en este Mac)"))
-        XCTAssertTrue(spanishMarkdown.contains("## Procedencia de las correcciones de transcripción"))
-        XCTAssertTrue(spanishMarkdown.contains(
-            "El texto corregido es una capa local. La transcripción aceptada y el audio original no cambian."))
-        XCTAssertTrue(spanishMarkdown.contains("- Revisión de la transcripción aceptada: 4"))
-        XCTAssertTrue(spanishMarkdown.contains("- Revisión de correcciones: `\(revision.rawValue)`"))
-        XCTAssertTrue(spanishMarkdown.contains("- Correcciones aplicadas: 1"))
-        XCTAssertTrue(spanishMarkdown.contains("- Fuentes de las líneas corregidas:"))
-        for leaked in [
-            "speaker", "transcribed", "## Summary", "## Transcript",
-            "correction provenance", "Accepted transcript revision", "Correction revision",
-            "Applied corrections", "Corrected row sources", "local overlay",
+    }
+
+    func testFixedTextFollowsTheSummaryThenTheTranscriptShown() {
+        let spanish = [
+            document(meetingLanguage: "es"),
+            document(meetingLanguage: "en", summaryLanguage: "es-CO"),
+            document(meetingLanguage: "en", summaryLanguage: "  es-CO"),
+            document(meetingLanguage: "es", summaryLanguage: "und"),
+            document(meetingLanguage: "es", summaryLanguage: "   "),
+            document(meetingLanguage: "en", translationLanguage: "es"),
+            document(meetingLanguage: "es", summaryLanguage: "es", translationLanguage: "en"),
+        ]
+        let english = [
+            document(meetingLanguage: "en"),
+            document(meetingLanguage: nil),
+            document(meetingLanguage: "und"),
+            document(meetingLanguage: "fr"),
+            document(meetingLanguage: "es", summaryLanguage: "en-US"),
+            document(meetingLanguage: "en", summaryLanguage: "est"),
+            document(meetingLanguage: "es", translationLanguage: "en"),
+        ]
+        let spanishText = ["14 nov 2023", "hablante", "transcrito", "Resumen", "Pendientes", "Transcripción", "hecha"]
+        let englishText = ["Nov 14, 2023", "speaker", "transcribed", "Summary", "Action Items", "Transcript", "made"]
+        for (documents, expected, leaks) in [
+            (spanish, spanishText, englishText), (english, englishText, spanishText),
         ] {
-            XCTAssertFalse(spanishMarkdown.contains(leaked), "Spanish export leaked \(leaked)")
+            for markdown in documents {
+                for text in expected[...2] + [expected[5]] {
+                    XCTAssertTrue(markdown.contains(text), "missing \(text) in \(markdown)")
+                }
+                for text in leaks {
+                    XCTAssertFalse(markdown.contains(text), "leaked \(text) in \(markdown)")
+                }
+            }
         }
+        XCTAssertTrue(spanish[1].contains("## Resumen (es-CO)"))
+        XCTAssertTrue(spanish[3].contains("### Pendientes"))
+        XCTAssertTrue(spanish[5].contains("## Transcripción (traducción al español, hecha en este Mac)"))
+        XCTAssertTrue(spanish[6].contains("## Transcripción (traducción al inglés, hecha en este Mac)"))
+        XCTAssertTrue(english[6].contains("## Transcript (English translation, made on this Mac)"))
+    }
 
-        let pdfData = try MeetingExporter.pdf(fromMarkdown: spanishMarkdown)
-        let pdfText = try XCTUnwrap(PDFDocument(data: pdfData)?.string)
-        XCTAssertTrue(pdfText.contains("1 hablante"), pdfText)
-        XCTAssertTrue(pdfText.contains("Transcripción"), pdfText)
-        XCTAssertTrue(pdfText.contains("Procedencia de las correcciones de transcripción"), pdfText)
-        XCTAssertTrue(pdfText.contains("Revisión de la transcripción aceptada: 4"), pdfText)
+    func testSpeakerCountUsesSingularAndPlural() {
+        for (language, counts) in [
+            "en": ["", "· 1 speaker ·", "· 2 speakers ·"],
+            "es": ["", "· 1 hablante ·", "· 2 hablantes ·"],
+        ] {
+            XCTAssertFalse(document(meetingLanguage: language, speakerCount: 0).contains(
+                language == "en" ? "speaker" : "hablante"))
+            for count in 1...2 {
+                XCTAssertTrue(
+                    document(meetingLanguage: language, speakerCount: count).contains(counts[count]))
+            }
+        }
+    }
 
-        let zeroEnglish = MeetingExporter.markdown(
-            meeting: englishMeeting, speakers: [], segments: [], timeZone: .gmt)
-        XCTAssertFalse(zeroEnglish.contains("speaker"))
-        let zeroSpanish = MeetingExporter.markdown(
-            meeting: spanishMeeting, speakers: [], segments: [], timeZone: .gmt)
-        XCTAssertFalse(zeroSpanish.contains("hablante"))
+    func testSpanishProvenanceReachesMarkdownAndPDF() throws {
+        let markdown = document(
+            meetingLanguage: "es",
+            provenance: TranscriptCorrectionExportProvenance(
+                baseTranscriptRevision: 4,
+                correctionRevision: try XCTUnwrap(TranscriptCorrectionRevision(
+                    rawValue: String(repeating: "d", count: 64))),
+                activeCorrectionIDs: [UUID()],
+                sourceSegmentIDsByExportedSegmentID: [UUID(): [UUID()]]))
+        let pdf = try XCTUnwrap(PDFDocument(data: MeetingExporter.pdf(fromMarkdown: markdown))?.string)
 
-        let spanishSummaryOnEnglish = SummaryDraft(
+        for text in [
+            "Procedencia de las correcciones de transcripción",
+            "Revisión de la transcripción aceptada: 4",
+            "Correcciones aplicadas: 1",
+            "Fuentes de las líneas corregidas:",
+        ] {
+            XCTAssertTrue(markdown.contains(text), text)
+            XCTAssertTrue(pdf.contains(text), text)
+        }
+        for leaked in ["provenance", "revision", "overlay", "corrections", "Corrected"] {
+            XCTAssertFalse(markdown.contains(leaked), leaked)
+        }
+    }
+
+    func testSpanishEmailMarksFinishedItemsInSpanish() {
+        let summary = SummaryDraft(
             meetingID: meeting, recipeID: "general", language: "es-CO",
             markdown: "Resumen.", actionItems: [ActionItem(text: "Listo", isDone: true)])
-        let crossToSpanish = MeetingExporter.markdown(
-            meeting: englishMeeting,
-            speakers: twoSpeakers,
-            segments: [segment],
-            summary: spanishSummaryOnEnglish,
-            timeZone: .gmt)
-        XCTAssertTrue(crossToSpanish.contains("14 nov 2023"))
-        XCTAssertTrue(crossToSpanish.contains("2 hablantes"))
-        XCTAssertTrue(crossToSpanish.contains("## Resumen (es-CO)"))
-        XCTAssertTrue(crossToSpanish.contains("## Transcripción"))
-
-        let englishSummaryOnSpanish = SummaryDraft(
-            meetingID: meeting, recipeID: "general", language: "en-US",
-            markdown: "Overview.", actionItems: [])
-        let crossToEnglish = MeetingExporter.markdown(
-            meeting: spanishMeeting,
-            speakers: twoSpeakers,
-            segments: [segment],
-            summary: englishSummaryOnSpanish,
-            timeZone: .gmt)
-        XCTAssertTrue(crossToEnglish.contains("Nov 14, 2023"))
-        XCTAssertTrue(crossToEnglish.contains("2 speakers"))
-        XCTAssertTrue(crossToEnglish.contains("## Summary (en-US)"))
-        XCTAssertTrue(crossToEnglish.contains("## Transcript"))
-
-        for fallbackLanguage in [nil, "und", "fr"] as [String?] {
-            let fallbackMeeting = Meeting(
-                id: meeting, title: "Fallback", startedAt: startedAt, language: fallbackLanguage)
-            let fallbackMarkdown = MeetingExporter.markdown(
-                meeting: fallbackMeeting,
-                speakers: oneSpeaker,
-                segments: [segment],
-                translationLanguage: "fr",
-                timeZone: .gmt)
-            XCTAssertTrue(fallbackMarkdown.contains("1 speaker"))
-            XCTAssertTrue(fallbackMarkdown.contains("(fr translation, made on this Mac)"))
-        }
-
-        let spanishUnknownTranslation = MeetingExporter.markdown(
-            meeting: spanishMeeting,
-            speakers: oneSpeaker,
-            segments: [segment],
-            translationLanguage: "fr",
-            timeZone: .gmt)
-        XCTAssertTrue(spanishUnknownTranslation.contains("(traducción al fr, hecha en este Mac)"))
-
-        for rawSummaryLanguage in ["und", "", "   "] {
-            let blankLanguageSummary = SummaryDraft(
-                meetingID: meeting, recipeID: "general", language: rawSummaryLanguage,
-                markdown: "Resumen.", actionItems: [ActionItem(text: "Enviar", isDone: false)])
-            let fallbackToMeeting = MeetingExporter.markdown(
-                meeting: spanishMeeting,
-                speakers: oneSpeaker,
-                segments: [segment],
-                summary: blankLanguageSummary,
-                timeZone: .gmt)
-            XCTAssertTrue(fallbackToMeeting.contains("## Resumen"), "raw=\(rawSummaryLanguage)")
-            XCTAssertTrue(fallbackToMeeting.contains("### Pendientes"), "raw=\(rawSummaryLanguage)")
-            XCTAssertTrue(fallbackToMeeting.contains("## Transcripción"), "raw=\(rawSummaryLanguage)")
-            XCTAssertFalse(fallbackToMeeting.contains("### Action Items"), "raw=\(rawSummaryLanguage)")
-        }
-
-        let untrimmedSpanish = SummaryDraft(
-            meetingID: meeting, recipeID: "general", language: "  es-CO",
-            markdown: "Resumen.", actionItems: [ActionItem(text: "Enviar", isDone: false)])
-        let untrimmedMarkdown = MeetingExporter.markdown(
-            meeting: englishMeeting,
-            speakers: oneSpeaker,
-            segments: [segment],
-            summary: untrimmedSpanish,
-            timeZone: .gmt)
-        XCTAssertTrue(untrimmedMarkdown.contains("## Resumen"))
-        XCTAssertTrue(untrimmedMarkdown.contains("### Pendientes"))
-        XCTAssertFalse(untrimmedMarkdown.contains("### Action Items"))
-
-        let estonianSummary = SummaryDraft(
-            meetingID: meeting, recipeID: "general", language: "est",
-            markdown: "Kokkuvõte.", actionItems: [ActionItem(text: "Saada", isDone: false)])
-        let estonianMarkdown = MeetingExporter.markdown(
-            meeting: englishMeeting,
-            speakers: oneSpeaker,
-            segments: [segment],
-            summary: estonianSummary,
-            timeZone: .gmt)
-        XCTAssertTrue(estonianMarkdown.contains("## Summary"))
-        XCTAssertTrue(estonianMarkdown.contains("### Action Items"))
-        XCTAssertFalse(estonianMarkdown.contains("### Pendientes"))
-
-        let spanishEmail = MeetingExporter.summary(spanishSummaryOnEnglish, format: .email)
-        XCTAssertTrue(spanishEmail.contains("- [Hecho] Listo"), spanishEmail)
-        XCTAssertFalse(spanishEmail.contains("- [Done]"), spanishEmail)
-
-        let spanishRecapEmail = MeetingExporter.render(
-            "Resumen.\n\n## Notas\n- [x] Validar contrato",
-            format: .email,
-            language: "es-CO")
-        XCTAssertTrue(spanishRecapEmail.contains("- [Hecho] Validar contrato"), spanishRecapEmail)
-        XCTAssertFalse(spanishRecapEmail.contains("- [Done]"), spanishRecapEmail)
+        XCTAssertTrue(MeetingExporter.summary(summary, format: .email).contains("- [Hecho] Listo"))
+        XCTAssertTrue(MeetingExporter.render("- [x] Done", format: .email).contains("- [Done] Done"))
     }
 
     func testMarkdownCorrectionProvenanceIsExplicitAndDeterministicallyOrdered() throws {

@@ -230,7 +230,7 @@ struct MeetingDetailActionSection: View {
                     values.isCompressingAudio ? "Compressing…" : "Compress audio (AAC)",
                     action: actions.compressAudio)
                     .disabled(!values.canCompressAudio)
-                    .help("Converts audio to AAC to save disk space, with no audible loss for speech")
+                    .help("Replaces originals with AAC; irreversible. Refine may separate speakers worse.")
                     .accessibilityIdentifier("detail-compress-audio")
             }
             Button("Merge with another meeting…", action: actions.askToMergeMeeting)

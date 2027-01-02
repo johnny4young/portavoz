@@ -365,7 +365,7 @@ struct CLIMeetingDocumentRenderer: MeetingDocumentRendering {
             speakers: content.speakers,
             correctionProvenance: content.correctionProvenance,
             translationLanguage: content.translationLanguage,
-            language: content.exportLanguage)
+            language: content.transcriptLanguage)
     }
 }
 

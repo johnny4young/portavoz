@@ -24,6 +24,7 @@ public enum MeetingExporter {
     ) -> String {
         let labels = MeetingExportLabels.forDocument(
             summaryLanguage: summary?.language,
+            translationLanguage: translationLanguage,
             meetingLanguage: meeting.language)
         var parts: [String] = ["# \(meeting.title)"]
 
@@ -106,7 +107,7 @@ public enum MeetingExporter {
     }
 
     /// The summary's own `##` headings become `###` so they nest under
-    /// the document's summary heading ("## Summary" / "## Resumen").
+    /// the document's own summary section instead of colliding with it.
     static func demoteHeadings(in markdown: String) -> String {
         let lines = MarkdownDocument.normalizedLines(markdown)
         var activeFence: MarkdownDocument.CodeFence?
@@ -400,8 +401,8 @@ extension MeetingExporter {
     }
 }
 
-/// Export scaffolding follows the summary language, then the meeting language,
-/// falling back to English so shared documents stay in one language.
+/// A document's fixed text follows its summary's language. Without a summary it
+/// follows the transcript it shows: the translation, else the meeting's language.
 struct MeetingExportLabels: Sendable {
     let language: LanguageCode
     let transcribedLocally: String
@@ -417,9 +418,13 @@ struct MeetingExportLabels: Sendable {
     let vttProvenanceTitle: String
     let subtitleCorrectedTag: String
 
-    static func forDocument(summaryLanguage: String?, meetingLanguage: String?) -> Self {
-        let resolved = LanguageCode(summaryLanguage) ?? LanguageCode(meetingLanguage) ?? .english
-        return resolved == .spanish ? .spanish : .english
+    static func forDocument(
+        summaryLanguage: String?,
+        translationLanguage: String? = nil,
+        meetingLanguage: String?
+    ) -> Self {
+        forLanguage([summaryLanguage, translationLanguage, meetingLanguage]
+            .lazy.compactMap { LanguageCode($0) }.first?.identifier)
     }
 
     static func forLanguage(_ rawValue: String?) -> Self {

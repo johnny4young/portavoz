@@ -316,3 +316,9 @@ test('make-app gives every run its own temp plists and removes them', () => with
   }
   assert.deepEqual(readdirSync(dir), []);
 }));
+
+test('swift-jinja stays on 2.x until the embedded models\' chat templates are qualified on 3.x', () => {
+  // swift-transformers also accepts 3.x, which renders some templates differently.
+  const {pins} = JSON.parse(readFileSync(new URL('Package.resolved', root), 'utf8'));
+  assert.match(pins.find(pin => pin.identity === 'swift-jinja')?.state.version ?? '', /^2\./);
+});

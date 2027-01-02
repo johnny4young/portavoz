@@ -55,6 +55,7 @@ def make_app(
     mcp_answers: bool = True,
     mlx_metallib: bytes | None = VALID_METALLIB,
     embeds_span: bool = True,
+    trailing_lines: int = 0,
 ) -> Path:
     """A synthetic app whose binary reports what a real one would report.
 
@@ -76,12 +77,14 @@ def make_app(
     binary.parent.mkdir(parents=True)
     reported = staged if resolved is None else Path(resolved)
     mcp_reply = '{"jsonrpc":"2.0","id":1,"result":{"serverInfo":{"name":"portavoz"}}}' if mcp_answers else ""
+    trailing = f"seq {trailing_lines}" if trailing_lines else ":"
     binary.write_text(
         "#!/bin/bash\n"
-        f"if [ \"$1\" = mcp ] && [ \"$2\" = --db ] && [ \"$3\" = :memory: ]; then cat >/dev/null; printf '%s\\n' '{mcp_reply}'; exit 0; fi\n"
+        f"if [ \"$1\" = mcp ] && [ \"$2\" = --db ] && [ \"$3\" = :memory: ]; then cat >/dev/null; printf '%s\\n' '{mcp_reply}'; {trailing}; exit 0; fi\n"
         "if [ \"$1\" = mcp ]; then cat >/dev/null; exit 1; fi\n"
         f'printf "classifierBundle={reported}\\nclassifierLoadable={str(loadable).lower()}'
         f'\\ndisplayFontRegistered={str(font_registered).lower()}\\n"\n'
+        f"{trailing}\n"
         f"exit {0 if loadable else 1}\n",
         encoding="utf-8",
     )
@@ -202,6 +205,14 @@ class AppPayloadPermissionTests(unittest.TestCase):
     def test_payload_gate_accepts_the_nested_resource_layout(self):
         with tempfile.TemporaryDirectory() as directory:
             app = make_app(Path(directory), resolved=None, nested_layout=True)
+            completed = self.run_payload_gate(app)
+            self.assertEqual(completed.returncode, 0, completed.stderr)
+
+    def test_payload_gate_accepts_output_that_continues_after_the_matched_line(self):
+        # More than a pipe buffer: a reader that stops at its match would
+        # break the writer's pipe, which pipefail reports as a missing line.
+        with tempfile.TemporaryDirectory() as directory:
+            app = make_app(Path(directory), resolved=None, trailing_lines=50_000)
             completed = self.run_payload_gate(app)
             self.assertEqual(completed.returncode, 0, completed.stderr)
 

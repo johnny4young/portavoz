@@ -96,9 +96,10 @@ public struct MeetingDocumentContent: Sendable {
         self.translationLanguage = translationLanguage
     }
 
-    /// Resolved document language: summary first, then meeting, leaving nil for English fallback.
-    public var exportLanguage: String? {
-        LanguageCode(summary?.language)?.identifier ?? LanguageCode(meeting.language)?.identifier
+    /// The language of the exported rows. The summary is only a hint for a meeting without one.
+    public var transcriptLanguage: String? {
+        [translationLanguage, meeting.language, summary?.language]
+            .lazy.compactMap { LanguageCode($0) }.first?.identifier
     }
 }
 
@@ -230,7 +231,9 @@ public struct PrepareMeetingDocument: ApplicationUseCase {
     public func execute(
         _ request: PrepareMeetingDocumentRequest
     ) async throws -> PreparedMeetingDocument {
-        guard let detail = try await library.detail(request.meetingID) else {
+        guard let detail = try await library.documentDetail(
+            request.meetingID, format: request.format, options: request.options)
+        else {
             throw ExportMeetingDocumentError.meetingNotFound
         }
         let content = try MeetingDocumentProjection.make(
@@ -293,7 +296,12 @@ public struct ExportMeetingDocument: ApplicationUseCase {
     public func execute(
         _ request: ExportMeetingDocumentRequest
     ) async throws -> ExportMeetingDocumentResult {
-        guard let detail = try await library.detail(request.meetingID) else {
+        // A publisher always receives Markdown.
+        guard let detail = try await library.documentDetail(
+            request.meetingID,
+            format: publisher == nil ? request.format : .markdown,
+            options: request.options)
+        else {
             throw ExportMeetingDocumentError.meetingNotFound
         }
         let content = try MeetingDocumentProjection.make(
@@ -349,6 +357,17 @@ public struct ExportMeetingDocument: ApplicationUseCase {
     }
 }
 
+private extension QueryMeetingLibrary {
+    /// Untranslated subtitles time their cues with the stored words.
+    func documentDetail(
+        _ id: MeetingID, format: MeetingDocumentFormat, options: MeetingDocumentOptions
+    ) async throws -> MeetingLibraryDetail? {
+        format.subtitleFormat != nil && options.translationLanguage == nil
+            ? try await detailWithSegmentWords(id)
+            : try await detail(id)
+    }
+}
+
 private enum MeetingDocumentProjection {
     private struct CorrectionSnapshot {
         let content: MeetingTranscriptContent
@@ -366,6 +385,7 @@ private enum MeetingDocumentProjection {
             options.translationLanguage, detail: detail, revision: snapshot.revision)
         let segments = exportedSegments(
             from: snapshot.content,
+            sourceSegments: detail.segments,
             meetingID: meeting.id,
             translation: translation)
         let summaryIsCurrent = detail.summaryCorrectionSource.matches(snapshot.revision)
@@ -462,11 +482,18 @@ private enum MeetingDocumentProjection {
 
     private static func exportedSegments(
         from content: MeetingTranscriptContent,
+        sourceSegments: [TranscriptSegment],
         meetingID: MeetingID,
         translation: TranscriptTranslation?
     ) -> [TranscriptSegment] {
-        content.rows.map { row in
+        let sourceByID = Dictionary(
+            sourceSegments.map { ($0.id, $0) },
+            uniquingKeysWith: { first, _ in first })
+        return content.rows.map { row in
             let translated = translation?.lines[row.id]
+            let source = row.sourceSegmentIDs.count == 1
+                ? row.sourceSegmentIDs.first.flatMap { sourceByID[$0] } : nil
+            let keepsSourceText = translated == nil && row.text == source?.text
             return TranscriptSegment(
                 id: row.id,
                 meetingID: meetingID,
@@ -477,7 +504,8 @@ private enum MeetingDocumentProjection {
                 startTime: row.startTime,
                 endTime: row.endTime,
                 confidence: row.confidence,
-                isFinal: row.isFinal)
+                isFinal: row.isFinal,
+                words: keepsSourceText ? source?.alignedWords : nil)
         }
     }
 
