@@ -1,6 +1,7 @@
 import ApplicationKit
 import Foundation
 import PortavozCore
+import PortavozDesignKit
 import SwiftUI
 
 private extension View {

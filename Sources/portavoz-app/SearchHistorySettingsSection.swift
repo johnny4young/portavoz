@@ -1,3 +1,4 @@
+import PortavozDesignKit
 import SwiftUI
 
 /// Settings › Data & privacy controls for persisting or clearing local search queries.

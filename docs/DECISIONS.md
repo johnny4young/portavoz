@@ -2738,7 +2738,7 @@ The codec accepts an existing record only when its type, zone, and deterministic
 identity match, so later sends can retain CloudKit system fields/change tags.
 It validates format, storage, checksum, and meeting identity before decoding.
 Inline payloads are always format 1. A format-2 asset without its valid key
-never falls back to plaintext; a format-1 asset, written by development builds
+never falls back to plaintext; a format-1 asset, written by releases through v2.4.0
 before client encryption, is read only when its bytes match the SHA-256 held in
 `encryptedValues`.
 A meeting deletion remains an encrypted `.delete` envelope saved to that same
@@ -25586,6 +25586,18 @@ Turbo/Compact than as a silent default replacement.
 
 **Rationale:** Access no longer depends on which signed binary saved an item, and the app and its CLI share one group without new entitlements. Migrating on read avoids launch-time prompts for secrets that are not used; dates are compared without reading the value, which would prompt. A launch-time sweep and a retained login-keychain copy were rejected: the first prompts for everything at once, and the second leaves the secret where this change removes it from. A cross-process lock was rejected because older releases would not take it.
 
+## D744 — Skipped CloudKit records are recovered, format-1 assets are rewritten, and the receipt claims encryption only when proven (Jan 2027)
+
+**Context:** CloudKit's change token moves past a record even when Portavoz could not apply it, so a long meeting in format 2 never reached a Mac that had run v2.4.0. Releases through v2.4.0 also uploaded long meetings as format-1 assets without client-side encryption, while the receipt said every synced meeting was encrypted on the Mac.
+
+**Decision:**
+1. Every fetched meeting record that cannot be applied is filed by ID in the transport state. An unknown format waits for another app version. Any other failure is retried up to five times, each at the first sync after its backoff, then on **Retry now**. The backoff itself never wakes sync. A new app version gives every filed record one more attempt. The local meeting is not touched, and a record is never uploaded over one that could not be read. When a record carries the edit this Mac already holds but the digest differs, an earlier version may have dropped fields it did not know, so the edit is applied again and fills them in. A pending local change is never overwritten: the record is filed or deferred, and the next upload of that change goes out without the dropped fields.
+2. The first version with this change downloads the whole zone once, after ordinary sync and never during a recording. A record that still fails is filed, so it cannot make the download repeat. The account, consent and recording are checked again before each record is stored and before each batch of 50 retries.
+3. Schema v76 adds `meetingSyncState.acknowledgedEncryption` (`unknown`, `unencrypted-asset`, `client-encrypted`). Rows from earlier versions stay `unknown` until CloudKit delivers their record. Only `client-encrypted` shows the encryption sentence; the others say "Stored in your private iCloud database." Changing the account, or removing this Mac from sync and enabling it again, sets every row back to `unknown`.
+4. Meetings with an unencrypted asset are uploaded again in batches of five, and only when the current account's zone holds their record. The journal is the queue, so there is no second list to keep in step. `rewriteGeneration` marks an upload that carries no edit: a remote edit replaces it, and a later local edit ends it. No batch is queued while one is waiting, so uploads refused for the whole account, such as full storage, do not pile up. A record that iCloud refuses on its own is left behind until **Retry now**; five of them stop the queue. Queued rewrites are not sent during a recording and do not wake sync until it ends, and a filed record with retries left resumes recovery when the recording ends. Each rewrite is checked when it is staged and again when it is encoded, so one queued under another account is withdrawn instead of uploaded, even if the app quit during the change. Local edits stay queued.
+
+**Consequence:** A Mac still on v2.4.0 keeps its local copy but cannot read a rewritten record until it is updated.
+
 ## D745 — Batch audio compression enforces the 7-day safety window and replaces "no audible loss" copy (Dec 2026)
 
 **Context:** Automatic audio compression already waited at least 7 days because the single Spanish multi-speaker benchmark regressed under 64 kbps mono AAC (ΔWER 2.87%, ΔDER +31.8 pp, 2 → 3 speakers). Manual batch compression ignored that window and compressed newly settled meetings immediately without confirmation, and the per-meeting tooltip promised "no audible loss for speech".
@@ -25610,3 +25622,15 @@ The check passes only when the app writes a marker after its database and servic
 Without a signing identity, the app and Sparkle are signed ad hoc separately, and library validation stops the app before it starts. The script therefore signs its own disposable copy again with the entitlement D396 reserved for the benchmark copy. This extends D396 to that copy and nothing else: an app with a real identity is launched as it is, and `make-app.sh`, local, Developer ID and release builds keep library validation.
 
 **Rationale:** A hosted launch catches missing symbols and startup crashes from any checkout, and manual dispatch keeps the shared macOS runners free for pull requests and nightlies.
+
+## D747 — MLX stays a macOS engine, and the iOS gate covers every shared Kit an app needs (Jan 2027)
+
+**Context:** The `EmbeddedMLX` trait (D635) is on by default. The iOS gate turns it off, but an Xcode app target resolves the default traits, so a future iOS app would compile MLX and its C++ for an engine nobody has admitted on a phone. The gate also never built PlatformKit, which did not compile for iOS: `proc_pid_rusage` is not public there. AudioCaptureKit compiled, but nothing kept it so.
+
+**Decision:**
+1. IntelligenceKit links MLX and Transformers only when the platform is macOS and the trait is on. The default trait does not change, so every macOS build behaves as before. On iOS, `MLXSummaryRuntime` keeps its surface and reports `notPrepared`. Admitting MLX on iOS needs its own evidence and decision.
+2. `scripts/check-ios-portability.sh` also builds PlatformKit and AudioCaptureKit. It then builds IntelligenceKit with the default traits and fails if an MLX module was compiled.
+3. On iOS, `OwnProcessResourceUsage` reads `TASK_ABSOLUTETIME_INFO` and `TASK_VM_INFO`. They return the same units as macOS and include finished threads; `getrusage` rounds each thread. Extended counters fail as unavailable.
+4. The gate stays local and on manual dispatch. Pull requests run no macOS job for it.
+
+**Rationale:** An iOS app can use the shared Kits without first paying for, or shipping, an engine it cannot use, and the units behind support reports stay comparable between platforms.

@@ -2,26 +2,26 @@ import Foundation
 import SwiftUI
 
 /// Per-app window, panel, and floating control surface preference.
-enum SurfaceAppearance: String, Sendable {
+public enum SurfaceAppearance: String, Sendable {
     case system
     case solid
 
-    static let storageKey = "surfaceAppearance"
+    public static let storageKey = "surfaceAppearance"
 
-    static func fromStorage(_ rawValue: String?) -> SurfaceAppearance {
+    public static func fromStorage(_ rawValue: String?) -> SurfaceAppearance {
         rawValue.flatMap(SurfaceAppearance.init(rawValue:)) ?? .system
     }
 }
 
 /// Effective surface contract combining the user preference with the system
 /// Reduce Transparency and Increase Contrast settings.
-struct ResolvedSurfaceAppearance: Equatable, Sendable {
+public struct ResolvedSurfaceAppearance: Equatable, Sendable {
     let preference: SurfaceAppearance
-    let usesSolidSurfaces: Bool
-    let flattensElevation: Bool
-    let increasesBorderContrast: Bool
+    public let usesSolidSurfaces: Bool
+    public let flattensElevation: Bool
+    public let increasesBorderContrast: Bool
     /// macOS accessibility forces opaque surfaces whatever the preference says.
-    let forcedBySystemAccessibility: Bool
+    public let forcedBySystemAccessibility: Bool
 
     static let systemDefault = resolve(
         preference: .system,
@@ -29,12 +29,12 @@ struct ResolvedSurfaceAppearance: Equatable, Sendable {
         increasedContrast: false)
 
     /// The choice Settings shows: Solid, locked, while macOS forces opaque surfaces.
-    var displayedPreference: SurfaceAppearance {
+    public var displayedPreference: SurfaceAppearance {
         forcedBySystemAccessibility ? .solid : preference
     }
 
     /// Hairline color for cards and solid panels, darkened under Increase Contrast.
-    var hairlineBorderColor: Color {
+    public var hairlineBorderColor: Color {
         increasesBorderContrast ? PVDesign.line2 : PVDesign.line
     }
 
@@ -62,7 +62,7 @@ private struct PVSurfaceAppearanceKey: EnvironmentKey {
     static let defaultValue: ResolvedSurfaceAppearance = .systemDefault
 }
 
-extension EnvironmentValues {
+public extension EnvironmentValues {
     var pvSurfaceAppearance: ResolvedSurfaceAppearance {
         get { self[PVSurfaceAppearanceKey.self] }
         set { self[PVSurfaceAppearanceKey.self] = newValue }
@@ -125,6 +125,7 @@ private struct PVWindowBackdropSurfaceModifier: ViewModifier {
     }
 }
 
+#if os(macOS)
 /// Branches only on values, never around `content`, so flipping the
 /// appearance keeps the wrapped window's view identity and state.
 private struct PVWindowToolbarSurfaceModifier: ViewModifier {
@@ -145,8 +146,9 @@ private struct PVWindowToolbarSurfaceModifier: ViewModifier {
         }
     }
 }
+#endif
 
-extension View {
+public extension View {
     /// Resolves and injects the effective surface appearance for this view tree.
     func portavozSurfaceAppearance() -> some View {
         modifier(PortavozSurfaceAppearanceModifier())
@@ -181,10 +183,12 @@ extension View {
         modifier(PVWindowBackdropSurfaceModifier(background: background))
     }
 
+    #if os(macOS)
     /// Window toolbar chrome that enforces opaque paper and disables soft glass edge blur in Solid mode.
     func pvWindowToolbarSurface(_ background: Color = PVDesign.paper) -> some View {
         modifier(PVWindowToolbarSurfaceModifier(background: background))
     }
+    #endif
 
     /// Standardizes sheet presentation chrome onto opaque paper when Solid surfaces are active.
     func pvSheetSurface() -> some View {
@@ -197,7 +201,7 @@ extension View {
     }
 }
 
-extension ToolbarContent {
+public extension ToolbarContent {
     @ToolbarContentBuilder
     func pvSharedBackgroundHidden(_ hidden: Bool) -> some ToolbarContent {
         if #available(macOS 26, *) {

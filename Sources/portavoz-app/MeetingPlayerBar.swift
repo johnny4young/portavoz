@@ -1,6 +1,7 @@
 import AppKit
 import ApplicationKit
 import PortavozCore
+import PortavozDesignKit
 import SwiftUI
 import UniformTypeIdentifiers
 

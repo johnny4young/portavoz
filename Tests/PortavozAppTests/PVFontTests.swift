@@ -1,5 +1,6 @@
 import AppKit
 import CoreText
+@testable import PortavozDesignKit
 import SwiftUI
 import XCTest
 

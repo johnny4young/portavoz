@@ -118,6 +118,7 @@ flowchart TB
     PLAYBACK["AudioPlaybackKit\nplayback, waveform, clips, compression"]
     INTEGRATIONS["IntegrationsKit\nexports, external systems, sync transport"]
     PLATFORM["PlatformKit\nApple platform and security adapters"]
+    DESIGN["PortavozDesignKit\ncolour, type, motion, brand mark"]
 
     UI --> APP
     CLI --> APP
@@ -131,6 +132,7 @@ flowchart TB
     UI -. composition .-> PLAYBACK
     UI -. composition .-> INTEGRATIONS
     UI -. composition .-> PLATFORM
+    UI --> DESIGN
 
     CLI -. composition .-> MODEL
     CLI -. composition .-> STORAGE
@@ -205,11 +207,12 @@ remote replacement cannot silently undo a dismissal or deferral.
 | `PortavozCore` | Typed meeting, transcript, speaker, person, audio, processing, provenance, evidence, direct-Web citation/retrieval, language, privacy, sync, immutable transcript-correction, deterministic commitment-replica merge, content-free deferred-Mac-work, secret-identifier, provider-neutral `LicenseAuthority` / `PolarValidator` / `ProEntitlementService`, and content-free resource-workload values plus capability ports, pure streaming PCM resampling, the universal lexical transcript-content policy, the calendar-event matching policy shared by the active-call nudge and attendee lookup, and deterministic generated-card admission. Its only imports are Foundation and CryptoKit (digest values); it links no UI, persistence, media, logging, or platform-service framework. |
 | `ApplicationKit` | Delete, restore, purge, summary and explicit Apuntador regeneration, local summary-provider discovery and clean-install selection, external-audio import, file transcription/diarization/summarization, meeting-bundle import/export, coherent meeting-document preparation and explicit document/action publishing, whole-library Markdown backup plus publication-recovery contracts, Ask search/evidence/answer coordination, bounded source-closed live interview question assistance, deterministic semantic-corpus indexing and speaker-safe retrieval-chunk candidate derivation, command-library reads, verified calendar-backed speaker-name suggestions, inert Meeting Detail title/structure/chapter suggestions, correction-ready Meeting Detail transcript reading snapshots, pure transcript-correction composition, focused text/speaker correction, and accepted-snapshot structural correction commands, Meeting Detail playback preparation, waveform/filter coordination, failure-safe channel compression, silent-tail trimming and clip export, deterministic pre-meeting reminder resolution, local voice capture/enrollment/status/deletion, explicit participant-voice memory and privacy-safe gallery management, microphone discovery, resumable recording-root management, pinned-model management, first-run eligibility, exact local-data receipts, pre-meeting preparation, refine/apply, recording start/stop/recovery, durable post-capture execution, typed workflow failures, storage-independent Library/Insights/Meeting Detail/menu-bar contracts, and deterministic product/read policies. |
 | `PlatformKit` | Concrete Apple platform and security adapters. It currently owns device-only Keychain access, redirect-blocking license HTTPS transport, microphone authorization, regular persistent file bookmarks, and the streaming file digest while depending only on `PortavozCore`. |
+| `PortavozDesignKit` | What Portavoz looks like on macOS and iOS: colour tokens with light, dark and Increase Contrast values (`PVDesign`), Fraunces display type (`PVFont`), Reduce Motion helpers (`PVMotion`), the brand mark and the Glass/Solid surface styles. It depends on no other module and carries no copy or resources: the font and the localized strings resolve from the app bundle. |
 | `ModelStoreKit` | Task-oriented model catalog, pinned artifact metadata, streaming SHA-256 verification, atomic download repair, verified-installation evidence, and process-scoped model lifecycle. |
 | `AudioCaptureKit` | Call-safe raw microphone capture, explicit nondefault voice processing for bounded nonmeeting tools, macOS process taps, checked PCM geometry and native buffer views, single-owner failed-source retirement, dual-channel recording sessions, callback-liveness recovery, staged CAF writing, utility-priority finalization, audio validation, checksums, levels, and recovery inspection. |
 | `TranscriptionKit` | Live Parakeet, quality Whisper, and an optional macOS 26 SpeechAnalyzer live adapter for fixed installed locales; a CLI-only non-serving Nemotron challenger; a verified streaming Silero voice-activity adapter that no app path serves, plus whole-file Silero speech regions that limit batch Whisper to speech windows with one supported language each and drop rows stretched over the channel's noise floor; transcript scheduling; language-aware operation fingerprints; model preparation tokens; segment mapping; structured SpeechAnalyzer input ownership; and one-shot CPU fallback when a verified Whisper model cannot load on its preferred accelerator. |
 | `DiarizationKit` | Pyannote/Core ML speaker turns, clustering, attribution, voice matching, session-clock-anchored live windowing, and encrypted local voice-gallery support. |
-| `IntelligenceKit` | Foundation Models, Ollama/OpenAI-compatible, and embedded MLX summary providers (MLX behind the default `EmbeddedMLX` trait); structured summaries with deterministic action/evidence admission; Apuntador plus pure bounded proactive meeting-assist admission; retrieval and answer primitives; embeddings; provider fingerprints; and egress-aware clients. |
+| `IntelligenceKit` | Foundation Models, Ollama/OpenAI-compatible, and embedded MLX summary providers (MLX on macOS only, behind the default `EmbeddedMLX` trait); structured summaries with deterministic action/evidence admission; Apuntador plus pure bounded proactive meeting-assist admission; retrieval and answer primitives; embeddings; provider fingerprints; and egress-aware clients. |
 | `StorageKit` | GRDB schema, migrations, strict record conversion, transactions, FTS5, scoped observations, query-specific projections, durable jobs, generation provenance, privacy receipts, typed evidence, immutable transcript-correction history with atomic multi-lane appends and sparse correction-search lineage, explicit topic and decision continuity with immutable evidence and append-only relationship history, explicitly confirmed decision-topic authority, local feedback, people, sync journal, aggregate replay, support-safe snapshots, and correction-fenced Spotlight projections. |
 | `AudioPlaybackKit` | Synchronized channel playback, reversible role-aware clear mixing validated on the timescale it is delivered on, stateless task-cancellable Accelerate waveform generation, silence skipping, voice-only playback, clip export, AAC compression, and verified tail trimming. |
 | `IntegrationsKit` | Canonical Markdown/PDF, identity-preserving diarized SRT/WebVTT, and issue exports; meeting bundles; EventKit mapping; MCP protocol handling; policy-checked HTTP transport and direct public-page Web retrieval; deterministic sync envelopes; protected CloudKit record/state adapters; and sync lifecycle policy. The current signed-entitlement capability probe is a macOS composition and fails closed on iOS until a signed iOS app adapter exists. |
@@ -413,6 +416,8 @@ without process identities or paths. Normal support requests use the stable
 V0 resource prefix; the existing benchmark explicitly requests current extended
 counters through that same bridge and retains failure on unsupported counters.
 Those extended counters include the process's lifetime peak footprint.
+iOS has no public `proc_pid_rusage`, so there the same CPU and footprint values
+come from `task_info` and extended counters always fail as unavailable.
 CPU time is cumulative process work in seconds, not gesture latency or elapsed
 meeting time. A failed read stays unavailable. Per-family memory remains an
 optional owner measurement; process memory is never apportioned among models.
@@ -1699,7 +1704,12 @@ Persisted identifiers are never replaced with random fallback values. Deleted
 meetings are excluded from live aggregate reads, and child records cannot make
 a tombstoned root visible again.
 
-The current schema version is 75. Version 75
+The current schema version is 76. Version 76 adds
+`meetingSyncState.acknowledgedEncryption` (`'unknown'`, `'unencrypted-asset'`,
+`'client-encrypted'`, defaulting existing rows to `'unknown'`) and nullable
+`meetingSyncState.rewriteGeneration` so privacy receipts claim client-side
+encryption only when proven and background format-1 asset rewrites stay
+race-safe and idempotent. Version 75
 supports meeting merges: device-local `meetingMergeDismissal`,
 `audioDirectoryHold` and `meetingMergeRelink` tables, `meeting.lastSessionEndedAt`,
 device-local `meeting.contentStoredSince` for the privacy receipt,
@@ -5824,18 +5834,22 @@ The per-meeting privacy receipt reads this journal: an acknowledged generation
 is durable proof of a private-cloud copy and is disclosed permanently, even
 after sync is disabled. An unacknowledged entry cannot distinguish disabled
 sync from an in-flight first upload, so it changes nothing in the receipt. The
-receipt says that CloudKit fields or assets are encrypted; it does not claim
-end-to-end encryption because Apple guarantees that stronger property for
-third-party CloudKit data only when the user enables Advanced Data Protection,
-and Portavoz cannot inspect that account setting.
+receipt claims client-side encryption only when `acknowledgedEncryption` proves
+`'client-encrypted'` (inline format 1 or AES-GCM asset format 2); migrated or
+unverified rows and format-1 assets display a neutral private-iCloud statement.
+It does not claim end-to-end encryption because Apple guarantees that stronger
+property for third-party CloudKit data only when the user enables Advanced Data
+Protection, and Portavoz cannot inspect that account setting.
 
 IntegrationsKit encodes deterministic text-first envelopes and maps them to one
 private-zone record per meeting. Small payloads (at most 512 KiB) use
 `encryptedValues` (`formatVersion = 1`); large payloads are client-encrypted
 with AES-GCM (authenticated to the record name) using a fresh 256-bit key
 stored in `encryptedValues["payloadAssetKey"]` before writing a unique private
-CKAsset staging file (`formatVersion = 2`; a plaintext v1 asset from a
-development build is read only when its encrypted SHA-256 matches). Both storage paths share
+CKAsset staging file (`formatVersion = 2`; a plaintext v1 asset written by
+releases through v2.4.0 is read only when its encrypted SHA-256 matches, and is
+uploaded again in the background).
+Both storage paths share
 the same CloudKit encrypted-field key chain (with Apple guaranteeing end-to-end
 encryption when Advanced Data Protection is enabled); local staging files and
 transport state remain owner-only `0600` protected on disk. The transport store
@@ -5854,9 +5868,14 @@ Deletion is an encrypted tombstone, not a physical record deletion.
 
 Transport state is separate from the meeting database and includes hashed
 account identity, explicit consent/seed policy, opaque engine state, system
-fields, exact attempts, retries, replay cursors, and protected deferred
-payloads. A platform-neutral lifecycle owns enable, existing-library seed,
-retry, pause, remove-this-device, and account transitions.
+fields, exact attempts, retries, replay cursors, protected deferred payloads,
+the IDs of records that could not be applied, and whether the one-time recovery
+download finished. A platform-neutral lifecycle owns enable, existing-library
+seed, recovery, retry, pause, remove-this-device, and account transitions. Each
+cycle runs ordinary sync first and recovery second. An account change
+forgets proven formats, a queued rewrite is uploaded only when the current
+account's zone holds its record, and recovery checks the account again before it
+stores each record.
 
 The existing-library choice first persists account-scoped intent, then admits
 the library through deterministic bounded StorageKit batches. Each batch
@@ -5889,8 +5908,10 @@ CloudKit record, worker, app target, or UI composes this contract.
 
 `scripts/check-ios-portability.sh` is the compiler authority for the existing
 shared iOS surface. It resolves one installed iPhone Simulator SDK and
-sequentially cross-builds `PortavozCore`, `StorageKit`, `ApplicationKit`, and
-`IntegrationsKit` for `arm64-apple-ios26.0-simulator` in one scratch graph. The
+sequentially cross-builds `PortavozCore`, `PlatformKit`, `AudioCaptureKit`,
+`StorageKit`, `ApplicationKit`, `IntegrationsKit`, and `PortavozDesignKit` for
+`arm64-apple-ios26.0-simulator` in one scratch graph. It then checks that
+IntelligenceKit does not compile MLX for iOS with the default traits. The
 current-SDK CI job owns that gate separately from macOS behavior tests. Passing
 it proves source/API portability only: it does not prove an iOS app target,
 signed entitlements, CloudKit account behavior, microphone/background audio,
@@ -6838,6 +6859,9 @@ behind aspirational diagrams:
 - `PlatformKit` depends only on `PortavozCore`; its Keychain, microphone, and
   persistent-bookmark adapters are created only by executable composition
   roots.
+- `PortavozDesignKit` depends on no module, so domain values stay in the app:
+  `VoicePalette+VoiceCast.swift` maps a `VoiceCast.Tint` and
+  `PVStatus+Domains.swift` maps each domain state to its look.
 - `portavoz-app` combines SwiftUI presentation and concrete macOS composition
   in one executable target, so the target links every capability module.
 - `portavoz-cli` links every capability module for product commands and
@@ -6857,8 +6881,8 @@ behind aspirational diagrams:
   inspect signed entitlements; it does not own or store secrets. The same
   target cross-builds for iOS, where that macOS probe returns unavailable until
   a signed iOS composition supplies an equivalent public capability boundary.
-- The tracked iOS portability gate compiles Core, Storage, Application, and
-  Integrations against the real iOS 26 Simulator destination. It is not a
+- The tracked iOS portability gate compiles Core, Platform, AudioCapture,
+  Storage, Application, and Integrations against the real iOS 26 Simulator destination. It is not a
   substitute for an iOS executable, runtime tests, signing, hardware, or sync
   evidence.
 - Durable post-capture product policy enters

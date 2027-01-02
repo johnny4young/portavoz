@@ -1,4 +1,5 @@
 import ApplicationKit
+import PortavozDesignKit
 import SwiftUI
 
 struct SettingsTransferSection: View {

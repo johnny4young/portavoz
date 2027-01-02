@@ -1,5 +1,6 @@
 import CloudKit
 import Foundation
+import PortavozCore
 #if os(macOS)
 import Security
 #endif
@@ -165,6 +166,83 @@ public actor CloudKitMeetingSyncDriver: CloudMeetingSyncEngineDriving {
             try await engine.fetchChanges()
             _ = try await delegate.preparePendingChanges(in: engine)
             try await engine.sendChanges()
+        } catch is CancellationError {
+            throw CancellationError()
+        } catch {
+            throw CloudMeetingSyncPlatformError.synchronizationFailed
+        }
+    }
+
+    public func recoverAllRecords(
+        expectedAccountFingerprint: String
+    ) async throws -> CloudMeetingRecoveryFetchOutcome {
+        var token: CKServerChangeToken?
+        var moreComing = true
+        while moreComing {
+            try Task.checkCancellation()
+            guard await delegate.canContinueRecovery(for: expectedAccountFingerprint) else {
+                return .paused
+            }
+            guard let page = try await fetchZoneChangePage(since: token) else {
+                return .completed
+            }
+            try Task.checkCancellation()
+            let deleted = page.deletions.map { ($0.recordID, Result<CKRecord, Error>.failure(CKError(.unknownItem))) }
+            for (recordID, result) in page.modifications.mapValues({ $0.map(\.record) }) + deleted {
+                guard await delegate.handleRecovered(
+                    result,
+                    for: recordID,
+                    account: expectedAccountFingerprint)
+                else { return .paused }
+            }
+            token = page.changeToken
+            moreComing = page.moreComing
+        }
+        return .completed
+    }
+
+    private struct ZoneChangePage {
+        let modifications: [CKRecord.ID: Result<CKDatabase.RecordZoneChange.Modification, Error>]
+        let deletions: [CKDatabase.RecordZoneChange.Deletion]
+        let changeToken: CKServerChangeToken
+        let moreComing: Bool
+    }
+
+    private func fetchZoneChangePage(
+        since token: CKServerChangeToken?
+    ) async throws -> ZoneChangePage? {
+        do {
+            let result = try await engine.database.recordZoneChanges(
+                inZoneWith: CloudMeetingRecordCodec.zoneID,
+                since: token)
+            return ZoneChangePage(
+                modifications: result.modificationResultsByID,
+                deletions: result.deletions,
+                changeToken: result.changeToken,
+                moreComing: result.moreComing)
+        } catch let error as CKError where error.code == .zoneNotFound {
+            return nil
+        } catch is CancellationError {
+            throw CancellationError()
+        } catch {
+            throw CloudMeetingSyncPlatformError.synchronizationFailed
+        }
+    }
+
+    public func recoverRecords(
+        for meetingIDs: [MeetingID],
+        expectedAccountFingerprint: String
+    ) async throws {
+        do {
+            let results = try await engine.database.records(
+                for: meetingIDs.map(CloudMeetingRecordCodec.recordID(for:)))
+            for (recordID, result) in results {
+                guard await delegate.handleRecovered(
+                    result,
+                    for: recordID,
+                    account: expectedAccountFingerprint)
+                else { return }
+            }
         } catch is CancellationError {
             throw CancellationError()
         } catch {

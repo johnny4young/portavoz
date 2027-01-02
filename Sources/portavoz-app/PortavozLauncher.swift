@@ -1,5 +1,6 @@
 import Foundation
 import PortavozCLIKit
+import PortavozDesignKit
 
 /// One executable serves the app and, when started through the bundled
 /// `portavoz-cli` link, the command-line tool and its MCP server, so the tool

@@ -1,4 +1,5 @@
 import AppKit
+import PortavozDesignKit
 import SwiftUI
 
 /// The live recording's control row: the Recording kicker, then Translate,

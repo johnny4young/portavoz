@@ -18,24 +18,37 @@ D11 conclusion (unchanged): the iPhone is an **in-person recorder + companion**.
 
 ## What compiles today and what still requires a real app (M14a)
 
-`Package.swift` declares `.iOS(.v17)`, and D438 now makes that declaration a
+`Package.swift` declares `.iOS(.v26)`, and D438 now makes that declaration a
 real compiler contract rather than documentation. `scripts/check-ios-portability.sh`
 resolves the installed iPhone Simulator SDK and sequentially cross-builds the
-following targets for `arm64-apple-ios17.0-simulator` in one scratch graph:
+following targets for `arm64-apple-ios26.0-simulator` in one scratch graph:
 
 - **PortavozCore**: verified. It includes the portable meeting/evidence values,
   deterministic commitment replica merge, and deferred-Mac-work contract.
+- **PlatformKit**: verified. On iOS, `OwnProcessResourceUsage` reads CPU time
+  and footprint through `task_info` and reports the extended benchmark counters
+  as unavailable; `availableMemoryBytes()` returns what remains before the
+  per-app memory limit on a physical device.
+- **AudioCaptureKit**: verified as source only. Process taps and the device and
+  process catalogs stay macOS-only; mobile capture still lacks the session owner
+  described below.
 - **StorageKit**: verified. Its default SQLite URL uses the platform Application
   Support container rather than a macOS home-directory fallback.
 - **ApplicationKit**: verified with its full dependency graph, including
   ModelStoreKit, TranscriptionKit, DiarizationKit, IntelligenceKit,
   AudioPlaybackKit, and StorageKit. Foundation Models providers and generated
   response types declare both macOS 26 and iOS 26 availability; module presence
-  alone is not treated as a deployment-version guard.
+  alone is not treated as a deployment-version guard. IntelligenceKit never
+  links MLX on iOS, even with the default traits an Xcode app target resolves
+  (D747).
 - **IntegrationsKit**: verified, including the transport-neutral sync codec and
   CKSyncEngine types. The current `SecTask` signed-entitlement probe is
   deliberately macOS-only; iOS returns capability unavailable until a real
   signed iOS app adapter exists. A compiler pass is not CloudKit runtime proof.
+- **PortavozDesignKit**: verified. Colour tokens resolve through a dynamic
+  `UIColor`; window-toolbar surfaces and AppKit text metrics stay macOS-only.
+  An iOS app must bundle `Resources/Fonts/Fraunces` and the string catalog
+  itself, because the module carries neither.
 
 The default model, database, and voiceprint roots now all use
 `URL.applicationSupportDirectory`, which preserves the released macOS paths and
@@ -135,8 +148,8 @@ a field gate, not a unit-test claim.
   opt-in; one process model owns content-free wakes; six truthful phases and
   explicit enable/manual sync/retry/seed/pause/remove actions are bilingual
   (D97).
-- **Shared readiness complete (D438):** the four shared targets cross-build for
-  iOS 17; compatible commitment histories have a deterministic replica merge;
+- **Shared readiness complete (D438):** the seven shared targets cross-build for
+  iOS 26; compatible commitment histories have a deterministic replica merge;
   and future refine/diarization/summary handoff has a versioned content-free
   request plus one-owner lease/CAS state machine. None is composed into an iOS
   app, meeting CloudKit replica, worker, or UI yet.

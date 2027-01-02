@@ -1,6 +1,9 @@
 // swift-tools-version:6.2
 import PackageDescription
 
+// An iOS app in Xcode keeps the default traits, so the trait alone would bring MLX to iOS (D747).
+let embeddedMLX = TargetDependencyCondition.when(platforms: [.macOS], traits: ["EmbeddedMLX"])
+
 let package = Package(
     name: "Portavoz",
     defaultLocalization: "en",
@@ -12,6 +15,7 @@ let package = Package(
         .library(name: "PortavozCore", targets: ["PortavozCore"]),
         .library(name: "ApplicationKit", targets: ["ApplicationKit"]),
         .library(name: "PlatformKit", targets: ["PlatformKit"]),
+        .library(name: "PortavozDesignKit", targets: ["PortavozDesignKit"]),
         .library(name: "ModelStoreKit", targets: ["ModelStoreKit"]),
         .library(name: "AudioCaptureKit", targets: ["AudioCaptureKit"]),
         .library(name: "TranscriptionKit", targets: ["TranscriptionKit"]),
@@ -75,6 +79,10 @@ let package = Package(
         // executable composition roots inject these implementations.
         .target(name: "PlatformKit", dependencies: ["PortavozCore"]),
 
+        // Tokens, type, motion and the mark, shared by the macOS app and a future
+        // iOS one. No resources and no copy: the font and strings stay in the app bundle.
+        .target(name: "PortavozDesignKit"),
+
         // Application workflows enter through this boundary. Dependencies
         // are added one capability at a time with each extracted use case;
         // local Ask now joins lifecycle, processing, reads, import, and export.
@@ -116,10 +124,10 @@ let package = Package(
             name: "IntelligenceKit",
             dependencies: [
                 "PortavozCore",
-                .product(name: "MLXLLM", package: "mlx-swift-lm", condition: .when(traits: ["EmbeddedMLX"])),
-                .product(name: "MLXLMCommon", package: "mlx-swift-lm", condition: .when(traits: ["EmbeddedMLX"])),
-                .product(name: "MLXHuggingFace", package: "mlx-swift-lm", condition: .when(traits: ["EmbeddedMLX"])),
-                .product(name: "Transformers", package: "swift-transformers", condition: .when(traits: ["EmbeddedMLX"])),
+                .product(name: "MLXLLM", package: "mlx-swift-lm", condition: embeddedMLX),
+                .product(name: "MLXLMCommon", package: "mlx-swift-lm", condition: embeddedMLX),
+                .product(name: "MLXHuggingFace", package: "mlx-swift-lm", condition: embeddedMLX),
+                .product(name: "Transformers", package: "swift-transformers", condition: embeddedMLX),
             ],
             resources: [
                 .copy("Resources/PortavozLiveQuestionClassifier.mlmodelc"),
@@ -169,7 +177,7 @@ let package = Package(
             name: "portavoz-app",
             dependencies: [
                 "ApplicationKit", "AudioCaptureKit", "PortavozCore", "ModelStoreKit",
-                "PlatformKit",
+                "PlatformKit", "PortavozDesignKit",
                 "TranscriptionKit", "DiarizationKit", "IntelligenceKit",
                 "StorageKit", "IntegrationsKit", "AudioPlaybackKit", "PortavozCLIKit",
                 .product(name: "Sparkle", package: "Sparkle"),
@@ -248,6 +256,7 @@ let package = Package(
                 "PortavozTestSupport",
                 "ApplicationKit",
                 "PortavozCore",
+                "PortavozDesignKit",
                 "PlatformKit",
                 "ModelStoreKit",
                 "AudioCaptureKit",

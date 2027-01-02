@@ -1565,10 +1565,23 @@ fail-closed `DataEgressEventRecorder` implementation used by production network
 composition. Receipt reads include live generation runs but expose only their
 purpose-built provider/model/time/outcome projection, never raw config,
 fingerprints, metrics, or meeting content. The same read transaction also
-projects `meetingSyncState.acknowledgedGeneration`: only a positive
-acknowledgement records an encrypted private-iCloud copy. The disclosure never
-reverts after later local edits or sync pause, while a pending or absent journal
-row makes no cloud claim (D115).
+projects `meetingSyncState.acknowledgedGeneration` and `acknowledgedEncryption`
+(v76): only a positive acknowledgement records a private-iCloud copy, and only
+`client-encrypted` proves that it was encrypted on a Mac. A late
+acknowledgement cannot change the format of a newer one, and a remote apply
+stores its own format in the same transaction. The disclosure never reverts
+after later local edits or sync pause, while a pending or absent journal row
+makes no cloud claim (D115, D744).
+
+`queueMeetingSyncRewrite` raises `localGeneration` and sets `rewriteGeneration`
+for acknowledged, live, unedited meetings whose copy is `unencrypted-asset`.
+While both values match, a remote live envelope replaces the rewrite
+(`.rewriteSuperseded`) instead of waiting behind it. A rewrite whose record is not in the current
+account's zone is dropped by `withdrawMeetingSyncRewrites`, which acknowledges
+the waiting generation without reusing its number. An account change calls
+`forgetMeetingSyncEncryption`, which returns every row to `unknown`; the row is
+filled again by a record with the same `changedAt`, whatever its generation. A
+later local edit or a full-library seed clears the rewrite and stays queued.
 
 `supportDiagnosticsSnapshot()` reads every support-safe live meeting, privacy
 coverage boundary, durable job, generation run, egress event, content-free

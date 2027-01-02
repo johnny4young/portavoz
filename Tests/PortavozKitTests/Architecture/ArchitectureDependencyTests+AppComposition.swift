@@ -1450,7 +1450,7 @@ final class ArchitectureAppCompositionTests: ArchitectureDependencyTestCase {
         }
 
         for consumer in [
-            "InsightsView.swift", "MeetingDetailView.swift", "PVDesign.swift", "RecordingView.swift",
+            "InsightsView.swift", "MeetingDetailView.swift", "RecordingView.swift", "VoicePalette+VoiceCast.swift",
         ] {
             XCTAssertTrue(
                 try Self.contents(of: "Sources/portavoz-app/\(consumer)")
@@ -2089,10 +2089,17 @@ final class ArchitectureAppCompositionTests: ArchitectureDependencyTestCase {
         }
     }
 
+    /// Matches in the app and in the design module it draws with.
+    private static func presentationMatches(pattern: String, codeOnly: Bool = false) throws -> [String] {
+        try ["Sources/portavoz-app", "Sources/PortavozDesignKit"].flatMap {
+            try sourceMatches(under: $0, pattern: pattern, codeOnly: codeOnly)
+        }
+    }
+
     /// D536 rule 2: one SF Symbol per concept. Views name concepts through
     /// `PVSymbol`; `sparkles` is reserved for the generated-content chip.
     func testSymbolsAreDeclaredOncePerConcept() throws {
-        let design = try Self.contents(of: "Sources/portavoz-app/PVDesign.swift")
+        let design = try Self.contents(of: "Sources/PortavozDesignKit/PVDesign.swift")
         XCTAssertTrue(design.contains("enum PVSymbol"))
         for concept in [
             "today", "ask", "insights", "radar", "apuntador", "generate", "proactive",
@@ -2102,8 +2109,8 @@ final class ArchitectureAppCompositionTests: ArchitectureDependencyTestCase {
             XCTAssertTrue(design.contains("static let \(concept) = \""), concept)
         }
 
-        let sparkleOwners = try Self.sourceMatches(
-            under: "Sources/portavoz-app", pattern: #""sparkles""#)
+        let sparkleOwners = try Self.presentationMatches(
+            pattern: #""sparkles""#)
         XCTAssertEqual(sparkleOwners, ["ChipLabel.swift"], "sparkles marks generated content only")
 
         let retired = [
@@ -2119,8 +2126,7 @@ final class ArchitectureAppCompositionTests: ArchitectureDependencyTestCase {
             "bubble.left.and.text.bubble.right", "text.bubble", "pencil.line"
         ]
         for literal in retired {
-            let owners = try Self.sourceMatches(
-                under: "Sources/portavoz-app",
+            let owners = try Self.presentationMatches(
                 pattern: "\"" + NSRegularExpression.escapedPattern(for: literal) + "\"")
             XCTAssertEqual(owners.filter { $0 != "PVDesign.swift" }, [], literal)
         }
@@ -2129,15 +2135,13 @@ final class ArchitectureAppCompositionTests: ArchitectureDependencyTestCase {
     func testColoursComeFromTheDesignTokens() throws {
         let hues = "red|orange|green|yellow|blue|purple|indigo|mint|teal|pink|cyan|brown|gray"
         let systemHues = "Red|Orange|Green|Yellow|Blue|Purple|Indigo|Mint|Teal|Pink|Cyan|Brown|Gray"
-        let rawColours = try Self.sourceMatches(
-            under: "Sources/portavoz-app",
+        let rawColours = try Self.presentationMatches(
             pattern: #"(^|[^A-Za-z0-9_.])\.(\#(hues))\b|Color\.(\#(hues)|accentColor)\b"#
                 + #"|Color\((\.sRGB, )?red:|NSColor\.system(\#(systemHues))\b"#,
             codeOnly: true)
         XCTAssertEqual(rawColours.filter { $0 != "PVDesign.swift" }, [], "chrome is ink; hues live in PVDesign")
 
-        let systemGreys = try Self.sourceMatches(
-            under: "Sources/portavoz-app",
+        let systemGreys = try Self.presentationMatches(
             pattern: #"(?m)foregroundStyle\([^)\n]*\.(secondary|tertiary)\b|AnyShapeStyle\(\.(secondary|tertiary)\)"#
                 + #"|Color\.(secondary|tertiary)\b|tint(: |\()\.secondary\b|: \.secondary$"#,
             codeOnly: true)
@@ -2145,16 +2149,14 @@ final class ArchitectureAppCompositionTests: ArchitectureDependencyTestCase {
             systemGreys.filter { $0 != "PVDesign.swift" }, [],
             "secondary text is ink 3 (.ink3); system greys fall under 4.5:1 on paper")
 
-        let tintAsInk = try Self.sourceMatches(
-            under: "Sources/portavoz-app",
+        let tintAsInk = try Self.presentationMatches(
             pattern: #"foregroundStyle\(\.tint\b|AnyShapeStyle\(\.tint\b"#,
             codeOnly: true)
         XCTAssertEqual(
             tintAsInk, [],
             "what Portavoz draws uses PVDesign.accent; the root tint is ink 3 in dark for native controls")
 
-        let nativeDefaultButtons = try Self.sourceMatches(
-            under: "Sources/portavoz-app",
+        let nativeDefaultButtons = try Self.presentationMatches(
             pattern: #"keyboardShortcut\(\.defaultAction\)(?!\s*\.buttonStyle\(\.pvPrimary\))"#
                 + #"(?<!buttonStyle\(\.pvPrimary\)\s{1,40}\.keyboardShortcut\(\.defaultAction\))"#,
             codeOnly: true)
@@ -2162,8 +2164,8 @@ final class ArchitectureAppCompositionTests: ArchitectureDependencyTestCase {
             nativeDefaultButtons, [],
             "a default button is .pvPrimary: the native bezel puts a white label on the control tint")
 
-        let presentOwners = try Self.sourceMatches(
-            under: "Sources/portavoz-app", pattern: #"PVDesign\.(Tone\.)?now\b"#, codeOnly: true)
+        let presentOwners = try Self.presentationMatches(
+            pattern: #"PVDesign\.(Tone\.)?now\b"#, codeOnly: true)
         XCTAssertEqual(
             presentOwners,
             [
@@ -2175,22 +2177,21 @@ final class ArchitectureAppCompositionTests: ArchitectureDependencyTestCase {
     }
 
     func testSurfacesButtonsAndStatesComeFromTheFamilyComponents() throws {
-        let systemFills = try Self.sourceMatches(
-            under: "Sources/portavoz-app", pattern: #"\.quaternary\b"#, codeOnly: true)
+        let systemFills = try Self.presentationMatches(
+            pattern: #"\.quaternary\b"#, codeOnly: true)
         XCTAssertEqual(systemFills, [], "cards sit on PVDesign.card, wells on paperSunk, tracks on line")
 
-        let nativeBordered = try Self.sourceMatches(
-            under: "Sources/portavoz-app", pattern: #"buttonStyle\(\.(bordered|link)\)"#, codeOnly: true)
+        let nativeBordered = try Self.presentationMatches(
+            pattern: #"buttonStyle\(\.(bordered|link)\)"#, codeOnly: true)
         XCTAssertEqual(nativeBordered, [], "secondary buttons are .pvSecondary; links are ink, not the system blue")
 
-        let okOwners = try Self.sourceMatches(
-            under: "Sources/portavoz-app", pattern: #"PVDesign\.(Tone\.)?ok\b"#, codeOnly: true)
+        let okOwners = try Self.presentationMatches(
+            pattern: #"PVDesign\.(Tone\.)?ok\b"#, codeOnly: true)
         XCTAssertEqual(okOwners, ["PVDesign.swift"], "a state's tint and glyph come from PVStatus")
     }
 
     func testMotionGoesThroughTheReduceMotionHelper() throws {
-        let rawMotion = try Self.sourceMatches(
-            under: "Sources/portavoz-app",
+        let rawMotion = try Self.presentationMatches(
             pattern: #"\bwith(Animation|Transaction)\b|\.animation\s*\(|TimelineView\(\.animation\b"#
                 + #"|\.(phaseAnimator|keyframeAnimator|symbolEffect)\b|\.transaction\s*[({]"#,
             codeOnly: true)
@@ -2198,16 +2199,16 @@ final class ArchitectureAppCompositionTests: ArchitectureDependencyTestCase {
             rawMotion.filter { $0 != "PVMotion.swift" }, [],
             "animate through PVMotion (.pvAnimation, PVMotion.perform, pvScrollTo, PVAnimationTimeline)")
 
-        let flagCallers = try Self.sourceMatches(
-            under: "Sources/portavoz-app", pattern: #"PVMotion\.perform\(|\.pvScrollTo\("#, codeOnly: true)
-        let reduceMotionReaders = try Self.sourceMatches(
-            under: "Sources/portavoz-app", pattern: #"\.accessibilityReduceMotion\b"#, codeOnly: true)
+        let flagCallers = try Self.presentationMatches(
+            pattern: #"PVMotion\.perform\(|\.pvScrollTo\("#, codeOnly: true)
+        let reduceMotionReaders = try Self.presentationMatches(
+            pattern: #"\.accessibilityReduceMotion\b"#, codeOnly: true)
         XCTAssertEqual(
             Set(flagCallers).subtracting(reduceMotionReaders).subtracting(["PVMotion.swift"]), [],
             "a view that passes reduceMotion: must read it from the environment")
         XCTAssertEqual(
-            try Self.sourceMatches(
-                under: "Sources/portavoz-app", pattern: #"reduceMotion:\s*(true|false)\b"#, codeOnly: true),
+            try Self.presentationMatches(
+                pattern: #"reduceMotion:\s*(true|false)\b"#, codeOnly: true),
             [], "pass the environment's Reduce Motion, never a literal")
     }
 }

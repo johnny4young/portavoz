@@ -1,4 +1,6 @@
+#if os(macOS)
 import AppKit
+#endif
 import CoreText
 import Synchronization
 import SwiftUI
@@ -6,14 +8,14 @@ import SwiftUI
 /// Fraunces, the display serif bundled under `Resources/Fonts/Fraunces`
 /// (SIL OFL 1.1). Every lookup falls back to New York, so a missing file
 /// changes the look, never the layout contract.
-enum PVFont {
-    static let family = "Fraunces"
+public enum PVFont {
+    public static let family = "Fraunces"
     static let bundledFolder = "Fraunces"
     static let faces = ["Fraunces[SOFT,WONK,opsz,wght].ttf", "Fraunces-Italic[SOFT,WONK,opsz,wght].ttf"]
 
     /// Registers the bundled faces for this process; safe to call again.
     @discardableResult
-    static func registerBundledFonts(in bundle: Bundle = .main) -> Bool {
+    public static func registerBundledFonts(in bundle: Bundle = .main) -> Bool {
         guard let folder = bundle.url(forResource: bundledFolder, withExtension: nil) else { return false }
         return register(folder: folder)
     }
@@ -108,13 +110,13 @@ enum PVFont {
 
     /// A position on a recording's time axis (m:ss): SF Mono. Clock-of-day
     /// labels stay SF with monospaced digits.
-    static func timeCode(_ style: Font.TextStyle = .caption, weight: Font.Weight = .regular) -> Font {
+    public static func timeCode(_ style: Font.TextStyle = .caption, weight: Font.Weight = .regular) -> Font {
         .system(style, design: .monospaced, weight: weight)
     }
 
     /// `text` with its last run reading `time` set as a time code; the rest
     /// keeps the surrounding font. For localized formats that place the time.
-    static func timeCoded(
+    public static func timeCoded(
         _ text: String, time: String?, style: Font.TextStyle = .caption, weight: Font.Weight = .regular
     ) -> AttributedString {
         var result = AttributedString(text)
@@ -125,7 +127,7 @@ enum PVFont {
     }
 
     /// "Sprint Demo · 02:18" with the time set as a time code.
-    static func timeCoded(
+    public static func timeCoded(
         _ prefix: String, at time: String, style: Font.TextStyle = .caption, weight: Font.Weight = .regular
     ) -> AttributedString {
         var code = AttributedString(time)
@@ -157,42 +159,54 @@ enum PVFont {
 
 /// One display type role from the design system: Fraunces for titles,
 /// numerals and words as heard; SF stays on body text and controls.
-struct PVDisplayStyle: Equatable, Sendable {
-    var size: CGFloat
+public struct PVDisplayStyle: Equatable, Sendable {
+    public var size: CGFloat
     var weight: CGFloat
-    var soft: CGFloat = 40
-    var italic = false
+    var soft: CGFloat
+    var italic: Bool
     /// Letter spacing in em.
-    var tracking: CGFloat = -0.012
+    var tracking: CGFloat
     /// The text style its size scales with under Dynamic Type.
     var relativeTo: Font.TextStyle
 
+    public init(
+        size: CGFloat, weight: CGFloat, soft: CGFloat = 40, italic: Bool = false,
+        tracking: CGFloat = -0.012, relativeTo: Font.TextStyle
+    ) {
+        self.size = size
+        self.weight = weight
+        self.soft = soft
+        self.italic = italic
+        self.tracking = tracking
+        self.relativeTo = relativeTo
+    }
+
     /// The hero countdown.
-    static let countdown = PVDisplayStyle(
+    public static let countdown = PVDisplayStyle(
         size: 172, weight: 340, soft: 100, tracking: -0.045, relativeTo: .largeTitle)
     /// The countdown's smaller unit, a lighter cut beside the lead.
-    static let countdownTrail = PVDisplayStyle(
+    public static let countdownTrail = PVDisplayStyle(
         size: 172, weight: 300, soft: 100, tracking: -0.045, relativeTo: .largeTitle)
     /// The countdown where it shares a narrower section with the brief.
-    static let countdownCompact = countdown.sized(120)
-    static let countdownTrailCompact = countdownTrail.sized(120)
+    public static let countdownCompact = countdown.sized(120)
+    public static let countdownTrailCompact = countdownTrail.sized(120)
     /// Page and meeting titles.
-    static let title = PVDisplayStyle(size: 40, weight: 480, relativeTo: .largeTitle)
+    public static let title = PVDisplayStyle(size: 40, weight: 480, relativeTo: .largeTitle)
     /// The meeting's title beside the recording's clock.
-    static let stageTitle = PVDisplayStyle(size: 30, weight: 460, relativeTo: .title)
-    static let section = PVDisplayStyle(size: 21, weight: 520, relativeTo: .title2)
-    static let sectionCompact = PVDisplayStyle(size: 19, weight: 520, relativeTo: .title3)
+    public static let stageTitle = PVDisplayStyle(size: 30, weight: 460, relativeTo: .title)
+    public static let section = PVDisplayStyle(size: 21, weight: 520, relativeTo: .title2)
+    public static let sectionCompact = PVDisplayStyle(size: 19, weight: 520, relativeTo: .title3)
     /// The summary lede that opens a meeting page.
-    static let standfirst = PVDisplayStyle(size: 19.5, weight: 400, tracking: 0, relativeTo: .title3)
+    public static let standfirst = PVDisplayStyle(size: 19.5, weight: 400, tracking: 0, relativeTo: .title3)
     /// Words quoted as they were heard.
-    static let heard = PVDisplayStyle(size: 19, weight: 420, italic: true, tracking: 0, relativeTo: .title3)
+    public static let heard = PVDisplayStyle(size: 19, weight: 420, italic: true, tracking: 0, relativeTo: .title3)
 
     /// A running or scheduled time at a size the surrounding layout allows.
-    static func clock(size: CGFloat) -> PVDisplayStyle {
+    public static func clock(size: CGFloat) -> PVDisplayStyle {
         PVDisplayStyle(size: size, weight: 400, soft: 100, tracking: 0, relativeTo: .title2)
     }
 
-    func sized(_ size: CGFloat) -> PVDisplayStyle {
+    public func sized(_ size: CGFloat) -> PVDisplayStyle {
         var style = self
         style.size = size
         return style
@@ -219,7 +233,7 @@ private struct PVDisplayModifier: ViewModifier {
     }
 }
 
-extension View {
+public extension View {
     /// Sets a display role, scaled with Dynamic Type.
     func pvDisplay(_ style: PVDisplayStyle) -> some View {
         modifier(PVDisplayModifier(style))
@@ -228,18 +242,18 @@ extension View {
 
 /// Time set in a display role with every digit in an equal cell, so a
 /// ticking clock keeps its width and its digits stay put.
-struct DisplayTimeText: View {
+public struct DisplayTimeText: View {
     let text: String
     let style: PVDisplayStyle
     @ScaledMetric private var size: CGFloat
 
-    init(_ text: String, style: PVDisplayStyle) {
+    public init(_ text: String, style: PVDisplayStyle) {
         self.text = text
         self.style = style
         _size = ScaledMetric(wrappedValue: style.size, relativeTo: style.relativeTo)
     }
 
-    var body: some View {
+    public var body: some View {
         let resolved = style.resolved(size: size)
         if let cell = resolved.digitCell {
             // Spacing stands in for tracking, which would widen a glyph past its cell.
@@ -261,14 +275,16 @@ struct DisplayTimeText: View {
     }
 }
 
+#if os(macOS)
 /// AppKit metrics that mirror SwiftUI's system text styles, for layouts that
 /// must know a label's width before SwiftUI draws it.
-enum PVTextMetrics {
-    static func font(_ style: NSFont.TextStyle, _ weight: NSFont.Weight = .regular) -> NSFont {
+public enum PVTextMetrics {
+    public static func font(_ style: NSFont.TextStyle, _ weight: NSFont.Weight = .regular) -> NSFont {
         NSFont.systemFont(ofSize: NSFont.preferredFont(forTextStyle: style).pointSize, weight: weight)
     }
 
-    static func width(_ text: String, _ font: NSFont) -> CGFloat {
+    public static func width(_ text: String, _ font: NSFont) -> CGFloat {
         ceil(NSAttributedString(string: text, attributes: [.font: font]).size().width)
     }
 }
+#endif

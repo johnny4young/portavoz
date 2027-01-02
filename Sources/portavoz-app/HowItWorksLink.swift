@@ -1,3 +1,4 @@
+import PortavozDesignKit
 import SwiftUI
 
 /// The one place a long explanation lives in Settings: a caption stays one

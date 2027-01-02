@@ -1,6 +1,7 @@
 import ApplicationKit
 import Foundation
 import PortavozCore
+import PortavozDesignKit
 import SwiftUI
 
 /// The Settings categories (design system 2a: "from an endless scroll to

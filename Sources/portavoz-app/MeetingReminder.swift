@@ -1,6 +1,7 @@
 import AppKit
 import ApplicationKit
 import PortavozCore
+import PortavozDesignKit
 import SwiftUI
 
 /// Proactive pre-meeting banner (M13b, closes the brief loop): a small

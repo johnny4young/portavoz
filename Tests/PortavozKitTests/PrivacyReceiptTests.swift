@@ -343,6 +343,95 @@ final class PrivacyReceiptTests: XCTestCase {
         XCTAssertEqual(receipt?.syncDisclosure, .acknowledgedByPrivateCloud)
     }
 
+    func testReceiptTracksProvenEncryptionAndStaleAckCannotOverwriteIt() async throws {
+        let store = try MeetingStore.inMemory()
+        var meeting = Meeting(title: "Encrypted", startedAt: Date())
+        try await store.save(meeting)
+
+        var pending = try await store.pendingMeetingSyncChanges()
+        let first = try XCTUnwrap(pending.first { $0.meetingID == meeting.id })
+        try await store.acknowledgeMeetingSync(first, encryption: .unencryptedAsset)
+        var receipt = try await store.privacyReceipt(for: meeting.id)
+        XCTAssertEqual(receipt?.syncEncryption, .unencryptedAsset)
+
+        meeting.title = "Re-uploaded encrypted"
+        try await store.save(meeting)
+        pending = try await store.pendingMeetingSyncChanges()
+        let second = try XCTUnwrap(pending.first { $0.meetingID == meeting.id })
+        try await store.acknowledgeMeetingSync(second, encryption: .clientEncrypted)
+        receipt = try await store.privacyReceipt(for: meeting.id)
+        XCTAssertEqual(receipt?.syncEncryption, .clientEncrypted)
+
+        // A stale acknowledgement from generation 1 must not downgrade encryption.
+        try await store.acknowledgeMeetingSync(first, encryption: .unencryptedAsset)
+        receipt = try await store.privacyReceipt(for: meeting.id)
+        XCTAssertEqual(receipt?.syncEncryption, .clientEncrypted)
+
+        // Remote overwrite from an older client without proven format-2 encryption
+        // must downgrade the receipt truthfully instead of preserving stale clientEncrypted.
+        var remoteMeeting = meeting
+        remoteMeeting.title = "Remote legacy edit"
+        let envelope = MeetingSyncEnvelope(
+            meetingID: meeting.id,
+            sourceDeviceID: UUID(),
+            generation: 1,
+            changedAt: Date().addingTimeInterval(10),
+            mutation: .upsert(MeetingSyncAggregate(
+                meeting: MeetingSyncTimed(
+                    value: remoteMeeting,
+                    createdAt: meeting.startedAt,
+                    updatedAt: Date().addingTimeInterval(10)),
+                speakers: [],
+                segments: [],
+                summaries: [],
+                contextItems: [],
+                companionCards: [])))
+        let result = try await store.applyRemoteMeetingSyncEnvelope(
+            envelope,
+            encryption: .unencryptedAsset)
+        XCTAssertEqual(result, .applied)
+        receipt = try await store.privacyReceipt(for: meeting.id)
+        XCTAssertEqual(receipt?.syncEncryption, .unencryptedAsset)
+    }
+
+    func testMigratedAcknowledgedRowDefaultsEncryptionToUnknown() async throws {
+        let database = try DatabaseQueue()
+        let migrator = StorageSchema.migrator()
+        try migrator.migrate(database, upTo: "v75")
+        let meeting = Meeting(title: "Legacy ack", startedAt: Date(timeIntervalSince1970: 1_784_282_400))
+        let now = Date(timeIntervalSince1970: 1_784_282_401)
+        try await database.write { db in
+            try MeetingRecord(meeting, createdAt: now, updatedAt: now).insert(db)
+            try db.execute(
+                sql: """
+                    INSERT INTO meetingSyncState (
+                        meetingID, localGeneration, acknowledgedGeneration, changedAt, isDeleted
+                    )
+                    VALUES (?, 2, 2, ?, 0)
+                    ON CONFLICT(meetingID) DO UPDATE SET
+                        localGeneration = 2,
+                        acknowledgedGeneration = 2,
+                        changedAt = excluded.changedAt,
+                        isDeleted = 0
+                    """,
+                arguments: [meeting.id.rawValue.uuidString, now])
+        }
+        try migrator.migrate(database)
+        let values = try await database.read { db -> (String?, Int?) in
+            let row = try Row.fetchOne(
+                db,
+                sql: """
+                    SELECT acknowledgedEncryption, rewriteGeneration
+                      FROM meetingSyncState
+                     WHERE meetingID = ?
+                    """,
+                arguments: [meeting.id.rawValue.uuidString])
+            return (row?["acknowledgedEncryption"], row?["rewriteGeneration"])
+        }
+        XCTAssertEqual(values.0, "unknown")
+        XCTAssertNil(values.1)
+    }
+
     func testReceiptWriterRejectsUnattributedUnknownOrForgedEvidence() async throws {
         let store = try MeetingStore.inMemory()
         let meeting = Meeting(title: "Planning", startedAt: Date())

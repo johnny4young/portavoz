@@ -1,4 +1,5 @@
 import ApplicationKit
+import PortavozDesignKit
 import SwiftUI
 
 /// The recording's hero: the elapsed time in display type, the meeting with

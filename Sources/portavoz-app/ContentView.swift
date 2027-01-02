@@ -1,6 +1,7 @@
 import AppKit
 import CoreSpotlight
 import PortavozCore
+import PortavozDesignKit
 import SwiftUI
 
 enum Route: Hashable {

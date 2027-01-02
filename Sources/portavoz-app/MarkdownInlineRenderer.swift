@@ -1,5 +1,6 @@
 import Foundation
 import PortavozCore
+import PortavozDesignKit
 import SwiftUI
 
 /// Renders inline Markdown (**bold**, *italic*, `code`, ~~strikethrough~~,

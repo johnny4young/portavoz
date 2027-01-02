@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// The only path to animation in the app, so Reduce Motion cannot be skipped.
-enum PVMotion {
+public enum PVMotion {
     /// `animation`, or nil under Reduce Motion.
     static func resolved(_ animation: Animation?, reduceMotion: Bool) -> Animation? {
         reduceMotion ? nil : animation
@@ -10,7 +10,7 @@ enum PVMotion {
     /// Applies `body` animated, or in a non-animated transaction under Reduce
     /// Motion or a nil `animation`; `completion` then runs at once.
     @MainActor
-    static func perform(
+    public static func perform(
         _ animation: Animation? = .default,
         reduceMotion: Bool,
         _ body: () -> Void,
@@ -26,7 +26,7 @@ enum PVMotion {
     }
 }
 
-extension ScrollViewProxy {
+public extension ScrollViewProxy {
     /// `scrollTo` that glides with `animation` and jumps under Reduce Motion or a nil one.
     @MainActor
     func pvScrollTo<ID: Hashable>(
@@ -39,7 +39,7 @@ extension ScrollViewProxy {
     }
 }
 
-extension View {
+public extension View {
     /// `.animation(_:value:)` that reads Reduce Motion itself.
     func pvAnimation<Value: Equatable>(_ animation: Animation?, value: Value) -> some View {
         modifier(PVAnimationModifier(animation: animation, value: value))
@@ -59,13 +59,18 @@ private struct PVAnimationModifier<Value: Equatable>: ViewModifier {
 
 /// A per-frame timeline that hands its content the current time, or nil and no
 /// timeline at all under Reduce Motion or while `paused`.
-struct PVAnimationTimeline<Content: View>: View {
-    var paused = false
-    @ViewBuilder let content: (TimeInterval?) -> Content
+public struct PVAnimationTimeline<Content: View>: View {
+    let paused: Bool
+    let content: (TimeInterval?) -> Content
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    var body: some View {
+    public init(paused: Bool = false, @ViewBuilder content: @escaping (TimeInterval?) -> Content) {
+        self.paused = paused
+        self.content = content
+    }
+
+    public var body: some View {
         if reduceMotion || paused {
             content(nil)
         } else {

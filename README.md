@@ -197,8 +197,8 @@ Downloaded on first use and verified against pinned SHA-256 checksums (`portavoz
 
 ## Architecture
 
-Swift 6 (strict concurrency), SwiftUI, and a modular SwiftPM package with twelve
-library products (`PortavozCore`, ten Kits, and `PortavozCLIKit`). Most Kits
+Swift 6 (strict concurrency), SwiftUI, and a modular SwiftPM package with thirteen
+library products (`PortavozCore`, eleven Kits, and `PortavozCLIKit`). Most Kits
 depend only on `PortavozCore`; the few cross-Kit edges are listed in
 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md#current-module-graph).
 
@@ -207,6 +207,7 @@ depend only on `PortavozCore`; the few cross-Kit edges are listed in
 | `PortavozCore` | Shared domain types, content-free egress policy, privacy receipts, and platform-neutral capability ports |
 | `ApplicationKit` | Product workflows and policy: recording, post-capture processing, Ask, summaries, import/export, backup, speaker naming, and read contracts |
 | `PlatformKit` | Apple platform adapters: Keychain, microphone authorization, file bookmarks |
+| `PortavozDesignKit` | Colour tokens, Fraunces type, Reduce Motion helpers, the brand mark and surface styles |
 | `ModelStoreKit` | Curated model registry, SHA-256-pinned downloads, verified installs |
 | `AudioCaptureKit` | Call-safe mic capture plus per-app Core Audio process taps, crash-safe CAF writer |
 | `TranscriptionKit` | Parakeet live and first-pass transcription, Whisper Refine, task routing, scheduler |

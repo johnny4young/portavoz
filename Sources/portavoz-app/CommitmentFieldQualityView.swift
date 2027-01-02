@@ -1,5 +1,6 @@
 import Foundation
 import PortavozCore
+import PortavozDesignKit
 import SwiftUI
 
 /// Private aggregate feedback about generated commitment suggestions. This

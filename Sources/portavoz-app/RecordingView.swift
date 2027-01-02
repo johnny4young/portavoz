@@ -2,6 +2,7 @@ import AppKit
 import ApplicationKit
 import IntelligenceKit
 import PortavozCore
+import PortavozDesignKit
 import SwiftUI
 
 /// Live recording: timer, streaming captions, then the processing states

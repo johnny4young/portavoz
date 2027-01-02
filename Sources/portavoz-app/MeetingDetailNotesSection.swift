@@ -1,6 +1,7 @@
 import ApplicationKit
 import IntelligenceKit
 import PortavozCore
+import PortavozDesignKit
 import SwiftUI
 
 struct MeetingDetailNotesValues {

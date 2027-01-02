@@ -1,3 +1,4 @@
+import PortavozDesignKit
 import SwiftUI
 
 /// Quick jumps to Summary, Transcript or Notes, pinned above the page scroll

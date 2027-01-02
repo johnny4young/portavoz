@@ -1,5 +1,6 @@
 import ApplicationKit
 import PortavozCore
+import PortavozDesignKit
 import SwiftUI
 
 /// Q12/D316 — the proposal moment, at zero vertical cost: proposals surface

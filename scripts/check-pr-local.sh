@@ -33,7 +33,9 @@ ios_paths_changed() {
   dirty="$(git status --porcelain --untracked-files=all 2>/dev/null | sed -E 's/^...//; s/.* -> //' || true)"
   local all
   all="$(printf '%s\n%s\n' "$changed" "$dirty" | sed '/^$/d' | sort -u)"
-  grep -Eq '^(Package\.swift|Package\.resolved|Sources/(PortavozCore|StorageKit|ApplicationKit|IntegrationsKit)/)' <<< "$all"
+  # Every Kit the portability script compiles, directly or as a dependency.
+  local kits='PortavozCore|PlatformKit|ModelStoreKit|AudioCaptureKit|TranscriptionKit|DiarizationKit|IntelligenceKit|StorageKit|AudioPlaybackKit|ApplicationKit|IntegrationsKit|PortavozDesignKit'
+  grep -Eq "^(Package\.swift|Package\.resolved|Sources/($kits)/)" <<< "$all"
 }
 
 if [[ "${1:-}" == "--should-run-ios" ]]; then

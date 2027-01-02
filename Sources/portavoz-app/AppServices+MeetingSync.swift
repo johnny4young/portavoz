@@ -33,7 +33,8 @@ extension AppServices {
                 transportStore: transportStore,
                 localDeviceID: localDeviceID,
                 platform: CloudKitMeetingSyncPlatform(),
-                maintenanceGate: maintenanceGate)
+                maintenanceGate: maintenanceGate,
+                currentAppVersion: Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0")
         }
         return MeetingSyncModel(
             client: client,

@@ -107,6 +107,10 @@ extension CloudMeetingSyncStateStore {
         guard Set(deferredIDs).count == deferredIDs.count else {
             throw CloudMeetingTransportError.invalidState("duplicate deferred replay")
         }
+        let undecodableIDs = snapshot.undecodableRecords.map(\.meetingID)
+        guard Set(undecodableIDs).count == undecodableIDs.count else {
+            throw CloudMeetingTransportError.invalidState("duplicate undecodable record")
+        }
         try validateAccountState(snapshot)
     }
 
@@ -153,6 +157,8 @@ extension CloudMeetingSyncStateStore {
             || !snapshot.recordMetadata.isEmpty
             || !snapshot.replayCursors.isEmpty
             || !snapshot.deferredReplays.isEmpty
+            || !snapshot.undecodableRecords.isEmpty
+            || snapshot.fullFetchCompletedVersion != nil
             || snapshot.consentedAccountFingerprint != nil
             || snapshot.initialSeedAccountFingerprint != nil
         guard !hasAccountScopedState || snapshot.accountScopeFingerprint != nil else {

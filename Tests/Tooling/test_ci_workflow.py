@@ -119,7 +119,8 @@ class CIWorkflowTests(unittest.TestCase):
         self.assertIn("run: scripts/check-ios-portability.sh", workflow)
         self.assertIn("arm64-apple-ios26.0-simulator", runner)
         self.assertIn(
-            "targets=(PortavozCore StorageKit ApplicationKit IntegrationsKit)",
+            "targets=(PortavozCore PlatformKit AudioCaptureKit StorageKit ApplicationKit IntegrationsKit "
+            "PortavozDesignKit)",
             runner,
         )
         self.assertNotIn("xcodebuild test", runner)

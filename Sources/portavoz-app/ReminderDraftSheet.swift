@@ -1,4 +1,5 @@
 import AppKit
+import PortavozDesignKit
 import SwiftUI
 
 /// The permission and confirmation moment are deliberately separate. The

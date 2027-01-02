@@ -1,5 +1,6 @@
 import ApplicationKit
 import PortavozCore
+import PortavozDesignKit
 import SwiftUI
 
 /// First-run guided setup (GAPS #6): why-local welcome, guided permissions,

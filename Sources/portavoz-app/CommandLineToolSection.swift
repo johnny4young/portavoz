@@ -1,3 +1,4 @@
+import PortavozDesignKit
 import SwiftUI
 
 /// Settings › Automations: put the bundled `portavoz-cli` on the shell path
