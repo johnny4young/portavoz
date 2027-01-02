@@ -434,7 +434,9 @@ final class SettingsUITests: PortavozUITestCase {
 
     @MainActor
     func testSyncPaneKeepsOptInAndExistingLibrarySeparate() throws {
-        let app = try XCUIApplication.portavoz(openSettings: true)
+        let app = try XCUIApplication.portavoz(
+            openSettings: true,
+            simulateSyncUnsupportedFormat: true)
         app.launchPortavoz()
         defer { finishUITestApplication(app) }
 
@@ -482,31 +484,18 @@ final class SettingsUITests: PortavozUITestCase {
             cancel.click()
             XCTAssertTrue(cancel.waitForDisappearance(timeout: 5))
         }
-    }
 
-    @MainActor
-    func testDataPaneShowsUnsupportedFormatMessageWithoutRetryButton() throws {
-        let app = try XCUIApplication.portavoz(
-            seedDemo: true,
-            openSettings: true,
-            simulateSyncUnsupportedFormat: true)
-        app.launchPortavoz()
-        defer { finishUITestApplication(app) }
-
-        openCategory(
-            "settings-category-data",
-            revealing: "settings-sync-status-detail",
-            in: app)
-
-        let message = app.staticTexts["settings-sync-status-detail"]
-        XCTAssertTrue(message.waitForExistenceFast(timeout: 5))
-        let shown = "\(message.label) \(message.value as? String ?? "")"
+        app.buttons["settings-sync-now"].click()
+        let detail = app.staticTexts["settings-sync-status-detail"]
         XCTAssertTrue(
-            shown.contains("1 synced meeting needs another version of Portavoz to open."),
-            "unsupported synced format must show a dedicated explanation")
+            waitForUITestCondition(timeout: 5) {
+                [detail.label, detail.value as? String ?? ""].contains(
+                    "1 synced meeting needs another version of Portavoz to open.")
+            },
+            "a meeting this version cannot read must be explained")
         XCTAssertFalse(
             app.buttons["settings-sync-retry"].exists,
-            "an unsupported remote format must not offer a useless retry button")
+            "trying again cannot make an unknown format readable")
         attachScreenshot(of: app, named: "pr-sync-unsupported-format")
     }
 

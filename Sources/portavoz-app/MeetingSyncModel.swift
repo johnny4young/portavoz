@@ -536,28 +536,8 @@ final class LifecycleMeetingSyncClient: MeetingSyncModelClient {
 /// transport is involved while Settings behavior remains fully testable.
 @MainActor
 final class UITestMeetingSyncClient: MeetingSyncModelClient {
-    private var status: CloudMeetingSyncStatus
+    private var status = CloudMeetingSyncStatus.localOnly
     private var journalContinuations: [AsyncThrowingStream<MeetingSyncJournalStatus, Error>.Continuation] = []
-
-    init(arguments: [String] = ProcessInfo.processInfo.arguments) {
-        if arguments.contains("-uitest-sync-unsupported-format") {
-            status = CloudMeetingSyncStatus(
-                phase: .failed,
-                accountStatus: .available,
-                isEnabled: true,
-                initialSeedState: .complete,
-                progress: CloudMeetingSyncProgress(
-                    pendingLocalChanges: 0,
-                    queuedTransfers: 0,
-                    retryingTransfers: 0,
-                    failedTransfers: 0,
-                    unsupportedFormatCount: 1),
-                nextRetryAt: nil,
-                failure: nil)
-        } else {
-            status = .localOnly
-        }
-    }
 
     func resumeIfConsented() async -> CloudMeetingSyncStatus { status }
 
@@ -567,7 +547,12 @@ final class UITestMeetingSyncClient: MeetingSyncModelClient {
     }
 
     func accountDidChange() async -> CloudMeetingSyncStatus { status }
-    func synchronizeNow() async -> CloudMeetingSyncStatus { status }
+    func synchronizeNow() async -> CloudMeetingSyncStatus {
+        if ProcessInfo.processInfo.arguments.contains("-uitest-sync-unsupported-format") {
+            status = readyStatus(seed: status.initialSeedState, unsupportedFormats: 1)
+        }
+        return status
+    }
     func retryNow() async -> CloudMeetingSyncStatus { status }
 
     func includeExistingLibrary() async -> CloudMeetingSyncStatus {
@@ -610,9 +595,12 @@ final class UITestMeetingSyncClient: MeetingSyncModelClient {
         _ = enabled
     }
 
-    private func readyStatus(seed: CloudSyncInitialSeedState) -> CloudMeetingSyncStatus {
+    private func readyStatus(
+        seed: CloudSyncInitialSeedState,
+        unsupportedFormats: Int = 0
+    ) -> CloudMeetingSyncStatus {
         CloudMeetingSyncStatus(
-            phase: .synchronized,
+            phase: unsupportedFormats > 0 ? .failed : .synchronized,
             accountStatus: .available,
             isEnabled: true,
             initialSeedState: seed,
@@ -620,7 +608,8 @@ final class UITestMeetingSyncClient: MeetingSyncModelClient {
                 pendingLocalChanges: 0,
                 queuedTransfers: 0,
                 retryingTransfers: 0,
-                failedTransfers: 0),
+                failedTransfers: 0,
+                unsupportedFormatCount: unsupportedFormats),
             nextRetryAt: nil,
             failure: nil)
     }
