@@ -38,16 +38,16 @@ public enum MicBleedFilter {
     static func isBleed(_ mic: TranscriptSegment, system: [TranscriptSegment]) -> Bool {
         guard mic.startTime.isFinite, mic.endTime.isFinite else { return false }
         let micWords = words(mic.text)
-        // A single word is too little evidence ("yes", "no", a name). Two
-        // words are admitted only when both channels cover the same instant
-        // and the normalized phrases are exact copies.
-        guard micWords.count >= 2 else { return false }
-
         let nearby = system.filter {
             $0.startTime.isFinite && $0.endTime.isFinite
                 && $0.startTime < mic.endTime + overlapSlackSeconds
                 && $0.endTime > mic.startTime - overlapSlackSeconds
         }
+        let copiesFigure = repeatsRemoteFigure(mic, in: nearby)
+        // A single word is too little evidence ("yes", "no", a name). Two
+        // words are admitted only when both channels cover the same instant
+        // and the normalized phrases are exact copies.
+        guard !copiesFigure, micWords.count >= 2 else { return copiesFigure }
         var foundDivergentCrossTalk = false
 
         for segment in nearby {
@@ -99,6 +99,24 @@ public enum MicBleedFilter {
         guard !systemWords.isEmpty else { return false }
         let contained = micWords.filter(systemWords.contains).count
         return Double(contained) / Double(micWords.count) >= containmentThreshold
+    }
+
+    /// A figure alone is copied when an overlapping system row says it.
+    private static func repeatsRemoteFigure(
+        _ mic: TranscriptSegment, in system: [TranscriptSegment]
+    ) -> Bool {
+        let wanted = figures(mic.text)
+        guard mic.text.contains(where: \.isNumber),
+            !mic.text.contains(where: \.isLetter) || wanted.count == 1
+        else { return false }
+        return system.contains {
+            min(mic.endTime, $0.endTime) > max(mic.startTime, $0.startTime)
+                && figures($0.text).contains(wanted)
+        }
+    }
+
+    private static func figures(_ text: String) -> [[String]] {
+        text.split(whereSeparator: \.isWhitespace).map { words(String($0)) }.filter { !$0.isEmpty }
     }
 
     /// Groups nearby system segments into contiguous word streams split at

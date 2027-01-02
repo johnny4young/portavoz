@@ -651,12 +651,14 @@ post-capture boundary existed can still hold such rows; the accepted and
 composed readings hide them unless a correction targets one. Microphone
 results then pass through `TranscriptNoiseFilter`, `SpeakerEchoFilter` and
 `MicBleedFilter`, preserving the released anti-hallucination and echo behavior.
-`TranscriptNoiseFilter` keeps numeric replies containing Unicode decimal digits
-when confidence meets `confidenceFloor` (0.42), or when at least two decimal
-digits are present and confidence is absent, while continuing to drop lone
-letters, punctuation-only text, non-decimal numeric symbols (`½`, `²`), and
-repeated-digit loops (one figure three or more times, or a single digit six or
-more times).
+Where the transcript decides what to keep (live captions, post-capture and
+Refine), `TranscriptNoiseFilter` also keeps numeric replies with Unicode decimal
+digits: one digit from 0.6 confidence, more from `confidenceFloor` (0.42), or
+two or more with no confidence. Sound marks, asterisks, unmatched brackets and
+digit loops are excluded. Chapters, question gates and echo coverage keep the
+strict answer. `MicBleedFilter` drops a figure-only microphone row that an
+overlapping system row says, and Whisper's repeated-silence check also counts
+bare figures.
 
 **Speaker echo (D602).** When both channels carry audio, post-capture
 transcription and Refine ask the app adapter for a `MicrophoneEchoProfile`.

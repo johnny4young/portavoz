@@ -15,12 +15,16 @@ public enum TranscriptNoiseFilter {
     /// Short replies survive below `confidenceFloor` but not below this, where
     /// replies hallucinated on silence score.
     public static let shortReplyFloor = 0.15
+    /// A lone digit needs the score of quiet real speech: lone-character
+    /// garbage reaches 0.54.
+    public static let loneDigitFloor = 0.6
 
     private static let vowels = Set("aeiouy")
     private static let decimalDigits = CharacterSet.decimalDigits
 
     public static func isLikelyNoise(
-        text: String, confidence: Double?, allowsTokenFragments: Bool = false
+        text: String, confidence: Double?, allowsTokenFragments: Bool = false,
+        keepsNumericReplies: Bool = false
     ) -> Bool {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         if trimmed.isEmpty { return true }
@@ -28,14 +32,12 @@ public enum TranscriptNoiseFilter {
         let digitCount = trimmed.unicodeScalars.reduce(into: 0) { count, scalar in
             if decimalDigits.contains(scalar) { count += 1 }
         }
-        // Numeric replies ("50.", "2027.", "$1.500.000") carry few or no
-        // letters; keep them at `confidenceFloor`, or with 2+ decimal digits
-        // when confidence is missing, unless sound/music-decorated or a loop.
-        let isSoundLike = TranscriptContentPolicy.isSoundAnnotation(trimmed)
-            || TranscriptContentPolicy.containsMusicSymbol(trimmed)
-        let keepsNumeric = digitCount > 0 && !isSoundLike && !isRepeatedDigitRun(trimmed) && (
-            confidence.map { $0 >= confidenceFloor } ?? (digitCount >= 2)
-        )
+        // Only for callers deciding what the transcript keeps: a reply that
+        // is a figure has few or no letters.
+        let keepsNumeric = keepsNumericReplies && digitCount > 0 && !isSoundNoise(trimmed)
+            && !isRepeatedDigitRun(trimmed)
+            && confidence.map { $0 >= (digitCount == 1 ? loneDigitFloor : confidenceFloor) }
+                ?? (digitCount >= 2)
         // Phrase-shaped results cannot be a lone letter. A producer-owned
         // token can legitimately be "I", a digit, punctuation or a subword;
         // retain it only with the same confidence floor used below.
@@ -61,15 +63,24 @@ public enum TranscriptNoiseFilter {
         return false
     }
 
-    /// What engines loop on noise: one figure said three or more times, or a
-    /// single digit six or more times.
+    private static func isSoundNoise(_ text: String) -> Bool {
+        TranscriptContentPolicy.isSoundAnnotation(text)
+            || TranscriptContentPolicy.containsMusicSymbol(text)
+            || text.contains("*")
+            || text.filter { $0 == "(" }.count != text.filter { $0 == ")" }.count
+            || text.filter { $0 == "[" }.count != text.filter { $0 == "]" }.count
+    }
+
+    /// What engines loop on noise: one figure three or more times, two figures
+    /// over five or more places, or six of one digit in a row.
     private static func isRepeatedDigitRun(_ text: String) -> Bool {
-        let figures = text.unicodeScalars
+        let figures = text.split(whereSeparator: \Character.isWhitespace)
+            .map { String($0.unicodeScalars.filter(decimalDigits.contains)) }
+            .filter { !$0.isEmpty }
+        if figures.count >= 3, Set(figures).count <= (figures.count >= 5 ? 2 : 1) { return true }
+        return text.unicodeScalars
             .split { !decimalDigits.contains($0) }
-            .map { String($0) }
-        if figures.count >= 3, Set(figures).count == 1 { return true }
-        let digits = figures.joined()
-        return digits.count >= 6 && Set(digits).count == 1
+            .contains { $0.count >= 6 && Set($0).count == 1 }
     }
 
     /// English and Spanish short replies carry decisions ("yes", "agreed") and

@@ -10,9 +10,10 @@ public enum TranscriptContentPolicy {
         text.unicodeScalars.contains { lexicalCharacters.contains($0) }
     }
 
-    private static let musicSymbols = CharacterSet(charactersIn: "♪♫")
+    private static let musicMarks = "♩♪♫♬🎵🎶"
+    private static let musicSymbols = CharacterSet(charactersIn: musicMarks)
     private static let soundTag = try? NSRegularExpression(
-        pattern: #"\[[^\]]*\]|\([^)]*\)|[♪♫][^♪♫]*[♪♫]|[♪♫]"#)
+        pattern: #"\[[^\]]*\]|\([^)]*\)|[\#(musicMarks)][^\#(musicMarks)]*[\#(musicMarks)]|[\#(musicMarks)]"#)
 
     static func containsMusicSymbol(_ text: String) -> Bool {
         text.unicodeScalars.contains { musicSymbols.contains($0) }
