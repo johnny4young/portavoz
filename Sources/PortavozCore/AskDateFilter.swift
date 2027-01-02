@@ -175,7 +175,8 @@ extension AskDatedQuestion {
 
     /// Another moment next to the one that was read makes the range a guess.
     private static let otherTimePattern =
-        #"\b(?:now|ahora|tomorrow|(?<!la )ma\u00f1ana|next|to may|pr[o\u00f3]xim[oa]|siguiente|(?:19|20)[0-9]{2}|q[1-4]|"#
+        #"\b(?:now|ahora|tomorrow|(?<!la )ma\u00f1ana|next|to may|pr[o\u00f3]xim[oa]|siguiente"#
+        + #"|(?:19|20)[0-9]{2}|q[1-4]|"#
         + (RelativeDeadlineParser.weekdayNames + ["mi\u{e9}rcoles", "s\u{e1}bado"]
             + months.keys.filter { !["may", "march"].contains($0) }).joined(separator: "|") + #")\b"#
     /// "Due today" and "before March" name other dates than the meeting's.

@@ -112,25 +112,25 @@ extension MeetingStore {
         guard let batch = SemanticQueryBatch(
             queries: queries,
             profile: profile,
-            limit: limit)
+            limit: limit,
+            dateRange: dateRange)
         else { return [[SearchHit]](repeating: [], count: queries.count) }
         let cache = semanticVectorCache
         return try await database.read { db in
-            try Self.searchSemantic(batch, in: db, cache: cache, dateRange: dateRange)
+            try Self.searchSemantic(batch, in: db, cache: cache)
         }
     }
 
     private static func searchSemantic(
         _ batch: SemanticQueryBatch,
         in database: Database,
-        cache: SemanticVectorPackCache,
-        dateRange: AskDateRange?
+        cache: SemanticVectorPackCache
     ) throws -> [[SearchHit]] {
         // The vector pack holds the whole library and no dates.
-        let packed = dateRange == nil
+        let packed = batch.dateRange == nil
             ? try semanticPackedCandidates(for: batch.packQuery, in: database, cache: cache)
             : nil
-        let candidates = try packed ?? semanticCandidates(for: batch, in: database, dateRange: dateRange)
+        let candidates = try packed ?? semanticCandidates(for: batch, in: database)
         var results = [[SearchHit]](
             repeating: [],
             count: batch.resultCount)
@@ -144,13 +144,12 @@ extension MeetingStore {
 
     private static func semanticCandidates(
         for batch: SemanticQueryBatch,
-        in database: Database,
-        dateRange: AskDateRange?
+        in database: Database
     ) throws -> [[SemanticCandidate]] {
         let scan = try semanticScan(
             profileFingerprint: batch.profileFingerprint,
             in: database,
-            dateRange: dateRange)
+            dateRange: batch.dateRange)
         let rows = try Row.fetchCursor(
             database,
             sql: scan.sql,
@@ -646,6 +645,7 @@ private struct SemanticQueryBatch: Sendable {
     let expectedBytes: Int
     let profileFingerprint: String
     let limit: Int
+    let dateRange: AskDateRange?
 
     var packQuery: SemanticPackQuery {
         SemanticPackQuery(
@@ -660,7 +660,8 @@ private struct SemanticQueryBatch: Sendable {
     init?(
         queries: [[Float]],
         profile: SemanticEmbeddingProfile,
-        limit: Int
+        limit: Int,
+        dateRange: AskDateRange?
     ) {
         guard profile.isValid, limit > 0, !queries.isEmpty else { return nil }
         let (expectedBytes, overflow) = profile.vectorDimension
@@ -682,6 +683,7 @@ private struct SemanticQueryBatch: Sendable {
         self.expectedBytes = expectedBytes
         profileFingerprint = profile.fingerprint
         self.limit = limit
+        self.dateRange = dateRange
     }
 }
 

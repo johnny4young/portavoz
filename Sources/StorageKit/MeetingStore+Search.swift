@@ -47,7 +47,9 @@ extension MeetingStore {
         lane += [limit]
         let rows = try Row.fetchAll(
             database,
-            sql: CorrectionAwareSearchSQL.query(inMeeting: meetingID != nil, dated: dateRange != nil),
+            sql: meetingID == nil
+                ? CorrectionAwareSearchSQL.libraryQuery(dated: dateRange != nil)
+                : CorrectionAwareSearchSQL.meetingQuery(dated: dateRange != nil),
             arguments: lane + lane + lane + [limit])
         return try Self.searchHits(from: rows)
     }
@@ -127,17 +129,35 @@ extension MeetingStore {
 }
 
 private enum CorrectionAwareSearchSQL {
-    static func query(inMeeting: Bool, dated: Bool) -> String {
-        func scope(_ table: String) -> String {
-            (inMeeting ? "AND \(table).meetingID = ?" : "")
-                + (dated ? " AND meeting.startedAt >= ? AND meeting.startedAt < ?" : "")
-        }
+    static func libraryQuery(dated: Bool) -> String {
+        query(
+            acceptedScope: "",
+            correctedScope: "",
+            structuralScope: "",
+            dated: dated)
+    }
+
+    static func meetingQuery(dated: Bool) -> String {
+        query(
+            acceptedScope: "AND segment.meetingID = ?",
+            correctedScope: "AND corrected.meetingID = ?",
+            structuralScope: "AND structural.meetingID = ?",
+            dated: dated)
+    }
+
+    private static func query(
+        acceptedScope: String,
+        correctedScope: String,
+        structuralScope: String,
+        dated: Bool
+    ) -> String {
+        let dates = dated ? " AND meeting.startedAt >= ? AND meeting.startedAt < ?" : ""
         return """
-            \(acceptedQuery(scope: scope("segment")))
+            \(acceptedQuery(scope: acceptedScope + dates))
             UNION ALL
-            \(correctedQuery(scope: scope("corrected")))
+            \(correctedQuery(scope: correctedScope + dates))
             UNION ALL
-            \(structuralQuery(scope: scope("structural")))
+            \(structuralQuery(scope: structuralScope + dates))
             ORDER BY searchRank
             LIMIT ?
             """

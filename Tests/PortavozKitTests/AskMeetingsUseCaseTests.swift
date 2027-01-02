@@ -504,6 +504,7 @@ final class AskMeetingsUseCaseTests: XCTestCase {
             meetingTitle: "Planning",
             timestamp: 3,
             transcriptRevision: 0,
+            meetingStartedAt: Date(timeIntervalSince1970: 997),
             text: "El rollout queda para el viernes.")])
     }
 

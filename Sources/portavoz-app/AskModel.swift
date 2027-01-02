@@ -159,7 +159,7 @@ final class AskModel {
     /// Asks a date-limited question again over every meeting, in place of its
     /// answer. It is the same question, so it spends no Pro use and keeps the draft.
     func searchAllDates(for exchange: Exchange) {
-        guard exchange.dateRange != nil, !state.isAsking else { return }
+        guard exchange.dateRange != nil else { return }
         let draft = state.draft
         defer { state.draft = draft }
         switch exchange.source {

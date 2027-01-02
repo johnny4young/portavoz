@@ -94,7 +94,7 @@ final class AskDateFilterModelTests: XCTestCase {
         XCTAssertNil(palette.state.answer?.dateRange)
     }
 
-    func testAnEmptyRangeNamesItsDates() {
+    func testAnEmptyRangeNamesItsDates() async {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = TimeZone(identifier: "UTC")!
         func dates(now: TimeInterval, _ locale: String) -> String {
