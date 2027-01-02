@@ -6,6 +6,7 @@ catchy entry for every user-visible change — feature name + what it gives you.
 
 ## January 2, 2027
 
+- **🧠 Steadier Apple Intelligence summaries on macOS 27** — when a meeting is too dense for the on-device model, Portavoz again retries in smaller pieces instead of failing the summary.
 - **🌐 Exports in one language** — Markdown, PDF, Gist, vault notes, email digests and subtitles use English or Spanish headings, dates and labels to match the text they carry, and count "1 speaker" correctly.
 - **🔢 Numeric replies stay in your transcript** — short spoken answers that are just numbers (like "50.", "2027.", or "$1.500.000") are no longer dropped as microphone noise when captured confidently, while lone letters, repeated-digit loops and stray punctuation are still filtered out.
 - **🎬 Caption-sized subtitles** — long SRT and WebVTT captions now split at sentences, commas and pauses into cues of about six seconds and two lines.
