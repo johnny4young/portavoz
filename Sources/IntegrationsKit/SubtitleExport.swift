@@ -26,16 +26,19 @@ public enum SubtitleExport {
         segments: [TranscriptSegment],
         speakers: [Speaker],
         correctionProvenance: TranscriptCorrectionExportProvenance? = nil,
-        translationLanguage: String? = nil
+        translationLanguage: String? = nil,
+        language: String? = nil
     ) -> String {
+        let labels = MeetingExportLabels.forLanguage(language)
         let correctedSegmentIDs = correctionProvenance.map {
             Set($0.sourceSegmentIDsByExportedSegmentID.keys)
         } ?? []
         let cues = cues(
             segments: segments,
             speakers: speakers,
-            correctedSegmentIDs: correctedSegmentIDs)
-        let provenanceNote = correctionProvenance.map(provenanceNote)
+            correctedSegmentIDs: correctedSegmentIDs,
+            correctedTag: labels.subtitleCorrectedTag)
+        let provenanceNote = correctionProvenance.map { provenanceNote($0, labels: labels) }
         switch format {
         case .srt:
             return cues.enumerated().map { index, cue in
@@ -51,7 +54,7 @@ public enum SubtitleExport {
                     + escapeWebVTT(cue.displayText)
             }.joined(separator: "\n\n")
             let translationNote = translationLanguage.map {
-                "NOTE Portavoz \(MeetingExporter.languageName($0)) translation, made on this Mac\n\n"
+                "NOTE Portavoz \(labels.translationNote($0))\n\n"
             } ?? ""
             let note = translationNote + (provenanceNote.map { $0 + "\n\n" } ?? "")
             return "WEBVTT\n\n" + note + body + "\n"
@@ -59,13 +62,14 @@ public enum SubtitleExport {
     }
 
     private static func provenanceNote(
-        _ provenance: TranscriptCorrectionExportProvenance
+        _ provenance: TranscriptCorrectionExportProvenance,
+        labels: MeetingExportLabels
     ) -> String {
-        "NOTE Portavoz transcript correction provenance\n"
-            + "Accepted transcript revision: \(provenance.baseTranscriptRevision)\n"
-            + "Correction revision: \(provenance.correctionRevision.rawValue)\n"
-            + "Applied corrections: \(provenance.activeCorrectionIDs.count)\n"
-            + "Corrected text is an overlay; original transcript and audio are unchanged."
+        "\(labels.vttProvenanceTitle)\n"
+            + "\(labels.acceptedTranscriptRevision): \(provenance.baseTranscriptRevision)\n"
+            + "\(labels.correctionRevision): \(provenance.correctionRevision.rawValue)\n"
+            + "\(labels.appliedCorrections): \(provenance.activeCorrectionIDs.count)\n"
+            + labels.provenanceDisclosure
     }
 
     struct Cue: Equatable {
@@ -74,12 +78,13 @@ public enum SubtitleExport {
         var speakerID: SpeakerID?
         var speaker: String?
         var text: String
-        var isCorrected: Bool
+        /// Marks a corrected row in the export's language; nil for accepted text.
+        var correctedTag: String?
         /// A later piece of a split row, which repeats the speaker only after another voice.
         var isContinuation = false
 
         var prefix: String {
-            (isCorrected ? "[Corrected] " : "") + (speaker.map { "\($0): " } ?? "")
+            (correctedTag.map { "\($0) " } ?? "") + (speaker.map { "\($0): " } ?? "")
         }
 
         var displayText: String {
@@ -93,7 +98,8 @@ public enum SubtitleExport {
     static func cues(
         segments: [TranscriptSegment],
         speakers: [Speaker],
-        correctedSegmentIDs: Set<UUID> = []
+        correctedSegmentIDs: Set<UUID> = [],
+        correctedTag: String = MeetingExportLabels.english.subtitleCorrectedTag
     ) -> [Cue] {
         let names = Dictionary(uniqueKeysWithValues: speakers.map {
             ($0.id, speakerName($0))
@@ -108,13 +114,13 @@ public enum SubtitleExport {
                 speakerID: segment.speakerID,
                 speaker: segment.speakerID.flatMap { names[$0] },
                 text: text,
-                isCorrected: correctedSegmentIDs.contains(segment.id))
+                correctedTag: correctedSegmentIDs.contains(segment.id) ? correctedTag : nil)
             if row.end - row.start > maximumCueSeconds
                 || row.prefix.count + text.count > maximumCueCharacters {
                 cues += SubtitleCueSplitter.split(row, words: segment.alignedWords)
             } else if var last = cues.last,
                 last.speakerID == row.speakerID,
-                last.isCorrected == row.isCorrected,
+                last.correctedTag == row.correctedTag,
                 row.start >= last.start,
                 row.end - last.start <= maximumCueSeconds,
                 last.prefix.count + last.text.count + text.count + 1 <= maximumCueCharacters {

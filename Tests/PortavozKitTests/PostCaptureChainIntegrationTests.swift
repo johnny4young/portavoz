@@ -98,7 +98,7 @@ final class PostCaptureChainIntegrationTests: XCTestCase {
             return XCTFail("a Markdown export without a destination returns the text: \(exported)")
         }
         XCTAssertTrue(markdown.hasPrefix("# \(fixture.shell.title)\n"), markdown)
-        XCTAssertTrue(markdown.contains("## Summary (v1 · es)\n\nSummary in es"), markdown)
+        XCTAssertTrue(markdown.contains("## Resumen (v1 · es)\n\nSummary in es"), markdown)
         XCTAssertTrue(markdown.contains("- **[00:00] Ana:** \(remote.text)"), markdown)
         XCTAssertTrue(markdown.contains("- **[00:04] Me:** \(mine.text)"), markdown)
     }

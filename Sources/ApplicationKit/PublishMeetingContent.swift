@@ -77,6 +77,9 @@ public struct MeetingDocumentContent: Sendable {
     public let correctionProvenance: TranscriptCorrectionExportProvenance?
     /// The language the transcript rows were translated into; nil for the original.
     public let translationLanguage: String?
+    /// Kept when corrections make the summary too old to export: still the best
+    /// hint of the language of a meeting that has none.
+    public let storedSummaryLanguage: String?
 
     public init(
         meeting: Meeting,
@@ -85,7 +88,8 @@ public struct MeetingDocumentContent: Sendable {
         summary: SummaryDraft?,
         summaryVersion: Int?,
         correctionProvenance: TranscriptCorrectionExportProvenance?,
-        translationLanguage: String? = nil
+        translationLanguage: String? = nil,
+        storedSummaryLanguage: String? = nil
     ) {
         self.meeting = meeting
         self.speakers = speakers
@@ -94,6 +98,12 @@ public struct MeetingDocumentContent: Sendable {
         self.summaryVersion = summaryVersion
         self.correctionProvenance = correctionProvenance
         self.translationLanguage = translationLanguage
+        self.storedSummaryLanguage = storedSummaryLanguage
+    }
+
+    /// The language of the exported rows.
+    public var transcriptLanguage: String? {
+        LanguageCode.first(of: translationLanguage, meeting.language, storedSummaryLanguage)?.identifier
     }
 }
 
@@ -397,7 +407,8 @@ private enum MeetingDocumentProjection {
             summary: summaryIsCurrent ? detail.summary : nil,
             summaryVersion: summaryIsCurrent ? detail.summaryVersion : nil,
             correctionProvenance: provenance,
-            translationLanguage: translation?.targetLanguage)
+            translationLanguage: translation?.targetLanguage,
+            storedSummaryLanguage: detail.summary?.language)
     }
 
     /// Nil exports the original; a requested language must match the reading being exported.
