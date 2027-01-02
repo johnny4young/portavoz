@@ -1,5 +1,6 @@
 import AppKit
 import ApplicationKit
+import PortavozDesignKit
 import SwiftUI
 
 /// The recording as one strip: who spoke when up to a red now edge, a time

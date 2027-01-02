@@ -1,5 +1,6 @@
 import ApplicationKit
 import PortavozCore
+import PortavozDesignKit
 import SwiftUI
 
 /// Library-owned wrapper around the reusable exact brief artifact.

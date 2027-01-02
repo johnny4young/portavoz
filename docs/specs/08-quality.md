@@ -252,7 +252,7 @@ on GitHub Actions
 build/test, checksum-pinned
 **SwiftLint 0.65.0 `--strict`** on Ubuntu 24.04 (its Linux build needs `libxml2.so.2`,
 which Ubuntu 26.04 dropped), a separate current-SDK iOS 26
-Simulator compile for the six shared targets, and a repository-hygiene/tooling
+Simulator compile for the seven shared targets, and a repository-hygiene/tooling
 gate that runs beside the macOS lanes (D617)). Each behavioral Swift lane owns one
 test invocation, so compilation and tests use the same flags instead of a
 build/test pair that can compile twice. The iOS portability lane owns only its

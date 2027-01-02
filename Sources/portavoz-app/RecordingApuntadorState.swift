@@ -1,3 +1,4 @@
+import PortavozDesignKit
 import SwiftUI
 
 /// What Apuntador is doing in this recording, always visible in the assist

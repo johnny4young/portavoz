@@ -1,5 +1,6 @@
 import ApplicationKit
 import PortavozCore
+import PortavozDesignKit
 import SwiftUI
 
 /// Beside the countdown: what each person said in the event's previous

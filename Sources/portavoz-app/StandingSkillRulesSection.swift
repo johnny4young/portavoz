@@ -2,6 +2,7 @@ import ApplicationKit
 import Foundation
 import OSLog
 import PortavozCore
+import PortavozDesignKit
 import StorageKit
 import SwiftUI
 

@@ -1,6 +1,7 @@
 import AppKit
 import IntelligenceKit
 import PortavozCore
+import PortavozDesignKit
 import SwiftUI
 
 /// Floating compact HUD for recording (GAPS #4): a small always-on-top,

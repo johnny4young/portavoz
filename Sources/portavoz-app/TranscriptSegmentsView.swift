@@ -1,5 +1,6 @@
 import ApplicationKit
 import PortavozCore
+import PortavozDesignKit
 import SwiftUI
 
 /// Synchronized transcript rows inside the meeting page's scroll, laid out

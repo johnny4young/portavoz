@@ -4,8 +4,8 @@ import CoreGraphics
 /// swelling widest. Geometry lives on the 100-unit icon box, y down. The
 /// menu-bar glyph and `scripts/make-icons.sh` both draw from here, so keep
 /// this file free of AppKit.
-enum PortavozMark {
-    enum Strand: CaseIterable, Sendable {
+public enum PortavozMark {
+    public enum Strand: CaseIterable, Sendable {
         case top, middle, bottom
 
         fileprivate var geometry: Geometry {
@@ -68,7 +68,7 @@ enum PortavozMark {
     }
 
     /// Draws the menu-bar glyph into `rect` of a y-up context.
-    static func drawGlyph(
+    public static func drawGlyph(
         in context: CGContext, into rect: CGRect, color: (Strand) -> CGColor
     ) {
         context.saveGState()

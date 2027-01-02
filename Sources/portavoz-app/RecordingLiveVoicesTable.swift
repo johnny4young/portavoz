@@ -1,4 +1,5 @@
 import ApplicationKit
+import PortavozDesignKit
 import SwiftUI
 
 /// Who is talking in the recording: the current speaker on top, then the

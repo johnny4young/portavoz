@@ -1,4 +1,5 @@
 import PortavozCore
+import PortavozDesignKit
 import SwiftUI
 
 /// The Companion tab: the newest few cards open to a bounded height, older

@@ -1,4 +1,5 @@
 import AppKit
+import PortavozDesignKit
 import SwiftUI
 
 /// Borderless nonactivating floating panel used by pre-meeting and active-call

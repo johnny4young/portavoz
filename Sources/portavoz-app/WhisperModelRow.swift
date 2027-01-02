@@ -1,3 +1,4 @@
+import PortavozDesignKit
 import SwiftUI
 
 /// One selectable Whisper variant with app-scoped download status. Download

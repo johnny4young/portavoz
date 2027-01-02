@@ -15,6 +15,7 @@ let package = Package(
         .library(name: "PortavozCore", targets: ["PortavozCore"]),
         .library(name: "ApplicationKit", targets: ["ApplicationKit"]),
         .library(name: "PlatformKit", targets: ["PlatformKit"]),
+        .library(name: "PortavozDesignKit", targets: ["PortavozDesignKit"]),
         .library(name: "ModelStoreKit", targets: ["ModelStoreKit"]),
         .library(name: "AudioCaptureKit", targets: ["AudioCaptureKit"]),
         .library(name: "TranscriptionKit", targets: ["TranscriptionKit"]),
@@ -77,6 +78,10 @@ let package = Package(
         // Concrete Apple platform/security adapters. Core owns only the ports;
         // executable composition roots inject these implementations.
         .target(name: "PlatformKit", dependencies: ["PortavozCore"]),
+
+        // Tokens, type, motion and the mark, shared by the macOS app and a future
+        // iOS one. No resources and no copy: the font and strings stay in the app bundle.
+        .target(name: "PortavozDesignKit"),
 
         // Application workflows enter through this boundary. Dependencies
         // are added one capability at a time with each extracted use case;
@@ -172,7 +177,7 @@ let package = Package(
             name: "portavoz-app",
             dependencies: [
                 "ApplicationKit", "AudioCaptureKit", "PortavozCore", "ModelStoreKit",
-                "PlatformKit",
+                "PlatformKit", "PortavozDesignKit",
                 "TranscriptionKit", "DiarizationKit", "IntelligenceKit",
                 "StorageKit", "IntegrationsKit", "AudioPlaybackKit", "PortavozCLIKit",
                 .product(name: "Sparkle", package: "Sparkle"),
@@ -251,6 +256,7 @@ let package = Package(
                 "PortavozTestSupport",
                 "ApplicationKit",
                 "PortavozCore",
+                "PortavozDesignKit",
                 "PlatformKit",
                 "ModelStoreKit",
                 "AudioCaptureKit",

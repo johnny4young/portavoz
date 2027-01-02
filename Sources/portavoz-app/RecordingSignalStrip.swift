@@ -2,6 +2,7 @@ import Foundation
 import IntelligenceKit
 import Observation
 import PortavozCore
+import PortavozDesignKit
 import SwiftUI
 
 /// Quick 1-click note markers that stamp anchored notes with clear structure

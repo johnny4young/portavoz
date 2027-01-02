@@ -1,3 +1,4 @@
+@testable import PortavozDesignKit
 import SwiftUI
 import XCTest
 

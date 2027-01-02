@@ -1,6 +1,7 @@
 import AppKit
 import ApplicationKit
 import PortavozCore
+import PortavozDesignKit
 import SwiftUI
 
 /// Q12/D316 — the confirmation moment. The sheet shows the EXACT artifact the

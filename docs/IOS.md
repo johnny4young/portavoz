@@ -45,6 +45,10 @@ following targets for `arm64-apple-ios26.0-simulator` in one scratch graph:
   CKSyncEngine types. The current `SecTask` signed-entitlement probe is
   deliberately macOS-only; iOS returns capability unavailable until a real
   signed iOS app adapter exists. A compiler pass is not CloudKit runtime proof.
+- **PortavozDesignKit**: verified. Colour tokens resolve through a dynamic
+  `UIColor`; window-toolbar surfaces and AppKit text metrics stay macOS-only.
+  An iOS app must bundle `Resources/Fonts/Fraunces` and the string catalog
+  itself, because the module carries neither.
 
 The default model, database, and voiceprint roots now all use
 `URL.applicationSupportDirectory`, which preserves the released macOS paths and
@@ -144,8 +148,8 @@ a field gate, not a unit-test claim.
   opt-in; one process model owns content-free wakes; six truthful phases and
   explicit enable/manual sync/retry/seed/pause/remove actions are bilingual
   (D97).
-- **Shared readiness complete (D438):** the four shared targets cross-build for
-  iOS 17; compatible commitment histories have a deterministic replica merge;
+- **Shared readiness complete (D438):** the seven shared targets cross-build for
+  iOS 26; compatible commitment histories have a deterministic replica merge;
   and future refine/diarization/summary handoff has a versioned content-free
   request plus one-owner lease/CAS state machine. None is composed into an iOS
   app, meeting CloudKit replica, worker, or UI yet.

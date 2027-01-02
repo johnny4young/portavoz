@@ -2,6 +2,7 @@ import ApplicationKit
 import AppKit
 import IntegrationsKit
 import PortavozCore
+import PortavozDesignKit
 import SwiftUI
 
 /// Review-before-share (FEATURE-003/D136): Portavoz drafts the recap, you

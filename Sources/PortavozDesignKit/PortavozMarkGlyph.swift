@@ -1,16 +1,16 @@
 import SwiftUI
 
 /// The three-strand mark in a single colour, sized to the label it leads.
-struct PortavozMarkGlyph: View {
+public struct PortavozMarkGlyph: View {
     let color: Color
     @ScaledMetric private var height: CGFloat
 
-    init(color: Color, height: CGFloat = 14) {
+    public init(color: Color, height: CGFloat = 14) {
         self.color = color
         _height = ScaledMetric(wrappedValue: height, relativeTo: .body)
     }
 
-    var body: some View {
+    public var body: some View {
         let box = PortavozMark.glyphBox
         Canvas { context, size in
             let ink = color.resolve(in: context.environment).cgColor
