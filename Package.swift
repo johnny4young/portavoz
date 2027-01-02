@@ -1,6 +1,9 @@
 // swift-tools-version:6.2
 import PackageDescription
 
+// An iOS app in Xcode keeps the default traits, so the trait alone would bring MLX to iOS (D747).
+let embeddedMLX = TargetDependencyCondition.when(platforms: [.macOS], traits: ["EmbeddedMLX"])
+
 let package = Package(
     name: "Portavoz",
     defaultLocalization: "en",
@@ -116,10 +119,10 @@ let package = Package(
             name: "IntelligenceKit",
             dependencies: [
                 "PortavozCore",
-                .product(name: "MLXLLM", package: "mlx-swift-lm", condition: .when(traits: ["EmbeddedMLX"])),
-                .product(name: "MLXLMCommon", package: "mlx-swift-lm", condition: .when(traits: ["EmbeddedMLX"])),
-                .product(name: "MLXHuggingFace", package: "mlx-swift-lm", condition: .when(traits: ["EmbeddedMLX"])),
-                .product(name: "Transformers", package: "swift-transformers", condition: .when(traits: ["EmbeddedMLX"])),
+                .product(name: "MLXLLM", package: "mlx-swift-lm", condition: embeddedMLX),
+                .product(name: "MLXLMCommon", package: "mlx-swift-lm", condition: embeddedMLX),
+                .product(name: "MLXHuggingFace", package: "mlx-swift-lm", condition: embeddedMLX),
+                .product(name: "Transformers", package: "swift-transformers", condition: embeddedMLX),
             ],
             resources: [
                 .copy("Resources/PortavozLiveQuestionClassifier.mlmodelc"),

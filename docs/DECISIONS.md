@@ -25592,3 +25592,15 @@ The check passes only when the app writes a marker after its database and servic
 Without a signing identity, the app and Sparkle are signed ad hoc separately, and library validation stops the app before it starts. The script therefore signs its own disposable copy again with the entitlement D396 reserved for the benchmark copy. This extends D396 to that copy and nothing else: an app with a real identity is launched as it is, and `make-app.sh`, local, Developer ID and release builds keep library validation.
 
 **Rationale:** A hosted launch catches missing symbols and startup crashes from any checkout, and manual dispatch keeps the shared macOS runners free for pull requests and nightlies.
+
+## D747 — MLX stays a macOS engine, and the iOS gate covers every shared Kit an app needs (Jan 2027)
+
+**Context:** The `EmbeddedMLX` trait (D635) is on by default. The iOS gate turns it off, but an Xcode app target resolves the default traits, so a future iOS app would compile MLX and its C++ for an engine nobody has admitted on a phone. The gate also never built PlatformKit, which did not compile for iOS: `proc_pid_rusage` is not public there. AudioCaptureKit compiled, but nothing kept it so.
+
+**Decision:**
+1. IntelligenceKit links MLX and Transformers only when the platform is macOS and the trait is on. The default trait does not change, so every macOS build behaves as before. On iOS, `MLXSummaryRuntime` keeps its surface and reports `notPrepared`. Admitting MLX on iOS needs its own evidence and decision.
+2. `scripts/check-ios-portability.sh` also builds PlatformKit and AudioCaptureKit. It then builds IntelligenceKit with the default traits and fails if an MLX module was compiled.
+3. On iOS, `OwnProcessResourceUsage` reads `TASK_ABSOLUTETIME_INFO` and `TASK_VM_INFO`. They return the same units as macOS and include finished threads; `getrusage` rounds each thread. Extended counters fail as unavailable.
+4. The gate stays local and on manual dispatch. Pull requests run no macOS job for it.
+
+**Rationale:** An iOS app can use the shared Kits without first paying for, or shipping, an engine it cannot use, and the units behind support reports stay comparable between platforms.
