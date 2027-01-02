@@ -205,6 +205,17 @@ final class MeetingSyncModelTests: XCTestCase {
         XCTAssertEqual(client.synchronizeCount, 1)
     }
 
+    func testTheReceiptClaimsEncryptionOnlyWhenItWasProven() async {
+        let claim = MeetingDetailActivityLine.privacyReceiptSyncDescription(for: .clientEncrypted)
+        XCTAssertEqual(claim, L10n.text(
+            "This meeting's text was encrypted on your Mac before it was stored in your private iCloud database."))
+        for unproven in [MeetingSyncRecordEncryption.unknown, .unencryptedAsset] {
+            XCTAssertEqual(
+                MeetingDetailActivityLine.privacyReceiptSyncDescription(for: unproven),
+                L10n.text("Stored in your private iCloud database."))
+        }
+    }
+
     func testCaptureCompletionResumesPendingRecoveryAndContinuesWhileAuthorized() async throws {
         let client = TestMeetingSyncModelClient()
         client.setStatus(CloudMeetingSyncStatus(
@@ -216,8 +227,7 @@ final class MeetingSyncModelTests: XCTestCase {
                 pendingLocalChanges: 0,
                 queuedTransfers: 0,
                 retryingTransfers: 0,
-                failedTransfers: 0,
-                pendingLegacyAssetRewrites: 2),
+                failedTransfers: 0),
             nextRetryAt: nil,
             failure: nil,
             hasPendingRecovery: true,
@@ -244,8 +254,7 @@ final class MeetingSyncModelTests: XCTestCase {
                     pendingLocalChanges: 0,
                     queuedTransfers: 0,
                     retryingTransfers: 0,
-                    failedTransfers: 0,
-                    pendingLegacyAssetRewrites: max(0, 3 - call)),
+                    failedTransfers: 0),
                 nextRetryAt: nil,
                 failure: nil,
                 hasPendingRecovery: call < 3,
@@ -271,8 +280,7 @@ final class MeetingSyncModelTests: XCTestCase {
                     pendingLocalChanges: 0,
                     queuedTransfers: 0,
                     retryingTransfers: 0,
-                    failedTransfers: 0,
-                    pendingLegacyAssetRewrites: 3),
+                    failedTransfers: 0),
                 nextRetryAt: nil,
                 failure: nil,
                 hasPendingRecovery: true,

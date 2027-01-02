@@ -15,13 +15,6 @@ public enum CloudMeetingRecordCodecError: Error, Equatable, Sendable {
     case payloadIdentityMismatch
 }
 
-public enum CloudMeetingRecordProtection: Equatable, Sendable {
-    case clientEncryptedInline
-    case clientEncryptedAsset
-    case unencryptedAsset
-    case unsupportedFormat
-}
-
 /// One CKRecord plus the local file that backs a CKAsset until CloudKit has
 /// finished saving it. Callers own that file's cleanup after a terminal send.
 public struct CloudMeetingEncodedRecord: Sendable {
@@ -46,7 +39,6 @@ public struct CloudMeetingRecordCodec: Sendable {
         zoneName: "PortavozMeetings",
         ownerName: CKCurrentUserDefaultName)
     public static let defaultInlinePayloadLimit = 512 * 1_024
-    public static let maxSupportedFormatVersion = 2
     public static let currentRecoveryVersion = 1
 
     private enum Field {
@@ -85,22 +77,17 @@ public struct CloudMeetingRecordCodec: Sendable {
         record.encryptedValues[Field.payloadSHA256]
     }
 
-    public static func formatVersion(of record: CKRecord) -> Int? {
-        record[Field.formatVersion]
-    }
-
-    public static func payloadProtection(of record: CKRecord) -> CloudMeetingRecordProtection {
+    /// Format 1 protects its inline payload but not its asset.
+    public static func encryption(of record: CKRecord) -> MeetingSyncRecordEncryption {
         let formatVersion: Int? = record[Field.formatVersion]
-        let storage = (record[Field.storage] as String?).flatMap(Storage.init(rawValue:))
-        switch (formatVersion, storage) {
-        case (inlineFormatVersion, .inline):
-            return .clientEncryptedInline
+        let storage: String? = record[Field.storage]
+        switch (formatVersion, storage.flatMap(Storage.init(rawValue:))) {
+        case (inlineFormatVersion, .inline), (encryptedAssetFormatVersion, .asset):
+            return .clientEncrypted
         case (inlineFormatVersion, .asset):
             return .unencryptedAsset
-        case (encryptedAssetFormatVersion, .asset):
-            return .clientEncryptedAsset
         default:
-            return .unsupportedFormat
+            return .unknown
         }
     }
 

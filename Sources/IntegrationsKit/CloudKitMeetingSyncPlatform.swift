@@ -180,33 +180,18 @@ public actor CloudKitMeetingSyncDriver: CloudMeetingSyncEngineDriving {
         var moreComing = true
         while moreComing {
             try Task.checkCancellation()
-            guard await delegate.canContinueRecoveryPage(
-                expectedAccountFingerprint: expectedAccountFingerprint
-            ) else {
+            guard await delegate.canContinueRecovery(for: expectedAccountFingerprint) else {
                 return .paused
             }
             guard let page = try await fetchZoneChangePage(since: token) else {
                 return .completed
             }
             try Task.checkCancellation()
-            guard await delegate.canContinueRecoveryPage(
-                expectedAccountFingerprint: expectedAccountFingerprint
-            ) else {
+            guard await delegate.canContinueRecovery(for: expectedAccountFingerprint) else {
                 return .paused
             }
-            for (recordID, result) in page.modificationResultsByID {
-                switch result {
-                case .success(let modification):
-                    await delegate.handleRecoveredRecord(modification.record)
-                case .failure(let error):
-                    if let ckError = error as? CKError, ckError.code == .unknownItem {
-                        await delegate.handleRecoveredDeletion(recordID)
-                    } else {
-                        await delegate.handleRecoveredRecordFailure(
-                            recordID,
-                            onlyIfExistingOther: false)
-                    }
-                }
+            for (recordID, result) in page.modifications {
+                await deliver(result.map(\.record), for: recordID)
             }
             for deletion in page.deletions {
                 await delegate.handleRecoveredDeletion(deletion.recordID)
@@ -218,7 +203,7 @@ public actor CloudKitMeetingSyncDriver: CloudMeetingSyncEngineDriving {
     }
 
     private struct ZoneChangePage {
-        let modificationResultsByID: [CKRecord.ID: Result<CKDatabase.RecordZoneChange.Modification, Error>]
+        let modifications: [CKRecord.ID: Result<CKDatabase.RecordZoneChange.Modification, Error>]
         let deletions: [CKDatabase.RecordZoneChange.Deletion]
         let changeToken: CKServerChangeToken
         let moreComing: Bool
@@ -232,7 +217,7 @@ public actor CloudKitMeetingSyncDriver: CloudMeetingSyncEngineDriving {
                 inZoneWith: CloudMeetingRecordCodec.zoneID,
                 since: token)
             return ZoneChangePage(
-                modificationResultsByID: result.modificationResultsByID,
+                modifications: result.modificationResultsByID,
                 deletions: result.deletions,
                 changeToken: result.changeToken,
                 moreComing: result.moreComing)
@@ -246,29 +231,30 @@ public actor CloudKitMeetingSyncDriver: CloudMeetingSyncEngineDriving {
     }
 
     public func recoverRecords(for meetingIDs: [MeetingID]) async throws {
-        guard !meetingIDs.isEmpty else { return }
         let recordIDs = meetingIDs.map(CloudMeetingRecordCodec.recordID(for:))
-        let results: [CKRecord.ID: Result<CKRecord, Error>]
-        do {
-            results = try await engine.database.records(for: recordIDs)
-        } catch is CancellationError {
-            throw CancellationError()
-        } catch {
-            throw CloudMeetingSyncPlatformError.synchronizationFailed
-        }
-        for (recordID, result) in results {
-            switch result {
-            case .success(let record):
-                await delegate.handleRecoveredRecord(record)
-            case .failure(let error):
-                if let ckError = error as? CKError, ckError.code == .unknownItem {
-                    await delegate.handleRecoveredDeletion(recordID)
-                } else {
-                    await delegate.handleRecoveredRecordFailure(
-                        recordID,
-                        onlyIfExistingOther: true)
+        // CloudKit refuses requests for more than a few hundred records.
+        for start in stride(from: 0, to: recordIDs.count, by: 50) {
+            let batch = Array(recordIDs[start..<min(start + 50, recordIDs.count)])
+            do {
+                for (recordID, result) in try await engine.database.records(for: batch) {
+                    await deliver(result, for: recordID)
                 }
+            } catch is CancellationError {
+                throw CancellationError()
+            } catch {
+                throw CloudMeetingSyncPlatformError.synchronizationFailed
             }
+        }
+    }
+
+    private func deliver(_ result: Result<CKRecord, Error>, for recordID: CKRecord.ID) async {
+        switch result {
+        case .success(let record):
+            await delegate.handleRecoveredRecord(record)
+        case .failure(let error as CKError) where error.code == .unknownItem:
+            await delegate.handleRecoveredDeletion(recordID)
+        case .failure:
+            await delegate.handleRecoveredRecordFailure(recordID)
         }
     }
 

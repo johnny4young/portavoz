@@ -1,10 +1,10 @@
 {
   "catalog": {
-    "expectedCaseCount": 198
+    "expectedCaseCount": 195
   },
   "fullSuite": {
     "maximumP95Seconds": 30.0,
-    "maximumTestDurationSecondsPerLocale": 2095.0
+    "maximumTestDurationSecondsPerLocale": 2050.0
   },
   "historicalBaseline": {
     "caseCount": 109,
@@ -139,6 +139,7 @@
     "SettingsUITests/testDataPaneExportsARedactedSupportFileAndAReadableBackup()": 40.0,
     "SettingsUITests/testDataPaneKeepsDatabaseBackupsWhileTheLibraryIsDamaged()": 20.0,
     "SettingsUITests/testDataPaneShowsAndDeletesPreMigrationDatabaseBackups()": 25.0,
+    "SettingsUITests/testDataPaneShowsUnsupportedFormatMessageWithoutRetryButton()": 25.0,
     "SettingsUITests/testDataPaneSearchHistoryToggleAndClear()": 20.0,
     "SettingsUITests/testIntegrationsShowsBYOKReasoningBudgetNoticeOnceAndDismisses()": 20.0,
     "SettingsUITests/testGeneralPaneSwitchesAndFootnotesReadInBothAppearances()": 20.0,
@@ -217,10 +218,6 @@
     "CommitmentRadarUITests/testDueBoardPutsWorkUnderItsDayAndAChipOpensIt()": 20.0,
     "CommitmentRadarUITests/testClosedLoopIssueStatusSyncAndBriefFollowUps()": 25.0,
     "WindowNavigationUITests/testBackAndForwardWalkEverySection()": 20.0,
-    "WindowNavigationUITests/testArrowKeysMoveTheSegmentedSelection()": 20.0,
-    "MeetingSyncRecoveryUITests/testReceiptDisclosesClientEncryptedCopyByDefault()": 25.0,
-    "MeetingSyncRecoveryUITests/testReceiptUsesNeutralCopyWhenEncryptionIsUnverified()": 25.0,
-    "SettingsUITests/testDataPaneShowsUnsupportedFormatMessageWithoutRetryButton()": 25.0,
-    "SettingsUITests/testDataPaneShowsFailedRecoveryMessageWithRetryButton()": 25.0
+    "WindowNavigationUITests/testArrowKeysMoveTheSegmentedSelection()": 20.0
   }
 }

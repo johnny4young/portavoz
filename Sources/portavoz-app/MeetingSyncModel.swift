@@ -554,20 +554,6 @@ final class UITestMeetingSyncClient: MeetingSyncModelClient {
                     unsupportedFormatCount: 1),
                 nextRetryAt: nil,
                 failure: nil)
-        } else if arguments.contains("-uitest-sync-failed-recovery") {
-            status = CloudMeetingSyncStatus(
-                phase: .failed,
-                accountStatus: .available,
-                isEnabled: true,
-                initialSeedState: .complete,
-                progress: CloudMeetingSyncProgress(
-                    pendingLocalChanges: 0,
-                    queuedTransfers: 0,
-                    retryingTransfers: 0,
-                    failedTransfers: 0,
-                    failedRecoveryCount: 1),
-                nextRetryAt: nil,
-                failure: nil)
         } else {
             status = .localOnly
         }

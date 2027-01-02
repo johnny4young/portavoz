@@ -34,12 +34,16 @@ public actor CloudMeetingSyncEngineDelegate: CKSyncEngineDelegate {
         latestFailure = nil
     }
 
-    public func canContinueRecoveryPage(expectedAccountFingerprint: String) async -> Bool {
-        await coordinator.canContinueRecoveryPage(
-            expectedAccountFingerprint: expectedAccountFingerprint)
+    public func canContinueRecovery(for accountFingerprint: String) async -> Bool {
+        await coordinator.canContinueRecovery(for: accountFingerprint)
     }
 
+    /// A record of another kind is not a skipped meeting, so it must not keep
+    /// the recovery pass from finishing.
     public func handleRecoveredRecord(_ record: CKRecord) async {
+        guard record.recordType == CloudMeetingRecordCodec.recordType,
+              CloudMeetingRecordCodec.meetingID(from: record.recordID) != nil
+        else { return }
         do {
             _ = try await coordinator.handleFetchedRecord(record)
         } catch {
@@ -55,14 +59,9 @@ public actor CloudMeetingSyncEngineDelegate: CKSyncEngineDelegate {
         }
     }
 
-    public func handleRecoveredRecordFailure(
-        _ recordID: CKRecord.ID,
-        onlyIfExistingOther: Bool
-    ) async {
+    public func handleRecoveredRecordFailure(_ recordID: CKRecord.ID) async {
         do {
-            try await coordinator.recordRecoveredRecordFailure(
-                recordID,
-                onlyIfExistingOther: onlyIfExistingOther)
+            try await coordinator.recordUndeliveredRecord(recordID)
         } catch {
             latestFailure = .fetchedRecord
         }

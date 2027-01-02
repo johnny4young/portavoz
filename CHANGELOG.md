@@ -4,9 +4,9 @@ Public releases are summarized first; the dated ledger keeps every
 user-visible change in the order it landed. Contributors: add one short,
 catchy entry for every user-visible change — feature name + what it gives you.
 
-## December 31, 2026
+## January 1, 2027
 
-- **🔄 Resilient iCloud sync recovery & honest encryption labels** — Portavoz recovers synced meetings previously skipped during updates, upgrades older unencrypted large-meeting assets in the background, tells you when a synced meeting needs another version of Portavoz, and claims client-side encryption on the privacy receipt only when proven.
+- **🔄 No more meetings lost between Macs** — long meetings that an older Portavoz skipped now arrive through iCloud sync, older uploads are replaced with encrypted ones, and the privacy receipt says "encrypted on your Mac" only when that is certain. Update Portavoz on all your Macs.
 
 ## 2.6.0 — December 24, 2026
 

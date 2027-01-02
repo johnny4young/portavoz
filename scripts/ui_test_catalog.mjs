@@ -156,8 +156,6 @@ export const FEATURE_TESTS = Object.freeze({
     testId('MeetingDetailUITests', 'testWideMeetingPagePutsTheMarginBesideTheReadingColumn'),
     testId('MeetingDetailUITests', 'testStandfirstControlsStayWholeInTheNarrowestWindow'),
     testId('MeetingExecutiveBriefUITests', 'testEveryMoreButtonOpensWhatTheBriefLeftOut'),
-    testId('MeetingSyncRecoveryUITests', 'testReceiptDisclosesClientEncryptedCopyByDefault'),
-    testId('MeetingSyncRecoveryUITests', 'testReceiptUsesNeutralCopyWhenEncryptionIsUnverified'),
   ]),
   'meeting-evidence': Object.freeze([
     testId('MeetingDetailUITests', 'testEvidenceSourcesJumpToTheirExactTranscriptAndAudio'),
@@ -226,11 +224,8 @@ export const FEATURE_TESTS = Object.freeze({
     testId('SettingsUITests', 'testAnEarlyUserIsToldOnceThatTheGrantEndedAndIsOfferedPro'),
   ]),
   'settings-data': Object.freeze([
-    testId('MeetingSyncRecoveryUITests', 'testReceiptDisclosesClientEncryptedCopyByDefault'),
-    testId('MeetingSyncRecoveryUITests', 'testReceiptUsesNeutralCopyWhenEncryptionIsUnverified'),
     testId('SettingsUITests', 'testSyncPaneKeepsOptInAndExistingLibrarySeparate'),
     testId('SettingsUITests', 'testDataPaneShowsUnsupportedFormatMessageWithoutRetryButton'),
-    testId('SettingsUITests', 'testDataPaneShowsFailedRecoveryMessageWithRetryButton'),
     testId('SettingsUITests', 'testDataPaneExportsARedactedSupportFileAndAReadableBackup'),
     testId('SettingsUITests', 'testDataPaneShowsAndDeletesPreMigrationDatabaseBackups'),
     testId('SettingsUITests', 'testDataPaneKeepsDatabaseBackupsWhileTheLibraryIsDamaged'),

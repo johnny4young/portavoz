@@ -474,11 +474,8 @@ extension MeetingStore {
                 in: db)
             return .applied
         }
-        let rewriteGeneration = try Int.fetchOne(
-            db,
-            sql: "SELECT rewriteGeneration FROM meetingSyncState WHERE meetingID = ?",
-            arguments: [envelope.meetingID.rawValue.uuidString])
-        if state?.isDeleted != true, rewriteGeneration == pendingGeneration {
+        // A rewrite carries no edit, so a remote edit must win over it.
+        if state?.isDeleted != true, state?.rewriteGeneration == pendingGeneration {
             try replaceWithRemoteMeetingSyncAggregate(aggregate, in: db)
             try settleRemoteMeetingMutation(
                 meetingID: envelope.meetingID,

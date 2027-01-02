@@ -5824,7 +5824,7 @@ with AES-GCM (authenticated to the record name) using a fresh 256-bit key
 stored in `encryptedValues["payloadAssetKey"]` before writing a unique private
 CKAsset staging file (`formatVersion = 2`; a plaintext v1 asset written by
 releases through v2.4.0 is read only when its encrypted SHA-256 matches, and is
-queued for race-safe background rewrite to format 2 via `rewriteGeneration`).
+uploaded again in the background).
 Both storage paths share
 the same CloudKit encrypted-field key chain (with Apple guaranteeing end-to-end
 encryption when Advanced Data Protection is enabled); local staging files and
@@ -5845,11 +5845,10 @@ Deletion is an encrypted tombstone, not a physical record deletion.
 Transport state is separate from the meeting database and includes hashed
 account identity, explicit consent/seed policy, opaque engine state, system
 fields, exact attempts, retries, replay cursors, protected deferred payloads,
-undecodable-record tracking, the upgrade full-fetch completion version, and
-pending format-1 asset rewrites. A platform-neutral lifecycle owns enable,
-existing-library seed, one-time paged recovery fetch, targeted undecodable
-retries, batched format-1 rewrite draining, retry, pause, remove-this-device,
-and account transitions.
+the IDs of records that could not be applied, and whether the one-time recovery
+download finished. A platform-neutral lifecycle owns enable, existing-library
+seed, recovery, retry, pause, remove-this-device, and account transitions. Each
+cycle runs ordinary sync first and recovery second.
 
 The existing-library choice first persists account-scoped intent, then admits
 the library through deterministic bounded StorageKit batches. Each batch

@@ -104,7 +104,11 @@ struct MeetingSyncSettingsSection: View {
                         ProgressView().controlSize(.small)
                     }
                 }
-                statusDetailText
+                Text(statusDetail)
+                    .font(.caption)
+                    .foregroundStyle(.ink3)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("settings-sync-status-detail")
                 if status.isEnabled {
                     Text(progressText)
                         .font(.caption.monospacedDigit())
@@ -160,25 +164,6 @@ struct MeetingSyncSettingsSection: View {
         case .paused: L10n.text("Paused")
         case .retrying: L10n.text("Waiting to retry")
         case .failed: L10n.text("Needs attention")
-        }
-    }
-
-    @ViewBuilder
-    private var statusDetailText: some View {
-        let label = Text(statusDetail)
-            .font(.caption)
-            .foregroundStyle(.ink3)
-            .fixedSize(horizontal: false, vertical: true)
-        if status.failure == nil,
-           status.progress.conflictCount == 0,
-           status.progress.unsupportedFormatCount > 0 {
-            label.accessibilityIdentifier("settings-sync-unsupported-format")
-        } else if status.failure == nil,
-                  status.progress.conflictCount == 0,
-                  status.progress.failedRecoveryCount > 0 {
-            label.accessibilityIdentifier("settings-sync-failed-recovery")
-        } else {
-            label
         }
     }
 

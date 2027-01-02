@@ -1565,24 +1565,18 @@ fail-closed `DataEgressEventRecorder` implementation used by production network
 composition. Receipt reads include live generation runs but expose only their
 purpose-built provider/model/time/outcome projection, never raw config,
 fingerprints, metrics, or meeting content. The same read transaction also
-projects `meetingSyncState.acknowledgedGeneration` and
-`meetingSyncState.acknowledgedEncryption` (added in schema `v76` alongside
-nullable `rewriteGeneration`, defaulting existing rows to `'unknown'` and
-`NULL`): only a positive acknowledgement records a private-cloud copy, and
-client-side encryption is proven only when `acknowledgedEncryption` is
-`'client-encrypted'`. Stale acknowledgements never overwrite a newer
-generation's encryption, and remote applies write encryption transactionally
-(never preserving stale `'client-encrypted'`). Format-1 asset rewrites set
-`localGeneration = localGeneration + 1` and `rewriteGeneration` only when
-`isDeleted = 0`, `acknowledgedGeneration > 0`, `localGeneration = acknowledgedGeneration`,
-and `acknowledgedEncryption = 'unencrypted-asset'`, making replay idempotent;
-a real remote edit supersedes a pure rewrite (`.rewriteSuperseded`).
-`CloudMeetingSyncSnapshot` persists `activeRecords`, `undecodableRecords`,
-`fullFetchCompletedVersion`, and `pendingLegacyAssetRewriteIDs` to drive a
-one-time paged upgrade full fetch (maintenance- and account-fingerprint-gated
-per page), targeted recovery retries, and gated format-1 asset rewrite draining
-in batches of 5. The disclosure never reverts after later local edits or sync
-pause, while a pending or absent journal row makes no cloud claim (D115, D742).
+projects `meetingSyncState.acknowledgedGeneration` and `acknowledgedEncryption`
+(v76): only a positive acknowledgement records a private-iCloud copy, and only
+`client-encrypted` proves that it was encrypted on a Mac. A late
+acknowledgement cannot change the format of a newer one, and a remote apply
+stores its own format in the same transaction. The disclosure never reverts
+after later local edits or sync pause, while a pending or absent journal row
+makes no cloud claim (D115, D744).
+
+`queueMeetingSyncRewrite` raises `localGeneration` and sets `rewriteGeneration`
+for acknowledged, live, unedited meetings whose copy is `unencrypted-asset`.
+While both values match, a remote live envelope replaces the rewrite
+(`.rewriteSuperseded`) instead of waiting behind it.
 
 `supportDiagnosticsSnapshot()` reads every support-safe live meeting, privacy
 coverage boundary, durable job, generation run, egress event, content-free

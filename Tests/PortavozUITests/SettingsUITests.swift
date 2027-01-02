@@ -495,40 +495,19 @@ final class SettingsUITests: PortavozUITestCase {
 
         openCategory(
             "settings-category-data",
-            revealing: "settings-sync-unsupported-format",
+            revealing: "settings-sync-status-detail",
             in: app)
 
-        let message = app.staticTexts["settings-sync-unsupported-format"]
+        let message = app.staticTexts["settings-sync-status-detail"]
+        XCTAssertTrue(message.waitForExistenceFast(timeout: 5))
+        let shown = "\(message.label) \(message.value as? String ?? "")"
         XCTAssertTrue(
-            message.waitForExistenceFast(timeout: 5),
+            shown.contains("1 synced meeting needs another version of Portavoz to open."),
             "unsupported synced format must show a dedicated explanation")
         XCTAssertFalse(
             app.buttons["settings-sync-retry"].exists,
             "an unsupported remote format must not offer a useless retry button")
         attachScreenshot(of: app, named: "pr-sync-unsupported-format")
-    }
-
-    @MainActor
-    func testDataPaneShowsFailedRecoveryMessageWithRetryButton() throws {
-        let app = try XCUIApplication.portavoz(
-            seedDemo: true,
-            openSettings: true,
-            simulateSyncFailedRecovery: true)
-        app.launchPortavoz()
-        defer { finishUITestApplication(app) }
-
-        openCategory(
-            "settings-category-data",
-            revealing: "settings-sync-failed-recovery",
-            in: app)
-
-        XCTAssertTrue(
-            app.staticTexts["settings-sync-failed-recovery"].waitForExistenceFast(timeout: 5),
-            "recoverable fetch/decode failures must show a clear explanation")
-        XCTAssertTrue(
-            app.buttons["settings-sync-retry"].waitForExistenceFast(timeout: 5),
-            "recoverable fetch/decode failures must offer Retry now")
-        attachScreenshot(of: app, named: "pr-sync-failed-recovery")
     }
 
     @MainActor

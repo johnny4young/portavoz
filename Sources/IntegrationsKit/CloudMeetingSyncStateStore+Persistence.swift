@@ -99,15 +99,6 @@ extension CloudMeetingSyncStateStore {
         }) else {
             throw CloudMeetingTransportError.invalidState("invalid replay cursor")
         }
-        let activeIDs = snapshot.activeRecords.map(\.meetingID)
-        guard Set(activeIDs).count == activeIDs.count else {
-            throw CloudMeetingTransportError.invalidState("duplicate active record")
-        }
-        guard snapshot.activeRecords.allSatisfy({
-            $0.generation > 0 && $0.payloadSHA256.count == 64
-        }) else {
-            throw CloudMeetingTransportError.invalidState("invalid active record")
-        }
         let metadataIDs = snapshot.recordMetadata.map(\.meetingID)
         guard Set(metadataIDs).count == metadataIDs.count else {
             throw CloudMeetingTransportError.invalidState("duplicate record metadata")
@@ -119,19 +110,6 @@ extension CloudMeetingSyncStateStore {
         let undecodableIDs = snapshot.undecodableRecords.map(\.meetingID)
         guard Set(undecodableIDs).count == undecodableIDs.count else {
             throw CloudMeetingTransportError.invalidState("duplicate undecodable record")
-        }
-        guard snapshot.undecodableRecords.allSatisfy({
-            $0.retryCount >= 0 && $0.observedCodecVersion > 0
-        }) else {
-            throw CloudMeetingTransportError.invalidState("invalid undecodable record")
-        }
-        if let completedVersion = snapshot.fullFetchCompletedVersion, completedVersion < 0 {
-            throw CloudMeetingTransportError.invalidState("invalid full fetch completed version")
-        }
-        guard Set(snapshot.pendingLegacyAssetRewriteIDs).count
-                == snapshot.pendingLegacyAssetRewriteIDs.count
-        else {
-            throw CloudMeetingTransportError.invalidState("duplicate legacy asset rewrite")
         }
         try validateAccountState(snapshot)
     }
@@ -178,11 +156,9 @@ extension CloudMeetingSyncStateStore {
         let hasAccountScopedState = snapshot.engineStateData != nil
             || !snapshot.recordMetadata.isEmpty
             || !snapshot.replayCursors.isEmpty
-            || !snapshot.activeRecords.isEmpty
             || !snapshot.deferredReplays.isEmpty
             || !snapshot.undecodableRecords.isEmpty
             || snapshot.fullFetchCompletedVersion != nil
-            || !snapshot.pendingLegacyAssetRewriteIDs.isEmpty
             || snapshot.consentedAccountFingerprint != nil
             || snapshot.initialSeedAccountFingerprint != nil
         guard !hasAccountScopedState || snapshot.accountScopeFingerprint != nil else {

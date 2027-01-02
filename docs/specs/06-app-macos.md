@@ -2938,15 +2938,13 @@ and `detail-privacy-receipt-sync` states that the meeting's text was encrypted
 on the Mac before it was stored in the user's private iCloud database only when
 `syncEncryption == .clientEncrypted`; `.unencryptedAsset` and `.unknown` use the
 neutral copy “Stored in your private iCloud database.” in both text and
-accessibility value (D742). The copy remains disclosed after later edits or
+accessibility value (D744). The copy remains disclosed after later edits or
 pause. It never says end-to-end because that depends on the user's Advanced Data
 Protection setting. Accessibility boundaries are `detail-privacy-receipt`,
 `detail-privacy-receipt-sync`, and `privacy-remote-event-<index>`. Settings ›
-iCloud sync reports unsupported remote formats with
-`settings-sync-unsupported-format` (“1 synced meeting needs another version of
-Portavoz to open.” / plural) and keeps retry hidden when only unsupported
-formats exist; recoverable fetch/decode failures show
-`settings-sync-failed-recovery` with Retry now. English and Spanish catalog entries preserve the same evidence
+iCloud sync counts synced meetings this version cannot read and those that
+could not be downloaded or decoded in `settings-sync-status-detail`; only the
+second kind offers Retry now. English and Spanish catalog entries preserve the same evidence
 meaning. The sync element exposes its localized status as the accessibility
 label and the complete disclosure as its value, so assistive technology
 receives the same evidence as the visual card.

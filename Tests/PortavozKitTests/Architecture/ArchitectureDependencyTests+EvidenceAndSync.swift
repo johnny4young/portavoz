@@ -342,7 +342,7 @@ final class ArchitectureEvidenceAndSyncTests: ArchitectureDependencyTestCase {
         }
         XCTAssertTrue(storage.contains("markMeetingsForInitialSync"))
         XCTAssertTrue(storage.contains("initial seed limit must be positive"))
-        XCTAssertTrue(storage.contains("change.generation <= localGeneration"))
+        XCTAssertTrue(storage.contains("change.generation <= record.localGeneration"))
         XCTAssertTrue(storage.contains("max("))
         XCTAssertFalse(manifest.contains("CloudKit"))
         let cloudKitImports = try Self.imports(under: "Sources")
@@ -427,7 +427,7 @@ final class ArchitectureEvidenceAndSyncTests: ArchitectureDependencyTestCase {
         XCTAssertTrue(storageBoundary.contains("deletionWon"))
         XCTAssertTrue(storageBoundary.contains("validateImmutableRemoteSummaries"))
         XCTAssertTrue(storageBoundary.contains(
-            "SET acknowledgedGeneration = ?"))
+            "state.acknowledgedGeneration = state.localGeneration"))
         for forbiddenType in [
             "AudioAsset", "GenerationRun", "DataEgressEvent", "ProcessingJob", "Voiceprint",
         ] {
@@ -489,8 +489,6 @@ final class ArchitectureEvidenceAndSyncTests: ArchitectureDependencyTestCase {
             of: "Sources/IntegrationsKit/CloudSyncProtectedFile.swift")
         let coordinator = try Self.contents(
             of: "Sources/IntegrationsKit/CloudMeetingSyncCoordinator.swift")
-            + Self.contents(
-                of: "Sources/IntegrationsKit/CloudMeetingSyncCoordinator+Recovery.swift")
         let delegate = try Self.contents(
             of: "Sources/IntegrationsKit/CloudMeetingSyncEngineDelegate.swift")
         let runtime = try Self.contents(

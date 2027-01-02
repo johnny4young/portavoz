@@ -191,7 +191,7 @@ struct MeetingDetailActivityLine: View {
         encryption: MeetingSyncRecordEncryption
     ) -> some View {
         if disclosure == .acknowledgedByPrivateCloud {
-            let description = privacyReceiptSyncDescription(for: encryption)
+            let description = Self.privacyReceiptSyncDescription(for: encryption)
             VStack(alignment: .leading, spacing: 2) {
                 PVStatusLabel(L10n.text("Synced to private iCloud"), status: .done("icloud.fill"))
                     .font(.caption.weight(.semibold))
@@ -207,7 +207,7 @@ struct MeetingDetailActivityLine: View {
         }
     }
 
-    private func privacyReceiptSyncDescription(
+    static func privacyReceiptSyncDescription(
         for encryption: MeetingSyncRecordEncryption
     ) -> String {
         switch encryption {
