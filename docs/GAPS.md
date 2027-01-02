@@ -229,8 +229,8 @@ remove it. The root cause is open, and it has not been measured on a physical Ma
 D722 lowers the floor to macOS 15 while hosted CI only builds and tests on
 macOS 26. Two manual checks launch the app on macOS 15 (D746): the
 `sequoia-smoke.yml` workflow on a hosted runner and `make vm-smoke-sequoia` in a
-local virtual machine. They prove that the process starts, stays alive and
-leaves no crash report; they do not look at the window, onboarding or Settings.
+local virtual machine. They prove that the app opens its database and services,
+stays alive and leaves no crash report; they do not look at the window, onboarding or Settings.
 The guarded Foundation Models, SpeechAnalyzer and App Intents paths are proven
 at compile time and by the packaging load-contract check, not on Sequoia.
 `-simulate-sequoia-capabilities` reaches only the app capability state,

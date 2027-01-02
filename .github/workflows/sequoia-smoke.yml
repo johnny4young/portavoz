@@ -52,6 +52,8 @@ jobs:
             --target .build/mlx
 
       - name: Build Debug ad-hoc packaged app
+        env:
+          PORTAVOZ_RELEASE_COMMIT: ${{ github.sha }}
         run: scripts/make-app.sh
 
       - name: Verify macOS 15 back-deployment load contract
@@ -88,9 +90,11 @@ jobs:
       - name: Launch the app on macOS 15
         env:
           PORTAVOZ_SMOKE_HOLD_SECONDS: "10"
+          PORTAVOZ_RELEASE_COMMIT: ${{ github.sha }}
         run: |
           mkdir -p "$RUNNER_TEMP/smoke"
           tar -xzf "$RUNNER_TEMP/app-archive/portavoz-app.tar.gz" -C "$RUNNER_TEMP/smoke"
+          cp packaging/portavoz-resource-bench.entitlements "$RUNNER_TEMP/smoke/adhoc.entitlements"
           cd "$RUNNER_TEMP"
           bash "$GITHUB_WORKSPACE/scripts/vm-sequoia-guest-smoke.sh"
 

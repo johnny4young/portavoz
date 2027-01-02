@@ -25587,4 +25587,8 @@ Turbo/Compact than as a silent default replacement.
 
 **Decision:** `.github/workflows/sequoia-smoke.yml` runs by manual dispatch only. It builds the Debug app on `macos-26`, checks its load contract and launches it on `macos-15` with `scripts/vm-sequoia-guest-smoke.sh`, the same script the local check runs. A release candidate needs one of the two checks to pass. The local one remains after GitHub removes the image.
 
+The check passes only when the app writes a marker after its database and services are ready, stays alive and leaves no crash report. The database recovery view writes no marker. With `PORTAVOZ_RELEASE_COMMIT` set, the check refuses an app built from another commit; the workflow always sets it.
+
+Without a signing identity, the app and Sparkle are signed ad hoc separately, and library validation stops the app before it starts. The script therefore signs its own disposable copy again with the entitlement D396 reserved for the benchmark copy. This extends D396 to that copy and nothing else: an app with a real identity is launched as it is, and `make-app.sh`, local, Developer ID and release builds keep library validation.
+
 **Rationale:** A hosted launch catches missing symbols and startup crashes from any checkout, and manual dispatch keeps the shared macOS runners free for pull requests and nightlies.

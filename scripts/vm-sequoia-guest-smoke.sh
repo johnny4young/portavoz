@@ -7,8 +7,12 @@ set -euo pipefail
 umask 077
 
 hold_seconds="${PORTAVOZ_SMOKE_HOLD_SECONDS:-6}"
+ready_seconds="${PORTAVOZ_SMOKE_READY_SECONDS:-60}"
+expected_commit="${PORTAVOZ_RELEASE_COMMIT:-}"
 app="smoke/Portavoz.app"
+entitlements="smoke/adhoc.entitlements"
 out_dir="smoke/out"
+ready_marker="$PWD/$out_dir/services-ready"
 if [[ ! -x "$app/Contents/MacOS/portavoz-app" ]]; then
   echo "No packaged app at $PWD/$app." >&2
   exit 64
@@ -30,6 +34,19 @@ bundle_id="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$app/Conten
 short_version="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$app/Contents/Info.plist" 2>/dev/null || echo unknown)"
 bundle_version="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$app/Contents/Info.plist" 2>/dev/null || echo unknown)"
 
+source_commit="$(/usr/libexec/PlistBuddy -c 'Print :PortavozSourceCommit' "$app/Contents/Info.plist" 2>/dev/null || echo unknown)"
+
+if [[ -n "$expected_commit" && "$source_commit" != "$expected_commit" ]]; then
+  echo "The app was built from $source_commit, not $expected_commit. Build it again from that commit." >&2
+  exit 65
+fi
+
+# Library validation rejects the separately ad-hoc-signed Sparkle, so this
+# disposable copy takes the exception. An app with a real identity keeps it on.
+if grep -q '^Signature=adhoc$' <<<"$(codesign -dv "$app" 2>&1)"; then
+  codesign --force --options runtime --sign - --entitlements "$entitlements" "$app"
+fi
+
 # Reports are named after the executable (portavoz-app), not the bundle.
 count_crash_reports() {
   { find "$HOME/Library/Logs/DiagnosticReports" /Library/Logs/DiagnosticReports \
@@ -37,8 +54,20 @@ count_crash_reports() {
 }
 before_crashes="$(count_crash_reports)"
 
-"$app/Contents/MacOS/portavoz-app" -use-temp-store >"$out_dir/launch.log" 2>&1 &
+rm -f "$ready_marker"
+"$app/Contents/MacOS/portavoz-app" -use-temp-store --services-ready-probe "$ready_marker" >"$out_dir/launch.log" 2>&1 &
 app_pid=$!
+
+# The database recovery view also keeps the process alive, so wait for the marker.
+services_ready=false
+for ((i = 0; i < ready_seconds; i += 1)); do
+  if [[ -f "$ready_marker" && "$(cat "$ready_marker")" == "portavoz-services-ready-v1" ]]; then
+    services_ready=true
+    break
+  fi
+  kill -0 "$app_pid" 2>/dev/null || break
+  sleep 1
+done
 
 stayed_alive=true
 for ((i = 0; i < hold_seconds; i += 1)); do
@@ -70,7 +99,7 @@ if (( new_crashes < 0 )); then
 fi
 
 status="passed"
-if [[ "$stayed_alive" != "true" || "$new_crashes" -gt 0 ]]; then
+if [[ "$services_ready" != "true" || "$stayed_alive" != "true" || "$new_crashes" -gt 0 ]]; then
   status="failed"
 fi
 
@@ -85,6 +114,8 @@ cat >"$out_dir/smoke-receipt.json" <<EOF
   "bundleIdentifier": "$bundle_id",
   "shortVersion": "$short_version",
   "bundleVersion": "$bundle_version",
+  "sourceCommit": "$source_commit",
+  "servicesReady": $services_ready,
   "holdSeconds": $hold_seconds,
   "stayedAlive": $stayed_alive,
   "newCrashReports": $new_crashes
@@ -92,7 +123,7 @@ cat >"$out_dir/smoke-receipt.json" <<EOF
 EOF
 
 if [[ "$status" != "passed" ]]; then
-  echo "Sequoia smoke failed: stayedAlive=$stayed_alive newCrashReports=$new_crashes" >&2
+  echo "Sequoia smoke failed: servicesReady=$services_ready stayedAlive=$stayed_alive newCrashReports=$new_crashes" >&2
   tail -n 60 "$out_dir/launch.log" >&2 || true
   exit 1
 fi
