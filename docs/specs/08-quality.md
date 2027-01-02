@@ -393,8 +393,9 @@ The existing Python collector remains unchanged. Canonical hygiene additionally
 runs the Node diagnostic and hygiene regression suites, using the newest
 patch of the `.nvmrc` LTS line in hosted CI. A failing diagnostic test stops hygiene;
 no existing check or threshold is removed. The website deploy (`pages.yml`)
-runs wrangler on the same `.nvmrc` line, and the cask bump (`update-cask.yml`)
-fails without pushing when the tap's README sync fails.
+runs wrangler on the same `.nvmrc` line, only from `main` or a stable release, and the cask bump (`update-cask.yml`)
+runs only from `main` and fails without pushing when the release DMG does not
+match its signed `appcast.xml` or the tap's README sync fails.
 
 ### Compatible Swift build reuse, not test-result reuse (D557, D596, D618)
 
@@ -8110,7 +8111,9 @@ exact signed byte length on raw bytes before UTF-8 decoding or XML parsing, then
 requires `<rss><channel>` with `<sparkle:bundleIdentifier>app.portavoz.mac</sparkle:bundleIdentifier>`
 and one regular feed item with exact release version/build, exact GitHub DMG URL
 and byte length, embedded release notes, and one EdDSA enclosure
-signature that verifies against the DMG bytes. Isolated cases cover missing/stale signer, missing/malformed
+signature that verifies against the DMG bytes. `update-cask.yml` runs the same
+verifier with `--cask`, which skips only the build and release-notes checks
+because neither input exists outside the release Mac. Isolated cases cover missing/stale signer, missing/malformed
 public key, zero-exit missing output, symlinked output, unsigned feed, wrong
 signing key, malformed feed or enclosure signature, a DMG changed after signing, missing or wrong bundle
 identifier, stale version, wrong build, wrong URL, wrong length, and exact
