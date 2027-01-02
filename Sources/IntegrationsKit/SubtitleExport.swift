@@ -2,10 +2,11 @@ import Foundation
 import PortavozCore
 
 /// Renders a diarized transcript as SRT or WebVTT. Cue discipline over raw
-/// dumping: consecutive same-speaker rows merge only while the cue stays
-/// caption-sized, the arrow separator can never appear inside cue text, and
-/// timestamps carry millisecond precision in each format's exact notation —
-/// SRT uses a comma, VTT a period, and players reject the wrong one.
+/// dumping: oversized rows split, consecutive same-speaker rows merge only
+/// while the cue stays caption-sized, the arrow separator can never appear
+/// inside cue text, and timestamps carry millisecond precision in each format's
+/// exact notation — SRT uses a comma, VTT a period, and players reject the
+/// wrong one.
 public enum SubtitleExport {
     public enum Format: String, Sendable {
         case srt
@@ -17,6 +18,8 @@ public enum SubtitleExport {
     static let maximumCueSeconds: TimeInterval = 6
     /// Two caption lines of ~42 characters; beyond it a cue reads as a wall.
     static let maximumCueCharacters = 84
+    static let maximumLineCharacters = 42
+    static let minimumCueSeconds: TimeInterval = 1
 
     public static func render(
         _ format: Format,
@@ -72,16 +75,21 @@ public enum SubtitleExport {
         var speaker: String?
         var text: String
         var isCorrected: Bool
+        /// A later piece of a split row, which repeats the speaker only after another voice.
+        var isContinuation = false
+
+        var prefix: String {
+            (isCorrected ? "[Corrected] " : "") + (speaker.map { "\($0): " } ?? "")
+        }
 
         var displayText: String {
-            let spokenText = speaker.map { "\($0): \(text)" } ?? text
-            return isCorrected ? "[Corrected] \(spokenText)" : spokenText
+            SubtitleCueSplitter.wrap(text, prefix: prefix)
         }
     }
 
-    /// Lexical rows only (the transcript-wide minimum bar), merged while the
-    /// same speaker keeps talking AND the cue stays caption-sized in both
-    /// duration and characters.
+    /// Lexical rows only (the transcript-wide minimum bar). Oversized rows
+    /// split; the rest merge while the same speaker keeps talking AND the cue
+    /// stays caption-sized in both duration and characters.
     static func cues(
         segments: [TranscriptSegment],
         speakers: [Speaker],
@@ -94,27 +102,44 @@ public enum SubtitleExport {
         for segment in segments {
             let text = inlineText(segment.text)
             guard TranscriptContentPolicy.hasLexicalContent(text) else { continue }
-            let speaker = segment.speakerID.flatMap { names[$0] }
-            let isCorrected = correctedSegmentIDs.contains(segment.id)
-            if var last = cues.last,
-                last.speakerID == segment.speakerID,
-                last.isCorrected == isCorrected,
-                segment.endTime - last.start <= maximumCueSeconds,
-                last.displayText.count + text.count + 1 <= maximumCueCharacters {
-                last.end = max(last.end, segment.endTime)
+            let row = Cue(
+                start: segment.startTime,
+                end: max(segment.endTime, segment.startTime),
+                speakerID: segment.speakerID,
+                speaker: segment.speakerID.flatMap { names[$0] },
+                text: text,
+                isCorrected: correctedSegmentIDs.contains(segment.id))
+            if row.end - row.start > maximumCueSeconds
+                || row.prefix.count + text.count > maximumCueCharacters {
+                cues += SubtitleCueSplitter.split(row, words: segment.alignedWords)
+            } else if var last = cues.last,
+                last.speakerID == row.speakerID,
+                last.isCorrected == row.isCorrected,
+                row.start >= last.start,
+                row.end - last.start <= maximumCueSeconds,
+                last.prefix.count + last.text.count + text.count + 1 <= maximumCueCharacters {
+                last.end = max(last.end, row.end)
                 last.text += " " + text
                 cues[cues.count - 1] = last
             } else {
-                cues.append(Cue(
-                    start: segment.startTime,
-                    end: max(segment.endTime, segment.startTime),
-                    speakerID: segment.speakerID,
-                    speaker: speaker,
-                    text: text,
-                    isCorrected: isCorrected))
+                cues.append(row)
             }
         }
-        return cues
+        return inPlaybackOrder(cues)
+    }
+
+    /// WebVTT requires ascending starts, and a split row can straddle someone
+    /// who spoke over it. A continuation keeps its speaker only after that voice.
+    private static func inPlaybackOrder(_ cues: [Cue]) -> [Cue] {
+        var ordered = cues.enumerated()
+            .sorted { ($0.element.start, $0.offset) < ($1.element.start, $1.offset) }
+            .map(\.element)
+        for index in ordered.indices.dropFirst()
+        where ordered[index].isContinuation
+            && ordered[index].speakerID == ordered[index - 1].speakerID {
+            ordered[index].speaker = nil
+        }
+        return ordered
     }
 
     /// Subtitle payload is line-oriented. Collapse every whitespace run so a
