@@ -2761,6 +2761,8 @@ to the meeting's start date using Monday-to-Sunday week indexing
 (`(weekday + 5) % 7`), independent of `calendar.firstWeekday`.
 
 - Plain weekdays resolve to the nearest strictly-future occurrence.
+- A weekday of next week (`Friday next week`, `el viernes de la próxima semana`)
+  resolves to that day of the following Mon–Sun week and is not ambiguous.
 - English `next <weekday>` resolves to that day of the following Mon–Sun week
   (`7 - currentMondayIndex + targetMondayIndex`).
 - Spanish `proximo`/`proxima`/`siguiente <weekday>` resolves to the nearest
@@ -2773,6 +2775,8 @@ to the meeting's start date using Monday-to-Sunday week indexing
   formatted due date whenever `hasAmbiguousWeekdayModifier` is `true`, covering
   both `MeetingActionItemsView` and `MeetingExecutiveBriefView` without altering
   stored summaries or migration history.
+- `extractPhrase(from:)` returns `nil` when a sentence names several candidate
+  days (`Friday or Monday`), and keeps the date in `Friday, October 30`.
 - `LiveProactiveSignalDetector` delegates deadline phrase extraction to
   `RelativeDeadlineParser.extractPhrase(from:)` and passes
   `LiveProactiveSignalContext.calendar` (default `.current`) to
