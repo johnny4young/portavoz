@@ -5872,7 +5872,7 @@ keys, the meetings it held are uploaded again. When the user deleted the data in
 Settings, consent is withdrawn and nothing is uploaded until they turn sync back
 on. Every cycle fetches first to learn this before it sends. The transport
 records the reset before StorageKit settles its journal, and drops the list of
-meetings last, so an interrupted reset finishes at the next launch (D748).
+meetings last, so an interrupted reset finishes at the next launch.
 
 The existing-library choice first persists account-scoped intent, then admits
 the library through deterministic bounded StorageKit batches. Each batch

@@ -344,7 +344,7 @@ final class MeetingSyncModelTests: XCTestCase {
         XCTAssertEqual(client.cancelledSynchronizations, 0)
     }
 
-    func testDeletedICloudDataIsExplainedWhileSyncIsOff() {
+    func testDeletedICloudDataIsExplainedWhileSyncIsOff() async {
         let purged = CloudMeetingSyncStatus(
             phase: .paused,
             accountStatus: .available,
