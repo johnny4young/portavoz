@@ -7,9 +7,11 @@ import WhisperKit
 /// score below `TranscriptNoiseFilter`'s floor.
 struct WindowScoringTextDecoder: TextDecoding {
     private var base: any TextDecoding
+    private let firstTokenLogProbThreshold: Float?
 
-    init(_ base: any TextDecoding) {
+    init(_ base: any TextDecoding, firstTokenLogProbThreshold: Float?) {
         self.base = base
+        self.firstTokenLogProbThreshold = firstTokenLogProbThreshold
     }
 
     static func rescored(
@@ -37,11 +39,15 @@ struct WindowScoringTextDecoder: TextDecoding {
         options decoderOptions: DecodingOptions,
         callback: TranscriptionCallback?
     ) async throws -> DecodingResult {
+        // WhisperKit drops this threshold for the last, hottest attempt, which
+        // would turn a window it kept rejecting into random text.
+        var options = decoderOptions
+        options.firstTokenLogProbThreshold = firstTokenLogProbThreshold
         let result = try await base.decodeText(
             from: encoderOutput, using: decoderInputs, sampler: tokenSampler,
-            options: decoderOptions, callback: callback)
+            options: options, callback: callback)
         guard let endToken = tokenizer?.specialTokens.endToken else { return result }
-        return Self.rescored(result, endToken: endToken, options: decoderOptions)
+        return Self.rescored(result, endToken: endToken, options: options)
     }
 
     // MARK: - Forwarding

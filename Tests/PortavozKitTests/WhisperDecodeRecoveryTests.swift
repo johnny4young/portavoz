@@ -1,3 +1,4 @@
+import CoreML
 import Foundation
 import PortavozCore
 import WhisperKit
@@ -142,4 +143,82 @@ final class WhisperDecodeRecoveryTests: XCTestCase {
         XCTAssertEqual(rejected.fallback?.fallbackReason, "firstTokenLogProbThreshold")
         XCTAssertEqual(rejected.fallback?.needsFallback, true)
     }
+
+    func testLastAttemptStillRejectsAnUncertainFirstToken() async throws {
+        let base = RecordingTextDecoder()
+        let decoder = WindowScoringTextDecoder(
+            base, firstTokenLogProbThreshold: WhisperEngine.firstTokenLogProbThreshold)
+        // WhisperKit clears the threshold for the last temperature.
+        var lastAttempt = WhisperEngine.decodingOptions(
+            for: TranscriptionHints(), promptTokens: nil, wordTimestamps: false)
+        lastAttempt.firstTokenLogProbThreshold = nil
+
+        _ = try await decoder.decodeText(
+            from: MLMultiArray(shape: [1], dataType: .float16), using: StubInputs(),
+            sampler: GreedyTokenSampler(temperature: 1, eotToken: Self.endToken, decodingOptions: lastAttempt),
+            options: lastAttempt, callback: nil)
+
+        XCTAssertEqual(base.thresholds, [-1.5])
+    }
+
+    func testBriefWindowKeepsGreedyRepliesAndDropsFallbackGuesses() {
+        func texts(temperature: Float, seek: Int = 0, samples: Int) -> [String] {
+            let segment = TranscriptionSegment(
+                seek: seek, start: 0, end: 0.5, text: "Yes.", temperature: temperature, avgLogprob: -0.05)
+            return WhisperEngine.buildSegments(
+                from: [TranscriptionResult(
+                    text: "", segments: [segment], language: "en", timings: TranscriptionTimings())],
+                meetingID: MeetingID(), channel: .system, language: "en", audioSampleCount: samples
+            ).map(\.text)
+        }
+        let rate = WhisperKit.sampleRate
+        XCTAssertEqual(texts(temperature: 0, samples: rate * 9 / 10), ["Yes."])
+        XCTAssertEqual(texts(temperature: 0.2, samples: rate * 9 / 10), [])
+        XCTAssertEqual(texts(temperature: 0.2, samples: rate), [])
+        XCTAssertEqual(texts(temperature: 0.2, samples: rate * 3 / 2), ["Yes."])
+        // The last second of a whole file counts from its own window.
+        XCTAssertEqual(texts(temperature: 0.2, seek: rate * 30, samples: rate * 61 / 2), [])
+        XCTAssertEqual(texts(temperature: 0.2, seek: rate * 30, samples: rate * 40), ["Yes."])
+    }
+}
+
+private final class StubInputs: DecodingInputsType {
+    var initialPrompt: [Int] = []
+    var inputIds = MLMultiArray()
+    var cacheLength = MLMultiArray()
+    func reset(maxTokenContext: Int) {}
+}
+
+private final class RecordingTextDecoder: TextDecoding {
+    var thresholds: [Float?] = []
+    var tokenizer: WhisperTokenizer?
+    var isModelMultilingual = true
+    var logitsFilters: [any LogitsFiltering]?
+    let supportsWordTimestamps = false
+    let logitsSize: Int? = nil
+    let kvCacheEmbedDim: Int? = nil
+    let kvCacheMaxSequenceLength: Int? = nil
+    let windowSize: Int? = nil
+    let embedSize: Int? = nil
+
+    func predictLogits(_ inputs: any TextDecoderInputType) async throws -> TextDecoderOutputType? { nil }
+
+    func decodeText(
+        from encoderOutput: any AudioEncoderOutputType,
+        using decoderInputs: any DecodingInputsType,
+        sampler tokenSampler: TokenSampling,
+        options decoderOptions: DecodingOptions,
+        callback: TranscriptionCallback?
+    ) async throws -> DecodingResult {
+        thresholds.append(decoderOptions.firstTokenLogProbThreshold)
+        return .emptyResults
+    }
+
+    func detectLanguage(
+        from encoderOutput: any AudioEncoderOutputType,
+        using decoderInputs: any DecodingInputsType,
+        sampler tokenSampler: TokenSampling,
+        options: DecodingOptions,
+        temperature: FloatType
+    ) async throws -> DecodingResult { .emptyResults }
 }

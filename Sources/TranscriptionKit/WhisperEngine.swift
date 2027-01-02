@@ -140,7 +140,8 @@ public actor WhisperEngine {
         )
         let pipe = try await WhisperKit(config)
         // After loading: WhisperKit only loads and unloads its own decoder class.
-        pipe.textDecoder = WindowScoringTextDecoder(pipe.textDecoder)
+        pipe.textDecoder = WindowScoringTextDecoder(
+            pipe.textDecoder, firstTokenLogProbThreshold: firstTokenLogProbThreshold)
         return WhisperEngine(
             pipe: pipe,
             installationLeases: [prepared.modelLease, prepared.tokenizerLease])
@@ -225,6 +226,8 @@ public actor WhisperEngine {
         )
     }
 
+    static let firstTokenLogProbThreshold: Float = -1.5
+
     static func decodingOptions(
         for hints: TranscriptionHints, promptTokens: [Int]?, wordTimestamps: Bool
     ) -> DecodingOptions {
@@ -242,7 +245,7 @@ public actor WhisperEngine {
             // A phrase after a long silence keeps its real start time.
             maxInitialTimestamp: nil,
             promptTokens: promptTokens,
-            firstTokenLogProbThreshold: -1.5,
+            firstTokenLogProbThreshold: firstTokenLogProbThreshold,
             // The no-speech checks can erase a quiet one-word reply that the
             // speech detector already accepted.
             noSpeechThreshold: nil,
@@ -317,7 +320,8 @@ public actor WhisperEngine {
                 meetingID: meetingID,
                 channel: channel,
                 language: languages[index],
-                includeWordTimings: windowOptions.wordTimestamps
+                includeWordTimings: windowOptions.wordTimestamps,
+                audioSampleCount: slice.count
             ).map { $0.shifted(by: offset) }
             try Task.checkCancellation()
         }
@@ -337,7 +341,8 @@ public actor WhisperEngine {
                 meetingID: meetingID,
                 channel: channel,
                 language: language,
-                includeWordTimings: options.wordTimestamps))
+                includeWordTimings: options.wordTimestamps,
+                audioSampleCount: samples.count))
         }
         return try await Self.retryingSparseDecode(
             fileDuration: Double(samples.count) / Double(WhisperKit.sampleRate),
@@ -396,11 +401,13 @@ public actor WhisperEngine {
         meetingID: MeetingID,
         channel: AudioChannel,
         language: String?,
-        includeWordTimings: Bool = true
+        includeWordTimings: Bool = true,
+        audioSampleCount: Int = .max
     ) -> [TranscriptSegment] {
         var segments: [TranscriptSegment] = []
         for result in results {
-            for segment in result.segments {
+            for segment in result.segments
+            where !isGuessFromBriefSound(segment, audioSampleCount: audioSampleCount) {
                 let rawCleaned = Self.cleanSegmentText(segment.text)
                 let text = TranscriptionTextFilter.strippingCaptionMarkers(rawCleaned)
                 guard TranscriptContentPolicy.hasLexicalContent(text) else { continue }
@@ -426,6 +433,15 @@ public actor WhisperEngine {
             }
         }
         return segments
+    }
+
+    /// A cough or click in a window of at most a second decodes as a confident
+    /// "Bye." or "you", so confidence cannot reject it. Real one-word replies
+    /// decode at temperature 0; those sounds only pass after a fallback.
+    static func isGuessFromBriefSound(
+        _ segment: TranscriptionSegment, audioSampleCount: Int
+    ) -> Bool {
+        segment.temperature > 0 && audioSampleCount - segment.seek <= WhisperKit.sampleRate
     }
 
     static func postprocessSegments(_ segments: [TranscriptSegment]) -> [TranscriptSegment] {
