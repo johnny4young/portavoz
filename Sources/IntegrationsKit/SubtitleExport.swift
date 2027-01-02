@@ -38,7 +38,7 @@ public enum SubtitleExport {
             speakers: speakers,
             correctedSegmentIDs: correctedSegmentIDs,
             correctedTag: labels.subtitleCorrectedTag)
-        let provenanceNote = correctionProvenance.map { provenanceNote($0, labels: labels) }
+        let correctionNote = correctionProvenance.map { provenanceNote($0, labels: labels) }
         switch format {
         case .srt:
             return cues.enumerated().map { index, cue in
@@ -56,7 +56,7 @@ public enum SubtitleExport {
             let translationNote = translationLanguage.map {
                 "NOTE Portavoz \(labels.translationNote($0))\n\n"
             } ?? ""
-            let note = translationNote + (provenanceNote.map { $0 + "\n\n" } ?? "")
+            let note = translationNote + (correctionNote.map { $0 + "\n\n" } ?? "")
             return "WEBVTT\n\n" + note + body + "\n"
         }
     }
