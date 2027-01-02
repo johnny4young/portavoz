@@ -146,11 +146,9 @@ public enum SubtitleExport {
     /// transcript or user-assigned speaker name cannot inject a second line or
     /// cue, and neutralize the timestamp arrow in both fields.
     static func inlineText(_ value: String) -> String {
-        var sanitized = value
-        while sanitized.contains("-->") {
-            sanitized = sanitized.replacingOccurrences(of: "-->", with: "->")
-        }
-        return sanitized
+        // One pass: shortening the arrow dash by dash is quadratic on a long run.
+        value
+            .replacingOccurrences(of: "(?<!-)-{2,}+>", with: "->", options: .regularExpression)
             .split(whereSeparator: \.isWhitespace)
             .joined(separator: " ")
     }
