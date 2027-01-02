@@ -207,7 +207,7 @@ final class MarkdownVaultAutoSyncModel {
 
     /// Exports the corrected transcript reading (omitting hidden lines and
     /// preserving text/speaker edits) and only includes a non-stale summary.
-    nonisolated private static func exportCorrectedMeeting(
+    nonisolated static func exportCorrectedMeeting(
         _ id: MeetingID,
         store: MeetingStore,
         to folderURL: URL
@@ -246,6 +246,7 @@ final class MarkdownVaultAutoSyncModel {
             speakers: detail.speakers,
             transcriptLines: lines,
             summary: summaryToExport,
+            storedSummaryLanguage: detail.summary?.language,
             to: folderURL)
     }
 }

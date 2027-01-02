@@ -6,6 +6,7 @@ catchy entry for every user-visible change — feature name + what it gives you.
 
 ## January 2, 2027
 
+- **🌐 Exports in one language** — Markdown, PDF, Gist, vault notes, email digests and subtitles use English or Spanish headings, dates and labels to match the text they carry, and count "1 speaker" correctly.
 - **🔢 Numeric replies stay in your transcript** — short spoken answers that are just numbers (like "50.", "2027.", or "$1.500.000") are no longer dropped as microphone noise when captured confidently, while lone letters, repeated-digit loops and stray punctuation are still filtered out.
 - **🎬 Caption-sized subtitles** — long SRT and WebVTT captions now split at sentences, commas and pauses into cues of about six seconds and two lines.
 - **🧭 Cleaner recurring topics in Insights** — recurring topic cards now open the latest meeting where the term came up, filter out weekdays, months, and language names in English and Spanish, and stop showing participants' first or last names even with accents.

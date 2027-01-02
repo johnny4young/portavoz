@@ -244,4 +244,33 @@ final class MarkdownVaultExporterTests: XCTestCase {
         XCTAssertTrue(spanishBlock.contains("- [x] Ship vault dedup — *Ana* (Monday)"))
         XCTAssertFalse(spanishBlock.contains("due:"))
     }
+
+    func testManagedBlockFollowsSummaryThenMeetingLanguage() {
+        func block(meetingLanguage: String, summaryLanguage: String?) -> String {
+            let meeting = Meeting(
+                title: "Sync", startedAt: Date(timeIntervalSince1970: 1_760_000_000), language: meetingLanguage)
+            return MarkdownVaultExporter.renderManagedBlock(
+                meeting: meeting,
+                speakers: [],
+                transcriptLines: [MarkdownVaultTranscriptLine(startTime: 12, speaker: "Ana", text: "OK")],
+                summary: summaryLanguage.map {
+                    SummaryDraft(
+                        meetingID: meeting.id, recipeID: Recipe.general.id, language: $0, markdown: "OK.",
+                        actionItems: [ActionItem(text: "OK", deadlineText: "15/10")])
+                })
+        }
+
+        XCTAssertTrue(block(meetingLanguage: "es", summaryLanguage: nil).contains("## Transcripción\n"))
+        for spanish in [
+            block(meetingLanguage: "en", summaryLanguage: "es-CO"),
+            block(meetingLanguage: "es", summaryLanguage: "und"),
+        ] {
+            XCTAssertTrue(spanish.contains("## Transcripción\n"), spanish)
+            XCTAssertTrue(spanish.contains("## Pendientes\n"), spanish)
+            XCTAssertFalse(spanish.contains("due:"), spanish)
+        }
+        let english = block(meetingLanguage: "es", summaryLanguage: "en")
+        XCTAssertTrue(english.contains("## Transcript\n"), english)
+        XCTAssertTrue(english.contains("(due: 15/10)"), english)
+    }
 }
