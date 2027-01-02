@@ -99,7 +99,8 @@ public enum MarkdownVaultExporter {
         meeting: Meeting,
         speakers: [Speaker],
         transcriptLines: [MarkdownVaultTranscriptLine],
-        summary: SummaryDraft?
+        summary: SummaryDraft?,
+        storedSummaryLanguage: String? = nil
     ) -> String {
         let speakerLookup = Dictionary(
             speakers.map { ($0.id, $0.displayName ?? $0.label) },
@@ -108,6 +109,10 @@ public enum MarkdownVaultExporter {
             managedStartMarker,
             "# \(neutralizeMarkers(meeting.title))"
         ]
+        let labels = MeetingExportLabels.forDocument(
+            summaryLanguage: summary?.language,
+            meetingLanguage: meeting.language,
+            storedSummaryLanguage: storedSummaryLanguage)
         if let summary {
             let summaryBody = summary.actionItems.isEmpty
                 ? summary.markdown
@@ -118,7 +123,7 @@ public enum MarkdownVaultExporter {
                 blocks.append(trimmedMarkdown)
             }
             if !summary.actionItems.isEmpty {
-                var itemLines = ["## \(SummaryActionItemsHeading.text(for: summary.language))"]
+                var itemLines = ["## \(SummaryActionItemsHeading.text(for: labels.language.identifier))"]
                 for item in summary.actionItems {
                     let check = item.isDone ? "x" : " "
                     let owner = item.ownerSpeakerID.flatMap { speakerLookup[$0] } ?? item.ownerHint
@@ -128,8 +133,7 @@ public enum MarkdownVaultExporter {
                     }
                     if let deadline = item.deadlineText, !deadline.isEmpty {
                         // Spanish notes match MeetingExporter's label-free deadline.
-                        let label = SummaryActionItemsHeading.text(for: summary.language)
-                            == SummaryActionItemsHeading.spanish ? "" : "due: "
+                        let label = labels.language == .spanish ? "" : "due: "
                         suffix += " (\(label)\(neutralizeMarkers(deadline)))"
                     }
                     itemLines.append("- [\(check)] \(neutralizeMarkers(item.text))\(suffix)")
@@ -138,7 +142,7 @@ public enum MarkdownVaultExporter {
             }
         }
         if !transcriptLines.isEmpty {
-            var renderedTranscript = ["## Transcript"]
+            var renderedTranscript = ["## \(labels.transcriptHeading)"]
             for line in transcriptLines
             where !line.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                 let safeSpeaker = neutralizeMarkers(line.speaker)
@@ -254,6 +258,7 @@ public enum MarkdownVaultExporter {
         speakers: [Speaker],
         transcriptLines: [MarkdownVaultTranscriptLine],
         summary: SummaryDraft?,
+        storedSummaryLanguage: String? = nil,
         to vaultDirectory: URL
     ) throws -> MarkdownVaultExportResult {
         try validateVaultDirectory(vaultDirectory)
@@ -277,7 +282,8 @@ public enum MarkdownVaultExporter {
             meeting: meeting,
             speakers: speakers,
             transcriptLines: transcriptLines,
-            summary: summary)
+            summary: summary,
+            storedSummaryLanguage: storedSummaryLanguage)
         let finalText = try merge(
             existing: existingText,
             frontmatter: frontmatter,
