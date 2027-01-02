@@ -6,7 +6,7 @@ Portavoz records your meetings, transcribes them live, and tells apart every voi
 
 **[portavoz.app](https://portavoz.app)** · `brew install --cask johnny4young/tap/portavoz` · [Releases](https://github.com/johnny4young/portavoz/releases) · [Discussions](https://github.com/johnny4young/portavoz/discussions)
 
-[Why Portavoz](#why-portavoz) · [macOS compatibility](#macos-compatibility) · [MCP & CLI quick start](#mcp--cli-quick-start) · [Benchmarks](#benchmarks) · [Models](#models) · [Build from source](#build-from-source) · [Privacy](#privacy)
+[Why Portavoz](#why-portavoz) · [How Portavoz compares](#how-portavoz-compares) · [macOS compatibility](#macos-compatibility) · [MCP & CLI quick start](#mcp--cli-quick-start) · [Benchmarks](#benchmarks) · [Models](#models) · [Build from source](#build-from-source) · [Privacy](#privacy)
 
 [![CI](https://github.com/johnny4young/portavoz/actions/workflows/ci.yml/badge.svg)](https://github.com/johnny4young/portavoz/actions/workflows/ci.yml)
 [![License: FSL-1.1-MIT](https://img.shields.io/badge/License-FSL--1.1--MIT-blue.svg)](LICENSE)
@@ -43,6 +43,24 @@ Portavoz records your meetings, transcribes them live, and tells apart every voi
 - **Apuntador while you talk.** Opt-in live cards answer a factual question the room just asked, or nudge you when someone addressed you by name — on-device by default, with its state always visible.
 - **Built for developers.** Action items that become GitHub/Linear issues, decision records, a local MCP server so your AI tools can ask "what did I agree to yesterday?", native Siri/Shortcuts recording, and Shortcuts automation on meeting end.
 - **Open format.** Your meetings are SQLite you own, with Markdown, SRT, WebVTT, and portable `.portavoz` exports. No accounts, no lock-in.
+
+## How Portavoz compares
+
+*Reviewed January 2, 2027.* Every Portavoz cell links to code or documentation in this repository.
+
+| Capability | Portavoz | Cloud bot assistants (Otter, Fireflies) | Free local note-takers (Meetily, Yogurt) | Voice-typing tools (Wispr Flow, Superwhisper) |
+|---|---|---|---|---|
+| **Where meetings are processed** | On your Mac by default; remote providers are opt-in ([evidence](#privacy)) | Otter stores data in its cloud (AWS) | On your computer; Meetily can optionally use a cloud model for summaries | Wispr Flow transcribes in the cloud; Superwhisper offers local and cloud models |
+| **Your mic kept apart from the others** | Yes: separate `microphone.caf` and `system.caf` channels, no call bot ([code](Sources/AudioCaptureKit/RecordingSession.swift)) | A bot can join the call; Fireflies can also record without one | Yogurt records the two sides separately; Meetily captures mic and system audio | Made for voice typing; both also offer meeting notes |
+| **Remembered voices** | Opt-in, with consent and optional expiry; encrypted (AES-GCM, key in the Keychain) and erasable in one action ([code](Sources/DiarizationKit/VoiceGallery.swift)) | Not compared | Yogurt does not keep voices after a meeting; Meetily identifies speakers in its paid Pro | Not compared |
+| **Languages in one meeting** | Auto-detect keeps each speaker’s language in mixed Spanish/English meetings ([docs](#what-you-get)) | Fireflies lists 100+ languages | Yogurt offers 99 languages for meetings held in one, or Auto | Superwhisper lists 100+ languages |
+| **Per-meeting activity receipt** | Purpose, destination host and time of tracked transfers; no meeting text ([code](Sources/PortavozCore/DataEgress.swift)) | Not compared | Not compared | Not compared |
+| **MCP server for AI tools** | Local, over stdio (`portavoz-cli mcp`), no network listener ([code](Sources/IntegrationsKit/MCPServer.swift)) | Otter and Fireflies support MCP | Yogurt: local, off by default; Meetily: in its paid Pro | Wispr Flow: on paid plans |
+| **Export** | Markdown, PDF, SRT, WebVTT and `.portavoz`, from a SQLite library on your Mac ([code](Sources/IntegrationsKit/SubtitleExport.swift)) | Otter: MP3 and TXT on Basic; PDF, DOCX and SRT on paid plans | Yogurt: Markdown; Meetily Pro adds formatted PDF, DOCX and Markdown | Not compared |
+| **Account** | None needed ([evidence](#privacy)) | Otter asks you to sign up | Yogurt works without one | Not compared |
+| **Price** | Free for local recording and transcription, with a 5-meeting Pro taste; Pro is one-time, $49 through March 15, 2027, then $69, with 1 year of updates ([pricing](#status)) | Otter: free plan and per-user subscriptions; Fireflies: paid plans billed per seat | Yogurt: free (MIT); Meetily: free Community edition (MIT) and paid Pro | Wispr Flow: free plan and subscriptions; Superwhisper: free plan and Pro (monthly, yearly or lifetime) |
+
+<sub>The other columns describe only the apps named, from their own public pages, not our testing; "Not compared" means we did not check, not that the feature is missing. Features and prices change. Sources: [otter.ai/pricing](https://www.otter.ai/pricing), [otter.ai/privacy-security](https://otter.ai/privacy-security), [fireflies.ai](https://fireflies.ai/), [fireflies.ai/pricing](https://fireflies.ai/pricing), [github.com/Zackriya-Solutions/meetily](https://github.com/Zackriya-Solutions/meetily), [github.com/FrigadeHQ/yogurt](https://github.com/FrigadeHQ/yogurt), [wisprflow.ai/pricing](https://wisprflow.ai/pricing), [wisprflow.ai/privacy](https://wisprflow.ai/privacy), [superwhisper.com](https://superwhisper.com/).</sub>
 
 ## Status
 
