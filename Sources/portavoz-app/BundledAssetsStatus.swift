@@ -1,5 +1,6 @@
 import Foundation
 import IntelligenceKit
+import PortavozDesignKit
 
 /// `portavoz-app --bundled-assets-status` reports where this install resolved
 /// its bundled Apuntador classifier and whether its display font registered,

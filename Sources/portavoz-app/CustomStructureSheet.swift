@@ -1,4 +1,5 @@
 import PortavozCore
+import PortavozDesignKit
 import SwiftUI
 
 /// Create or edit a custom summary structure: a name, the sections (one per

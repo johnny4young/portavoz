@@ -1,12 +1,14 @@
+#if os(macOS)
 import AppKit
-import ApplicationKit
-import PortavozCore
+#else
+import UIKit
+#endif
 import SwiftUI
 
 /// One colour token with its light and dark values (sRGB hex). The hex
 /// stays readable so tests can check contrast on the exact values drawn.
 /// `increased` replaces both values under Increase Contrast.
-struct PVTone: Sendable {
+public struct PVTone: Sendable {
     let light: UInt32
     let dark: UInt32
     var increased: (light: UInt32, dark: UInt32)?
@@ -24,7 +26,8 @@ struct PVTone: Sendable {
         return isDark ? dark : light
     }
 
-    var nsColor: NSColor { nsColor(alpha: 1) }
+    #if os(macOS)
+    public var nsColor: NSColor { nsColor(alpha: 1) }
 
     private static let appearances: [NSAppearance.Name] = [
         .accessibilityHighContrastAqua, .accessibilityHighContrastDarkAqua, .aqua, .darkAqua
@@ -50,18 +53,52 @@ struct PVTone: Sendable {
         }
     }
 
-    var color: Color { Color(nsColor: nsColor) }
+    public var color: Color { Color(nsColor: nsColor) }
 
-    func color(alpha: CGFloat, increasedAlpha: CGFloat? = nil) -> Color {
+    public func color(alpha: CGFloat, increasedAlpha: CGFloat? = nil) -> Color {
         Color(nsColor: nsColor(alpha: alpha, increasedAlpha: increasedAlpha))
     }
 
-    static func srgb(_ hex: UInt32, alpha: CGFloat = 1) -> NSColor {
+    public static func srgb(_ hex: UInt32, alpha: CGFloat = 1) -> NSColor {
         NSColor(
             srgbRed: CGFloat((hex >> 16) & 0xFF) / 255,
             green: CGFloat((hex >> 8) & 0xFF) / 255,
             blue: CGFloat(hex & 0xFF) / 255,
             alpha: alpha)
+    }
+    #else
+    var uiColor: UIColor { uiColor(alpha: 1) }
+
+    func uiColor(alpha: CGFloat, increasedAlpha: CGFloat? = nil) -> UIColor {
+        UIColor { traits in
+            let increased = traits.accessibilityContrast == .high
+            return PVTone.srgb(
+                hex(dark: traits.userInterfaceStyle == .dark, increasedContrast: increased),
+                alpha: increased ? increasedAlpha ?? alpha : alpha)
+        }
+    }
+
+    public var color: Color { Color(uiColor: uiColor) }
+
+    public func color(alpha: CGFloat, increasedAlpha: CGFloat? = nil) -> Color {
+        Color(uiColor: uiColor(alpha: alpha, increasedAlpha: increasedAlpha))
+    }
+
+    static func srgb(_ hex: UInt32, alpha: CGFloat = 1) -> UIColor {
+        UIColor(
+            red: CGFloat((hex >> 16) & 0xFF) / 255,
+            green: CGFloat((hex >> 8) & 0xFF) / 255,
+            blue: CGFloat(hex & 0xFF) / 255,
+            alpha: alpha)
+    }
+    #endif
+
+    static func fixedColor(_ hex: UInt32) -> Color {
+        #if os(macOS)
+        Color(nsColor: srgb(hex))
+        #else
+        Color(uiColor: srgb(hex))
+        #endif
     }
 }
 
@@ -69,29 +106,31 @@ struct PVTone: Sendable {
 /// `docs/design/ds/tokens/colors.css`: ink on paper. Chrome carries no hue;
 /// colour belongs to voices, red to the present, amber to you and green to
 /// what Portavoz generates.
-enum PVDesign {
+public enum PVDesign {}
+
+public extension PVDesign {
     enum Tone {
-        static let paper = PVTone(0xFBF7F2, 0x121615)
-        static let paperSunk = PVTone(0xF4ECE3, 0x0E1211)
-        static let card = PVTone(0xFFFDFA, 0x191E1C)
-        static let raise = PVTone(0xFFFFFF, 0x222826)
-        static let ink = PVTone(0x14201E, 0xEEEBE2)
-        static let ink2 = PVTone(0x46534F, 0xB4BBB6)
-        static let ink3 = PVTone(0x5C6763, 0x8D9692, increased: (0x46534F, 0xB4BBB6))
-        static let onInk = PVTone(0xFBF7F2, 0x121615)
-        static let now = PVTone(0xB93A22, 0xFF6A4C)
-        static let nowBg = PVTone(0xFBE3DB, 0x3B1710)
-        static let onNow = PVTone(0xFFFFFF, 0x220C05)
-        static let green = PVTone(0x1F6F5C, 0x7FD1B9, increased: (0x145243, 0x9BE0CC))
-        static let greenBg = PVTone(0xE0EEE8, 0x15312B)
-        static let ok = PVTone(0x1F6F5C, 0x6FCF97, increased: (0x145243, 0x9BE0CC))
-        static let you = PVTone(0xF2B33D)
-        static let youInk = PVTone(0x8A5600, 0xF2B33D, increased: (0x6E4300, 0xF7C96B))
-        static let youBg = PVTone(0xFCEBC2, 0x3A2C0C)
-        static let onYou = PVTone(0x14201E)
+        public static let paper = PVTone(0xFBF7F2, 0x121615)
+        public static let paperSunk = PVTone(0xF4ECE3, 0x0E1211)
+        public static let card = PVTone(0xFFFDFA, 0x191E1C)
+        public static let raise = PVTone(0xFFFFFF, 0x222826)
+        public static let ink = PVTone(0x14201E, 0xEEEBE2)
+        public static let ink2 = PVTone(0x46534F, 0xB4BBB6)
+        public static let ink3 = PVTone(0x5C6763, 0x8D9692, increased: (0x46534F, 0xB4BBB6))
+        public static let onInk = PVTone(0xFBF7F2, 0x121615)
+        public static let now = PVTone(0xB93A22, 0xFF6A4C)
+        public static let nowBg = PVTone(0xFBE3DB, 0x3B1710)
+        public static let onNow = PVTone(0xFFFFFF, 0x220C05)
+        public static let green = PVTone(0x1F6F5C, 0x7FD1B9, increased: (0x145243, 0x9BE0CC))
+        public static let greenBg = PVTone(0xE0EEE8, 0x15312B)
+        public static let ok = PVTone(0x1F6F5C, 0x6FCF97, increased: (0x145243, 0x9BE0CC))
+        public static let you = PVTone(0xF2B33D)
+        public static let youInk = PVTone(0x8A5600, 0xF2B33D, increased: (0x6E4300, 0xF7C96B))
+        public static let youBg = PVTone(0xFCEBC2, 0x3A2C0C)
+        public static let onYou = PVTone(0x14201E)
         /// Native switch, checkbox and slider fills: the dark ink would sit
         /// under the system's white knob, so dark uses ink 3.
-        static let control = PVTone(ink.light, ink3.dark)
+        public static let control = PVTone(ink.light, ink3.dark)
     }
 
     // MARK: Surfaces
@@ -181,11 +220,11 @@ enum PVDesign {
 /// What a state looks like on every screen: done is green, needing attention
 /// is ink with a warning or error glyph, work under way is ink and idle is
 /// ink 3. Domain states name theirs once (`PVStatus+Domains.swift`).
-struct PVStatus: Equatable, Sendable {
-    enum Tone: Equatable, Sendable {
+public struct PVStatus: Equatable, Sendable {
+    public enum Tone: Equatable, Sendable {
         case done, attention, active, quiet
 
-        var tint: Color {
+        public var tint: Color {
             switch self {
             case .done: PVDesign.ok
             case .attention: PVDesign.caution
@@ -195,53 +234,58 @@ struct PVStatus: Equatable, Sendable {
         }
     }
 
-    let tone: Tone
-    let symbol: String
+    public let tone: Tone
+    public let symbol: String
 
-    var tint: Color { tone.tint }
+    public init(tone: Tone, symbol: String) {
+        self.tone = tone
+        self.symbol = symbol
+    }
 
-    static let success = PVStatus(tone: .done, symbol: PVSymbol.success)
-    static let warning = PVStatus(tone: .attention, symbol: PVSymbol.warning)
-    static let error = PVStatus(tone: .attention, symbol: PVSymbol.error)
-    static let working = PVStatus(tone: .active, symbol: PVSymbol.retry)
+    public var tint: Color { tone.tint }
 
-    static func done(_ symbol: String) -> PVStatus { PVStatus(tone: .done, symbol: symbol) }
-    static func attention(_ symbol: String) -> PVStatus { PVStatus(tone: .attention, symbol: symbol) }
-    static func active(_ symbol: String) -> PVStatus { PVStatus(tone: .active, symbol: symbol) }
-    static func quiet(_ symbol: String) -> PVStatus { PVStatus(tone: .quiet, symbol: symbol) }
+    public static let success = PVStatus(tone: .done, symbol: PVSymbol.success)
+    public static let warning = PVStatus(tone: .attention, symbol: PVSymbol.warning)
+    public static let error = PVStatus(tone: .attention, symbol: PVSymbol.error)
+    public static let working = PVStatus(tone: .active, symbol: PVSymbol.retry)
+
+    public static func done(_ symbol: String) -> PVStatus { PVStatus(tone: .done, symbol: symbol) }
+    public static func attention(_ symbol: String) -> PVStatus { PVStatus(tone: .attention, symbol: symbol) }
+    public static func active(_ symbol: String) -> PVStatus { PVStatus(tone: .active, symbol: symbol) }
+    public static func quiet(_ symbol: String) -> PVStatus { PVStatus(tone: .quiet, symbol: symbol) }
 }
 
 /// A state's title beside its glyph, both in its tint.
-struct PVStatusLabel: View {
+public struct PVStatusLabel: View {
     let title: Text
     let status: PVStatus
 
-    init(_ titleKey: LocalizedStringKey, status: PVStatus) {
+    public init(_ titleKey: LocalizedStringKey, status: PVStatus) {
         title = Text(titleKey)
         self.status = status
     }
 
     @_disfavoredOverload
-    init(_ title: String, status: PVStatus) {
+    public init(_ title: String, status: PVStatus) {
         self.title = Text(verbatim: title)
         self.status = status
     }
 
-    var body: some View {
+    public var body: some View {
         Label { title } icon: { Image(systemName: status.symbol) }
             .foregroundStyle(status.tint)
     }
 }
 
 /// A state's glyph in its tint.
-struct PVStatusIcon: View {
+public struct PVStatusIcon: View {
     let status: PVStatus
 
-    init(_ status: PVStatus) {
+    public init(_ status: PVStatus) {
         self.status = status
     }
 
-    var body: some View {
+    public var body: some View {
         Image(systemName: status.symbol)
             .foregroundStyle(status.tint)
             .accessibilityHidden(true)
@@ -251,7 +295,7 @@ struct PVStatusIcon: View {
 /// «The colour is the voice»: you are always amber; up to five named
 /// voices hold a hue and everyone else is grey (`VoiceCast` decides who).
 /// Chrome stays ink so voice is the only colour with meaning.
-enum VoicePalette {
+public enum VoicePalette {
     /// Cobalt, Madder, Moss, Clay, Lagoon.
     static let hues: [PVTone] = [
         PVTone(0x3B6BD6, 0x7DA1F6),
@@ -263,37 +307,32 @@ enum VoicePalette {
     /// Unnamed voices, voices past the cast, and the far channel of the waveform.
     static let unnamedTone = PVTone(0x8791A0, 0x99A4B2)
 
-    private static let lightColors = hues.map { Color(nsColor: PVTone.srgb($0.light)) }
-    private static let darkColors = hues.map { Color(nsColor: PVTone.srgb($0.dark)) }
+    private static let lightColors = hues.map { PVTone.fixedColor($0.light) }
+    private static let darkColors = hues.map { PVTone.fixedColor($0.dark) }
 
-    static let me = PVDesign.you
-    static let unnamed = unnamedTone.color
+    public static let me = PVDesign.you
+    public static let unnamed = unnamedTone.color
 
-    static func color(_ tint: VoiceCast.Tint, colorScheme: ColorScheme) -> Color {
-        switch tint {
-        case .you: return me
-        case .grey: return unnamed
-        case .hue(let index):
-            let colors = colorScheme == .dark ? darkColors : lightColors
-            return colors[((index % colors.count) + colors.count) % colors.count]
-        }
+    public static func hue(_ index: Int, colorScheme: ColorScheme) -> Color {
+        let colors = colorScheme == .dark ? darkColors : lightColors
+        return colors[((index % colors.count) + colors.count) % colors.count]
     }
 }
 
 /// Secondary text: ink 3, never a system grey. It keeps the system's
 /// adaptive secondary on an emphasized selection and dims when disabled.
-struct PVInk3Style: ShapeStyle {
-    func resolve(in environment: EnvironmentValues) -> AnyShapeStyle {
+public struct PVInk3Style: ShapeStyle {
+    public func resolve(in environment: EnvironmentValues) -> AnyShapeStyle {
         if environment.backgroundProminence == .increased { return AnyShapeStyle(.secondary) }
         return AnyShapeStyle(PVDesign.ink3.opacity(environment.isEnabled ? 1 : 0.5))
     }
 }
 
-extension ShapeStyle where Self == PVInk3Style {
+public extension ShapeStyle where Self == PVInk3Style {
     static var ink3: PVInk3Style { PVInk3Style() }
 }
 
-extension View {
+public extension View {
     /// Warning and error copy: ink, set apart by weight rather than hue.
     func cautionText() -> some View {
         foregroundStyle(PVDesign.caution).fontWeight(.semibold)
@@ -304,7 +343,9 @@ extension View {
 /// so a symbol cannot drift between screens and `sparkles` stays reserved for
 /// the ✦ chip that marks generated content (`ChipLabel`). Outlined symbols at
 /// regular weight stand in for the design's 1.5 pt round-cap glyphs.
-enum PVSymbol {
+public enum PVSymbol {}
+
+public extension PVSymbol {
     // Navigation
     static let today = "calendar"
     static let ask = "text.bubble"

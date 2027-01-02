@@ -1,4 +1,5 @@
 import PortavozCore
+import PortavozDesignKit
 import SwiftUI
 
 /// Block-level markdown renderer for summaries, notes, and Ask responses:

@@ -1,5 +1,5 @@
 #!/bin/bash
-# Renders every brand asset from Sources/portavoz-app/PortavozMark.swift:
+# Renders every brand asset from Sources/PortavozDesignKit/PortavozMark.swift:
 # the Icon Composer document, AppIcon.icns, PNG masters, SVGs and social card.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -10,7 +10,7 @@ ictool="$(xcode-select -p)/../Applications/Icon Composer.app/Contents/Executable
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 swiftc -parse-as-library -O -o "$work/render-brand" \
-  scripts/render-brand.swift Sources/portavoz-app/PortavozMark.swift
+  scripts/render-brand.swift Sources/PortavozDesignKit/PortavozMark.swift
 "$work/render-brand" vectors
 
 for pair in Default:pv-icon Dark:pv-icon-dark; do

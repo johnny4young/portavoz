@@ -1,5 +1,6 @@
 import AppKit
 import ApplicationKit
+import PortavozDesignKit
 import SwiftUI
 
 /// Settings keeps only the native destination picker and declarative state.

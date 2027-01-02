@@ -1,5 +1,6 @@
 import ApplicationKit
 import PortavozCore
+import PortavozDesignKit
 import SwiftUI
 
 /// Item-scoped controls and exact evidence stay separate from the generated

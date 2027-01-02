@@ -1,4 +1,5 @@
 import ModelStoreKit
+import PortavozDesignKit
 import SwiftUI
 
 /// Embedded MLX profile picker for Settings › Intelligence. Selection and

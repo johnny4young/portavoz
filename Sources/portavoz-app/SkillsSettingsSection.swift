@@ -1,6 +1,7 @@
 import ApplicationKit
 import Foundation
 import PortavozCore
+import PortavozDesignKit
 import SwiftUI
 
 /// D317 — the Phase-2 Skills control plane. It projects the real catalogue,

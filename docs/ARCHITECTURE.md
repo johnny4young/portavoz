@@ -118,6 +118,7 @@ flowchart TB
     PLAYBACK["AudioPlaybackKit\nplayback, waveform, clips, compression"]
     INTEGRATIONS["IntegrationsKit\nexports, external systems, sync transport"]
     PLATFORM["PlatformKit\nApple platform and security adapters"]
+    DESIGN["PortavozDesignKit\ncolour, type, motion, brand mark"]
 
     UI --> APP
     CLI --> APP
@@ -131,6 +132,7 @@ flowchart TB
     UI -. composition .-> PLAYBACK
     UI -. composition .-> INTEGRATIONS
     UI -. composition .-> PLATFORM
+    UI --> DESIGN
 
     CLI -. composition .-> MODEL
     CLI -. composition .-> STORAGE
@@ -205,6 +207,7 @@ remote replacement cannot silently undo a dismissal or deferral.
 | `PortavozCore` | Typed meeting, transcript, speaker, person, audio, processing, provenance, evidence, direct-Web citation/retrieval, language, privacy, sync, immutable transcript-correction, deterministic commitment-replica merge, content-free deferred-Mac-work, secret-identifier, provider-neutral `LicenseAuthority` / `PolarValidator` / `ProEntitlementService`, and content-free resource-workload values plus capability ports, pure streaming PCM resampling, the universal lexical transcript-content policy, the calendar-event matching policy shared by the active-call nudge and attendee lookup, and deterministic generated-card admission. Its only imports are Foundation and CryptoKit (digest values); it links no UI, persistence, media, logging, or platform-service framework. |
 | `ApplicationKit` | Delete, restore, purge, summary and explicit Apuntador regeneration, local summary-provider discovery and clean-install selection, external-audio import, file transcription/diarization/summarization, meeting-bundle import/export, coherent meeting-document preparation and explicit document/action publishing, whole-library Markdown backup plus publication-recovery contracts, Ask search/evidence/answer coordination, bounded source-closed live interview question assistance, deterministic semantic-corpus indexing and speaker-safe retrieval-chunk candidate derivation, command-library reads, verified calendar-backed speaker-name suggestions, inert Meeting Detail title/structure/chapter suggestions, correction-ready Meeting Detail transcript reading snapshots, pure transcript-correction composition, focused text/speaker correction, and accepted-snapshot structural correction commands, Meeting Detail playback preparation, waveform/filter coordination, failure-safe channel compression, silent-tail trimming and clip export, deterministic pre-meeting reminder resolution, local voice capture/enrollment/status/deletion, explicit participant-voice memory and privacy-safe gallery management, microphone discovery, resumable recording-root management, pinned-model management, first-run eligibility, exact local-data receipts, pre-meeting preparation, refine/apply, recording start/stop/recovery, durable post-capture execution, typed workflow failures, storage-independent Library/Insights/Meeting Detail/menu-bar contracts, and deterministic product/read policies. |
 | `PlatformKit` | Concrete Apple platform and security adapters. It currently owns device-only Keychain access, redirect-blocking license HTTPS transport, microphone authorization, regular persistent file bookmarks, and the streaming file digest while depending only on `PortavozCore`. |
+| `PortavozDesignKit` | What Portavoz looks like on macOS and iOS: colour tokens with light, dark and Increase Contrast values (`PVDesign`), Fraunces display type (`PVFont`), Reduce Motion helpers (`PVMotion`), the brand mark and the Glass/Solid surface styles. It depends on no other module and carries no copy or resources: the font and the localized strings resolve from the app bundle. |
 | `ModelStoreKit` | Task-oriented model catalog, pinned artifact metadata, streaming SHA-256 verification, atomic download repair, verified-installation evidence, and process-scoped model lifecycle. |
 | `AudioCaptureKit` | Call-safe raw microphone capture, explicit nondefault voice processing for bounded nonmeeting tools, macOS process taps, checked PCM geometry and native buffer views, single-owner failed-source retirement, dual-channel recording sessions, callback-liveness recovery, staged CAF writing, utility-priority finalization, audio validation, checksums, levels, and recovery inspection. |
 | `TranscriptionKit` | Live Parakeet, quality Whisper, and an optional macOS 26 SpeechAnalyzer live adapter for fixed installed locales; a CLI-only non-serving Nemotron challenger; a verified streaming Silero voice-activity adapter that no app path serves, plus whole-file Silero speech regions that limit batch Whisper to speech windows with one supported language each and drop rows stretched over the channel's noise floor; transcript scheduling; language-aware operation fingerprints; model preparation tokens; segment mapping; structured SpeechAnalyzer input ownership; and one-shot CPU fallback when a verified Whisper model cannot load on its preferred accelerator. |
@@ -5893,7 +5896,7 @@ CloudKit record, worker, app target, or UI composes this contract.
 `scripts/check-ios-portability.sh` is the compiler authority for the existing
 shared iOS surface. It resolves one installed iPhone Simulator SDK and
 sequentially cross-builds `PortavozCore`, `PlatformKit`, `AudioCaptureKit`,
-`StorageKit`, `ApplicationKit`, and `IntegrationsKit` for
+`StorageKit`, `ApplicationKit`, `IntegrationsKit`, and `PortavozDesignKit` for
 `arm64-apple-ios26.0-simulator` in one scratch graph. It then checks that
 IntelligenceKit does not compile MLX for iOS with the default traits. The
 current-SDK CI job owns that gate separately from macOS behavior tests. Passing
@@ -6843,6 +6846,9 @@ behind aspirational diagrams:
 - `PlatformKit` depends only on `PortavozCore`; its Keychain, microphone, and
   persistent-bookmark adapters are created only by executable composition
   roots.
+- `PortavozDesignKit` depends on no module, so domain values stay in the app:
+  `VoicePalette+VoiceCast.swift` maps a `VoiceCast.Tint` and
+  `PVStatus+Domains.swift` maps each domain state to its look.
 - `portavoz-app` combines SwiftUI presentation and concrete macOS composition
   in one executable target, so the target links every capability module.
 - `portavoz-cli` links every capability module for product commands and

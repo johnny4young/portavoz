@@ -1,5 +1,6 @@
 import IntelligenceKit
 import PortavozCore
+import PortavozDesignKit
 import SwiftUI
 
 private struct SummaryDetailSetting: View {

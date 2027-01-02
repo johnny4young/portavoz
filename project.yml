@@ -97,6 +97,7 @@ targets:
         products:
           - ApplicationKit
           - PlatformKit
+          - PortavozDesignKit
           - AudioCaptureKit
           - PortavozCore
           - ModelStoreKit

@@ -1,4 +1,5 @@
 import ApplicationKit
+import PortavozDesignKit
 import SwiftUI
 
 /// Controls whether strong remembered-voice matches rename speakers

@@ -1,5 +1,6 @@
 import AppKit
 import PortavozCore
+import PortavozDesignKit
 import SwiftUI
 
 enum ActiveCallNudgePreferences {

@@ -34,7 +34,7 @@ ios_paths_changed() {
   local all
   all="$(printf '%s\n%s\n' "$changed" "$dirty" | sed '/^$/d' | sort -u)"
   # Every Kit the portability script compiles, directly or as a dependency.
-  local kits='PortavozCore|PlatformKit|ModelStoreKit|AudioCaptureKit|TranscriptionKit|DiarizationKit|IntelligenceKit|StorageKit|AudioPlaybackKit|ApplicationKit|IntegrationsKit'
+  local kits='PortavozCore|PlatformKit|ModelStoreKit|AudioCaptureKit|TranscriptionKit|DiarizationKit|IntelligenceKit|StorageKit|AudioPlaybackKit|ApplicationKit|IntegrationsKit|PortavozDesignKit'
   grep -Eq "^(Package\.swift|Package\.resolved|Sources/($kits)/)" <<< "$all"
 }
 

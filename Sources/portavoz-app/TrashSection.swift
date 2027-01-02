@@ -1,4 +1,5 @@
 import ApplicationKit
+import PortavozDesignKit
 import SwiftUI
 
 /// Sidebar section: soft-deleted meetings with one-click restore. Deletes

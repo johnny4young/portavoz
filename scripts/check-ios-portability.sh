@@ -9,7 +9,7 @@ sdk_path="$(xcrun --sdk iphonesimulator --show-sdk-path)"
 sdk_version="$(xcrun --sdk iphonesimulator --show-sdk-version)"
 scratch="${PORTAVOZ_IOS_PORTABILITY_SCRATCH:-$ROOT/.build/ios-portability}"
 triple="arm64-apple-ios26.0-simulator"
-targets=(PortavozCore PlatformKit AudioCaptureKit StorageKit ApplicationKit IntegrationsKit)
+targets=(PortavozCore PlatformKit AudioCaptureKit StorageKit ApplicationKit IntegrationsKit PortavozDesignKit)
 
 if [[ ! -x "$swift_bin" ]]; then
   echo "xcrun did not resolve an executable Swift compiler: $swift_bin" >&2

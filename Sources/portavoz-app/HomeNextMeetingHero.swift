@@ -1,5 +1,6 @@
 import ApplicationKit
 import PortavozCore
+import PortavozDesignKit
 import SwiftUI
 
 /// What the hero numeral shows at one instant. Pure, so the switch to "now"

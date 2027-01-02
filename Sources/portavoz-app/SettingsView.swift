@@ -3,6 +3,7 @@ import ApplicationKit
 import IntegrationsKit
 import IntelligenceKit
 import PortavozCore
+import PortavozDesignKit
 import SwiftUI
 import TranscriptionKit
 

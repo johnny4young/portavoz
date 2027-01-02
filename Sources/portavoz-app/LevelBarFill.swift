@@ -1,3 +1,4 @@
+import PortavozDesignKit
 import SwiftUI
 
 /// Leading capsule fill for a level bar, drawn as a fraction of its bounds.

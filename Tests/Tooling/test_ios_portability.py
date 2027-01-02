@@ -101,6 +101,7 @@ class IOSPortabilityTests(unittest.TestCase):
                 ("StorageKit", True),
                 ("ApplicationKit", True),
                 ("IntegrationsKit", True),
+                ("PortavozDesignKit", True),
                 ("IntelligenceKit", False),
             ],
         )
