@@ -393,7 +393,7 @@ The existing Python collector remains unchanged. Canonical hygiene additionally
 runs the Node diagnostic and hygiene regression suites, using the newest
 patch of the `.nvmrc` LTS line in hosted CI. A failing diagnostic test stops hygiene;
 no existing check or threshold is removed. The website deploy (`pages.yml`)
-runs wrangler on the same `.nvmrc` line, and the cask bump (`update-cask.yml`)
+runs wrangler on the same `.nvmrc` line, only from `main` or a stable release, and the cask bump (`update-cask.yml`)
 runs only from `main` and fails without pushing when the release DMG does not
 match its signed `appcast.xml` or the tap's README sync fails.
 

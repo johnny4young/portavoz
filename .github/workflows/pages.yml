@@ -11,8 +11,12 @@ name: Website
 #       npx wrangler pages project create portavoz-web --production-branch=main
 #   - Add the custom domain portavoz.app to the portavoz-web project
 #     (Cloudflare dashboard → Pages → Custom domains), with DNS on Cloudflare.
-#   - Set repo secrets CLOUDFLARE_API_TOKEN (scoped to Pages:Edit) and
-#     CLOUDFLARE_ACCOUNT_ID. Without them the deploy step skips cleanly.
+#   - Store CLOUDFLARE_API_TOKEN (scoped to Pages:Edit) only in the
+#     `cloudflare-pages` environment, limited to `main` and `v*` tags (a release
+#     event runs on its tag). The `if` below cannot protect the token, because
+#     another branch can edit this file.
+#   - Set the repo secret CLOUDFLARE_ACCOUNT_ID. Without the token the deploy
+#     step skips cleanly.
 
 on:
   push:
@@ -38,8 +42,10 @@ concurrency:
 jobs:
   cloudflare:
     name: Deploy landing to Cloudflare Pages
-    # A prerelease must not replace the stable DMG size.
-    if: ${{ github.event_name != 'release' || !github.event.release.prerelease }}
+    # Production deploys from main or a stable release; a prerelease must not
+    # replace the stable DMG size.
+    if: ${{ github.ref == 'refs/heads/main' || (github.event_name == 'release' && !github.event.release.prerelease) }}
+    environment: cloudflare-pages
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:

@@ -95,10 +95,11 @@ test('the shipped page shows one DMG size on both download CTAs and states what 
   assert.match(features, /Apuntador answers with your own API key and sends only the question/);
 });
 
-test('release deploys publish main with the published release size and skip prereleases', () => {
+test('site deploys run from main or a stable release, in the protected environment', () => {
   const workflow = readFileSync(new URL('.github/workflows/pages.yml', ROOT), 'utf8');
   assert.match(workflow, /ref: \$\{\{ github\.event_name == 'release' && github\.event\.repository\.default_branch \|\| '' \}\}/);
-  assert.match(workflow, /if: \$\{\{ github\.event_name != 'release' \|\| !github\.event\.release\.prerelease \}\}/);
+  assert.match(workflow, /if: \$\{\{ github\.ref == 'refs\/heads\/main' \|\| \(github\.event_name == 'release' && !github\.event\.release\.prerelease\) \}\}/);
+  assert.match(workflow, /^    environment: cloudflare-pages$/m);
   assert.match(workflow, /RELEASE_TAG: \$\{\{ github\.event\.release\.tag_name \}\}/);
   assert.match(workflow, /--from-github-release "\$\{RELEASE_TAG:-latest\}"/);
 });

@@ -5984,7 +5984,9 @@ human-readable versions in comments. Repository hygiene accepts only a plain
 `inherit`, in any case, outside comment lines, and any backslash or alias in an
 inline `secrets` value, which could hide it.
 The cask workflow reads its tap deploy key through the `homebrew-tap` environment
-and refuses a version older than the published cask.
+and refuses a version older than the published cask. The website deploy reads its
+Cloudflare token through the `cloudflare-pages` environment and runs only from
+`main` or a stable release.
 
 The Swift test lane restores a compatible SwiftPM `.build` graph on every run. Cache
 identity binds the lane, a versioned build contract with its exact flags, absolute
