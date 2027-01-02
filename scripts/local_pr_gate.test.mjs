@@ -50,11 +50,16 @@ test('check-pr-local detects shared iOS surface changes and skips unrelated edit
     let res = spawnSync(script, ['--should-run-ios'], {cwd: dir, encoding: 'utf8'});
     assert.equal(res.status, 1);
 
-    // Shared iOS target change: iOS check required.
+    // Shared iOS target change, direct or through a dependency: iOS check required.
+    for (const kit of ['PortavozCore', 'IntelligenceKit']) {
+      mkdirSync(join(dir, 'Sources', kit), {recursive: true});
+      writeFileSync(join(dir, 'Sources', kit, 'Foo.swift'), 'struct Foo {}\n');
+      res = spawnSync(script, ['--should-run-ios'], {cwd: dir, encoding: 'utf8'});
+      assert.equal(res.status, 0, kit);
+      rmSync(join(dir, 'Sources', kit), {recursive: true});
+    }
     mkdirSync(join(dir, 'Sources/PortavozCore'), {recursive: true});
     writeFileSync(join(dir, 'Sources/PortavozCore/Foo.swift'), 'struct Foo {}\n');
-    res = spawnSync(script, ['--should-run-ios'], {cwd: dir, encoding: 'utf8'});
-    assert.equal(res.status, 0);
 
     // Explicit opt-out skips iOS check.
     res = spawnSync(script, ['--should-run-ios'], {

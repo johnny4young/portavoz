@@ -1,5 +1,5 @@
 import Foundation
-#if EmbeddedMLX
+#if EmbeddedMLX && os(macOS)
 import MLX
 import MLXHuggingFace
 import MLXLLM
@@ -359,8 +359,8 @@ struct MLXGenerationTranscript {
     }
 }
 
-#if !EmbeddedMLX
-/// Same surface without MLX, for lanes that never generate: nothing loads,
+#if !(EmbeddedMLX && os(macOS))
+/// Same surface without MLX, for iOS and lanes that never generate: nothing loads,
 /// and every generation reports `notPrepared`.
 public actor MLXSummaryRuntime: MLXSummaryRuntimeClient {
     public init() {}
