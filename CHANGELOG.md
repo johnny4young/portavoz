@@ -6,6 +6,7 @@ catchy entry for every user-visible change — feature name + what it gives you.
 
 ## January 2, 2027
 
+- **🧠 Steadier Apple Intelligence summaries on macOS 27** — when a meeting is too dense for the on-device model, Portavoz again retries in smaller pieces instead of failing the summary.
 - **🎬 Caption-sized subtitles** — long SRT and WebVTT captions now split at sentences, commas and pauses into cues of about six seconds and two lines.
 - **🧭 Cleaner recurring topics in Insights** — recurring topic cards now open the latest meeting where the term came up, filter out weekdays, months, and language names in English and Spanish, and stop showing participants' first or last names even with accents.
 - **📅 Accurate "next weekday" due dates** — "next Monday" and "el próximo viernes" no longer land a week late, unclear phrases show the spoken words beside the date, and live cards give the same date as summaries.

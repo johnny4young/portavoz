@@ -1158,8 +1158,6 @@ final class ArchitectureExactPathEvidenceTests: ArchitectureDependencyTestCase {
             of: "Sources/IntelligenceKit/TranscriptFormatter.swift")
         let provider = try Self.contents(
             of: "Sources/IntelligenceKit/FoundationModelSummaryProvider.swift")
-        let sessionFactory = try Self.contents(
-            of: "Sources/IntelligenceKit/LanguageModelSessionFactory.swift")
         let intelligenceTests = try Self.contents(
             of: "Tests/PortavozKitTests/IntelligenceTests.swift")
         let parakeetTests = try Self.contents(
@@ -1175,9 +1173,7 @@ final class ArchitectureExactPathEvidenceTests: ArchitectureDependencyTestCase {
         XCTAssertFalse(formatter.contains("from a 4500-char chunk"))
         XCTAssertTrue(formatter.contains("line.count > effectiveBudget"))
         XCTAssertTrue(formatter.contains("limitedBy: line.endIndex"))
-        XCTAssertTrue(provider.contains("LanguageModelFailureKind.classify(error) == .contextWindowExceeded"))
-        XCTAssertTrue(sessionFactory.contains("exceededContextWindowSize"))
-        XCTAssertTrue(sessionFactory.contains("contextSizeExceeded"))
+        XCTAssertTrue(provider.contains("FoundationModelRecovery(error) == .shrinkPrompt"))
         XCTAssertTrue(provider.contains("nextOnDeviceRetryBudget"))
         XCTAssertTrue(intelligenceTests.contains(
             "testOnDeviceBudgetsReserveGuidedGenerationHeadroom"))

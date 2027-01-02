@@ -14,17 +14,12 @@ import FoundationModels
 public enum ChapterTitler {
     /// A topic title for the chapter's text, or nil when the model is
     /// unavailable/unsure or the passage is too thin to label.
-    public static func title(
-        forChapterText text: String,
-        sessionFactory: LanguageModelSessionFactory = .system
-    ) async -> String? {
+    public static func title(forChapterText text: String) async -> String? {
         let excerpt = String(text.prefix(1200))
         guard excerpt.count >= 24 else { return nil }
-        guard let session = try? sessionFactory.makeSession(
-            purpose: .chapterTitling,
+        let session = LanguageModelSession(
             instructions: PromptFactory.chapterTitleInstructions)
-        else { return nil }
-        let generated: GeneratedChapterTitle? = try? await sessionFactory
+        let generated: GeneratedChapterTitle? = try? await IntelligenceScheduler.shared
             .run(.background) {
                 try await session.respond(
                     to: "Transcript:\n\(excerpt)",

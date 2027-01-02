@@ -58,11 +58,7 @@ public struct FoundationModelSummaryProvider: SummaryProvider {
     public static let modelNotReadyReason =
         FoundationModelsAvailabilityReasons.modelNotReadyReason
 
-    private let sessionFactory: LanguageModelSessionFactory
-
-    public init(sessionFactory: LanguageModelSessionFactory = .system) {
-        self.sessionFactory = sessionFactory
-    }
+    public init() {}
 
     /// nil when ready; otherwise a human-readable reason (Apple
     /// Intelligence off, model still downloading, unsupported device).
@@ -107,7 +103,7 @@ public struct FoundationModelSummaryProvider: SummaryProvider {
             priority: priority,
             includeEvidence: true)
         draft.fingerprint = SummaryFingerprint.compute(
-            request: request, providerID: sessionFactory.providerID)
+            request: request, providerID: Self.providerID)
         return draft
     }
 
@@ -132,7 +128,7 @@ public struct FoundationModelSummaryProvider: SummaryProvider {
         glossary: [String] = [],
         priority: IntelligenceScheduler.Priority = .interactive
     ) async throws -> SummaryDraft {
-        if let reason = sessionFactory.unavailabilityReason() {
+        if let reason = Self.unavailabilityReason() {
             throw IntelligenceError.modelUnavailable(reason)
         }
         // The 4096-token window holds input + output; a pivot too big to
@@ -154,11 +150,8 @@ public struct FoundationModelSummaryProvider: SummaryProvider {
 
         let overviewPrompt = PromptFactory.translationPrompt(
             markdown: structure.overview, actionItems: "", targetLanguage: targetLanguage)
-        let overviewSession = try sessionFactory.makeSession(
-            purpose: .summaryGeneration,
-            instructions: instructions)
-        let overview = try await sessionFactory.run(priority) {
-            try await overviewSession.respond(
+        let overview = try await IntelligenceScheduler.shared.run(priority) {
+            try await LanguageModelSession(instructions: instructions).respond(
                 to: overviewPrompt,
                 options: .greedy(maximumResponseTokens: 350)
             ).content
@@ -174,11 +167,8 @@ public struct FoundationModelSummaryProvider: SummaryProvider {
             ).markdown(recipe: .general)
             let prompt = PromptFactory.translationPrompt(
                 markdown: sectionMarkdown, actionItems: "", targetLanguage: targetLanguage)
-            let sectionSession = try sessionFactory.makeSession(
-                purpose: .summaryGeneration,
-                instructions: instructions)
-            let translated = try await sessionFactory.run(priority) {
-                let response = try await sectionSession
+            let translated = try await IntelligenceScheduler.shared.run(priority) {
+                let response = try await LanguageModelSession(instructions: instructions)
                     .respond(
                         to: prompt,
                         generating: TranslatedSection.self,
@@ -205,11 +195,8 @@ public struct FoundationModelSummaryProvider: SummaryProvider {
                 .joined(separator: "\n")
             let itemsPrompt = PromptFactory.translationPrompt(
                 markdown: "", actionItems: itemsBlock, targetLanguage: targetLanguage)
-            let itemsSession = try sessionFactory.makeSession(
-                purpose: .summaryGeneration,
-                instructions: instructions)
-            let texts = try await sessionFactory.run(priority) {
-                try await itemsSession.respond(
+            let texts = try await IntelligenceScheduler.shared.run(priority) {
+                try await LanguageModelSession(instructions: instructions).respond(
                     to: itemsPrompt,
                     generating: TranslatedItems.self,
                     options: .greedy()
@@ -294,7 +281,7 @@ public struct FoundationModelSummaryProvider: SummaryProvider {
         glossary: [String] = [],
         priority: IntelligenceScheduler.Priority = .interactive
     ) async throws -> String {
-        if let reason = sessionFactory.unavailabilityReason() {
+        if let reason = Self.unavailabilityReason() {
             throw IntelligenceError.modelUnavailable(reason)
         }
         let transcript = TranscriptFormatter.format(segments: segments, speakers: speakers)
@@ -306,11 +293,10 @@ public struct FoundationModelSummaryProvider: SummaryProvider {
                 .joined(separator: "\n")
         let prompt = "Excerpt of the conversation so far:\n\n\(clipped)"
             + objectivesBlock
-        let session = try sessionFactory.makeSession(
-            purpose: .summaryGeneration,
+        let session = LanguageModelSession(
             instructions: PromptFactory.nextQuestionInstructions(
                 targetLanguage: targetLanguage, glossary: glossary))
-        return try await sessionFactory.run(priority) {
+        return try await IntelligenceScheduler.shared.run(priority) {
             try await session.respond(
                 to: prompt,
                 options: .greedy(maximumResponseTokens: 120)
@@ -328,16 +314,15 @@ public struct FoundationModelSummaryProvider: SummaryProvider {
         glossary: [String] = [],
         priority: IntelligenceScheduler.Priority = .interactive
     ) async throws -> String {
-        if let reason = sessionFactory.unavailabilityReason() {
+        if let reason = Self.unavailabilityReason() {
             throw IntelligenceError.modelUnavailable(reason)
         }
         let transcript = TranscriptFormatter.format(segments: segments, speakers: speakers)
         let clipped = String(transcript.suffix(TranscriptFormatter.onDeviceChunkBudget))
-        let session = try sessionFactory.makeSession(
-            purpose: .summaryGeneration,
+        let session = LanguageModelSession(
             instructions: PromptFactory.catchUpInstructions(
                 targetLanguage: targetLanguage, glossary: glossary))
-        return try await sessionFactory.run(priority) {
+        return try await IntelligenceScheduler.shared.run(priority) {
             try await session.respond(
                 to: "Excerpt of the last few minutes:\n\n\(clipped)",
                 options: .greedy(maximumResponseTokens: 200)
@@ -351,7 +336,7 @@ public struct FoundationModelSummaryProvider: SummaryProvider {
         priority: IntelligenceScheduler.Priority,
         includeEvidence: Bool
     ) async throws -> SummaryDraft {
-        if let reason = sessionFactory.unavailabilityReason() {
+        if let reason = Self.unavailabilityReason() {
             throw IntelligenceError.modelUnavailable(reason)
         }
 
@@ -450,7 +435,7 @@ public struct FoundationModelSummaryProvider: SummaryProvider {
                 priority: priority)
             return [note]
         } catch {
-            guard LanguageModelFailureKind.classify(error) == .contextWindowExceeded else {
+            guard FoundationModelRecovery(error) == .shrinkPrompt else {
                 throw error
             }
             guard let retryBudget = TranscriptFormatter.nextOnDeviceRetryBudget(
@@ -484,10 +469,8 @@ public struct FoundationModelSummaryProvider: SummaryProvider {
         priority: IntelligenceScheduler.Priority
     ) async throws -> String {
         do {
-            let session = try sessionFactory.makeSession(
-                purpose: .summaryGeneration,
-                instructions: instructions)
-            return try await sessionFactory.run(priority) {
+            return try await IntelligenceScheduler.shared.run(priority) {
+                let session = LanguageModelSession(instructions: instructions)
                 return try await session.respond(
                     to: prompt,
                     generating: CondensedChunkNotes.self,
@@ -495,15 +478,13 @@ public struct FoundationModelSummaryProvider: SummaryProvider {
                 ).content.rendered
             }
         } catch {
-            guard LanguageModelFailureKind.classify(error) == .decodingOrGuideFailure else {
+            guard FoundationModelRecovery(error) == .retryWithoutSchema else {
                 throw error
             }
             try Task.checkCancellation()
-            let fallbackSession = try sessionFactory.makeSession(
-                purpose: .summaryGeneration,
-                instructions: instructions)
-            return try await sessionFactory.run(priority) {
-                return try await fallbackSession.respond(
+            return try await IntelligenceScheduler.shared.run(priority) {
+                let session = LanguageModelSession(instructions: instructions)
+                return try await session.respond(
                     to: prompt,
                     options: .greedy(maximumResponseTokens: detail.noteTokens)
                 ).content
@@ -529,8 +510,7 @@ private extension FoundationModelSummaryProvider {
             let materialToSend = currentMaterial
             let notesToSend = currentNotes
             do {
-                let session = try sessionFactory.makeSession(
-                    purpose: .summaryGeneration,
+                let session = LanguageModelSession(
                     instructions: PromptFactory.summaryInstructions(
                         recipe: request.recipe,
                         targetLanguage: request.targetLanguage,
@@ -540,7 +520,7 @@ private extension FoundationModelSummaryProvider {
                 // Greedy decoding: summaries want faithfulness, not creativity —
                 // sampled decoding made the 3B model invent action items. The draft
                 // is built INSIDE the slot because Response<T> isn't Sendable.
-                return try await sessionFactory.run(priority) {
+                return try await IntelligenceScheduler.shared.run(priority) {
                     let response = try await session.respond(
                         to: PromptFactory.summaryPrompt(
                             transcriptOrNotes: materialToSend,
@@ -553,7 +533,7 @@ private extension FoundationModelSummaryProvider {
                         includeEvidence: includeEvidence)
                 }
             } catch {
-                guard LanguageModelFailureKind.classify(error) == .contextWindowExceeded else {
+                guard FoundationModelRecovery(error) == .shrinkPrompt else {
                     throw error
                 }
                 if let nextMaterialBudget = TranscriptFormatter.nextOnDeviceRetryBudget(
