@@ -65,25 +65,30 @@ if [[ -n "$ticket_refs" ]]; then
   failures=1
 fi
 
+# Every `uses` must have one plain form, so quoted, flow-style and unpinned
+# references are all rejected without parsing YAML.
 mutable_actions="$(
-  grep -nE '^[[:space:]]*-?[[:space:]]*uses:[[:space:]]+[^[:space:]]+@' \
-    .github/workflows/*.yml | \
-    grep -Ev '@[0-9a-f]{40}([[:space:]]|#|$)' || true
+  grep -rnE --include='*.yml' --include='*.yaml' \
+    "(^|[[:space:][{,\"'])uses[\"']?[[:space:]]*:|[?][[:space:]]+[\"']?uses" .github \
+    | grep -vE '^[^:]+:[0-9]+:[[:space:]]*#' \
+    | grep -vE '^[^:]+:[0-9]+:[[:space:]]*(-[[:space:]]+)?uses:[[:space:]]+(\./[^[:space:]]+|[[:alnum:]_.-]+/[^[:space:]@"]+@[0-9a-f]{40}|docker://[^[:space:]@]+@sha256:[0-9a-f]{64})([[:space:]]+#.*)?[[:space:]]*$' || true
 )"
 if [[ -n "$mutable_actions" ]]; then
-  echo "GitHub Actions must use immutable full-length commit SHAs:" >&2
+  echo "GitHub Actions must use immutable full-length commit SHAs, as a plain 'uses: owner/repo@<sha>':" >&2
   echo "$mutable_actions" >&2
   failures=1
 fi
 
 # YAML can spell "secrets: inherit" many ways, so the word itself is banned
-# outside comment lines instead of parsing the mapping.
+# outside comment lines instead of parsing the mapping. A backslash or
+# alias in the value is banned too, because either can hide the word.
 inherited_secrets="$(
-  grep -rniw --include='*.yml' --include='*.yaml' 'inherit' .github/workflows \
+  grep -rniE --include='*.yml' --include='*.yaml' \
+    "(^|[^[:alnum:]_])inherit([^[:alnum:]_]|$)|secrets[\"']?[[:space:]]*:(.*\\\\|[[:space:]]*[*])" .github/workflows \
     | grep -vE '^[^:]+:[0-9]+:[[:space:]]*#' || true
 )"
 if [[ -n "$inherited_secrets" ]]; then
-  echo "Workflows must pass secrets by name; the word 'inherit' is not allowed:" >&2
+  echo "Workflows must pass secrets by name; 'inherit', escapes and aliases are not allowed:" >&2
   echo "$inherited_secrets" >&2
   failures=1
 fi

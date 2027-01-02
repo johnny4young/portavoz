@@ -81,8 +81,37 @@ test('repository hygiene rejects mutable actions without Python', () => {
   assert.equal(result.status, 1, result.stdout + result.stderr);
   assert.match(result.stderr, /immutable full-length commit SHAs/);
 });
+test('repository hygiene rejects every other spelling of an unpinned action', () => {
+  const sha = 'a'.repeat(40);
+  const workflows = {
+    'extension.yaml': '- uses: a/b@main',
+    'flow.yml': '- { uses: a/b@main }',
+    'json.yml': '- {"uses":"a/b@main"}',
+    'quoted-key.yml': '- "uses": a/b@main',
+    'comment-sha.yml': `- uses: a/b@main # was @${sha}`,
+    'docker.yml': '- uses: docker://alpine:latest',
+    'no-ref.yml': '- uses: a/b',
+    'sequence.yml': '[uses: a/b@main]',
+    'explicit-key.yml': '- ? uses\n    : a/b@main',
+    'hidden-by-comment.yml': `- uses: #a/b@${sha}\n      a/b@main`,
+    'next-line.yml': '- uses: >-\n    a/b@main',
+  };
+  const result = fixture(dir => {
+    for (const [name, step] of Object.entries(workflows)) writeFileSync(join(dir, '.github/workflows', name), `steps:\n  ${step}\n`);
+    mkdirSync(join(dir, '.github/actions/x'), {recursive: true});
+    writeFileSync(join(dir, '.github/actions/x/action.yml'), 'runs:\n  steps:\n    - uses: a/b@main\n');
+  });
+  assert.equal(result.status, 1, result.stdout + result.stderr);
+  assert.match(result.stderr, /\.github\/actions\/x\/action\.yml:/);
+  for (const name of Object.keys(workflows)) assert.ok(result.stderr.includes('.github/workflows/' + name + ':'), name + ' was not reported');
+});
+test('repository hygiene accepts pinned, local and digest-pinned actions', () => {
+  const result = fixture(dir => writeFileSync(join(dir, '.github/workflows/fixture.yml'),
+    `steps:\n  # uses: a/b@main\n  - uses: a/b/sub@${'a'.repeat(40)} # v1\n  - name: reuses: cache\n    uses: ./.github/workflows/local.yml\n  - uses: docker://alpine@sha256:${'b'.repeat(64)}\n`));
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+});
 
-test('repository hygiene rejects the literal word inherit in workflows', () => {
+test('repository hygiene rejects inherited secrets, plain or escaped, in workflows', () => {
   const workflows = {
     'plain.yml': ['secrets: inherit'],
     'extension.yaml': ['secrets: inherit'],
@@ -91,6 +120,9 @@ test('repository hygiene rejects the literal word inherit in workflows', () => {
     'json.yml': ['call: {"secrets":"inherit"}'],
     'next-line.yml': ['secrets: >-', '  inherit'],
     'anchor.yml': ['name: &s Inherit', 'secrets: *s'],
+    'escaped-anchor.yml': ['name: &s "\\x69nherit"', 'secrets: *s'],
+    'escape.yml': ['secrets: "\\x69nherit"'],
+    'continuation.yml': ['secrets: "inh\\', '  erit"'],
   };
   const result = fixture(dir => {
     for (const [name, lines] of Object.entries(workflows)) writeFileSync(join(dir, '.github/workflows', name), lines.join('\n') + '\n');

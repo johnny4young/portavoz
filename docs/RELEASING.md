@@ -676,6 +676,10 @@ gh workflow run update-cask.yml -f tag=v<version>      # bumps johnny4young/home
   that the release's signed appcast does not match, so it works from v2.6.0 on.
   The appcast links to `releases/latest/download/Portavoz-<version>.dmg`; the
   cask links to `releases/download/v<version>/Portavoz-<version>.dmg`.
+- **Cask rollback**: `update-cask.yml` refuses a version older than the tap's.
+  To roll back, revert the commit in `johnny4young/homebrew-tap`.
+- **Tap deploy key**: `TAP_DEPLOY_KEY` belongs in the `homebrew-tap` environment,
+  limited to `main`, with no repository-level copy.
 - **Release notes**: compile from the CHANGELOG entries added since the previous
   tag (`git log v<prev>..HEAD`). A "Highlights" list, then "Also in this
   release", ending with *"runs 100% on your Mac. Update from within Portavoz, or
