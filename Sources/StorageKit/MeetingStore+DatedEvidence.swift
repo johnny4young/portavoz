@@ -6,22 +6,13 @@ extension MeetingStore {
     /// Transcript evidence of a period when the words of a question are not
     /// enough to find it: the moments behind its stored commitments or decisions,
     /// newest meeting first, or for any other question the longest moments of
-    /// each meeting in turn. A topic keeps only the moments that mention it.
-    public func datedEvidence(
-        _ filter: AskDateFilter,
-        topic: [String] = [],
-        limit: Int
-    ) async throws -> [SearchHit] {
+    /// each meeting in turn.
+    public func datedEvidence(_ filter: AskDateFilter, limit: Int) async throws -> [SearchHit] {
         try await database.read { database in
-            let rows = try Row.fetchCursor(
+            try Self.searchHits(from: Row.fetchAll(
                 database,
-                sql: DatedEvidenceSQL.query(filter.subject),
-                arguments: ["start": filter.range.start, "end": filter.range.end])
-            var kept: [Row] = []
-            while kept.count < limit, let row = try rows.next() {
-                if topic.isEmpty || AskQuestionWords.text(row["text"], mentions: topic) { kept.append(row.copy()) }
-            }
-            return try Self.searchHits(from: kept)
+                sql: DatedEvidenceSQL.query(filter.subject) + "\nLIMIT :limit",
+                arguments: ["start": filter.range.start, "end": filter.range.end, "limit": limit]))
         }
     }
 }

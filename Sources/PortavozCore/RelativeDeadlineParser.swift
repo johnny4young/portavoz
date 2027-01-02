@@ -169,7 +169,7 @@ public enum RelativeDeadlineParser {
 
     private static let spanishNextModifiers: Set<String> = ["proximo", "proxima", "siguiente"]
 
-    static let weekdayNames = [
+    private static let weekdayNames = [
         "monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday",
         "lunes", "martes", "miercoles", "jueves", "viernes", "sabado", "domingo"
     ]

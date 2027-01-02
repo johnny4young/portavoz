@@ -42,7 +42,7 @@ public struct LocalAskNoteRetrieval: AskNoteRetrieving {
         }
         let searched = dateRange == nil
             ? question
-            : AskQuestionWords.topic(of: question).joined(separator: " ")
+            : AskQuestionWords.searchTerms(in: question).joined(separator: " ")
         let queries = searched.isEmpty ? [] : expander.expand(searched).prefix(Self.maximumQueryVariants)
         var seen = Set<UUID>()
         var candidates: [NoteSearchHit] = []
@@ -65,7 +65,7 @@ public struct LocalAskNoteRetrieval: AskNoteRetrieving {
                 didPublishLexical = true
             }
         }
-        if searched.isEmpty, let dateRange {
+        if question.isEmpty, let dateRange {
             candidates = try await store.notes(in: dateRange, limit: limit)
         }
         try Task.checkCancellation()

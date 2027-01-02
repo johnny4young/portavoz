@@ -83,7 +83,7 @@ final class AskDateFilterTests: XCTestCase {
             XCTAssertEqual(Set(answer.citations.map(\.meetingID)), [current.id], question)
             XCTAssertEqual(answer.dateRange, range(utcDate(2026, 12, 28, 0), utcDate(2027, 1, 4, 0)))
         }
-        let empty = try await ask.answer("What happened last month?", source: .library)
+        let empty = try await ask.answer("What did we say last month?", source: .library)
         XCTAssertTrue(empty.citations.isEmpty)
         XCTAssertNotNil(empty.dateRange, "an empty range is disclosed, never widened")
 
@@ -332,8 +332,14 @@ final class AskDateFilterTests: XCTestCase {
         let ask = ask(store, now: now)
         let onTopic = try await ask.answer("What did I commit to about pricing this week?", source: .library, limit: 4)
         XCTAssertEqual(onTopic.dateRange, thisWeek)
-        XCTAssertEqual(onTopic.citations.first?.segmentID, pricingSeg.id)
+        XCTAssertTrue(onTopic.citations.contains { $0.segmentID == pricingSeg.id })
         XCTAssertFalse(onTopic.citations.contains { $0.text.contains("Unrelated") || $0.segmentID == confirmedSeg.id })
+        for request in ["List the decisions from this week", "Dame las decisiones de esta semana",
+                        "¿Qué decisiones se tomaron esta semana?", "What did we decide this week?"] {
+            let listed = try await ask.answer(request, source: .library)
+            XCTAssertEqual(listed.citations.first?.segmentID, decidedConfirmedSeg.id, request)
+            XCTAssertFalse(listed.showsOtherMoments, request)
+        }
     }
 
     /// Words nobody said must not read as an empty period.
@@ -359,9 +365,9 @@ final class AskDateFilterTests: XCTestCase {
         XCTAssertTrue(missed.showsOtherMoments)
         XCTAssertTrue(AskCommand.dateFilterLines(missed, calendar: utcCalendar()).contains("No passage matched"))
 
-        let period = try await ask.answer("What happened this week?", source: .library, limit: 3)
+        let period = try await ask.answer("What did we talk about this week?", source: .library, limit: 3)
         XCTAssertEqual(period.citations, missed.citations)
-        XCTAssertFalse(period.showsOtherMoments)
+        XCTAssertTrue(period.showsOtherMoments)
 
         var notes = AskNotes(retrieval: LocalAskNoteRetrieval(store: store), answering: FakeAnswering())
         let now = utcDate(2026, 12, 30)
@@ -372,18 +378,29 @@ final class AskDateFilterTests: XCTestCase {
         XCTAssertTrue(missedNotes.showsOtherMoments)
     }
 
-    func testShortNamesFindTheirPassage() async throws {
+    func testShortWordsFindTheirPassage() async throws {
         let store = try MeetingStore.inMemory()
         let meeting = Meeting(title: "Sync", startedAt: utcDate(2026, 12, 29), language: "en")
         try await store.save(meeting)
-        try await store.save([(0, "We talked about a very long hiring plan for next year."), (5, "SSO ships first.")].map {
+        try await store.save(([(0, "Tax is due."), (1, "Ana: sí.")]
+            + (2..<8).map { (Double($0), "A much longer line number \($0) covers the hiring plan.") }).map {
             TranscriptSegment(
                 meetingID: meeting.id, channel: .microphone, text: $0.1, startTime: $0.0, endTime: $0.0 + 1, isFinal: true)
         })
-        let answer = try await ask(store, now: utcDate(2026, 12, 30))
-            .answer("What did we say about SSO this week?", source: .library)
-        XCTAssertEqual(answer.citations.map(\.text), ["SSO ships first."])
-        XCTAssertFalse(answer.showsOtherMoments)
+        try await store.save([ContextItem(meetingID: meeting.id, kind: .note, content: "The tax note.", timestamp: 1)])
+        let ask = ask(store, now: utcDate(2026, 12, 30))
+        for (question, line) in [("What did we say about tax this week?", "Tax is due."), ("¿Qué dijo Ana esta semana?", "Ana: sí.")] {
+            let answer = try await ask.answer(question, source: .library, limit: 6)
+            XCTAssertEqual(answer.citations.map(\.text), [line], question)
+            XCTAssertFalse(answer.showsOtherMoments)
+        }
+        var notes = AskNotes(retrieval: LocalAskNoteRetrieval(store: store), answering: FakeAnswering())
+        let now = utcDate(2026, 12, 30)
+        notes.now = { now }
+        notes.calendar = utcCalendar()
+        let note = try await notes.answer("What did we say about tax this week?")
+        XCTAssertEqual(note.citations.map(\.text), ["The tax note."])
+        XCTAssertFalse(note.showsOtherMoments)
     }
 
     func testNotesStayInsideTheRange() async throws {
@@ -401,7 +418,7 @@ final class AskDateFilterTests: XCTestCase {
         notes.now = { now }
         notes.calendar = utcCalendar()
 
-        for question in ["What did we say about the budget today?", "What happened today?"] {
+        for question in ["What did we say about the budget today?", "What did we discuss today?"] {
             let answer = try await notes.answer(question)
             XCTAssertEqual(answer.citations.map(\.meetingID), [current.id], question)
             XCTAssertNotNil(answer.dateRange)

@@ -26,8 +26,8 @@ final class AskDatedQuestionTests: XCTestCase {
 
     func testReadsWhenTheMeetingTookPlace() {
         let expected: [(String, String)] = [
-            ("What happened today?", "2026-12-30..2026-12-30"),
-            ("¿Qué pasó hoy?", "2026-12-30..2026-12-30"),
+            ("What did we say today?", "2026-12-30..2026-12-30"),
+            ("¿Qué se dijo hoy?", "2026-12-30..2026-12-30"),
             ("What did I agree to yesterday?", "2026-12-29..2026-12-29"),
             ("¿Qué decidimos ayer?", "2026-12-29..2026-12-29"),
             ("What did I commit to this week?", "2026-12-28..2027-01-03"),
@@ -35,20 +35,24 @@ final class AskDatedQuestionTests: XCTestCase {
             ("¿A qué me comprometí esta semana?", "2026-12-28..2027-01-03"),
             ("¿Qué decisiones se tomaron esta semana?", "2026-12-28..2027-01-03"),
             ("What did Ana say about pricing last week?", "2026-12-21..2026-12-27"),
-            ("Last week, what did we decide about pricing?", "2026-12-21..2026-12-27"),
+            ("What did Ana talk about last week?", "2026-12-21..2026-12-27"),
+            ("What did we agree on pricing last week?", "2026-12-21..2026-12-27"),
+            ("Which decisions did we make last week?", "2026-12-21..2026-12-27"),
+            ("What did we say about the Kepler launch last week?", "2026-12-21..2026-12-27"),
+            ("what did we discuss last week", "2026-12-21..2026-12-27"),
             ("¿Qué dijo Ana sobre precios la semana pasada?", "2026-12-21..2026-12-27"),
             ("¿Qué dijo Ana ayer?", "2026-12-29..2026-12-29"),
             ("What did I commit to about pricing last week?", "2026-12-21..2026-12-27"),
-            ("La semana pasada, ¿qué decidimos sobre precios?", "2026-12-21..2026-12-27"),
-            ("decisions from this month", "2026-12-01..2026-12-31"),
+            ("¿De qué hablamos con Ana la semana pasada?", "2026-12-21..2026-12-27"),
+            ("List the decisions from this month", "2026-12-01..2026-12-31"),
             ("Resume las reuniones del mes pasado", "2026-11-01..2026-11-30"),
             ("What did we discuss in the last 7 days?", "2026-12-23..2026-12-30"),
             ("¿Qué hablamos en los u\u{301}ltimos 15 días?", "2026-12-15..2026-12-30"),
             ("What did we discuss over the past 2 weeks?", "2026-12-16..2026-12-30"),
             ("What did we decide in November?", "2026-11-01..2026-11-30"),
             ("¿Qué decidimos en noviembre de 2025?", "2025-11-01..2025-11-30"),
-            ("meetings in may", "2026-05-01..2026-05-31"),
-            ("reuniones de noviembre", "2026-11-01..2026-11-30"),
+            ("Summarize our meetings in may", "2026-05-01..2026-05-31"),
+            ("Resumen de las reuniones de noviembre", "2026-11-01..2026-11-30"),
             ("What was decided on 2026-12-03?", "2026-12-03..2026-12-03"),
             ("What have we decided since November?", "2026-11-01..2026-12-30"),
             ("¿Qué decidimos desde la semana pasada?", "2026-12-21..2026-12-30"),
@@ -82,12 +86,28 @@ final class AskDatedQuestionTests: XCTestCase {
             "¿Qué decidimos a día de hoy?", "What did we decide a week ago today?", "Who owns billing today?",
             "the day before yesterday", "¿Qué decidimos antes de ayer?",
             // Names, topics and events.
-            "¿Qué dijo Ana sobre la propuesta de Julio?", "informe de Julio", "notas de Julio", "decisions from April",
+            "¿Qué dijo Ana sobre la propuesta de Julio?", "informe de Julio", "Resumen de las notas de Julio", "List the decisions from April",
             "presupuesto de marzo",
             "What did we decide about the launch in March?", "What did April say about pricing?",
             "What did we say may change?", "¿Qué decidimos del presupuesto de marzo de 2026?",
             "Who said 'ship it this week'?", "Who said the contract ends this week?",
             "What did we decide about today?",
+            // Getting ready for a meeting, or a past one as the topic.
+            "Prepare me for the meeting today", "¿Qué llevo a la reunión de hoy?", "Who is coming to the meeting today?",
+            "¿Qué decidimos sobre la reunión de marzo?", "What did we say about the board meeting in March?",
+            "What did we say about the board meeting last week?", "¿Qué dijo Ana sobre la reunión de ayer?",
+            // A nested clause or a second verb owns the date.
+            "Explícame lo que acordamos la semana pasada", "Remind me what we decided last week",
+            "¿Qué dijo Ana sobre lo que acordamos la semana pasada?", "What did Ana say about what we decided last week?",
+            "What did we say about the budget Ana approved last week?", "What did we say about the plan we sent last week?",
+            "What did we say about the plan Ana wrote last week?",
+            "¿Qué decidió lanzar este mes?", "¿Qué prometió enviar hoy?", "¿Qué decidió Ana lanzar este mes?",
+            "What did we decide to launch this month?", "What did Ana promise to send today?",
+            "¿Qué dijimos sobre lanzar este mes?", "¿Qué dijimos sobre el plan de lanzar este mes?",
+            // Only the end of the question is read.
+            "Last week, what did we decide about pricing?", "La semana pasada, ¿qué decidimos?",
+            "What did we decide last week about pricing?",
+            "What happened today?", "pricing this week", "decisions from last week",
             // Comparisons and events.
             "What did we decide compared to last month?", "¿Qué decidimos la semana anterior al lanzamiento?",
             "What did we decide in the last week of the sprint?", "Last week of the sprint, what did we decide?",
@@ -109,20 +129,20 @@ final class AskDatedQuestionTests: XCTestCase {
 
     func testWeekStartYearBoundaryAndTimeZone() {
         let sundayFirst = calendar(firstWeekday: 1)
-        let week = "What happened this week?"
+        let week = "What did we say this week?"
         XCTAssertEqual(days(week, today: (2027, 1, 3)), "2026-12-28..2027-01-03")
         XCTAssertEqual(days(week, today: (2027, 1, 3), calendar: sundayFirst), "2027-01-03..2027-01-09")
-        XCTAssertEqual(days("What happened last week?", today: (2027, 1, 4)), "2026-12-28..2027-01-03")
-        XCTAssertEqual(days("What happened last month?", today: (2027, 1, 31)), "2026-12-01..2026-12-31")
-        XCTAssertEqual(days("What happened in December?", today: (2027, 1, 2)), "2026-12-01..2026-12-31")
-        XCTAssertEqual(days("What happened in January?", today: (2027, 1, 2)), "2027-01-01..2027-01-31")
+        XCTAssertEqual(days("What did we say last week?", today: (2027, 1, 4)), "2026-12-28..2027-01-03")
+        XCTAssertEqual(days("What did we say last month?", today: (2027, 1, 31)), "2026-12-01..2026-12-31")
+        XCTAssertEqual(days("What did we say in December?", today: (2027, 1, 2)), "2026-12-01..2026-12-31")
+        XCTAssertEqual(days("What did we say in January?", today: (2027, 1, 2)), "2027-01-01..2027-01-31")
 
         // 23:30 in Bogotá is already the next day in UTC.
-        XCTAssertEqual(days("What happened today?", hour: 23), "2026-12-30..2026-12-30")
+        XCTAssertEqual(days("What did we say today?", hour: 23), "2026-12-30..2026-12-30")
         // The spring clock change makes this day 23 hours long.
         let madrid = calendar(zone: "Europe/Madrid")
         let now = madrid.date(from: DateComponents(year: 2026, month: 3, day: 29, hour: 12))!
-        let range = AskDatedQuestion("What happened today?", now: now, calendar: madrid).filter?.range
+        let range = AskDatedQuestion("What did we say today?", now: now, calendar: madrid).filter?.range
         XCTAssertEqual(range.map { $0.end.timeIntervalSince($0.start) }, 23 * 3_600)
     }
 
@@ -131,7 +151,7 @@ final class AskDatedQuestionTests: XCTestCase {
             AskDatedQuestion(question, scope: scope, calendar: calendar())
         }
         XCTAssertEqual(read("What did I commit to this week?").text, "What did I commit to")
-        XCTAssertEqual(read("La semana pasada, ¿qué decidimos sobre precios?").text, "¿qué decidimos sobre precios?")
+        XCTAssertEqual(read("¿Qué decidimos sobre precios la semana pasada?").text, "¿Qué decidimos sobre precios")
         XCTAssertEqual(read("What did we say about pricing this week?", .allDates).text, "What did we say about pricing")
         XCTAssertNil(read("What did we say about pricing this week?", .allDates).filter)
 
@@ -139,14 +159,13 @@ final class AskDatedQuestionTests: XCTestCase {
         XCTAssertEqual(read("¿A qué me comprometí ayer?").filter?.subject, .myCommitments)
         XCTAssertEqual(read("What did Ana commit to this week?").filter?.subject, .anything)
         XCTAssertEqual(read("Which decisions were made this week?").filter?.subject, .decisions)
-        XCTAssertEqual(read("¿Qué decisión tomamos ayer?").filter?.subject, .decisions)
-        XCTAssertEqual(read("¿De qué todos hablamos ayer?").filter?.subject, .anything)
+        XCTAssertEqual(read("¿Qué decisiones tomamos ayer?").filter?.subject, .decisions)
+        XCTAssertEqual(read("What did we decide about pricing this week?").filter?.subject, .anything)
     }
 
-    func testTopicKeepsShortNamesAndDropsQuestionWords() {
-        XCTAssertEqual(AskQuestionWords.topic(of: "What did we decide about the SSO API and QA?"), ["sso", "api", "qa"])
-        XCTAssertEqual(AskQuestionWords.topic(of: "What did I commit to about pricing?"), ["pricing"])
-        XCTAssertEqual(AskQuestionWords.topic(of: "¿Qué decidimos?"), [])
-        XCTAssertEqual(AskQuestionWords.topic(of: "WHAT DID WE DECIDE ABOUT PRICING?"), ["pricing"])
+    func testSearchTermsKeepShortWordsAndDropQuestionWords() {
+        XCTAssertEqual(
+            AskQuestionWords.searchTerms(in: "What did we say about the tax and SSO?"), ["say", "tax", "SSO"])
+        XCTAssertEqual(AskQuestionWords.searchTerms(in: "¿Qué dijo Ana sobre el IVA?"), ["dijo", "Ana", "IVA"])
     }
 }

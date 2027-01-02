@@ -143,9 +143,7 @@ extension LocalAskMeetingRetrieval {
         }
         _ = try Self.meetingID(for: source)
         try Task.checkCancellation()
-        let topic = dateFilter == nil ? [] : AskQuestionWords.topic(of: question)
-        if let dateFilter, dateFilter.subject == .anything, topic.isEmpty {
-            // "What happened yesterday" has no words to search for, only a period.
+        if let dateFilter, question.isEmpty {
             return try await store.datedEvidence(dateFilter, limit: limit).map(Self.citation)
         }
         let queries = await trace.measure(.expansion) { [lexicalExpander] in
@@ -179,7 +177,7 @@ extension LocalAskMeetingRetrieval {
             limit: limit,
             trace: trace)
 
-        if citations.isEmpty, dateFilter == nil || !topic.isEmpty {
+        if citations.isEmpty {
             citations = try await lateFallback(
                 question: question,
                 excluding: queries,
@@ -189,7 +187,7 @@ extension LocalAskMeetingRetrieval {
                 onEvidence: onEvidence)
         }
         if let dateFilter, dateFilter.subject != .anything {
-            let stored = try await store.datedEvidence(dateFilter, topic: topic, limit: limit).map(Self.citation)
+            let stored = try await store.datedEvidence(dateFilter, limit: limit).map(Self.citation)
             citations = Self.merge(stored, citations, limit: limit)
         }
         try Task.checkCancellation()
@@ -435,7 +433,7 @@ extension LocalAskMeetingRetrieval {
         guard limit > 0 else { return [] }
         let meetingID = try meetingID(for: source)
         try Task.checkCancellation()
-        let queryTerms = queries.map(dateRange == nil ? Self.contentTerms : AskQuestionWords.topic)
+        let queryTerms = queries.map(dateRange == nil ? Self.contentTerms : AskQuestionWords.searchTerms)
         let terms = Self.uniqueTerms(queryTerms.flatMap { $0 })
         guard !terms.isEmpty else { return [] }
 

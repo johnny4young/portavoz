@@ -79,7 +79,8 @@ public struct AskDatedQuestion: Equatable, Sendable {
     }
 }
 
-/// Finds the one date phrase at either end of a question that says when it was talked about.
+/// Accepts a date phrase at the end of a question whose main clause asks what
+/// was said or decided, or asks for a list of meetings, decisions or notes.
 private struct AskDateReading {
     let text: String
     let filter: AskDateFilter
@@ -87,138 +88,77 @@ private struct AskDateReading {
     init?(_ question: String, dates: AskDatePhrase) {
         let words = question.precomposedStringWithCanonicalMapping
             .split(whereSeparator: \.isWhitespace).map(String.init)
-        // Quoted words carry the speaker's dates, not the meeting's.
-        guard !words.contains(where: { $0.contains(where: "\"“”«»‘".contains) || $0.hasPrefix("'") })
-        else { return nil }
-        let keys = words.map(AskQuestionWords.key)
+        // Quotes stay, so a quoted sentence never matches a shape.
+        let plain = words.map {
+            $0.folding(options: .diacriticInsensitive, locale: nil)
+                .trimmingCharacters(in: CharacterSet(charactersIn: "\u{BF}?\u{A1}!.,;:"))
+        }
+        let keys = plain.map { $0.lowercased() }
         for length in stride(from: min(9, keys.count - 1), to: 0, by: -1) {
-            if let phrase = dates.read(keys.suffix(length)) {
-                self.init(words, Array(keys.dropLast(length)), phrase, atEnd: true)
-                return
-            }
-            if let phrase = dates.read(keys.prefix(length)) {
-                guard words[length - 1].hasSuffix(",") || Self.interrogatives.contains(keys[length]) else { return nil }
-                self.init(words, Array(keys.dropFirst(length)), phrase, atEnd: false)
-                return
-            }
+            guard let phrase = dates.read(keys.suffix(length)) else { continue }
+            let clause = plain.dropLast(length).joined(separator: " ")
+            guard let subject = Self.subject(of: clause, before: phrase) else { return nil }
+            text = words.dropLast(length).joined(separator: " ")
+            filter = AskDateFilter(range: phrase.range, subject: subject)
+            return
         }
         return nil
     }
 
-    private init?(
-        _ words: [String],
-        _ rest: [String],
-        _ phrase: AskDatePhrase.Reading,
-        atEnd: Bool
-    ) {
-        guard Self.otherTimes.isDisjoint(with: rest),
-              !rest.contains(where: { $0.wholeMatch(of: /(?:19|20)[0-9]{2}.*|q[1-4]/) != nil }),
-              let said = rest.indices.last(where: { Self.saysWhen(rest, $0) })
-        else { return nil }
-        if atEnd {
-            let between = rest[(said + 1)...]
+    /// Nil when the date may belong to something other than the conversation.
+    private static func subject(of clause: String, before phrase: AskDatePhrase.Reading) -> AskDateFilter.Subject? {
+        if let list = clause.range(of: lists, options: .regularExpression) {
             // "Notas de Julio" may be a person's, unlike "reuniones de julio".
-            let isNoun = (phrase.namesCalendarDate ? Self.meetings : Self.nouns).contains(rest[said])
-            guard phrase.needsNoun ? isNoun && between.isEmpty : Self.connects(rest[said], between, phrase)
-            else { return nil }
-        } else if phrase.needsNoun {
-            return nil
+            let mayBeName = phrase.needsNoun && phrase.namesCalendarDate
+                && clause.range(of: "(?i)(?:meetings|reuniones)$", options: .regularExpression) == nil
+            guard !mayBeName else { return nil }
+            return matches(decisions, clause[list]) ? .decisions : .anything
         }
-        text = (atEnd ? words.prefix(rest.count) : words.suffix(rest.count)).joined(separator: " ")
-        filter = AskDateFilter(range: phrase.range, subject: Self.subject(rest, said))
+        guard !phrase.needsNoun, let asked = clause.range(of: questions, options: .regularExpression)
+        else { return nil }
+        let rest = clause[asked.upperBound...]
+        guard rest.isEmpty || matches("(?i)(?:talk|talked|speak|spoken) about$", clause[...]) else {
+            // "The launch in March" dates the launch.
+            return !phrase.namesCalendarDate && matches(topic, rest) && !matches(notATopic, rest) ? .anything : nil
+        }
+        if matches(mine, clause[asked]) { return .myCommitments }
+        return matches(decisions, clause[asked]) ? .decisions : .anything
     }
 
-    /// What may stand between "decide" and the date: nothing, a left over "to",
-    /// who spoke in "dijo Ana", and then "about" with a topic. "In March" after a
-    /// topic may be the topic's own date.
-    private static func connects(
-        _ said: String, _ between: ArraySlice<String>, _ phrase: AskDatePhrase.Reading
-    ) -> Bool {
-        guard let first = between.first, let last = between.last else { return true }
-        let isLeftOver = stranded[first]?.contains(said) == true
-            || (namesSpeakerAfter.contains(said) && !linking.contains(first) && !clauses.contains(first))
-        if between.count == 1 { return isLeftOver }
-        let topic = isLeftOver && topicLeads.contains(between[between.startIndex + 1]) ? between.dropFirst() : between
-        return !phrase.namesCalendarDate && topic.count > 1 && topic.first.map(topicLeads.contains) == true
-            && !linking.contains(last) && clauses.isDisjoint(with: topic)
+    private static func matches(_ pattern: String, _ text: Substring) -> Bool {
+        text.range(of: pattern, options: .regularExpression) != nil
     }
 
-    private static func saysWhen(_ keys: [String], _ index: Int) -> Bool {
-        let key = keys[index]
-        if happened.contains(key) { return index == 1 && ["what", "que"].contains(keys[0]) && keys.count == 2 }
-        if made.contains(key) { return !decisionWords.isDisjoint(with: keys) }
-        return past.contains(key) || nouns.contains(key) || (bare.contains(key) && keys[..<index].contains("did"))
-    }
-
-    private static func subject(_ keys: [String], _ said: Int) -> AskDateFilter.Subject {
-        if ["comprometi", "prometi"].contains(keys[said])
-            || (["commit", "promise"].contains(keys[said]) && keys[..<said].last == "i") { return .myCommitments }
-        return decisionWords.isDisjoint(with: keys) ? .anything : .decisions
-    }
-}
-
-// MARK: - Vocabulary
-
-extension AskDateReading {
-    private static let interrogatives: Set<String> = [
-        "what", "which", "who", "how", "did", "que", "quien", "quienes", "cual", "cuales", "como", "de", "a", "sobre"
-    ]
-    private static let happened: Set<String> = ["happened", "paso", "hubo"]
-    private static let made: Set<String> = ["made", "taken", "tomo", "tomamos", "tomaron"]
-    private static let meetings: Set<String> = ["meeting", "meetings", "reunion", "reuniones"]
-    private static let nouns = meetings.union([
-        "decision", "decisions", "notes", "decisiones", "acuerdos", "notas"
-    ])
-    private static let past: Set<String> = [
-        "said", "discussed", "talked", "spoke", "decided", "agreed", "mentioned", "committed", "promised", "met",
-        "dijo", "dijeron", "dijimos", "hablo", "hablamos", "hablaron", "decidi", "decidio", "decidimos", "decidieron",
-        "acordamos", "acordaron", "menciono", "vimos", "comprometi", "comprometio", "comprometimos",
-        "prometi", "prometio"
-    ]
-    private static let namesSpeakerAfter: Set<String> = [
-        "dijo", "hablo", "decidio", "menciono", "comprometio", "prometio"
-    ]
-    /// Present forms are about the past only after "did".
-    private static let bare: Set<String> = [
-        "say", "discuss", "talk", "speak", "decide", "agree", "mention", "commit", "promise", "meet"
-    ]
-    private static let decisionWords: Set<String> = [
-        "decide", "decided", "decision", "decisions", "agreed", "decisiones", "decidi", "decidio", "decidimos",
-        "decidieron", "acordamos", "acordaron", "acuerdos"
-    ]
-    /// Words that change how a question is asked, already covered by its stored records or dates.
-    static let searchNoise = happened.union(made).union(nouns).union(past).union(bare).union(decisionWords)
-
-    private static let stranded: [String: Set<String>] = [
-        "to": ["commit", "committed", "agree", "agreed", "talk", "talked", "speak", "spoke"],
-        "about": ["talk", "talked", "speak", "spoke"],
-        "with": ["talk", "talked", "speak", "spoke", "meet", "met"],
-        "on": ["decide", "decided", "agree", "agreed"]
-    ]
-    private static let topicLeads: Set<String> = [
-        "about", "on", "regarding", "with", "sobre", "acerca", "con", "de", "del"
-    ]
-    private static let linking: Set<String> = [
-        "to", "of", "by", "for", "from", "in", "on", "at", "as", "about", "with", "and", "or", "the", "not",
-        "is", "are", "was", "were", "a", "al", "de", "del", "para", "por", "en", "con", "sobre", "y", "o", "no",
-        "es", "son", "fue", "sera"
-    ]
-    private static let clauses: Set<String> = [
-        "what", "when", "who", "whether", "if", "that", "which", "how", "que", "cuando", "quien", "si", "como"
-    ]
-    /// A second time, a limit or an obligation: the phrase may not be the meeting's date.
-    private static let otherTimes = Set(RelativeDeadlineParser.weekdayNames)
-        .union(RelativeDeadlineParser.monthNumbers.keys.filter { $0.count > 3 || $0 == "may" })
-        .union([
-            "today", "yesterday", "tomorrow", "tonight", "now", "day", "days", "week", "weeks", "month", "months",
-            "quarter", "year", "years", "hoy", "ayer", "manana", "anteayer", "ahora", "dia", "dias", "semana",
-            "semanas", "mes", "meses", "trimestre", "ano", "anos",
-            "before", "after", "until", "till", "since", "between", "prior", "except", "excluding", "besides", "than",
-            "compared", "versus", "vs", "next", "ago", "antes", "despues", "hasta", "desde", "entre", "excepto",
-            "salvo", "menos", "anterior", "anteriores", "previo", "proximo", "proxima",
-            "due", "deadline", "deadlines", "deliver", "will", "be", "should", "must", "need", "needs",
-            "entregar", "entrega", "vence", "vencen", "plazo", "hay", "tengo", "tenemos", "debo", "debemos"
-        ])
+    private static let name = #"(?-i:\p{Lu}[\p{L}'-]*(?: \p{Lu}[\p{L}'-]*)?)"#
+    private static let who = "(?:we|i|you|they|he|she|the team|\(name))"
+    private static let questions = "(?i)^(?:" + [
+        "what did \(who) (?:say|decide|discuss|mention|promise|commit(?: to)?|agree(?: to)?|talk|speak)",
+        "what ha(?:ve|s) \(who) (?:said|decided|discussed|mentioned|promised|committed(?: to)?|agreed(?: to)?"
+            + "|talked|spoken)",
+        "what (?:was|has been) (?:said|decided|discussed|mentioned|agreed)",
+        "(?:what|which) decisions (?:were (?:made|taken)|did \(who) (?:make|take))",
+        "(?:de |a |sobre )?que (?:se )?(?:decidi|decidimos|dije|dijimos|discutimos|acordamos|hable|hablamos"
+            + "|mencionamos|prometi|prometimos|me comprometi|nos comprometimos)",
+        "(?:de |a |sobre )?que (?:se )?(?:decidio|decidieron|dijo|dijeron|acordo|acordaron|hablo|hablaron"
+            + "|menciono|prometio|comprometio)(?: \(name))?",
+        "(?:que|cuales) decisiones (?:se tomaron|tomamos|tomo \(name))"
+    ].joined(separator: "|") + ")(?= |$)"
+    private static let lists = "(?i)^(?:summari[sz]e|summary of|list|resume|resumen de|lista(?: de)?|dame)"
+        + "(?: (?:all|the|our|my|todas|las|los|la|mis|nuestras))* "
+        + "(?:meetings?|decisions|notes|reuni(?:on|ones)|decisiones|acuerdos|notas)$"
+    private static let mine = #"(?i)\bi (?:commit|promis)|comprometi$|prometi$"#
+    private static let decisions = "(?i)we (?:decide|agree)|decision|(?:was|been) (?:decided|agreed)"
+        + "|decidimos|acordamos|se (?:decidi|acord)|acuerdos"
+    private static let topic = #"(?i)^ (?:about|on|regarding|with|sobre|acerca de|con|de)(?: [\p{L}\p{N}&/+.-]+){1,5}$"#
+    /// A second verb, a nested clause, a past meeting, or a word that leads to the date.
+    private static let notATopic = #"(?i) (?:\p{L}{2,}(?:ed|[aei]d[oa]s?)|(?:sobre|de|con) \p{L}{2,}[aei]r"#
+        + "|that|which|what|when|who|if|whether|how|we|i|you|they|he|she|it|is|are|was|were|be|will"
+        + "|due|sent|to|before|after|until|since|except"
+        + "|than|next|ago|que|lo|quien|cuando|si|como|es|son|fue|para|antes|despues|hasta|desde|excepto|salvo"
+        + "|meetings?|calls?|standup|sync|reuni(?:on|ones)|llamadas?|juntas?)(?= |$)"
+        + "|(?i) (?:of|by|for|from|in|on|at|as|about|with|and|or|the|not|a|al|del?|por|en|con|sobre|y|o|no)$"
+        // "The plan Ana wrote", but not "the Kepler launch".
+        + #"|(?-i) (?!(?:about|on|with|the|our|el|la|de|del|sobre|con) )\p{Ll}+ \p{Lu}\p{L}+ \p{Ll}"#
 }
 
 /// The closed list of phrases that name past dates.
@@ -317,38 +257,22 @@ private struct AskDatePhrase {
     }
 }
 
-/// Words that say how a question is asked, not what it is about.
+/// Words that carry no meaning on their own, so they are not search terms.
 public enum AskQuestionWords {
-    private static let words: Set<String> = [
-        "what", "which", "when", "where", "were", "this", "that", "these", "those", "with", "from", "about",
-        "have", "does", "been", "como", "cual", "cuales", "quien", "quienes", "donde", "cuando", "sobre", "para",
-        "esta", "este", "esto"
-    ]
+    private static let words = Set("""
+        a an the of to in on at by for from with about and or not is are was were be been do does did has have had
+        i me my we you he she they what which who when where why how this that these those there
+        el la los las un una de del al en con por para sobre y o no se mi nos lo su que quien quienes cual cuales
+        como cuando donde es son fue esta este esto
+        """.split(whereSeparator: \.isWhitespace).map(String.init))
 
-    /// Folded words that name the topic of a dated question: four letters or
-    /// more, and shorter names written in capitals, such as "API".
-    public static func topic(of question: String) -> [String] {
-        let hasLowercase = question.contains(where: \.isLowercase)
-        return question.split(whereSeparator: \.isWhitespace).compactMap { raw in
-            let key = key(String(raw))
-            let isName = hasLowercase && key.count > 1 && !raw.contains(where: \.isLowercase)
-                && raw.contains(where: \.isLetter)
-            return (key.count >= 4 || isName) && !words.contains(key) && !AskDateReading.searchNoise.contains(key)
-                ? key : nil
-        }
-    }
-
-    /// Whether a text holds any of the topic's words.
-    public static func text(_ text: String, mentions topic: [String]) -> Bool {
-        func parts(_ value: String) -> Set<String> {
-            Set(key(value).split(whereSeparator: { !$0.isLetter && !$0.isNumber }).map(String.init))
-        }
-        let words = parts(text)
-        return topic.contains { parts($0).isSubset(of: words) }
-    }
-
-    static func key(_ word: String) -> String {
-        word.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: Locale(identifier: "en_US_POSIX"))
-            .trimmingCharacters(in: .punctuationCharacters)
+    /// The words of a question to look up inside a date range, short ones included.
+    public static func searchTerms(in question: String) -> [String] {
+        question.split(whereSeparator: \.isWhitespace)
+            .map { $0.trimmingCharacters(in: .punctuationCharacters) }
+            .filter {
+                $0.count > 1 && !words.contains($0.folding(
+                    options: [.caseInsensitive, .diacriticInsensitive], locale: Locale(identifier: "en_US_POSIX")))
+            }
     }
 }

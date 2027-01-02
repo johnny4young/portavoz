@@ -629,7 +629,7 @@ private extension AskMeetings {
                 citations = try await retrieveProgressiveCitations(
                     question: "", filter: AskDateFilter(range: filter.range), source: source, limit: limit,
                     context: evidenceContext)
-                showsOtherMoments = !citations.isEmpty && !AskQuestionWords.topic(of: dated.text).isEmpty
+                showsOtherMoments = true
             }
             guard !citations.isEmpty else {
                 await updates.close()

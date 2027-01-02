@@ -2791,32 +2791,35 @@ to the meeting's start date using Monday-to-Sunday week indexing
 ## Dates in Ask questions
 
 `AskDatedQuestion` (PortavozCore) reads dates without a model and filters only
-when a complete phrase says when the meeting took place. A wrong range hides the
-answer and a missed one behaves like an undated question, so every other use of
-a date gives no filter. The phrase must:
+when the question clearly says when the meeting took place. A wrong range hides
+the answer and a missed one behaves like an undated question, so every other use
+of a date gives no filter. The question must:
 
-- be one of: today, yesterday, this or last week or month, "last N days/weeks",
-  "in <month> [year]", an ISO day, or "since" any of them, with their Spanish
-  forms;
-- stand at the start or the end of the question;
-- belong to a word about the conversation ("decide", "said", "meetings",
-  "hablamos"), directly or after "about" and a topic. A month or a day only
-  counts directly, because "the launch in March" dates the launch.
+- end with one of: today, yesterday, this or last week or month, "last N
+  days/weeks", "in <month> [year]", an ISO day, or "since" any of them, with
+  their Spanish forms;
+- ask what was said or decided in its main clause ("what did we decide",
+  "which decisions were made"), or for a list of meetings, decisions
+  or notes ("summarize the meetings from");
+- put nothing before the date but a short topic ("about pricing"), without a
+  second verb, a nested clause or another meeting. A month or a day allows no
+  topic, because "the launch in March" dates the launch.
 
-A second date, a limit, an obligation or a quote anywhere gives no filter. Weeks
-follow the calendar's first weekday, and a month without a year is the latest
-one that is not in the future.
+Weeks follow the calendar's first weekday, and a month without a year is the
+latest one that is not in the future.
 
 `AskMeetings.answer` (library scope only) and `AskNotes.answer` filter by
 `meeting.startedAt` and return the applied `dateRange`; surfaces must show it.
 `AskMeetings.search`, `evidence` and questions about one meeting are never
-filtered. Lexical terms of a dated question are its topic: words of four letters
-or more and short names in capitals. Decision questions start from the stored
-decisions of the period, and "What did I commit to" from the user's own
-commitments; with a topic, only those that mention it. When nothing matches, the
-answer uses other moments of the period, spread over its meetings, and
-`showsOtherMoments` makes the surface say so. Retrieval adapters that cannot
-filter throw `dateFilterUnavailable` instead of widening the search.
+filtered. A date narrows where Ask searches, not how: the lexical, semantic and
+late expansion stages are the undated ones inside the range. Their lexical terms
+drop question words and keep short ones such as "tax", because a range holds few
+lines. Questions without a topic about decisions, or about what the user
+committed to, start from the stored ones of the period. Only when all of that
+finds nothing does the answer use other moments of the period, spread over its
+meetings, and `showsOtherMoments` then always makes the surface say so.
+Retrieval adapters that cannot filter throw `dateFilterUnavailable` instead of
+widening the search.
 
 Answer prompts state today's date, and transcript passages carry the day of
 their meeting when it is known. Retrieval enforces the range, so the prompt adds

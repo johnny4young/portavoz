@@ -228,7 +228,7 @@ public struct AskNotes: ApplicationUseCase {
         var showsOtherMoments = false
         if returned.isEmpty, range != nil {
             returned = try await retrieve("")
-            showsOtherMoments = !AskQuestionWords.topic(of: dated.text).isEmpty
+            showsOtherMoments = true
         }
         try Task.checkCancellation()
         let finalized = try await gate.finalize(returned)
