@@ -14365,8 +14365,25 @@ remote named-host HTTPS URLs on the default port, without credentials or
 fragments; deterministic UI tests admit loopback HTTP/HTTPS. Redirects are
 never followed, so the disclosed address remains the only transport
 destination. URL syntax rejects literal IP and common private-name forms in
-production, but this is not complete DNS-rebinding or Internet-host trust
-protection.
+production. Without a proxy, the egress gateway also resolves a remote name and
+refuses it, before the receipt and the connection, when it does not resolve or
+any address is outside the public Internet. DNS can answer differently when URLSession connects, so the gateway
+then discards a response whose connected peer is not public. TLS bounds that
+second case: the request is sent only to a server holding a trusted certificate
+for the name in the URL, so a rebound name reaches a local service with a TLS
+handshake and nothing else. Connecting to a pinned address was rejected because
+Apple has no HTTP client for it; it would need our own HTTP parser and lose
+system proxies.
+
+These checks have limits. When the system settings send the URL to a proxy, the
+name is not looked up on this Mac, so it does not leak to the local resolver, and
+the peer is the proxy, so neither check sees the page's address. A PAC script
+counts as a proxy for the lookup; if it chooses a direct route, the peer check
+applies. 198.18.0.0/16 and fc00::/18 are allowed because fake-IP VPN clients
+answer every name from them, and under such a VPN neither check can see the real
+address. Other unique-local ranges stay blocked, even if a VPN is set up to use
+them. A globally routable address that belongs to this Mac or to a device on the
+local network, as with native IPv6, also passes.
 
 The HTTP GET contains no body, question, meeting identity, transcript, model,
 or local evidence. It crosses the receipt-before-transport gateway as
@@ -14407,7 +14424,7 @@ or private transcript is required.
 **Consequences:** direct-Web serving provides cited, freshness-aware public-
 page answers without mixing Web and meeting evidence or pretending that
 Portavoz offers broad search discovery. Explicit direct URLs can be less convenient than a
-search engine, and syntax policy cannot certify DNS resolution or page safety;
+search engine, and address checks cannot certify page safety;
 those are stated limitations, not hidden fallbacks. Physical Sequoia/Tahoe,
 installed-model quality/latency/memory, VoiceOver/Voice Control, production
 CloudKit, signed/notarized distribution, Internet variability, third-party
