@@ -139,6 +139,9 @@ public actor WhisperEngine {
             download: false
         )
         let pipe = try await WhisperKit(config)
+        // After loading: WhisperKit only loads and unloads its own decoder class.
+        pipe.textDecoder = WindowScoringTextDecoder(
+            pipe.textDecoder, firstTokenLogProbThreshold: firstTokenLogProbThreshold)
         return WhisperEngine(
             pipe: pipe,
             installationLeases: [prepared.modelLease, prepared.tokenizerLease])
@@ -169,25 +172,8 @@ public actor WhisperEngine {
             let tokenizer = pipe.tokenizer {
             promptTokens = tokenizer.encode(text: " " + prompt)
         }
-        let options = DecodingOptions(
-            task: .transcribe,
-            language: hints.language,
-            temperature: 0,
-            // WhisperKit defaults `detectLanguage` to false while prefill is
-            // enabled. With a nil language that silently prefills English,
-            // which can turn Spanish turns into English-looking output.
-            // Explicit automatic detection makes each VAD chunk choose its
-            // spoken language while `.transcribe` preserves that language.
-            detectLanguage: Self.shouldDetectLanguage(for: hints),
-            wordTimestamps: wordTimestamps,
-            promptTokens: promptTokens,
-            // The default (16!) races the workers over shared decoder state
-            // and chunks vanish SILENTLY: a real 482 s meeting collapsed to
-            // 3 segments, non-deterministically, with zero errors surfaced.
-            // One worker is correct and cheap — the ANE serializes anyway.
-            concurrentWorkerCount: 1,
-            chunkingStrategy: .vad
-        )
+        let options = Self.decodingOptions(
+            for: hints, promptTokens: promptTokens, wordTimestamps: wordTimestamps)
         let started = Date()
         // Load + peak-normalize ourselves: WhisperKit's energy VAD has an
         // absolute threshold and quiet meetings sit right at it.
@@ -237,6 +223,38 @@ public actor WhisperEngine {
             detectedSpeechSeconds: regions.map {
                 max(0, $0.reduce(0) { $0 + $1.upperBound - $1.lowerBound } - faint.droppedSeconds)
             }
+        )
+    }
+
+    static let firstTokenLogProbThreshold: Float = -1.5
+
+    static func decodingOptions(
+        for hints: TranscriptionHints, promptTokens: [Int]?, wordTimestamps: Bool
+    ) -> DecodingOptions {
+        DecodingOptions(
+            task: .transcribe,
+            language: hints.language,
+            temperature: 0,
+            // WhisperKit defaults `detectLanguage` to false while prefill is
+            // enabled. With a nil language that silently prefills English,
+            // which can turn Spanish turns into English-looking output.
+            // Explicit automatic detection makes each VAD chunk choose its
+            // spoken language while `.transcribe` preserves that language.
+            detectLanguage: Self.shouldDetectLanguage(for: hints),
+            wordTimestamps: wordTimestamps,
+            // A phrase after a long silence keeps its real start time.
+            maxInitialTimestamp: nil,
+            promptTokens: promptTokens,
+            firstTokenLogProbThreshold: firstTokenLogProbThreshold,
+            // The no-speech checks can erase a quiet one-word reply that the
+            // speech detector already accepted.
+            noSpeechThreshold: nil,
+            // The default (16!) races the workers over shared decoder state
+            // and chunks vanish SILENTLY: a real 482 s meeting collapsed to
+            // 3 segments, non-deterministically, with zero errors surfaced.
+            // One worker is correct and cheap — the ANE serializes anyway.
+            concurrentWorkerCount: 1,
+            chunkingStrategy: .vad
         )
     }
 
@@ -302,7 +320,8 @@ public actor WhisperEngine {
                 meetingID: meetingID,
                 channel: channel,
                 language: languages[index],
-                includeWordTimings: windowOptions.wordTimestamps
+                includeWordTimings: windowOptions.wordTimestamps,
+                audioSampleCount: slice.count
             ).map { $0.shifted(by: offset) }
             try Task.checkCancellation()
         }
@@ -316,41 +335,62 @@ public actor WhisperEngine {
         channel: AudioChannel,
         language: String?
     ) async throws -> [TranscriptSegment] {
-        let results = try await pipe.transcribe(audioArray: samples, decodeOptions: options)
-        var segments = Self.postprocessSegments(Self.buildSegments(
-            from: results,
-            meetingID: meetingID,
-            channel: channel,
-            language: language,
-            includeWordTimings: options.wordTimestamps))
-
-        // The VAD-chunked path SWALLOWS failed chunks (they only reach the
-        // debug log), so a systematic per-chunk failure looks like a mostly
-        // silent meeting — a real 482 s recording came back as 3 segments.
-        // Coverage must be measured on the CLEANED segments: poisoned
-        // chunks return valid-looking timespans whose text cleans to
-        // nothing. When the fast path covers suspiciously little audio (and
-        // the normalized file actually contains audible signal), redo it
-        // sequentially without the vocabulary prompt.
-        let fileDuration = Double(samples.count) / Double(WhisperKit.sampleRate)
-        if fileDuration > 60,
-           Self.coverage(of: segments) < fileDuration * 0.2,
-           Self.hasAudibleSignal(in: samples) {
-            var sequential = options
-            sequential.chunkingStrategy = nil
-            sequential.promptTokens = nil
-            let retried = try await pipe.transcribe(
-                audioArray: samples, decodeOptions: sequential)
-            let rebuilt = Self.postprocessSegments(Self.buildSegments(
-                from: retried,
+        func decode(_ options: DecodingOptions) async throws -> [TranscriptSegment] {
+            Self.postprocessSegments(Self.buildSegments(
+                from: try await pipe.transcribe(audioArray: samples, decodeOptions: options),
                 meetingID: meetingID,
                 channel: channel,
                 language: language,
-                includeWordTimings: sequential.wordTimestamps))
-            if Self.coverage(of: rebuilt) > Self.coverage(of: segments) {
-                segments = rebuilt
-            }
+                includeWordTimings: options.wordTimestamps,
+                audioSampleCount: samples.count))
         }
+        return try await Self.retryingSparseDecode(
+            fileDuration: Double(samples.count) / Double(WhisperKit.sampleRate),
+            hasAudibleSignal: { Self.hasAudibleSignal(in: samples) },
+            chunked: { try await decode(options) },
+            sequential: {
+                var sequential = options
+                sequential.chunkingStrategy = nil
+                sequential.promptTokens = nil
+                return try await decode(sequential)
+            })
+    }
+
+    /// The VAD-chunked path only throws when EVERY chunk fails; a partial
+    /// failure still returns the surviving chunks, so it looks like a mostly
+    /// silent meeting — a real 482 s recording came back as 3 segments.
+    /// Coverage must be measured on the CLEANED segments: poisoned chunks
+    /// return valid-looking timespans whose text cleans to nothing. When the
+    /// fast path fails or covers suspiciously little of an audible file, redo
+    /// it sequentially without the vocabulary prompt. A cancel never retries.
+    static func retryingSparseDecode(
+        isolation: isolated (any Actor)? = #isolation,
+        fileDuration: TimeInterval,
+        hasAudibleSignal: () -> Bool,
+        chunked: () async throws -> [TranscriptSegment],
+        sequential: () async throws -> [TranscriptSegment]
+    ) async throws -> [TranscriptSegment] {
+        var segments: [TranscriptSegment] = []
+        var failure: (any Error)?
+        do {
+            segments = try await chunked()
+        } catch is CancellationError {
+            throw CancellationError()
+        } catch {
+            failure = error
+        }
+        // The chunker returns partial results, or another chunk's error, when cancelled.
+        try Task.checkCancellation()
+        guard fileDuration > 60,
+              coverage(of: segments) < fileDuration * 0.2,
+              hasAudibleSignal()
+        else {
+            if let failure { throw failure }
+            return segments
+        }
+        let retried = try await sequential()
+        if coverage(of: retried) > coverage(of: segments) { return retried }
+        if let failure { throw failure }
         return segments
     }
 
@@ -363,11 +403,13 @@ public actor WhisperEngine {
         meetingID: MeetingID,
         channel: AudioChannel,
         language: String?,
-        includeWordTimings: Bool = true
+        includeWordTimings: Bool = true,
+        audioSampleCount: Int = .max
     ) -> [TranscriptSegment] {
         var segments: [TranscriptSegment] = []
         for result in results {
-            for segment in result.segments {
+            for segment in result.segments
+            where !isGuessFromBriefSound(segment, audioSampleCount: audioSampleCount) {
                 let rawCleaned = Self.cleanSegmentText(segment.text)
                 let text = TranscriptionTextFilter.strippingCaptionMarkers(rawCleaned)
                 guard TranscriptContentPolicy.hasLexicalContent(text) else { continue }
@@ -393,6 +435,24 @@ public actor WhisperEngine {
             }
         }
         return segments
+    }
+
+    /// Lowest average log probability, over sampled tokens only, that a brief
+    /// window needs when its text is not a known short reply.
+    static let briefSoundLogProbThreshold: Float = -0.5
+
+    /// A cough or click in a window of at most a second decodes as "Bye." or
+    /// "you", and `avgLogprob` counts prompt tokens as certain. Real replies
+    /// decode at temperature 0, and known ones ("no", "ok") need no score.
+    static func isGuessFromBriefSound(
+        _ segment: TranscriptionSegment, audioSampleCount: Int
+    ) -> Bool {
+        guard audioSampleCount - segment.seek <= WhisperKit.sampleRate else { return false }
+        if segment.temperature > 0 { return true }
+        let words = cleanSegmentText(segment.text).split(whereSeparator: \.isWhitespace)
+        guard !TranscriptNoiseFilter.isShortReply(words) else { return false }
+        let sampled = segment.tokenLogProbs.flatMap(\.values).drop { $0 == 0 }
+        return sampled.reduce(0, +) < briefSoundLogProbThreshold * Float(sampled.count)
     }
 
     static func postprocessSegments(_ segments: [TranscriptSegment]) -> [TranscriptSegment] {
