@@ -2738,7 +2738,7 @@ The codec accepts an existing record only when its type, zone, and deterministic
 identity match, so later sends can retain CloudKit system fields/change tags.
 It validates format, storage, checksum, and meeting identity before decoding.
 Inline payloads are always format 1. A format-2 asset without its valid key
-never falls back to plaintext; a format-1 asset, written by development builds
+never falls back to plaintext; a format-1 asset, written by releases through v2.4.0
 before client encryption, is read only when its bytes match the SHA-256 held in
 `encryptedValues`.
 A meeting deletion remains an encrypted `.delete` envelope saved to that same
@@ -25567,6 +25567,18 @@ Turbo/Compact than as a silent default replacement.
 6. Saved people and remembered voices are not added to the naming prompt. A proposed name must already appear in the transcript or among the invitees (D107), so the prompt would carry other people's names and gain nothing. They stay in the name sheet (D699).
 
 **Rationale:** The person knows which event a call was. The link replaces a guess by time, and every name it produces can still be refused or undone.
+
+## D744 — Skipped CloudKit records are recovered, format-1 assets are rewritten, and the receipt claims encryption only when proven (Jan 2027)
+
+**Context:** CloudKit's change token moves past a record even when Portavoz could not apply it, so a long meeting in format 2 never reached a Mac that had run v2.4.0. Releases through v2.4.0 also uploaded long meetings as format-1 assets without client-side encryption, while the receipt said every synced meeting was encrypted on the Mac.
+
+**Decision:**
+1. Every fetched meeting record that cannot be applied is filed by ID in the transport state. An unknown format waits for another app version. Any other failure is retried up to five times, each at the first sync after its backoff, then on **Retry now**. The backoff itself never wakes sync. A new app version gives every filed record one more attempt. The local meeting is not touched, and a record is never uploaded over one that could not be read. When a record carries the edit this Mac already holds but the digest differs, an earlier version may have dropped fields it did not know, so the edit is applied again and fills them in. A pending local change is never overwritten: the record is filed or deferred, and the next upload of that change goes out without the dropped fields.
+2. The first version with this change downloads the whole zone once, after ordinary sync and never during a recording. A record that still fails is filed, so it cannot make the download repeat. The account, consent and recording are checked again before each record is stored and before each batch of 50 retries.
+3. Schema v76 adds `meetingSyncState.acknowledgedEncryption` (`unknown`, `unencrypted-asset`, `client-encrypted`). Rows from earlier versions stay `unknown` until CloudKit delivers their record. Only `client-encrypted` shows the encryption sentence; the others say "Stored in your private iCloud database." Changing the account, or removing this Mac from sync and enabling it again, sets every row back to `unknown`.
+4. Meetings with an unencrypted asset are uploaded again in batches of five, and only when the current account's zone holds their record. The journal is the queue, so there is no second list to keep in step. `rewriteGeneration` marks an upload that carries no edit: a remote edit replaces it, and a later local edit ends it. No batch is queued while one is waiting, so uploads refused for the whole account, such as full storage, do not pile up. A record that iCloud refuses on its own is left behind until **Retry now**; five of them stop the queue. Queued rewrites are not sent during a recording and do not wake sync until it ends, and a filed record with retries left resumes recovery when the recording ends. Each rewrite is checked when it is staged and again when it is encoded, so one queued under another account is withdrawn instead of uploaded, even if the app quit during the change. Local edits stay queued.
+
+**Consequence:** A Mac still on v2.4.0 keeps its local copy but cannot read a rewritten record until it is updated.
 
 ## D745 — Batch audio compression enforces the 7-day safety window and replaces "no audible loss" copy (Dec 2026)
 

@@ -521,6 +521,7 @@ extension MeetingStore {
         meetingID: MeetingID,
         changedAt: Date,
         isDeleted: Bool,
+        encryption: MeetingSyncRecordEncryption,
         in db: Database
     ) throws {
         let key = meetingID.rawValue.uuidString
@@ -528,6 +529,8 @@ extension MeetingStore {
             state.acknowledgedGeneration = state.localGeneration
             state.changedAt = changedAt
             state.isDeleted = isDeleted
+            state.acknowledgedEncryption = encryption
+            state.rewriteGeneration = nil
             try state.update(db)
         } else {
             try MeetingSyncStateRecord(
@@ -535,7 +538,8 @@ extension MeetingStore {
                 localGeneration: 1,
                 acknowledgedGeneration: 1,
                 changedAt: changedAt,
-                isDeleted: isDeleted)
+                isDeleted: isDeleted,
+                acknowledgedEncryption: encryption)
                 .insert(db)
         }
     }

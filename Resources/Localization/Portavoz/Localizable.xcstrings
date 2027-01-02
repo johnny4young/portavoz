@@ -389,6 +389,46 @@
         }
       }
     },
+    "%d recovery issues": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%d errores de recuperación"
+          }
+        }
+      }
+    },
+    "%d synced meetings could not be downloaded or decoded. Try again later or tap Retry now.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se pudieron descargar ni decodificar %d reuniones sincronizadas. Inténtalo más tarde o pulsa Reintentar ahora."
+          }
+        }
+      }
+    },
+    "%d need update": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%d requieren actualización"
+          }
+        }
+      }
+    },
+    "%d synced meetings need another version of Portavoz to open.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%d reuniones sincronizadas necesitan otra versión de Portavoz para abrirse."
+          }
+        }
+      }
+    },
     "%d conflicts": {
       "localizations": {
         "es": {
@@ -999,6 +1039,46 @@
           "stringUnit": {
             "state": "translated",
             "value": "1 elemento confirmado en Radar de la segunda reunión pasará a la reunión unida."
+          }
+        }
+      }
+    },
+    "1 recovery issue": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 error de recuperación"
+          }
+        }
+      }
+    },
+    "1 synced meeting could not be downloaded or decoded. Try again later or tap Retry now.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se pudo descargar ni decodificar 1 reunión sincronizada. Inténtalo más tarde o pulsa Reintentar ahora."
+          }
+        }
+      }
+    },
+    "1 needs update": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 requiere actualización"
+          }
+        }
+      }
+    },
+    "1 synced meeting needs another version of Portavoz to open.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 reunión sincronizada necesita otra versión de Portavoz para abrirse."
           }
         }
       }
@@ -21402,6 +21482,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "El audio de esta reunión está abierto en otro reproductor."
+          }
+        }
+      }
+    },
+    "Stored in your private iCloud database.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Guardado en tu base de datos privada de iCloud."
           }
         }
       }

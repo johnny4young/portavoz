@@ -1701,7 +1701,12 @@ Persisted identifiers are never replaced with random fallback values. Deleted
 meetings are excluded from live aggregate reads, and child records cannot make
 a tombstoned root visible again.
 
-The current schema version is 75. Version 75
+The current schema version is 76. Version 76 adds
+`meetingSyncState.acknowledgedEncryption` (`'unknown'`, `'unencrypted-asset'`,
+`'client-encrypted'`, defaulting existing rows to `'unknown'`) and nullable
+`meetingSyncState.rewriteGeneration` so privacy receipts claim client-side
+encryption only when proven and background format-1 asset rewrites stay
+race-safe and idempotent. Version 75
 supports meeting merges: device-local `meetingMergeDismissal`,
 `audioDirectoryHold` and `meetingMergeRelink` tables, `meeting.lastSessionEndedAt`,
 device-local `meeting.contentStoredSince` for the privacy receipt,
@@ -5813,18 +5818,22 @@ The per-meeting privacy receipt reads this journal: an acknowledged generation
 is durable proof of a private-cloud copy and is disclosed permanently, even
 after sync is disabled. An unacknowledged entry cannot distinguish disabled
 sync from an in-flight first upload, so it changes nothing in the receipt. The
-receipt says that CloudKit fields or assets are encrypted; it does not claim
-end-to-end encryption because Apple guarantees that stronger property for
-third-party CloudKit data only when the user enables Advanced Data Protection,
-and Portavoz cannot inspect that account setting.
+receipt claims client-side encryption only when `acknowledgedEncryption` proves
+`'client-encrypted'` (inline format 1 or AES-GCM asset format 2); migrated or
+unverified rows and format-1 assets display a neutral private-iCloud statement.
+It does not claim end-to-end encryption because Apple guarantees that stronger
+property for third-party CloudKit data only when the user enables Advanced Data
+Protection, and Portavoz cannot inspect that account setting.
 
 IntegrationsKit encodes deterministic text-first envelopes and maps them to one
 private-zone record per meeting. Small payloads (at most 512 KiB) use
 `encryptedValues` (`formatVersion = 1`); large payloads are client-encrypted
 with AES-GCM (authenticated to the record name) using a fresh 256-bit key
 stored in `encryptedValues["payloadAssetKey"]` before writing a unique private
-CKAsset staging file (`formatVersion = 2`; a plaintext v1 asset from a
-development build is read only when its encrypted SHA-256 matches). Both storage paths share
+CKAsset staging file (`formatVersion = 2`; a plaintext v1 asset written by
+releases through v2.4.0 is read only when its encrypted SHA-256 matches, and is
+uploaded again in the background).
+Both storage paths share
 the same CloudKit encrypted-field key chain (with Apple guaranteeing end-to-end
 encryption when Advanced Data Protection is enabled); local staging files and
 transport state remain owner-only `0600` protected on disk. The transport store
@@ -5843,9 +5852,14 @@ Deletion is an encrypted tombstone, not a physical record deletion.
 
 Transport state is separate from the meeting database and includes hashed
 account identity, explicit consent/seed policy, opaque engine state, system
-fields, exact attempts, retries, replay cursors, and protected deferred
-payloads. A platform-neutral lifecycle owns enable, existing-library seed,
-retry, pause, remove-this-device, and account transitions.
+fields, exact attempts, retries, replay cursors, protected deferred payloads,
+the IDs of records that could not be applied, and whether the one-time recovery
+download finished. A platform-neutral lifecycle owns enable, existing-library
+seed, recovery, retry, pause, remove-this-device, and account transitions. Each
+cycle runs ordinary sync first and recovery second. An account change
+forgets proven formats, a queued rewrite is uploaded only when the current
+account's zone holds its record, and recovery checks the account again before it
+stores each record.
 
 The existing-library choice first persists account-scoped intent, then admits
 the library through deterministic bounded StorageKit batches. Each batch

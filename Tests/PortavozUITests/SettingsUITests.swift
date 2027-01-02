@@ -434,7 +434,9 @@ final class SettingsUITests: PortavozUITestCase {
 
     @MainActor
     func testSyncPaneKeepsOptInAndExistingLibrarySeparate() throws {
-        let app = try XCUIApplication.portavoz(openSettings: true)
+        let app = try XCUIApplication.portavoz(
+            openSettings: true,
+            simulateSyncUnsupportedFormat: true)
         app.launchPortavoz()
         defer { finishUITestApplication(app) }
 
@@ -482,6 +484,19 @@ final class SettingsUITests: PortavozUITestCase {
             cancel.click()
             XCTAssertTrue(cancel.waitForDisappearance(timeout: 5))
         }
+
+        app.buttons["settings-sync-now"].click()
+        let detail = app.staticTexts["settings-sync-status-detail"]
+        XCTAssertTrue(
+            waitForUITestCondition(timeout: 5) {
+                [detail.label, detail.value as? String ?? ""].contains(
+                    "1 synced meeting needs another version of Portavoz to open.")
+            },
+            "a meeting this version cannot read must be explained")
+        XCTAssertFalse(
+            app.buttons["settings-sync-retry"].exists,
+            "trying again cannot make an unknown format readable")
+        attachScreenshot(of: app, named: "pr-sync-unsupported-format")
     }
 
     @MainActor

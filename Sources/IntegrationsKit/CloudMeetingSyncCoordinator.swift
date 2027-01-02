@@ -9,6 +9,7 @@ public enum CloudMeetingFetchResult: Equatable, Sendable {
     case blockedCorrectionConflict(localGeneration: Int)
     case ignoredOwnDevice
     case ignoredDuplicate
+    case undecodable(CloudSyncUndecodableReason)
 }
 
 enum CloudInitialSeedPreparationResult: Equatable, Sendable {
@@ -25,18 +26,20 @@ public actor CloudMeetingSyncCoordinator {
         kind: .librarySync,
         operation: .execute)
 
-    private let meetingStore: MeetingStore
-    private let transportStore: CloudMeetingSyncStateStore
-    private let localDeviceID: UUID
+    let meetingStore: MeetingStore
+    let transportStore: CloudMeetingSyncStateStore
+    let localDeviceID: UUID
     private let initialSeedBatchSize: Int
     private let maintenanceGate: DurableMaintenanceGate
+    let currentAppVersion: String
 
     public init(
         meetingStore: MeetingStore,
         transportStore: CloudMeetingSyncStateStore,
         localDeviceID: UUID,
         initialSeedBatchSize: Int = 100,
-        maintenanceGate: DurableMaintenanceGate = .unrestricted
+        maintenanceGate: DurableMaintenanceGate = .unrestricted,
+        currentAppVersion: String = "0"
     ) {
         precondition(initialSeedBatchSize > 0)
         self.meetingStore = meetingStore
@@ -44,6 +47,7 @@ public actor CloudMeetingSyncCoordinator {
         self.localDeviceID = localDeviceID
         self.initialSeedBatchSize = initialSeedBatchSize
         self.maintenanceGate = maintenanceGate
+        self.currentAppVersion = currentAppVersion
     }
 
     @discardableResult
@@ -51,6 +55,7 @@ public actor CloudMeetingSyncCoordinator {
         limit: Int = 100,
         at date: Date = Date()
     ) async throws -> [CKRecord.ID] {
+        try await withdrawUnsendableRewrites()
         let changes = try await meetingStore.pendingMeetingSyncChanges(limit: limit)
         for change in changes {
             try await stagePendingChange(change, at: date)
@@ -63,7 +68,14 @@ public actor CloudMeetingSyncCoordinator {
         for recordID: CKRecord.ID,
         at date: Date = Date()
     ) async throws -> CloudMeetingEncodedRecord? {
-        try await transportStore.encodedRecord(for: recordID, at: date)
+        let rewrites = try await meetingStore.pendingMeetingSyncRewrites()
+        let encoded = try await transportStore.encodedRecord(for: recordID, at: date)
+        // Read last: an account change clears the metadata this depends on.
+        let sendable = shouldProceed(at: .admission) ? await meetingsReadableInZone() : []
+        let isUnsendable = rewrites.contains {
+            CloudMeetingRecordCodec.recordID(for: $0) == recordID && !sendable.contains($0)
+        }
+        return isUnsendable ? nil : encoded
     }
 
     /// Explicit opt-in writes only durable account-scoped intent. Preparation
@@ -158,8 +170,11 @@ public actor CloudMeetingSyncCoordinator {
             generation: envelope.generation,
             changedAt: envelope.changedAt,
             isDeleted: Self.isDeletion(envelope))
-        try await meetingStore.acknowledgeMeetingSync(change)
+        try await meetingStore.acknowledgeMeetingSync(
+            change,
+            encryption: CloudMeetingRecordCodec.encryption(of: record))
         try await transportStore.completeSend(of: envelope, savedRecord: record)
+        try await transportStore.clearUndecodableRecord(for: envelope.meetingID)
         try await completeInitialSeedIfDrained(at: date)
         return await transportStore.hasOutgoingAttempt(for: envelope.meetingID)
     }
@@ -168,15 +183,41 @@ public actor CloudMeetingSyncCoordinator {
         _ record: CKRecord,
         at date: Date = Date()
     ) async throws -> CloudMeetingFetchResult {
+        guard record.recordType == CloudMeetingRecordCodec.recordType,
+              let meetingID = CloudMeetingRecordCodec.meetingID(from: record.recordID)
+        else { throw CloudMeetingRecordCodecError.invalidRecordIdentity }
+        do {
+            let result = try await applyFetchedRecord(record, at: date)
+            try await transportStore.clearUndecodableRecord(for: meetingID)
+            return result
+        } catch is CancellationError {
+            throw CancellationError()
+        } catch {
+            return try await recordUndecodable(meetingID: meetingID, error: error, at: date)
+        }
+    }
+
+    private func applyFetchedRecord(
+        _ record: CKRecord,
+        at date: Date
+    ) async throws -> CloudMeetingFetchResult {
         let envelope = try await transportStore.envelope(from: record)
-        switch try await transportStore.replayDecision(
-            for: envelope,
-            localDeviceID: localDeviceID) {
+        let encryption = CloudMeetingRecordCodec.encryption(of: record)
+        switch try await replayDecision(for: envelope) {
         case .ignoreOwnDevice:
             try await transportStore.rememberRecord(record)
+            try await meetingStore.recordMeetingSyncEncryption(
+                envelope.meetingID,
+                encryption: encryption,
+                ifItHolds: envelope)
             return .ignoredOwnDevice
         case .ignoreDuplicate:
             try await transportStore.rememberRecord(record)
+            if try await transportStore.hasAppliedExactly(envelope) {
+                try await meetingStore.recordMeetingSyncEncryption(
+                    envelope.meetingID,
+                    encryption: encryption)
+            }
             return .ignoredDuplicate
         case .ignoreStale:
             return .ignoredDuplicate
@@ -184,15 +225,21 @@ public actor CloudMeetingSyncCoordinator {
             break
         }
 
-        let result = try await meetingStore.applyRemoteMeetingSyncEnvelope(envelope)
+        let result = try await meetingStore.applyRemoteMeetingSyncEnvelope(
+            envelope,
+            encryption: encryption)
         switch result {
         case .localChangePending(let generation):
-            try await transportStore.stageDeferredReplay(envelope, from: record)
+            try await transportStore.stageDeferredReplay(
+                envelope,
+                from: record,
+                encryption: encryption)
             return .deferred(localGeneration: generation)
         case .correctionConflict:
             return try await handleCorrectionConflict(
                 envelope: envelope,
                 record: record,
+                encryption: encryption,
                 at: date)
         case .applied:
             try await transportStore.completeReplay(
@@ -200,7 +247,7 @@ public actor CloudMeetingSyncCoordinator {
                 from: record,
                 discardOutgoing: false)
             return .applied(result)
-        case .deletionWon:
+        case .deletionWon, .rewriteSuperseded:
             try await transportStore.completeReplay(
                 of: envelope,
                 from: record,
@@ -255,7 +302,7 @@ public actor CloudMeetingSyncCoordinator {
                 serverEnvelope: serverEnvelope)
             let fetchResult = try await handleFetchedRecord(serverRecord, at: date)
             switch fetchResult {
-            case .applied(.deletionWon):
+            case .applied(.deletionWon), .applied(.rewriteSuperseded):
                 return CloudSyncFailureResolution(
                     category: .serverConflict,
                     shouldRetry: false)
@@ -274,7 +321,8 @@ public actor CloudMeetingSyncCoordinator {
                  .applied(.correctionConflict),
                  .deferred,
                  .ignoredOwnDevice,
-                 .ignoredDuplicate:
+                 .ignoredDuplicate,
+                 .undecodable:
                 break
             case .blockedCorrectionConflict:
                 return CloudSyncFailureResolution(
@@ -285,6 +333,7 @@ public actor CloudMeetingSyncCoordinator {
         try await transportStore.markFailure(
             for: envelope,
             category: failure.category,
+            isRecordRejected: failure.isRecordRejected,
             serverRetryAfter: failure.retryAfter,
             at: date)
         return CloudSyncFailureResolution(
@@ -312,15 +361,17 @@ public actor CloudMeetingSyncCoordinator {
         _ candidate: MeetingSyncChange,
         at date: Date
     ) async throws {
-        if let deferred = try await transportStore.deferredEnvelope(
+        if let (deferred, encryption) = try await transportStore.deferredReplayEntry(
             for: candidate.meetingID) {
-            switch try await meetingStore.applyRemoteMeetingSyncEnvelope(deferred) {
+            switch try await meetingStore.applyRemoteMeetingSyncEnvelope(
+                deferred,
+                encryption: encryption) {
             case .correctionConflict:
                 _ = try await blockCurrentLocalGeneration(
                     for: candidate.meetingID,
                     at: date)
                 return
-            case .deletionWon:
+            case .deletionWon, .rewriteSuperseded:
                 try await transportStore.markReplayApplied(deferred)
                 try await transportStore.discardDeferredReplay(
                     for: candidate.meetingID)
@@ -358,12 +409,14 @@ public actor CloudMeetingSyncCoordinator {
     private func handleCorrectionConflict(
         envelope: MeetingSyncEnvelope,
         record: CKRecord,
+        encryption: MeetingSyncRecordEncryption,
         at date: Date
     ) async throws -> CloudMeetingFetchResult {
         try await transportStore.stageDeferredReplay(
             envelope,
             from: record,
-            blocksOutgoing: true)
+            blocksOutgoing: true,
+            encryption: encryption)
         if let generation = try await blockCurrentLocalGeneration(
             for: envelope.meetingID,
             at: date) {
@@ -371,18 +424,23 @@ public actor CloudMeetingSyncCoordinator {
         }
         // The pending local change cleared between apply and stage; retry once
         // now that the stale blocking replay has been removed.
-        let retry = try await meetingStore.applyRemoteMeetingSyncEnvelope(envelope)
+        let retry = try await meetingStore.applyRemoteMeetingSyncEnvelope(
+            envelope,
+            encryption: encryption)
         switch retry {
         case .applied:
             try await transportStore.completeReplay(
                 of: envelope, from: record, discardOutgoing: false)
             return .applied(retry)
-        case .deletionWon:
+        case .deletionWon, .rewriteSuperseded:
             try await transportStore.completeReplay(
                 of: envelope, from: record, discardOutgoing: true)
             return .applied(retry)
         case .localChangePending(let generation):
-            try await transportStore.stageDeferredReplay(envelope, from: record)
+            try await transportStore.stageDeferredReplay(
+                envelope,
+                from: record,
+                encryption: encryption)
             return .deferred(localGeneration: generation)
         case .correctionConflict:
             throw CloudMeetingTransportError.invalidState(
@@ -406,8 +464,10 @@ public actor CloudMeetingSyncCoordinator {
         try await stage(current, at: date)
         return current.generation
     }
+}
 
-    private func shouldProceed(
+extension CloudMeetingSyncCoordinator {
+    func shouldProceed(
         at phase: ResourceGovernorEvaluationPhase
     ) -> Bool {
         maintenanceGate.disposition(
