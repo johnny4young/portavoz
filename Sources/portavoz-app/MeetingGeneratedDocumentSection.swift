@@ -19,6 +19,7 @@ struct MeetingGeneratedDocumentValues {
         [SummaryDecisionID: DecisionObservationConfirmationState]
     let commitmentInbox: MeetingCommitmentInboxValues?
     let speakers: [Speaker]
+    let meetingDate: Date?
     private let speakersByID: [SpeakerID: Speaker]
 
     init(
@@ -35,7 +36,8 @@ struct MeetingGeneratedDocumentValues {
         freshness: DerivedArtifactFreshness,
         decisionConfirmations: [SummaryDecisionID: DecisionObservationConfirmationState],
         commitmentInbox: MeetingCommitmentInboxValues? = nil,
-        speakers: [Speaker] = []
+        speakers: [Speaker] = [],
+        meetingDate: Date? = nil
     ) {
         self.summary = summary
         self.transcriptRevision = transcriptRevision
@@ -51,6 +53,7 @@ struct MeetingGeneratedDocumentValues {
         self.decisionConfirmations = decisionConfirmations
         self.commitmentInbox = commitmentInbox
         self.speakers = speakers
+        self.meetingDate = meetingDate
         self.speakersByID = Dictionary(
             speakers.map { ($0.id, $0) },
             uniquingKeysWith: { first, _ in first })
@@ -59,14 +62,6 @@ struct MeetingGeneratedDocumentValues {
     func speakerDisplayName(for speakerID: SpeakerID?) -> String? {
         guard let speakerID, let speaker = speakersByID[speakerID] else { return nil }
         return VoiceName.of(speaker)
-    }
-
-    func dueLabel(for item: ActionItem) -> String? {
-        if let date = item.suggestedDueDate {
-            return presentation.shortDate(date)
-        }
-        let raw = item.deadlineText?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        return raw.isEmpty ? nil : raw
     }
 }
 

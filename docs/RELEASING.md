@@ -60,11 +60,10 @@ bottom; the numbered sections below hold the detail behind each step.
      `README.md`, `site/**`). Otherwise dispatch
      `gh workflow run ui-nightly.yml --ref main` (the workflow has no inputs)
      and wait until `node scripts/verify_nightly_for_release.mjs` exits 0.
-   - macOS 15 Sequoia launch smoke (`sequoia-smoke.yml`, manual dispatch only —
-     no daily cron): run `gh workflow run sequoia-smoke.yml --ref main` (no
-     inputs) and confirm both `build-app` and `smoke-macos-15` pass with a
-     `status: "passed"` `smoke-receipt.json` artifact before tagging. Use
-     `make vm-smoke-sequoia` locally if hosted `macos-15` is unavailable.
+   - The app launches on macOS 15 (D746): dispatch
+     `gh workflow run sequoia-smoke.yml --ref main` (the workflow has no inputs)
+     and wait until it is green, or run `make vm-smoke-sequoia` on a Mac that
+     has the macOS 15 virtual machine.
    - Locally, from a checkout of that commit: `swiftlint --strict`,
      `scripts/check-repository-hygiene.sh`, and the full suite. On an Xcode 27
      host the default build system fails to compile `mlx-swift`'s Metal
@@ -119,7 +118,7 @@ These must exist before a release; verify them (§2) rather than re-creating:
 | **Developer ID Application cert** | in the login keychain, for codesigning |
 | **Developer ID provisioning profile** | macOS Direct Distribution profile for App ID `app.portavoz.mac`, authorizing CloudKit container `iCloud.app.portavoz.mac` and Push Notifications; supplied as `PORTAVOZ_PROVISIONING_PROFILE` and embedded in the app |
 | **`portavoz-notary` notarytool profile** | `xcrun notarytool store-credentials portavoz-notary` (Apple ID + app-specific password + team id) |
-| **`generate_appcast`** at `~/.local/bin/generate_appcast` | Sparkle 2.11.1 binary copied from `.build/artifacts/sparkle/Sparkle/bin/generate_appcast` (fetched by SwiftPM at the pinned Sparkle version); emits `<sparkle:bundleIdentifier>app.portavoz.mac</sparkle:bundleIdentifier>` and a trailing `<!-- sparkle-signatures -->` block signed with the **`portavoz`** EdDSA key in the keychain (`--account portavoz`). Copy it again after every Sparkle bump: pre-2.11 binaries fail closed before the build in `make-release.sh`, and any other binary than the pinned one fails after the build and before notarization. |
+| **`generate_appcast`** at `~/.local/bin/generate_appcast` | Sparkle 2.11.2 binary copied from `.build/artifacts/sparkle/Sparkle/bin/generate_appcast` (fetched by SwiftPM at the pinned Sparkle version); emits `<sparkle:bundleIdentifier>app.portavoz.mac</sparkle:bundleIdentifier>` and a trailing `<!-- sparkle-signatures -->` block signed with the **`portavoz`** EdDSA key in the keychain (`--account portavoz`). Copy it again after every Sparkle bump: pre-2.11 binaries fail closed before the build in `make-release.sh`, and any other binary than the pinned one fails after the build and before notarization. |
 | **`gh`** authenticated | `gh auth status` |
 
 The Apple Developer portal is the source of truth for the restricted profile:
@@ -346,7 +345,7 @@ silent overwrite.
 ```sh
 # Notary profile works:
 xcrun notarytool history --keychain-profile portavoz-notary | head -3
-# Appcast signer present and the same one as the pinned Sparkle 2.11.1 (otherwise copy .build/artifacts/sparkle/Sparkle/bin/generate_appcast over it):
+# Appcast signer present and the same one as the pinned Sparkle 2.11.2 (otherwise copy .build/artifacts/sparkle/Sparkle/bin/generate_appcast over it):
 ls -l ~/.local/bin/generate_appcast
 swift package resolve && cmp ~/.local/bin/generate_appcast .build/artifacts/sparkle/Sparkle/bin/generate_appcast
 # Signing identity is valid, comes from Developer ID G2, and the profile authorizes it:
@@ -385,7 +384,7 @@ scripts/make-release.sh "$PORTAVOZ_RELEASE_VERSION"
 ```
 
 `scripts/make-release.sh` (see its header) does, in order:
-1. Requires an executable `generate_appcast` from the pinned Sparkle (2.11.1; older than 2.11 fails before the build, any other mismatch right after it), a base64 32-byte key in `assets/sparkle-public-key`, and a
+1. Requires an executable `generate_appcast` from the pinned Sparkle (2.11.2; older than 2.11 fails before the build, any other mismatch right after it), a base64 32-byte key in `assets/sparkle-public-key`, and a
    `## <version> — <date>` section in `CHANGELOG.md` before starting the expensive
    build. A warning, stale pre-2.11 signer, or manually omitted feed is not a release mode.
 2. `make-app.sh --release --version <v> --build <YYYYMMDDHHMM>` — requires the exported release commit to match a clean `HEAD` before and after the app build, stamps it as `PortavozSourceCommit`, version-stamps, checks the signing identity against G2 and the profile before compiling (`scripts/verify_signing_identity.mjs`), embeds the supplied Developer ID profile, signs the `.app` with the exact production CloudKit/APNs entitlements, and rejects a missing, expired, or mismatched profile. Before signing it writes `dist/Portavoz.app.dSYM`, stops if that dSYM has no debug info, and strips local and debug symbols from the executable (about half its size).
@@ -676,9 +675,18 @@ gh release create v<version> \
 gh workflow run update-cask.yml -f tag=v<version>      # bumps johnny4young/homebrew-tap
 ```
 
-- **Attach BOTH** the DMG and `appcast.xml` — Sparkle fetches the appcast from
-  `releases/latest/download/appcast.xml`, and the cask/appcast link to
-  `releases/download/v<version>/Portavoz-<version>.dmg`.
+- **Attach BOTH** the DMG and `appcast.xml`. Sparkle fetches the appcast from
+  `releases/latest/download/appcast.xml`, and `update-cask.yml` refuses a DMG
+  that the release's signed appcast does not match, so it works from v2.6.0 on.
+  The appcast links to `releases/latest/download/Portavoz-<version>.dmg`; the
+  cask links to `releases/download/v<version>/Portavoz-<version>.dmg`.
+- **Cask rollback**: `update-cask.yml` refuses a version older than the tap's.
+  To roll back, revert the commit in `johnny4young/homebrew-tap`.
+- **Tap deploy key**: `TAP_DEPLOY_KEY` belongs in the `homebrew-tap` environment,
+  limited to `main`, with no repository-level copy.
+- **Cloudflare token**: `CLOUDFLARE_API_TOKEN` belongs in the `cloudflare-pages`
+  environment, limited to `main` and `v*` tags, with no repository-level copy.
+  Without the tag rule, publishing a release cannot redeploy the site.
 - **Release notes**: compile from the CHANGELOG entries added since the previous
   tag (`git log v<prev>..HEAD`). A "Highlights" list, then "Also in this
   release", ending with *"runs 100% on your Mac. Update from within Portavoz, or

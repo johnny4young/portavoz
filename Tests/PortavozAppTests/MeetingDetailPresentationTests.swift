@@ -108,4 +108,72 @@ final class MeetingDetailPresentationTests: XCTestCase {
         XCTAssertNil(values.speakerDisplayName(for: nil))
         XCTAssertNil(values.speakerDisplayName(for: SpeakerID()))
     }
+
+    func testDueLabelAppendsRawPhraseOnlyForAmbiguousWeekdayModifiers() throws {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = utc
+        let monday = try XCTUnwrap(calendar.date(from: DateComponents(year: 2026, month: 10, day: 12, hour: 15)))
+        let wednesday = try XCTUnwrap(calendar.date(from: DateComponents(year: 2026, month: 10, day: 14, hour: 15)))
+        let presentation = MeetingDetailPresentation(locale: Locale(identifier: "en_US"), timeZone: utc)
+        let meetingID = MeetingID()
+
+        func makeValues(meetingDate: Date?) -> MeetingGeneratedDocumentValues {
+            let summary = MeetingReviewSummary(
+                draft: SummaryDraft(
+                    meetingID: meetingID,
+                    recipeID: Recipe.general.id,
+                    language: "en",
+                    markdown: "Overview",
+                    actionItems: []),
+                version: 1)
+            return MeetingGeneratedDocumentValues(
+                summary: summary,
+                transcriptRevision: 1,
+                segments: [],
+                recipes: [Recipe.general],
+                summaryLanguage: LanguageCode("en")!,
+                suggestedRecipe: nil,
+                showThinSuggestion: false,
+                regenerating: false,
+                alternateEngine: nil,
+                presentation: presentation,
+                freshness: .current,
+                decisionConfirmations: [:],
+                meetingDate: meetingDate)
+        }
+
+        let mondayValues = makeValues(meetingDate: monday)
+        let plainFriday = ActionItem(
+            text: "Ship checklist",
+            deadlineText: "Friday",
+            suggestedDueDate: RelativeDeadlineParser.parse("Friday", relativeTo: monday, calendar: calendar))
+        let nextFriday = ActionItem(
+            text: "Send budget",
+            deadlineText: "next Friday",
+            suggestedDueDate: RelativeDeadlineParser.parse("next Friday", relativeTo: monday, calendar: calendar))
+        let spanishFriday = ActionItem(
+            text: "Enviar notas",
+            deadlineText: "el próximo viernes",
+            suggestedDueDate: RelativeDeadlineParser.parse("el próximo viernes", relativeTo: monday, calendar: calendar))
+
+        XCTAssertEqual(mondayValues.dueLabel(for: plainFriday), presentation.shortDate(plainFriday.suggestedDueDate!))
+        XCTAssertEqual(
+            mondayValues.dueLabel(for: nextFriday),
+            "\(presentation.shortDate(nextFriday.suggestedDueDate!)) · next Friday")
+        XCTAssertEqual(
+            mondayValues.dueLabel(for: spanishFriday),
+            "\(presentation.shortDate(spanishFriday.suggestedDueDate!)) · el próximo viernes")
+
+        // On Wednesday, "next Monday" agrees under both readings, so stay compact.
+        let wednesdayValues = makeValues(meetingDate: wednesday)
+        let nextMonday = ActionItem(
+            text: "Review draft",
+            deadlineText: "next Monday",
+            suggestedDueDate: RelativeDeadlineParser.parse("next Monday", relativeTo: wednesday, calendar: calendar))
+        XCTAssertEqual(wednesdayValues.dueLabel(for: nextMonday), presentation.shortDate(nextMonday.suggestedDueDate!))
+
+        // Stored summaries without a meeting date fall back gracefully to the stored date.
+        let noDateValues = makeValues(meetingDate: nil)
+        XCTAssertEqual(noDateValues.dueLabel(for: nextFriday), presentation.shortDate(nextFriday.suggestedDueDate!))
+    }
 }

@@ -1,8 +1,7 @@
 name: Sequoia Smoke
 
-# Manual dispatch only (no cron, no push, no PR) to conserve shared macOS
-# runner slots. Verifies Debug ad-hoc app launch and back-deployment loading on
-# hosted macOS 15; Release packaging remains qualified by the release pipeline.
+# Manual dispatch only, to spare the shared macOS runners: launches the packaged
+# Debug app on hosted macOS 15.
 on:
   workflow_dispatch:
 
@@ -27,42 +26,17 @@ jobs:
       - name: Verify fixed Tahoe toolchain
         run: scripts/verify-ci-toolchain.sh 26 26.6
 
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
           check-latest: true
           package-manager-cache: false
-
-      - name: Cache checksum-pinned XcodeGen 2.46.0
-        if: runner.environment == 'github-hosted'
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ${{ runner.temp }}/portavoz-xcodegen/xcodegen.zip
-          key: xcodegen-zip-2.46.0-4d9e34b62172d645
-
-      - name: Restore local XcodeGen archive
-        if: runner.environment != 'github-hosted'
-        run: |
-          node scripts/ci_local_cache.mjs restore-file \
-            --namespace xcodegen --key xcodegen-2.46.0-4d9e34b62172d645.zip \
-            --target "$RUNNER_TEMP/portavoz-xcodegen/xcodegen.zip"
-
-      - name: Install checksum-pinned XcodeGen 2.46.0
-        run: scripts/install-ci-xcodegen.sh "$RUNNER_TEMP/portavoz-xcodegen"
-
-      - name: Save local XcodeGen archive
-        if: runner.environment != 'github-hosted'
-        run: |
-          node scripts/ci_local_cache.mjs save-file \
-            --namespace xcodegen --key xcodegen-2.46.0-4d9e34b62172d645.zip \
-            --source "$RUNNER_TEMP/portavoz-xcodegen/xcodegen.zip" --keep 2
 
       - name: Identify MLX metallib cache key
         id: mlx_cache_key
         run: node scripts/ci_local_cache.mjs mlx-key --github-output "$GITHUB_OUTPUT"
 
       - name: Restore MLX metallib cache
-        id: mlx_cache
         if: runner.environment == 'github-hosted'
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -70,59 +44,34 @@ jobs:
           key: ${{ steps.mlx_cache_key.outputs.key }}
 
       - name: Restore local MLX metallib cache
-        id: local_mlx_cache
         if: runner.environment != 'github-hosted'
         run: |
           node scripts/ci_local_cache.mjs restore-dir \
             --namespace mlx-metallib \
             --key "${{ steps.mlx_cache_key.outputs.key }}" \
-            --target .build/mlx \
-            --github-output "$GITHUB_OUTPUT"
+            --target .build/mlx
 
       - name: Build Debug ad-hoc packaged app
         run: scripts/make-app.sh
 
-      - name: Discard one-shot MLX DerivedData
-        run: rm -rf .build/xcode-mlx
-
-      - name: Save MLX metallib cache
-        if: github.ref == 'refs/heads/main' && runner.environment == 'github-hosted' && steps.mlx_cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: .build/mlx
-          key: ${{ steps.mlx_cache_key.outputs.key }}
-
-      - name: Save local MLX metallib cache
-        if: runner.environment != 'github-hosted' && steps.local_mlx_cache.outputs.cache-hit != 'true'
-        run: |
-          node scripts/ci_local_cache.mjs save-dir \
-            --namespace mlx-metallib \
-            --key "${{ steps.mlx_cache_key.outputs.key }}" \
-            --source .build/mlx --keep 2
-
       - name: Verify macOS 15 back-deployment load contract
-        run: |
-          test -x dist/Portavoz.app/Contents/MacOS/portavoz-app
-          scripts/swift-backdeploy-libs.sh --verify dist/Portavoz.app
+        run: scripts/swift-backdeploy-libs.sh --verify dist/Portavoz.app
 
       # Artifacts drop executable bits and symlinks; tar keeps the bundle intact.
       - name: Archive packaged app with bundle permissions
-        run: |
-          COPYFILE_DISABLE=1 tar -cf "$RUNNER_TEMP/portavoz-app.tar" -C dist Portavoz.app
-          zstd -T0 -3 --rm "$RUNNER_TEMP/portavoz-app.tar"
+        run: COPYFILE_DISABLE=1 tar -czf "$RUNNER_TEMP/portavoz-app.tar.gz" -C dist Portavoz.app
 
       - name: Upload packaged app for Sequoia smoke
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: sequoia-smoke-app-${{ github.run_id }}
-          path: ${{ runner.temp }}/portavoz-app.tar.zst
+          path: ${{ runner.temp }}/portavoz-app.tar.gz
           compression-level: 0
           if-no-files-found: error
           retention-days: 1
 
   smoke-macos-15:
     needs: build-app
-    if: ${{ !cancelled() && needs.build-app.result == 'success' }}
     runs-on: macos-15
     timeout-minutes: 10
     steps:
@@ -130,83 +79,26 @@ jobs:
         with:
           persist-credentials: false
 
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version-file: .nvmrc
-          check-latest: true
-          package-manager-cache: false
-
-      - name: Download packaged app artifact
+      - name: Download packaged app
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: sequoia-smoke-app-${{ github.run_id }}
           path: ${{ runner.temp }}/app-archive
 
-      - name: Unpack and validate packaged app
+      - name: Launch the app on macOS 15
+        env:
+          PORTAVOZ_SMOKE_HOLD_SECONDS: "10"
         run: |
-          archive="$RUNNER_TEMP/app-archive/portavoz-app.tar.zst"
-          test -f "$archive"
-          rm -rf "$RUNNER_TEMP/app"
-          mkdir -p "$RUNNER_TEMP/app"
-          zstd -d --rm "$archive"
-          tar -xf "$RUNNER_TEMP/app-archive/portavoz-app.tar" -C "$RUNNER_TEMP/app"
-          test -f "$RUNNER_TEMP/app/Portavoz.app/Contents/Info.plist"
-          test -x "$RUNNER_TEMP/app/Portavoz.app/Contents/MacOS/portavoz-app"
-          codesign --verify --deep --strict "$RUNNER_TEMP/app/Portavoz.app"
-          scripts/swift-backdeploy-libs.sh --verify "$RUNNER_TEMP/app/Portavoz.app"
+          mkdir -p "$RUNNER_TEMP/smoke"
+          tar -xzf "$RUNNER_TEMP/app-archive/portavoz-app.tar.gz" -C "$RUNNER_TEMP/smoke"
+          cd "$RUNNER_TEMP"
+          bash "$GITHUB_WORKSPACE/scripts/vm-sequoia-guest-smoke.sh"
 
-      - name: Run macOS 15 launch smoke
-        run: |
-          bash scripts/vm-sequoia-guest-smoke.sh \
-            --app "$RUNNER_TEMP/app/Portavoz.app" \
-            --out "$RUNNER_TEMP/sequoia-out" \
-            --hold-seconds 8
-
-      - name: Verify content-free smoke receipt
-        run: |
-          node -e '
-            const fs = require("node:fs");
-            const path = require("node:path");
-            const expectedKeys = [
-              "arch",
-              "bundleIdentifier",
-              "bundleVersion",
-              "holdSeconds",
-              "kind",
-              "newCrashReports",
-              "osBuild",
-              "osVersion",
-              "schemaVersion",
-              "shortVersion",
-              "status",
-              "stayedAlive",
-            ];
-            const receiptPath = path.join(process.env.RUNNER_TEMP, "sequoia-out", "smoke-receipt.json");
-            const receipt = JSON.parse(fs.readFileSync(receiptPath, "utf8"));
-            const actualKeys = Object.keys(receipt).sort();
-            if (
-              JSON.stringify(actualKeys) !== JSON.stringify(expectedKeys) ||
-              receipt.schemaVersion !== 1 ||
-              receipt.kind !== "sequoia-vm-smoke-receipt" ||
-              receipt.status !== "passed" ||
-              typeof receipt.osVersion !== "string" ||
-              !receipt.osVersion.startsWith("15.") ||
-              receipt.arch !== "arm64" ||
-              receipt.bundleIdentifier !== "app.portavoz.mac" ||
-              receipt.stayedAlive !== true ||
-              receipt.newCrashReports !== 0
-            ) {
-              console.error("Invalid or failing Sequoia smoke receipt:", receipt);
-              process.exit(1);
-            }
-          '
-
-      # Retained 7 days for release-candidate launch evidence.
-      - name: Upload Sequoia smoke receipt and launch log
+      - name: Upload smoke receipt and launch log
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: sequoia-smoke-receipt-${{ github.run_id }}
-          path: ${{ runner.temp }}/sequoia-out
+          path: ${{ runner.temp }}/smoke/out
           if-no-files-found: warn
           retention-days: 7

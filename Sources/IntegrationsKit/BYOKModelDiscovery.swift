@@ -50,18 +50,13 @@ public enum BYOKModelDiscovery {
             endpoint: validated,
             apiKey: apiKey,
             timeoutInterval: timeoutInterval)
+        let scope = DataEgressDestination(url: validated).scope
         let ownsSession = session == nil
         let effectiveSession: URLSession
         if let session {
             effectiveSession = session
         } else {
-            let configuration = URLSessionConfiguration.ephemeral
-            configuration.requestCachePolicy = .reloadIgnoringLocalCacheData
-            configuration.httpCookieAcceptPolicy = .never
-            configuration.httpShouldSetCookies = false
-            configuration.waitsForConnectivity = false
-            configuration.timeoutIntervalForRequest = max(5, timeoutInterval)
-            configuration.timeoutIntervalForResource = max(10, timeoutInterval + 5)
+            let configuration = Self.sessionConfiguration(for: scope, timeoutInterval: timeoutInterval)
             effectiveSession = URLSession(configuration: configuration)
         }
         defer {
@@ -84,12 +79,24 @@ public enum BYOKModelDiscovery {
         guard let models = try? OpenAICompatibleChatCodec.parseModelIDs(data) else {
             throw BYOKModelDiscoveryError.invalidPayload
         }
-        guard DataEgressDestination(url: validated).scope == .localDevice else { return models }
+        guard scope == .localDevice else { return models }
         // A local Ollama also lists the cloud models that the gateway refuses.
         guard let local = try await LoopbackModelGuard(session: effectiveSession)
             .localModels(among: models, behind: request)
         else { throw BYOKModelDiscoveryError.invalidPayload }
         return local
+    }
+
+    static func sessionConfiguration(
+        for scope: DataEgressDestinationScope,
+        timeoutInterval: TimeInterval
+    ) -> URLSessionConfiguration {
+        let configuration = LoopbackURLSession.makeConfiguration()
+        // `nil` follows the system proxy, which a remote provider may need.
+        if scope == .remote { configuration.connectionProxyDictionary = nil }
+        configuration.timeoutIntervalForRequest = max(5, timeoutInterval)
+        configuration.timeoutIntervalForResource = max(10, timeoutInterval + 5)
+        return configuration
     }
 
     static func fetchBoundedData(
