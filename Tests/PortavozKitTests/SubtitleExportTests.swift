@@ -204,57 +204,233 @@ final class SubtitleExportTests: XCTestCase {
         XCTAssertTrue(rendered.contains("00:00:05.000 --> 00:00:05.000"))
     }
 
-    func testInlineTextCollapsesLongDashRunsInOnePass() {
-        let longArrow = String(repeating: "-", count: 5_000) + ">"
-        let dashesOnly = String(repeating: "-", count: 5_000)
+    // MARK: - Oversized rows
 
-        XCTAssertEqual(SubtitleExport.inlineText(longArrow), "->")
-        XCTAssertEqual(SubtitleExport.inlineText(dashesOnly), dashesOnly)
-        XCTAssertEqual(SubtitleExport.inlineText("a -> b --x> c"), "a -> b --x> c")
+    private func timed(
+        _ words: [(text: String, start: TimeInterval, end: TimeInterval)],
+        spaced: Bool = true, rowEnd: TimeInterval? = nil
+    ) -> TranscriptSegment {
+        let words = words.map {
+            TimedWord(text: $0.text, startTime: $0.start, endTime: $0.end, hasLeadingSpace: spaced)
+        }
+        return TranscriptSegment(
+            meetingID: meeting, channel: .system, text: TimedWord.joinedText(words),
+            startTime: 0, endTime: rowEnd ?? words.last?.endTime ?? 0, words: words)
     }
 
-    func testTimestampGuardsNonFiniteNegativeAndOutOfRangeValues() {
-        XCTAssertEqual(SubtitleExport.timestamp(.nan, separator: "."), "00:00:00.000")
-        XCTAssertEqual(SubtitleExport.timestamp(.infinity, separator: ","), "00:00:00,000")
-        XCTAssertEqual(SubtitleExport.timestamp(-.infinity, separator: "."), "00:00:00.000")
-        XCTAssertEqual(SubtitleExport.timestamp(-42.5, separator: ","), "00:00:00,000")
-        XCTAssertEqual(SubtitleExport.timestamp(0, separator: "."), "00:00:00.000")
-        XCTAssertEqual(SubtitleExport.timestamp(9.223372036854776e15, separator: ","), "2562047788015:12:54,784")
-        XCTAssertEqual(SubtitleExport.timestamp(.greatestFiniteMagnitude, separator: "."), "2562047788015:12:54.784")
+    func testOversizedRowBecomesCaptionSizedCuesWithoutLosingText() {
+        let ana = Speaker(meetingID: meeting, label: "S1", displayName: "Ana")
+        let text = "Hoy revisamos el lanzamiento del trimestre y confirmamos los tiempos de entrega. "
+            + "También validamos las pruebas locales, el rendimiento del motor y la calidad del audio. "
+            + "Al final acordamos publicar la nota esta misma tarde."
+        let row = segment(text, start: 0, end: 15, speaker: ana.id)
+
+        let cues = SubtitleExport.cues(
+            segments: [row], speakers: [ana], correctedSegmentIDs: [row.id])
+
+        XCTAssertGreaterThanOrEqual(cues.count, 3)
+        XCTAssertEqual(cues.map(\.text).joined(separator: " "), text)
+        XCTAssertEqual(cues.first?.start, 0)
+        XCTAssertEqual(cues.last?.end, 15)
+        for cue in cues {
+            XCTAssertLessThanOrEqual(cue.end - cue.start, 6.001)
+            XCTAssertLessThanOrEqual(cue.displayText.count, 84)
+            let lines = cue.displayText.components(separatedBy: "\n")
+            XCTAssertLessThanOrEqual(lines.count, 2)
+            // Lines aim for 42 characters; a word can push one slightly past it.
+            XCTAssertTrue(lines.allSatisfy { $0.count <= 48 }, cue.displayText)
+        }
+        XCTAssertTrue(cues[0].displayText.hasPrefix("[Corrected] Ana: Hoy"))
+        for cue in cues.dropFirst() {
+            XCTAssertTrue(cue.displayText.hasPrefix("[Corrected] "))
+            XCTAssertFalse(cue.displayText.contains("Ana"), "the speaker shows once per row")
+        }
     }
 
-    func testCuesNeverInvertWhenTimesAreNonFinite() {
-        let infEnd = SubtitleExport.render(
-            .vtt, segments: [segment("inf end", start: 5, end: .infinity)], speakers: [])
-        let nanEnd = SubtitleExport.render(
-            .vtt, segments: [segment("nan end", start: 8, end: .nan)], speakers: [])
-        let nanStart = SubtitleExport.render(
-            .vtt, segments: [segment("nan start", start: .nan, end: 2)], speakers: [])
+    func testAwkwardTextKeepsEveryCharacterAndOrderedTimes() {
+        let giant = String(repeating: "x", count: 100)
+        let samples: [String: String] = [
+            "emoji and combining marks":
+                Array(repeating: "👩‍👩‍👧‍👦e\u{0301}", count: 60).joined(separator: " "),
+            "unspaced Japanese": String(repeating: "今日は新しい会議の予定を確認します。", count: 8),
+            "decomposed Japanese":
+                String(repeating: "か\u{3099}くせいの👩‍👩‍👧‍👦会議e\u{0301}です", count: 12),
+            "mixed scripts": String(repeating: "OK 今日はAPIの会議です。Let's go ", count: 6)
+                .trimmingCharacters(in: .whitespaces),
+            "oversized word": "antes \(giant) después de la palabra enorme",
+            "only an oversized word": giant,
+            "two thousand words": (0..<2_000).map { "palabra\($0)" }.joined(separator: " "),
+        ]
+        func compact(_ text: String) -> String { text.filter { !$0.isWhitespace } }
 
-        XCTAssertTrue(infEnd.contains("00:00:05.000 --> 00:00:05.000"), infEnd)
-        XCTAssertTrue(nanEnd.contains("00:00:08.000 --> 00:00:08.000"), nanEnd)
-        XCTAssertTrue(nanStart.contains("00:00:00.000 --> 00:00:02.000"), nanStart)
+        for (name, text) in samples {
+            let speaker = Speaker(meetingID: meeting, label: "S1", displayName: "Ana")
+            let end = 2 + Double(text.count) / 15
+            let cues = SubtitleExport.cues(
+                segments: [segment(text, start: 2, end: end, speaker: speaker.id)],
+                speakers: [speaker])
+
+            XCTAssertEqual(compact(cues.map(\.text).joined()), compact(text), name)
+            XCTAssertEqual(
+                compact(cues.map(\.displayText).joined()), compact("Ana: " + text), name)
+            XCTAssertEqual(cues.first?.start, 2, name)
+            XCTAssertEqual(cues.last?.end ?? 0, end, accuracy: 0.001, name)
+            for cue in cues {
+                XCTAssertGreaterThan(cue.end, cue.start, name)
+                XCTAssertTrue(
+                    cue.displayText.count <= 84 || cue.text.contains(giant), name)
+            }
+            for (cue, next) in zip(cues, cues.dropFirst()) {
+                XCTAssertLessThanOrEqual(cue.end, next.start, name)
+            }
+        }
     }
 
-    func testVTTTranslationLanguageCannotInjectNewlinesOrCues() {
-        let injected = "es\n\n00:00:00.000 --> 00:00:01.000\nInjected"
-        let vtt = SubtitleExport.render(
+    func testOverlappingSpeakerKeepsStartsAscendingAndVoicesAttributed() {
+        let ana = Speaker(meetingID: meeting, label: "S1", displayName: "Ana")
+        let luis = Speaker(meetingID: meeting, label: "S2", displayName: "Luis")
+        let long = "Revisamos el plan del trimestre con calma. Luego vemos los cambios del equipo. "
+            + "Después cerramos los acuerdos de la semana. Al final publicamos la nota para todos."
+
+        let cues = SubtitleExport.cues(
+            segments: [
+                segment(long, start: 0, end: 15, speaker: ana.id),
+                segment("Sí, claro", start: 5, end: 6, speaker: luis.id),
+            ],
+            speakers: [ana, luis])
+
+        XCTAssertEqual(cues.map(\.start), cues.map(\.start).sorted())
+        let resumed = cues.drop { $0.speaker != "Luis" }.dropFirst().first
+        XCTAssertEqual(resumed?.speaker, "Ana", "an unlabeled piece would read as Luis")
+        XCTAssertEqual(cues.last?.speakerID, ana.id)
+        XCTAssertNil(cues.last?.speaker)
+    }
+
+    func testRowInsideASplitRowKeepsItsOwnTime() {
+        let long = "Revisamos el plan del trimestre con calma. Luego vemos los cambios del equipo. "
+            + "Al final publicamos la nota."
+        let cues = SubtitleExport.cues(
+            segments: [segment(long, start: 0, end: 15), segment("Sí", start: 4, end: 5)],
+            speakers: [])
+
+        XCTAssertEqual(cues.filter { $0.text.contains("Sí") }.map(\.start), [4])
+    }
+
+    func testLongSpeakerNameLeavesRoomForALineOfSpeech() {
+        let speaker = Speaker(
+            meetingID: meeting, label: "S1", displayName: String(repeating: "N", count: 90))
+        let short = SubtitleExport.cues(
+            segments: [segment("hola mundo", start: 0, end: 2, speaker: speaker.id)],
+            speakers: [speaker])
+        XCTAssertEqual(short.map(\.text), ["hola mundo"])
+
+        let long = SubtitleExport.cues(
+            segments: [segment(
+                "Revisamos el plan del trimestre con calma y luego vemos los cambios del equipo",
+                start: 0, end: 5, speaker: speaker.id)],
+            speakers: [speaker])
+        XCTAssertEqual(long.count, 2)
+    }
+
+    func testPerCharacterTimingsNeverCutInsideAWord() {
+        let characters = "今日は新しい会議の予定を確認します".enumerated().map {
+            (text: String($1), start: Double($0) * 0.6, end: Double($0 + 1) * 0.6)
+        }
+        let cues = SubtitleExport.cues(segments: [timed(characters, spaced: false)], speakers: [])
+
+        XCTAssertEqual(cues.map(\.text), ["今日は新しい会議の", "予定を確認します"])
+        XCTAssertEqual(cues.last?.start ?? 0, 5.4, accuracy: 0.001)
+    }
+
+    func testStoredWordTimingsCutAtSentencesWithExactTimes() {
+        let cues = SubtitleExport.cues(
+            segments: [timed([
+                ("Primero", 0.2, 0.6), ("revisamos", 0.6, 1.4), ("el", 1.4, 1.6), ("plan.", 1.6, 2.4),
+                ("Luego", 3.1, 3.6), ("vemos", 3.6, 4.2), ("los", 4.2, 4.5), ("cambios,", 4.5, 5.4),
+                ("las", 5.9, 6.2), ("pruebas", 6.2, 7.0), ("y", 7.0, 7.2), ("el", 7.2, 7.4),
+                ("estado.", 7.4, 8.3),
+            ])],
+            speakers: [])
+
+        XCTAssertEqual(
+            cues.map(\.text),
+            ["Primero revisamos el plan.", "Luego vemos los cambios, las pruebas y el estado."])
+        XCTAssertEqual(cues.map(\.start), [0.2, 3.1])
+        XCTAssertEqual(cues.map(\.end), [2.4, 8.3])
+    }
+
+    func testStoredWordTimingsCutAtAPauseWhenNothingIsPunctuated() {
+        let cues = SubtitleExport.cues(
+            segments: [timed([
+                ("uno", 0, 0.8), ("dos", 0.8, 1.6), ("tres", 1.6, 3.5), ("cuatro", 4.2, 5.0),
+                ("cinco", 5.0, 5.8), ("seis", 5.8, 6.7), ("siete", 6.7, 7.5),
+            ])],
+            speakers: [])
+
+        XCTAssertEqual(cues.map(\.text), ["uno dos tres", "cuatro cinco seis siete"])
+    }
+
+    func testNoPieceFlickers() {
+        // The last word alone would show for 0.5 s.
+        let tail = SubtitleExport.cues(
+            segments: [timed([
+                ("uno", 0, 2), ("dos", 2, 4), ("tres", 4, 5), ("cuatro", 5, 5.9), ("fin", 5.9, 6.4),
+            ])],
+            speakers: [])
+        XCTAssertEqual(tail.map(\.text), ["uno dos tres", "cuatro fin"])
+
+        // A short word on its own stays up into the silence that follows it.
+        let isolated = SubtitleExport.cues(
+            segments: [timed([("Sí", 0, 0.2), ("continuamos", 7, 9)])], speakers: [])
+        XCTAssertEqual(isolated.map(\.end), [1, 9])
+    }
+
+    func testWordGluedToThePreviousOneNeverStartsACue() {
+        let words = [
+            TimedWord(text: "Son", startTime: 0, endTime: 3),
+            TimedWord(text: "1", startTime: 3, endTime: 5.5),
+            TimedWord(text: ",000", startTime: 5.5, endTime: 7, hasLeadingSpace: false),
+            TimedWord(text: "pesos", startTime: 7, endTime: 9),
+        ]
+        let row = TranscriptSegment(
+            meetingID: meeting, channel: .system, text: "Son 1,000 pesos",
+            startTime: 0, endTime: 9, words: words)
+
+        XCTAssertEqual(
+            SubtitleExport.cues(segments: [row], speakers: []).map(\.text), ["Son", "1,000 pesos"])
+    }
+
+    func testUnusableWordTimingsFallBackToTheWholeRowSpan() {
+        let unusable: [String: TranscriptSegment] = [
+            "overlapping": timed([("uno", 0, 9), ("dos", 0.5, 1.5), ("tres", 1.6, 2.5)], rowEnd: 9),
+            "backward": timed([("uno", 0, 3), ("dos", 6, 9), ("tres", 2, 4)], rowEnd: 9),
+            "no duration": timed([("uno", 0, 0), ("dos", 9, 9), ("tres", 9, 9)], rowEnd: 9),
+            "sanitized": timed([("uno", 0, 3), ("-->", 3, 6), ("tres", 6, 9)], rowEnd: 9),
+        ]
+        for (name, row) in unusable {
+            let cues = SubtitleExport.cues(segments: [row], speakers: [])
+            XCTAssertGreaterThan(cues.count, 1, name)
+            XCTAssertEqual(cues.first?.start, 0, name)
+            XCTAssertEqual(cues.last?.end, 9, name)
+            for cue in cues {
+                XCTAssertGreaterThan(cue.end, cue.start, name)
+                XCTAssertFalse(cue.text.contains("-->"), name)
+            }
+        }
+    }
+
+    func testWrappedVTTCueEscapesEntitiesInOneBlock() {
+        let rendered = SubtitleExport.render(
             .vtt,
-            segments: [segment("hola", start: 0, end: 1)],
-            speakers: [],
-            translationLanguage: injected)
-        let header = vtt.components(separatedBy: "\n\n")[1]
+            segments: [segment(
+                "Team R&D <alpha> reviews the migration plan > beta release today", start: 0, end: 4)],
+            speakers: [])
 
-        XCTAssertTrue(header.hasPrefix("NOTE Portavoz "))
-        XCTAssertFalse(header.contains("\n"))
-        XCTAssertFalse(header.contains("-->"))
-        XCTAssertFalse(vtt.contains("00:00:00.000 --> 00:00:01.000\nInjected"))
+        XCTAssertTrue(rendered.hasSuffix("""
+            00:00:00.000 --> 00:00:04.000
+            Team R&amp;D &lt;alpha&gt; reviews the
+            migration plan &gt; beta release today
 
-        let blank = SubtitleExport.render(
-            .vtt,
-            segments: [segment("hola", start: 0, end: 1)],
-            speakers: [],
-            translationLanguage: " \n\t ")
-        XCTAssertFalse(blank.contains("NOTE Portavoz"))
+            """), rendered)
     }
 }

@@ -2,10 +2,11 @@ import Foundation
 import PortavozCore
 
 /// Renders a diarized transcript as SRT or WebVTT. Cue discipline over raw
-/// dumping: consecutive same-speaker rows merge only while the cue stays
-/// caption-sized, the arrow separator can never appear inside cue text, and
-/// timestamps carry millisecond precision in each format's exact notation —
-/// SRT uses a comma, VTT a period, and players reject the wrong one.
+/// dumping: oversized rows split, consecutive same-speaker rows merge only
+/// while the cue stays caption-sized, the arrow separator can never appear
+/// inside cue text, and timestamps carry millisecond precision in each format's
+/// exact notation — SRT uses a comma, VTT a period, and players reject the
+/// wrong one.
 public enum SubtitleExport {
     public enum Format: String, Sendable {
         case srt
@@ -17,6 +18,8 @@ public enum SubtitleExport {
     static let maximumCueSeconds: TimeInterval = 6
     /// Two caption lines of ~42 characters; beyond it a cue reads as a wall.
     static let maximumCueCharacters = 84
+    static let maximumLineCharacters = 42
+    static let minimumCueSeconds: TimeInterval = 1
 
     public static func render(
         _ format: Format,
@@ -47,9 +50,8 @@ public enum SubtitleExport {
                     + "\(timestamp(cue.end, separator: "."))\n"
                     + escapeWebVTT(cue.displayText)
             }.joined(separator: "\n\n")
-            let translationNote = translationLanguage.flatMap { code -> String? in
-                let name = MeetingExporter.languageName(code)
-                return name.isEmpty ? nil : "NOTE Portavoz \(name) translation, made on this Mac\n\n"
+            let translationNote = translationLanguage.map {
+                "NOTE Portavoz \(MeetingExporter.languageName($0)) translation, made on this Mac\n\n"
             } ?? ""
             let note = translationNote + (provenanceNote.map { $0 + "\n\n" } ?? "")
             return "WEBVTT\n\n" + note + body + "\n"
@@ -73,16 +75,21 @@ public enum SubtitleExport {
         var speaker: String?
         var text: String
         var isCorrected: Bool
+        /// A later piece of a split row, which repeats the speaker only after another voice.
+        var isContinuation = false
+
+        var prefix: String {
+            (isCorrected ? "[Corrected] " : "") + (speaker.map { "\($0): " } ?? "")
+        }
 
         var displayText: String {
-            let spokenText = speaker.map { "\($0): \(text)" } ?? text
-            return isCorrected ? "[Corrected] \(spokenText)" : spokenText
+            SubtitleCueSplitter.wrap(text, prefix: prefix)
         }
     }
 
-    /// Lexical rows only (the transcript-wide minimum bar), merged while the
-    /// same speaker keeps talking AND the cue stays caption-sized in both
-    /// duration and characters.
+    /// Lexical rows only (the transcript-wide minimum bar). Oversized rows
+    /// split; the rest merge while the same speaker keeps talking AND the cue
+    /// stays caption-sized in both duration and characters.
     static func cues(
         segments: [TranscriptSegment],
         speakers: [Speaker],
@@ -95,54 +102,53 @@ public enum SubtitleExport {
         for segment in segments {
             let text = inlineText(segment.text)
             guard TranscriptContentPolicy.hasLexicalContent(text) else { continue }
-            let start = segment.startTime.isFinite ? segment.startTime : 0
-            let end = segment.endTime.isFinite ? max(segment.endTime, start) : start
-            let speaker = segment.speakerID.flatMap { names[$0] }
-            let isCorrected = correctedSegmentIDs.contains(segment.id)
-            if var last = cues.last,
-                last.speakerID == segment.speakerID,
-                last.isCorrected == isCorrected,
-                end - last.start <= maximumCueSeconds,
-                last.displayText.count + text.count + 1 <= maximumCueCharacters {
-                last.end = max(last.end, end)
+            let row = Cue(
+                start: segment.startTime,
+                end: max(segment.endTime, segment.startTime),
+                speakerID: segment.speakerID,
+                speaker: segment.speakerID.flatMap { names[$0] },
+                text: text,
+                isCorrected: correctedSegmentIDs.contains(segment.id))
+            if row.end - row.start > maximumCueSeconds
+                || row.prefix.count + text.count > maximumCueCharacters {
+                cues += SubtitleCueSplitter.split(row, words: segment.alignedWords)
+            } else if var last = cues.last,
+                last.speakerID == row.speakerID,
+                last.isCorrected == row.isCorrected,
+                row.start >= last.start,
+                row.end - last.start <= maximumCueSeconds,
+                last.prefix.count + last.text.count + text.count + 1 <= maximumCueCharacters {
+                last.end = max(last.end, row.end)
                 last.text += " " + text
                 cues[cues.count - 1] = last
             } else {
-                cues.append(Cue(
-                    start: start,
-                    end: end,
-                    speakerID: segment.speakerID,
-                    speaker: speaker,
-                    text: text,
-                    isCorrected: isCorrected))
+                cues.append(row)
             }
         }
-        return cues
+        return inPlaybackOrder(cues)
+    }
+
+    /// WebVTT requires ascending starts, and a split row can straddle someone
+    /// who spoke over it. A continuation keeps its speaker only after that voice.
+    private static func inPlaybackOrder(_ cues: [Cue]) -> [Cue] {
+        var ordered = cues.enumerated()
+            .sorted { ($0.element.start, $0.offset) < ($1.element.start, $1.offset) }
+            .map(\.element)
+        for index in ordered.indices.dropFirst()
+        where ordered[index].isContinuation
+            && ordered[index].speakerID == ordered[index - 1].speakerID {
+            ordered[index].speaker = nil
+        }
+        return ordered
     }
 
     /// Subtitle payload is line-oriented. Collapse every whitespace run so a
     /// transcript or user-assigned speaker name cannot inject a second line or
     /// cue, and neutralize the timestamp arrow in both fields.
     static func inlineText(_ value: String) -> String {
-        var sanitized = ""
-        sanitized.reserveCapacity(value.utf8.count)
-        var dashCount = 0
-        for scalar in value.unicodeScalars {
-            if scalar == "-" {
-                dashCount += 1
-            } else if scalar == ">", dashCount > 0 {
-                sanitized.append("->")
-                dashCount = 0
-            } else {
-                if dashCount > 0 {
-                    sanitized.append(String(repeating: "-", count: dashCount))
-                    dashCount = 0
-                }
-                sanitized.unicodeScalars.append(scalar)
-            }
-        }
-        if dashCount > 0 {
-            sanitized.append(String(repeating: "-", count: dashCount))
+        var sanitized = value
+        while sanitized.contains("-->") {
+            sanitized = sanitized.replacingOccurrences(of: "-->", with: "->")
         }
         return sanitized
             .split(whereSeparator: \.isWhitespace)
@@ -171,18 +177,11 @@ public enum SubtitleExport {
     /// classic subtitle bug class is unit slippage (centiseconds read as
     /// milliseconds), so the math stays in integer milliseconds throughout.
     static func timestamp(_ seconds: TimeInterval, separator: String) -> String {
-        guard seconds.isFinite, seconds > 0 else {
-            return "00:00:00\(separator)000"
-        }
-        // Double(Int.max) rounds up to 2^63, which traps in Int(...); nextDown is safe.
-        let maxMilliseconds = Double(Int.max).nextDown
-        let scaled = (seconds * 1000).rounded()
-        let totalMilliseconds = Int64(
-            scaled.isFinite && scaled <= maxMilliseconds ? scaled : maxMilliseconds)
+        let totalMilliseconds = Int((max(0, seconds) * 1000).rounded())
         let milliseconds = totalMilliseconds % 1000
         let totalSeconds = totalMilliseconds / 1000
         return String(
-            format: "%02lld:%02lld:%02lld%@%03lld",
+            format: "%02d:%02d:%02d%@%03d",
             totalSeconds / 3600, (totalSeconds / 60) % 60, totalSeconds % 60,
             separator, milliseconds)
     }

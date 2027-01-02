@@ -7,7 +7,7 @@ cd "$ROOT"
 # Global hooks slow every fixture commit, and a global ignore file can hide a missing .gitignore rule.
 export GIT_CONFIG_GLOBAL=/dev/null
 
-node --test scripts/ci_time_*.test.mjs scripts/ci_swift_cache_key.test.mjs scripts/ci_local_cache.test.mjs scripts/local_pr_gate.test.mjs scripts/vm_sequoia_smoke.test.mjs scripts/ui_nightly_health.test.mjs scripts/swift_test_scope.test.mjs scripts/check_english_source.test.mjs scripts/verify_nightly_for_release.test.mjs scripts/swift_test_failure_summary.test.mjs scripts/pr_evidence.test.mjs scripts/ui_test_hosted_seconds.test.mjs scripts/ui_host.test.mjs scripts/run_xctest_pool.test.mjs scripts/ui_test_execution.test.mjs scripts/check_ui_interruption_safety.test.mjs scripts/check_ui_test_host.test.mjs scripts/ui_test_runtime.test.mjs scripts/ui_test_ci_gate.test.mjs scripts/ui_test_scope.test.mjs scripts/export_localizations.test.mjs scripts/materialize_cloudkit_entitlements.test.mjs scripts/release_notes.test.mjs scripts/verify_release_appcast.test.mjs scripts/verify_drift.test.mjs scripts/benchmark_watchdog.test.mjs scripts/live_question_training.test.mjs scripts/retrieval_chunk_resource_fixture.test.mjs scripts/apuntador_web_fixture.test.mjs scripts/meeting_detail_performance.test.mjs scripts/meeting_detail_contract.test.mjs scripts/strict_json.test.mjs scripts/commitment_quality.test.mjs scripts/meeting_memory_graph_quality.test.mjs scripts/meeting_memory_graph_query_receipt.test.mjs scripts/apuntador_validation.test.mjs scripts/ask_quality.test.mjs scripts/ask_quality_pair.test.mjs scripts/ask_quality_attribution.test.mjs scripts/ask_answer_quality.test.mjs scripts/retrieval_chunk_evidence.test.mjs scripts/collect_field_evidence.test.mjs scripts/semantic_scale_manifest.test.mjs scripts/commitment_link_quality.test.mjs scripts/commitment_link_policy_review.test.mjs scripts/exact_path_matrix.test.mjs scripts/exact_path_cross_host.test.mjs scripts/exact_path_baseline.test.mjs scripts/exact_path_mutation_matrix.test.mjs scripts/exact_path_mutation_cross_host.test.mjs scripts/exact_path_mutation_baseline.test.mjs scripts/release_reliability.test.mjs scripts/source_integration_qualification.test.mjs scripts/production_sync_qualification.test.mjs scripts/production_sync_qualification_packaging.test.mjs scripts/assistive_technology_qualification.test.mjs scripts/perf_host_readiness.test.mjs scripts/resource_host_observation.test.mjs scripts/live_assist_validation.test.mjs scripts/long_capture_evidence.test.mjs scripts/resource_baseline.test.mjs scripts/apuntador_leak_baseline.test.mjs scripts/candidate_automation.test.mjs scripts/repository_hygiene.test.mjs scripts/mlx_metallib.test.mjs scripts/swift_backdeploy_libs.test.mjs scripts/polar_release_pins.test.mjs scripts/sync_site_release.test.mjs scripts/generate-rss.test.mjs scripts/inject_site_config.test.mjs scripts/verify_signing_identity.test.mjs scripts/dictation_ratchet.test.mjs
+node --test scripts/ci_time_*.test.mjs scripts/ci_swift_cache_key.test.mjs scripts/ci_local_cache.test.mjs scripts/local_pr_gate.test.mjs scripts/vm_sequoia_smoke.test.mjs scripts/ui_nightly_health.test.mjs scripts/swift_test_scope.test.mjs scripts/check_english_source.test.mjs scripts/verify_nightly_for_release.test.mjs scripts/swift_test_failure_summary.test.mjs scripts/pr_evidence.test.mjs scripts/ui_test_hosted_seconds.test.mjs scripts/ui_host.test.mjs scripts/run_xctest_pool.test.mjs scripts/ui_test_execution.test.mjs scripts/check_ui_interruption_safety.test.mjs scripts/check_ui_test_host.test.mjs scripts/ui_test_runtime.test.mjs scripts/ui_test_ci_gate.test.mjs scripts/ui_test_scope.test.mjs scripts/export_localizations.test.mjs scripts/materialize_cloudkit_entitlements.test.mjs scripts/release_notes.test.mjs scripts/verify_release_appcast.test.mjs scripts/verify_drift.test.mjs scripts/benchmark_watchdog.test.mjs scripts/live_question_training.test.mjs scripts/retrieval_chunk_resource_fixture.test.mjs scripts/apuntador_web_fixture.test.mjs scripts/meeting_detail_performance.test.mjs scripts/meeting_detail_contract.test.mjs scripts/strict_json.test.mjs scripts/commitment_quality.test.mjs scripts/meeting_memory_graph_quality.test.mjs scripts/meeting_memory_graph_query_receipt.test.mjs scripts/apuntador_validation.test.mjs scripts/ask_quality.test.mjs scripts/ask_quality_pair.test.mjs scripts/ask_quality_attribution.test.mjs scripts/ask_answer_quality.test.mjs scripts/retrieval_chunk_evidence.test.mjs scripts/collect_field_evidence.test.mjs scripts/semantic_scale_manifest.test.mjs scripts/commitment_link_quality.test.mjs scripts/commitment_link_policy_review.test.mjs scripts/exact_path_matrix.test.mjs scripts/exact_path_cross_host.test.mjs scripts/exact_path_baseline.test.mjs scripts/exact_path_mutation_matrix.test.mjs scripts/exact_path_mutation_cross_host.test.mjs scripts/exact_path_mutation_baseline.test.mjs scripts/release_reliability.test.mjs scripts/source_integration_qualification.test.mjs scripts/production_sync_qualification.test.mjs scripts/production_sync_qualification_packaging.test.mjs scripts/assistive_technology_qualification.test.mjs scripts/perf_host_readiness.test.mjs scripts/resource_host_observation.test.mjs scripts/live_assist_validation.test.mjs scripts/long_capture_evidence.test.mjs scripts/resource_baseline.test.mjs scripts/apuntador_leak_baseline.test.mjs scripts/candidate_automation.test.mjs scripts/repository_hygiene.test.mjs scripts/mlx_metallib.test.mjs scripts/swift_backdeploy_libs.test.mjs scripts/polar_release_pins.test.mjs scripts/sync_site_release.test.mjs scripts/generate-rss.test.mjs scripts/inject_site_config.test.mjs scripts/verify_signing_identity.test.mjs scripts/model_links.test.mjs scripts/dictation_ratchet.test.mjs
 
 failures=0
 
@@ -51,7 +51,7 @@ fi
 # D116 and Band 6 are intentionally not ticket keys and remain valid project
 # documentation.
 private_ref_pattern='(^|[^[:alnum:]_])(ENG|JIRA|TICKET|TASK|STORY|EPIC|SPIKE|PORTAVOZ|PV|APT|APUN)-[0-9]{1,6}([^[:alnum:]_]|$)'
-if ! printf 'APT-%s\nAPUN-%s\n' 7 5 | grep -Eq "$private_ref_pattern"; then
+if ! grep -Eq "$private_ref_pattern" <<<"$(printf 'APT-%s\nAPUN-%s' 7 5)"; then
   echo "Internal-reference pattern does not recognize local execution bands." >&2
   failures=1
 fi
@@ -65,128 +65,32 @@ if [[ -n "$ticket_refs" ]]; then
   failures=1
 fi
 
-extract_uses_value() {
-  local raw="$1"
-  local rest=""
-  rest="$(printf '%s\n' "$raw" | LC_ALL=C sed -E 's/^[[:space:]]*(-[[:space:]]+)?(\{[[:space:]]*|[^{]*,[[:space:]]*)?["'\'']?uses["'\'']?[[:space:]]*:[[:space:]]*//')"
-  case "$rest" in
-    \"*)
-      rest="${rest#\"}"
-      if [[ "$rest" == *\"* ]]; then
-        printf '%s\n' "${rest%%\"*}"
-      else
-        printf '%s\n' "\"$rest"
-      fi
-      ;;
-    \'*)
-      rest="${rest#\'}"
-      if [[ "$rest" == *\'* ]]; then
-        printf '%s\n' "${rest%%\'*}"
-      else
-        printf '%s\n' "'$rest"
-      fi
-      ;;
-    *)
-      rest="${rest%%#*}"
-      rest="${rest%%,*}"
-      rest="${rest%%\}*}"
-      rest="$(printf '%s\n' "$rest" | LC_ALL=C sed -E 's/^[[:space:]]+//; s/[[:space:]]+$//')"
-      printf '%s\n' "$rest"
-      ;;
-  esac
-}
-
-hygiene_tmp="$(mktemp -d "${TMPDIR:-/tmp}/hygiene-workflows.XXXXXX")"
-trap 'rm -rf -- "$hygiene_tmp"' EXIT
-workflow_raw="$hygiene_tmp/raw"
-workflow_sorted="$hygiene_tmp/sorted"
-find_status=0
-find .github/workflows -maxdepth 1 -type f \( -name '*.yml' -o -name '*.yaml' \) -print0 > "$workflow_raw" || find_status=$?
-workflow_files=()
-if [[ "$find_status" -ne 0 ]]; then
-  echo "Failed to enumerate GitHub Actions workflows under .github/workflows (find exit $find_status)." >&2
+# Every `uses` must have one plain form, so quoted, flow-style and unpinned
+# references are all rejected without parsing YAML.
+mutable_actions="$(
+  grep -rnE --include='*.yml' --include='*.yaml' \
+    "(^|[[:space:][{,\"'])uses[\"']?[[:space:]]*:|[?][[:space:]]+[\"']?uses" .github \
+    | grep -vE '^[^:]+:[0-9]+:[[:space:]]*#' \
+    | grep -vE '^[^:]+:[0-9]+:[[:space:]]*(-[[:space:]]+)?uses:[[:space:]]+(\./[^[:space:]]+|[[:alnum:]_.-]+/[^[:space:]@"]+@[0-9a-f]{40}|docker://[^[:space:]@]+@sha256:[0-9a-f]{64})([[:space:]]+#.*)?[[:space:]]*$' || true
+)"
+if [[ -n "$mutable_actions" ]]; then
+  echo "GitHub Actions must use immutable full-length commit SHAs, as a plain 'uses: owner/repo@<sha>':" >&2
+  echo "$mutable_actions" >&2
   failures=1
-else
-  sort_status=0
-  LC_ALL=C sort -z < "$workflow_raw" > "$workflow_sorted" || sort_status=$?
-  if [[ "$sort_status" -ne 0 ]]; then
-    echo "Failed to sort GitHub Actions workflow list (sort exit $sort_status)." >&2
-    failures=1
-  else
-    while IFS= read -r -d '' workflow_file; do
-      workflow_files+=("$workflow_file")
-    done < "$workflow_sorted"
-  fi
-fi
-
-if [[ "$find_status" -eq 0 && "${#workflow_files[@]}" -eq 0 ]]; then
-  echo "No GitHub Actions workflow files found under .github/workflows." >&2
-  failures=1
-elif [[ "${#workflow_files[@]}" -gt 0 ]]; then
-  pinned_uses_regex='^(\./[^[:space:]]+|docker://[^[:space:]@]+@sha256:[0-9a-f]{64}|[A-Za-z0-9._-]+/[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*@[0-9a-f]{40})$'
-  uses_line_regex='^[[:space:]]*(-[[:space:]]+)?(\{[[:space:]]*|[^{]*,[[:space:]]*)?["'\'']?uses["'\'']?[[:space:]]*:'
-  mutable_actions=""
-  for workflow_file in "${workflow_files[@]}"; do
-    action_uses_output=""
-    action_uses_status=0
-    action_uses_output="$(
-      LC_ALL=C grep -nE -- "$uses_line_regex" "$workflow_file"
-    )" || action_uses_status=$?
-    if [[ "$action_uses_status" -gt 1 ]]; then
-      echo "Failed to scan GitHub Actions workflows for mutable action references (grep exit $action_uses_status)." >&2
-      failures=1
-      break
-    elif [[ "$action_uses_status" -eq 0 ]]; then
-      while IFS= read -r match_line; do
-        line_no="${match_line%%:*}"
-        content="${match_line#*:}"
-        if [[ "$content" =~ ^[[:space:]]*# ]]; then
-          continue
-        fi
-        uses_value="$(extract_uses_value "$content")"
-        uses_check_status=0
-        printf '%s\n' "$uses_value" | LC_ALL=C grep -Eq -- "$pinned_uses_regex" || uses_check_status=$?
-        if [[ "$uses_check_status" -gt 1 ]]; then
-          echo "Failed to filter GitHub Actions workflow references (grep exit $uses_check_status)." >&2
-          failures=1
-          break 2
-        elif [[ "$uses_check_status" -ne 0 ]]; then
-          mutable_actions+="${workflow_file}:${line_no}:${content}"$'\n'
-        fi
-      done <<< "$action_uses_output"
-    fi
-  done
-  if [[ -n "$mutable_actions" ]]; then
-    echo "GitHub Actions must use immutable full-length commit SHAs:" >&2
-    printf '%s' "$mutable_actions" >&2
-    failures=1
-  fi
 fi
 
 # YAML can spell "secrets: inherit" many ways, so the word itself is banned
-# outside comment lines instead of parsing the mapping.
-inherited_secrets=""
-inherited_status=0
+# outside comment lines instead of parsing the mapping. A backslash or
+# alias in the value is banned too, because either can hide the word.
 inherited_secrets="$(
-  LC_ALL=C grep -rniw --include='*.yml' --include='*.yaml' -- 'inherit' .github/workflows
-)" || inherited_status=$?
-if [[ "$inherited_status" -gt 1 ]]; then
-  echo "Failed to scan GitHub Actions workflows for inherited secrets (grep exit $inherited_status)." >&2
+  grep -rniE --include='*.yml' --include='*.yaml' \
+    "(^|[^[:alnum:]_])inherit([^[:alnum:]_]|$)|secrets[\"']?[[:space:]]*:(.*\\\\|[[:space:]]*[*])" .github/workflows \
+    | grep -vE '^[^:]+:[0-9]+:[[:space:]]*#' || true
+)"
+if [[ -n "$inherited_secrets" ]]; then
+  echo "Workflows must pass secrets by name; 'inherit', escapes and aliases are not allowed:" >&2
+  echo "$inherited_secrets" >&2
   failures=1
-elif [[ "$inherited_status" -eq 0 ]]; then
-  filtered_inherited=""
-  filtered_status=0
-  filtered_inherited="$(
-    printf '%s\n' "$inherited_secrets" | LC_ALL=C grep -vE -- '^[^:]+:[0-9]+:[[:space:]]*#'
-  )" || filtered_status=$?
-  if [[ "$filtered_status" -gt 1 ]]; then
-    echo "Failed to filter GitHub Actions workflow secret references (grep exit $filtered_status)." >&2
-    failures=1
-  elif [[ -n "$filtered_inherited" ]]; then
-    echo "Workflows must pass secrets by name; the word 'inherit' is not allowed:" >&2
-    echo "$filtered_inherited" >&2
-    failures=1
-  fi
 fi
 
 # A UI run started from prebuilt products does not give the XCTest process the

@@ -106,6 +106,7 @@ struct LoopbackModelGuard {
         request.setValue(
             apiRequest.value(forHTTPHeaderField: "Authorization"), forHTTPHeaderField: "Authorization")
         request.timeoutInterval = Self.timeout
+        request.httpShouldHandleCookies = false
         request.cachePolicy = .reloadIgnoringLocalAndRemoteCacheData
         do {
             let (data, response) = try await BYOKModelDiscovery.fetchBoundedData(
