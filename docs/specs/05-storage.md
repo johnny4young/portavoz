@@ -1817,53 +1817,45 @@ the adapter and inject it into application credential workflows and encrypted
 voice stores. GitHub, Linear, BYOK, voiceprint, and voice-gallery secrets never
 enter SQLite, UserDefaults, sync payloads, bundles, or diagnostics.
 
-On macOS, `KeychainSecretStore` uses the Data Protection Keychain (DPK, D743)
-when the process holds a non-empty `com.apple.application-identifier`
-entitlement, which also provides the default access group. macOS refuses to
-launch a binary that claims it without an authorizing profile, so no separate
-bundle check is needed. `portavoz-cli` is a symlink to the app executable (D582)
-and shares that group. Dev, ad-hoc, and `swift test` builds keep the login
-keychain and do not set `kSecUseDataProtectionKeychain`.
+On macOS, `PortavozInstallation` decides which secrets a process owns (D743). The
+release app is a bundle named `app.portavoz.mac` with an embedded provisioning
+profile. Links are resolved, so its `portavoz-cli` (D582) belongs to it. Every
+other build is local: its items are named `app.portavoz.dev.*`, stay in the login
+keychain, and its voice files live in `Application Support/Portavoz Dev`. iOS has
+one installation and one keychain.
 
-In DPK mode every `SecItem*` query names its keychain with
-`kSecUseDataProtectionKeychain`. Each item carries a content-free stamp in
-`kSecAttrGeneric`: a revision, a deletion flag, and the date of the login copy
-it replaced.
+The release app names a keychain in every query with
+`kSecUseDataProtectionKeychain`:
 
-| Data Protection item | Login copy | Read returns | Login copy afterwards |
-|---|---|---|---|
-| live or deleted | absent | the value, or `nil` if deleted | — |
-| live or deleted | older, or the recorded replaced date | same | removed |
-| live | equal or missing date | the Data Protection value | kept |
-| any | newer | the login value, after migrating it | removed once verified |
-| absent | present | the login value, after migrating it | removed once verified |
-| absent | absent | `nil` after one more check | — |
-| live | refuses access | the Data Protection value | kept |
-| absent or deleted | refuses access | throws | kept |
-| refuses access | present | the login value, unchanged | kept |
-| refuses access | absent or refused | throws the first refusal | kept |
+| Data Protection item | Login copy | Read returns |
+|---|---|---|
+| present | not read | the Data Protection value |
+| refuses access | not read | throws |
+| absent | a secret | that value, after moving it |
+| absent | absent or erased | `nil`, after one more check for a concurrent move |
+| absent | refuses access | throws |
 
-- **Dates** are compared from attributes alone, so an older or absent login copy
-  never raises an access prompt.
-- **Migration** adds when nothing is stored, otherwise replaces only the revision
-  it read, then reads back value and stamp, checks that the login date is
-  unchanged, and deletes. Losing a race repeats the read, at most four times,
-  then throws `contended`. Any other failure returns the login value and keeps it.
-- **Save** is one unconditional atomic update, or an add with one bounded retry,
-  then the same verified cleanup. Saves and migrations set the accessibility class.
-- **Delete** writes the deleted stamp over the secret first; if that fails it
-  throws and nothing changed. A refused login delete is logged by status only and
-  retried by the next read.
+- **Access check:** an unentitled read looks like "not found", so before trusting
+  it, and before a deletion, the store deletes an item that never exists and
+  throws on -34018.
+- **Move:** add, check that the login copy still holds the value read, read the
+  new item back, then erase the login copy. If the login copy changed or vanished,
+  the store deletes only the revision it added and reads again, at most four
+  times, then throws `contended`. If the add fails, the login value is returned
+  and kept.
+- **Erase:** delete; when macOS refuses, overwrite with bytes the store reads as
+  absent (`0xFF`, or `{}` for the license). `kSecAttrGeneric` holds the revision
+  until this succeeds, then `settled`. A later read retries it.
+- **Save:** one atomic update, or an add with one bounded retry, then the same
+  verified erase. A failed erase does not fail the save.
+- **Delete:** erase the login copy, then delete the item. Either failure throws.
 
-Without DPK a save changes only the value, and one missing-item add may retry
-once. Malformed stored data fails closed with a content-free error and no
-mutation. `KeychainDataProtectionTests` covers every row, both races and a crash
-after each Keychain call on an injected fake; the host Keychain is never used.
-The provisioned round trip remains a pre-release gate in `docs/RELEASING.md`.
-
-Portavoz Dev keeps `voiceprint.enc` and `voice-gallery.enc` in
-`Application Support/Portavoz Dev` with its own two key identifiers
-(`VoiceIdentityLocation`). Every other build uses `Application Support/Portavoz`.
+Local builds update only the value, or add a missing item with one bounded retry.
+Malformed stored data fails closed with a content-free error and no mutation.
+`KeychainDataProtectionTests` runs these rows, the races, a downgrade to 2.6.0 and
+a crash after each Keychain call on a fake that follows the probed macOS
+behavior; the host Keychain is never used. The provisioned round trip remains a
+pre-release gate in `docs/RELEASING.md`.
 
 ## Known limits
 

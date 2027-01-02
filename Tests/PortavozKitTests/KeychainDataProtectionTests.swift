@@ -1,152 +1,227 @@
 import Foundation
-import PortavozCore
 import Security
 import XCTest
 
+@testable import ApplicationKit
 @testable import DiarizationKit
 @testable import PlatformKit
+@testable import PortavozCLIKit
+@testable import PortavozCore
 
-/// Two process-local keychains behind one Security boundary; the host Keychain is never used.
+/// Process-local stand-in for both macOS keychains, modeled on what signed
+/// builds observed on macOS 15.6. The host Keychain is never used.
 private final class FakeKeychains: @unchecked Sendable {
-    enum Operation: Hashable {
-        case read, update, add, delete
-    }
+    enum Operation: Hashable { case read, update, add, delete }
+
+    enum Target: Hashable { case dataProtection, login, unflagged }
 
     struct Call: Hashable {
         let operation: Operation
-        let dataProtection: Bool
+        let target: Target
+    }
+
+    struct Process {
+        /// Login items can be deleted only by the build that created them.
+        var build = "new"
+        var isEntitled = true
     }
 
     struct Item {
-        var value: String
-        var date: Date?
+        var value: Data
         var generic: Data?
         var accessibility: String?
+        var creator: String
     }
 
+    static let release26 = Process(build: "2.6.0")
+
     private let lock = NSRecursiveLock()
-    private var items: [Bool: [String: Item]] = [true: [:], false: [:]]
-    private var refusals: [Call: OSStatus] = [:]
+    private var protected: [String: Item] = [:]
+    private var login: [String: Item] = [:]
     private var hooks: [Call: [@Sendable (FakeKeychains) -> Void]] = [:]
     private var callCount = 0
     private var crashPoint = Int.max
-    private var clock = Date(timeIntervalSinceReferenceDate: 800_000_000)
+    private var loginIsLocked = false
+    private var refusals: [Call: OSStatus] = [:]
 
-    var store: KeychainSecretStore {
-        KeychainSecretStore(security: client, useDataProtectionKeychain: true)
+    var store: KeychainSecretStore { store() }
+
+    func store(
+        _ process: Process = Process(), installation: PortavozInstallation = .release
+    ) -> KeychainSecretStore {
+        KeychainSecretStore(security: client(process), installation: installation)
     }
 
-    /// An older release, a Dev build or an unprovisioned CLI.
-    var loginOnlyStore: KeychainSecretStore {
-        KeychainSecretStore(security: client, useDataProtectionKeychain: false)
-    }
+    func lockLogin(_ locked: Bool) { lock.withLock { loginIsLocked = locked } }
 
-    var now: Date { lock.withLock { clock } }
-    var calls: Int { lock.withLock { callCount } }
-
-    func advance(by seconds: TimeInterval) {
-        lock.withLock { clock += seconds }
-    }
-
-    func refuse(_ operation: Operation, dataProtection: Bool, with status: OSStatus?) {
-        lock.withLock { refusals[Call(operation: operation, dataProtection: dataProtection)] = status }
+    func refuse(_ operation: Operation, _ target: Target, with status: OSStatus?) {
+        lock.withLock { refusals[Call(operation: operation, target: target)] = status }
     }
 
     /// Runs just before the next matching call; repeated registrations run one call each.
-    func before(_ operation: Operation, dataProtection: Bool, _ body: @escaping @Sendable (FakeKeychains) -> Void) {
-        lock.withLock { hooks[Call(operation: operation, dataProtection: dataProtection), default: []].append(body) }
+    func before(_ operation: Operation, _ target: Target, _ body: @escaping @Sendable (FakeKeychains) -> Void) {
+        lock.withLock { hooks[Call(operation: operation, target: target), default: []].append(body) }
     }
 
     /// From that call on, nothing reaches either keychain.
-    func crash(afterCalls count: Int) {
-        lock.withLock { crashPoint = callCount + count }
-    }
+    func crash(afterCalls count: Int) { lock.withLock { crashPoint = callCount + count } }
 
-    func restart() {
-        lock.withLock { crashPoint = .max }
-    }
+    func restart() { lock.withLock { crashPoint = .max } }
 
-    func item(_ identifier: SecretIdentifier, dataProtection: Bool) -> Item? {
-        lock.withLock { items[dataProtection]?[identifier.rawValue] }
-    }
+    func protectedItem(_ identifier: SecretIdentifier) -> Item? { lock.withLock { protected[identifier.rawValue] } }
 
-    func put(_ item: Item?, _ identifier: SecretIdentifier, dataProtection: Bool) {
-        lock.withLock { items[dataProtection]?[identifier.rawValue] = item }
-    }
+    func loginItem(_ identifier: SecretIdentifier) -> Item? { lock.withLock { login[identifier.rawValue] } }
 
-    private var client: KeychainSecretStore.SecurityClient {
+    func client(_ process: Process) -> KeychainSecretStore.SecurityClient {
         .init(
             update: { query, attributes in
-                self.perform(.update, query) { bucket, service in
-                    guard var item = bucket[service] else { return errSecItemNotFound }
-                    let expected = (query as NSDictionary)[kSecAttrGeneric as String] as? Data
-                    guard expected == nil || expected == item.generic else { return errSecItemNotFound }
-                    self.apply(attributes, to: &item)
-                    bucket[service] = item
-                    return errSecSuccess
+                self.perform(.update, query) { target, service in
+                    self.update(target, service, query as NSDictionary, attributes as NSDictionary, process)
                 }
             },
             add: { query in
-                self.perform(.add, query) { bucket, service in
-                    guard bucket[service] == nil else { return errSecDuplicateItem }
-                    var item = Item(value: "")
-                    self.apply(query, to: &item)
-                    bucket[service] = item
-                    return errSecSuccess
+                self.perform(.add, query) { target, service in
+                    self.add(target, service, query as NSDictionary, process)
                 }
             },
             copyMatching: { query in
                 var found: KeychainSecretStore.StoredItem?
-                let status = self.perform(.read, query) { bucket, service in
-                    guard let item = bucket[service] else { return errSecItemNotFound }
-                    let wantsValue = (query as NSDictionary)[kSecReturnData as String] as? Bool == true
-                    found = .init(
-                        data: wantsValue ? Data(item.value.utf8) : nil,
-                        modificationDate: item.date,
-                        generic: item.generic)
+                let status = self.perform(.read, query) { target, service in
+                    // Without the entitlement a flagged read only says "not found".
+                    if target != .login, process.isEntitled, let item = self.protected[service] {
+                        found = .init(data: item.value, generic: item.generic)
+                        return errSecSuccess
+                    }
+                    guard target != .dataProtection, let item = self.login[service] else { return errSecItemNotFound }
+                    guard !self.loginIsLocked else { return errSecInteractionNotAllowed }
+                    found = .init(data: item.value, generic: item.generic)
                     return errSecSuccess
                 }
                 return (status, found)
             },
             delete: { query in
-                self.perform(.delete, query) { bucket, service in
-                    bucket.removeValue(forKey: service) == nil ? errSecItemNotFound : errSecSuccess
+                self.perform(.delete, query) { target, service in
+                    self.delete(target, service, query as NSDictionary, process)
                 }
             })
     }
 
-    private func apply(_ attributes: CFDictionary, to item: inout Item) {
-        let values = attributes as NSDictionary
-        if let data = values[kSecValueData as String] as? Data {
-            item.value = String(bytes: data, encoding: .utf8) ?? ""
+    private func update(
+        _ target: Target, _ service: String, _ query: NSDictionary, _ attributes: NSDictionary, _ process: Process
+    ) -> OSStatus {
+        if target == .dataProtection, !process.isEntitled { return errSecMissingEntitlement }
+        var status = errSecItemNotFound
+        if target != .login, process.isEntitled, matches(protected[service], query) {
+            apply(attributes, to: &protected[service])
+            status = errSecSuccess
         }
-        if let generic = values[kSecAttrGeneric as String] as? Data { item.generic = generic }
-        if let accessibility = values[kSecAttrAccessible as String] as? String { item.accessibility = accessibility }
-        clock += 1
-        item.date = clock
+        if target != .dataProtection, login[service] != nil {
+            guard !loginIsLocked else { return errSecInteractionNotAllowed }
+            apply(attributes, to: &login[service])
+            status = errSecSuccess
+        }
+        return status
+    }
+
+    private func add(_ target: Target, _ service: String, _ query: NSDictionary, _ process: Process) -> OSStatus {
+        if target == .dataProtection {
+            guard process.isEntitled else { return errSecMissingEntitlement }
+            guard protected[service] == nil else { return errSecDuplicateItem }
+            protected[service] = Item(value: Data(), creator: process.build)
+            apply(query, to: &protected[service])
+            return errSecSuccess
+        }
+        guard !loginIsLocked else { return errSecInteractionNotAllowed }
+        guard login[service] == nil else { return errSecDuplicateItem }
+        login[service] = Item(value: Data(), creator: process.build)
+        apply(query, to: &login[service])
+        return errSecSuccess
+    }
+
+    private func delete(_ target: Target, _ service: String, _ query: NSDictionary, _ process: Process) -> OSStatus {
+        if target == .dataProtection, !process.isEntitled { return errSecMissingEntitlement }
+        var status = errSecItemNotFound
+        if target != .login, process.isEntitled, matches(protected[service], query) {
+            protected[service] = nil
+            status = errSecSuccess
+        }
+        if target != .dataProtection, let item = login[service] {
+            if item.creator == process.build {
+                login[service] = nil
+                status = errSecSuccess
+            } else if status != errSecSuccess {
+                status = errSecInvalidOwnerEdit
+            }
+        }
+        return status
+    }
+
+    private func matches(_ item: Item?, _ query: NSDictionary) -> Bool {
+        guard let item else { return false }
+        guard let generic = query[kSecAttrGeneric as String] as? Data else { return true }
+        return item.generic == generic
+    }
+
+    private func apply(_ attributes: NSDictionary, to item: inout Item?) {
+        // macOS reports success for an empty value and keeps the old one.
+        if let data = attributes[kSecValueData as String] as? Data, !data.isEmpty { item?.value = data }
+        if let generic = attributes[kSecAttrGeneric as String] as? Data { item?.generic = generic }
+        if let accessibility = attributes[kSecAttrAccessible as String] as? String {
+            item?.accessibility = accessibility
+        }
     }
 
     private func perform(
-        _ operation: Operation, _ query: CFDictionary, _ body: (inout [String: Item], String) -> OSStatus
+        _ operation: Operation, _ query: CFDictionary, _ body: (Target, String) -> OSStatus
     ) -> OSStatus {
         lock.withLock {
             let values = query as NSDictionary
-            let dataProtection = values[kSecUseDataProtectionKeychain as String] as? Bool ?? false
-            let call = Call(operation: operation, dataProtection: dataProtection)
+            let target: Target = switch values[kSecUseDataProtectionKeychain as String] as? Bool {
+            case true?: .dataProtection
+            case false?: .login
+            case nil: .unflagged
+            }
+            let call = Call(operation: operation, target: target)
             guard callCount < crashPoint else { return errSecIO }
             callCount += 1
             if hooks[call]?.isEmpty == false, let hook = hooks[call]?.removeFirst() { hook(self) }
             if let status = refusals[call] { return status }
             guard let service = values[kSecAttrService as String] as? String else { return errSecParam }
-            return body(&items[dataProtection, default: [:]], service)
+            return body(target, service)
         }
     }
+}
+
+/// The unflagged calls that Portavoz 2.6.0 makes.
+private struct Release26 {
+    let client: KeychainSecretStore.SecurityClient
+
+    init(_ keychains: FakeKeychains) { client = keychains.client(FakeKeychains.release26) }
+
+    private func query(_ identifier: SecretIdentifier) -> [String: Any] {
+        [kSecAttrService as String: identifier.rawValue]
+    }
+
+    func set(_ secret: String, for identifier: SecretIdentifier) {
+        let value = [kSecValueData as String: Data(secret.utf8)]
+        if client.update(query(identifier) as CFDictionary, value as CFDictionary) == errSecItemNotFound {
+            XCTAssertEqual(client.add(query(identifier).merging(value) { $1 } as CFDictionary), errSecSuccess)
+        }
+    }
+
+    /// It rejects a value that is not UTF-8 instead of showing or sending it.
+    func value(for identifier: SecretIdentifier) -> String? {
+        client.copyMatching(query(identifier) as CFDictionary).item?.data.flatMap { String(data: $0, encoding: .utf8) }
+    }
+
+    func delete(_ identifier: SecretIdentifier) { _ = client.delete(query(identifier) as CFDictionary) }
 }
 
 final class KeychainDataProtectionTests: XCTestCase {
     private let token = SecretIdentifier(rawValue: "app.portavoz.tests.injected")
     private let keychains = FakeKeychains()
     private var store: KeychainSecretStore { keychains.store }
+    private var old: Release26 { Release26(keychains) }
 
     private func assertRefused(_ status: OSStatus, _ body: () throws -> Void, line: UInt = #line) {
         XCTAssertThrowsError(try body(), line: line) { error in
@@ -156,306 +231,286 @@ final class KeychainDataProtectionTests: XCTestCase {
         }
     }
 
-    // MARK: - Accessibility
-
-    func testEverySavedOrMigratedSecretIsReadableWithTheScreenLocked() throws {
-        let expected = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly as String
-
-        try store.set("new", for: token)
-        XCTAssertEqual(keychains.item(token, dataProtection: true)?.accessibility, expected)
-
-        keychains.put(
-            .init(value: "old", date: keychains.now, accessibility: "older-class"), token, dataProtection: true)
-        try store.set("rewritten", for: token)
-        XCTAssertEqual(keychains.item(token, dataProtection: true)?.accessibility, expected)
-
-        keychains.put(nil, token, dataProtection: true)
-        try keychains.loginOnlyStore.set("legacy", for: token)
-        XCTAssertEqual(try store.value(for: token), "legacy")
-        XCTAssertEqual(keychains.item(token, dataProtection: true)?.accessibility, expected)
+    private func temporaryDirectory() throws -> URL {
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("portavoz-keychain-tests-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        addTeardownBlock { try? FileManager.default.removeItem(at: directory) }
+        return directory
     }
 
     // MARK: - Migration
 
-    func testMigrationRemovesTheOldCopyOnlyAfterReadingTheNewOneBack() throws {
-        try keychains.loginOnlyStore.set("legacy", for: token)
-        keychains.before(.delete, dataProtection: false) { [token] keychains in
-            XCTAssertEqual(keychains.item(token, dataProtection: true)?.value, "legacy")
+    func testSavedAndMigratedSecretsAreReadableWithTheScreenLocked() throws {
+        let expected = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly as String
+        try store.set("new", for: token)
+        XCTAssertEqual(keychains.protectedItem(token)?.accessibility, expected)
+
+        old.set("legacy", for: .gitHubToken)
+        XCTAssertEqual(try store.value(for: .gitHubToken), "legacy")
+        XCTAssertEqual(keychains.protectedItem(.gitHubToken)?.accessibility, expected)
+    }
+
+    func testMigrationErasesAnUndeletableOldCopyOnlyAfterTheNewOneIsStored() throws {
+        old.set("legacy", for: token)
+        keychains.before(.delete, .login) { [token] in
+            XCTAssertEqual($0.protectedItem(token)?.value, Data("legacy".utf8))
         }
 
         XCTAssertEqual(try store.value(for: token), "legacy")
-        XCTAssertNil(keychains.item(token, dataProtection: false))
+        XCTAssertEqual(keychains.loginItem(token)?.value, Data([0xFF]))
         XCTAssertEqual(try store.value(for: token), "legacy")
     }
 
     func testAFailedCopyOrReadBackKeepsTheOldCopy() throws {
-        try keychains.loginOnlyStore.set("legacy", for: token)
-
-        keychains.refuse(.add, dataProtection: true, with: errSecNotAvailable)
+        old.set("legacy", for: token)
+        keychains.refuse(.add, .dataProtection, with: errSecNotAvailable)
         XCTAssertEqual(try store.value(for: token), "legacy")
-        XCTAssertEqual(keychains.item(token, dataProtection: false)?.value, "legacy")
-        keychains.refuse(.add, dataProtection: true, with: nil)
+        XCTAssertEqual(old.value(for: token), "legacy")
+        keychains.refuse(.add, .dataProtection, with: nil)
 
-        keychains.before(.read, dataProtection: true) { _ in }
-        keychains.before(.read, dataProtection: true) { $0.refuse(.read, dataProtection: true, with: errSecIO) }
+        keychains.before(.read, .dataProtection) { _ in }
+        keychains.before(.read, .dataProtection) { $0.refuse(.read, .dataProtection, with: errSecIO) }
         XCTAssertEqual(try store.value(for: token), "legacy")
-        XCTAssertEqual(keychains.item(token, dataProtection: false)?.value, "legacy")
+        XCTAssertEqual(keychains.loginItem(token)?.value, Data("legacy".utf8))
+    }
+
+    func testARefusedCleanupIsRetriedByTheNextRead() throws {
+        old.set("legacy", for: token)
+        keychains.before(.delete, .login) { $0.lockLogin(true) }
+        XCTAssertEqual(try store.value(for: token), "legacy")
+        XCTAssertEqual(keychains.loginItem(token)?.value, Data("legacy".utf8))
+
+        keychains.lockLogin(false)
+        XCTAssertEqual(try store.value(for: token), "legacy")
+        XCTAssertEqual(keychains.loginItem(token)?.value, Data([0xFF]))
     }
 
     func testAnItemMovedByAnotherProcessMidReadIsFound() throws {
-        keychains.before(.read, dataProtection: false) { [token] in
-            $0.put(.init(value: "moved", date: $0.now), token, dataProtection: true)
-        }
-        XCTAssertEqual(try store.value(for: token), "moved")
+        old.set("legacy", for: token)
+        keychains.before(.read, .login) { [token] in _ = try? $0.store.value(for: token) }
+        XCTAssertEqual(try store.value(for: token), "legacy")
     }
 
     /// A crash between any two Keychain calls, then a fresh read.
     func testEveryInterruptedStepCanBeRepeatedWithoutLosingTheSecret() throws {
-        for step in 0..<12 {
+        for step in 0..<14 {
             let keychains = FakeKeychains()
-            try keychains.loginOnlyStore.set("legacy", for: token)
+            let old = Release26(keychains)
+            old.set("legacy", for: token)
             keychains.crash(afterCalls: step)
             _ = try? keychains.store.value(for: token)
             keychains.restart()
             XCTAssertEqual(try keychains.store.value(for: token), "legacy", "read, step \(step)")
-            XCTAssertNil(keychains.item(token, dataProtection: false), "cleanup retried, step \(step)")
+            XCTAssertEqual(keychains.loginItem(token)?.value, Data([0xFF]), "cleanup, step \(step)")
 
-            try keychains.loginOnlyStore.set("newer", for: token)
-            keychains.crash(afterCalls: step)
-            _ = try? keychains.store.value(for: token)
-            keychains.restart()
-            XCTAssertEqual(try keychains.store.value(for: token), "newer", "replace, step \(step)")
-
-            try keychains.loginOnlyStore.set("before", for: token)
             keychains.crash(afterCalls: step)
             let saved = (try? keychains.store.set("after", for: token)) != nil
             keychains.restart()
             let value = try keychains.store.value(for: token)
-            XCTAssertTrue(value == "after" || (!saved && value == "before"), "save, step \(step)")
+            XCTAssertTrue(value == "after" || (!saved && value == "legacy"), "save, step \(step)")
 
-            try keychains.loginOnlyStore.set("doomed", for: token)
             keychains.crash(afterCalls: step)
             let deleted = (try? keychains.store.delete(token)) != nil
             keychains.restart()
-            let survivor = try keychains.store.value(for: token)
-            XCTAssertTrue(survivor == nil || (!deleted && survivor == "doomed"), "delete, step \(step)")
+            XCTAssertEqual(try keychains.store.value(for: token) == nil, deleted, "delete, step \(step)")
         }
     }
 
-    // MARK: - Newest wins
+    // MARK: - Data Protection always wins
 
-    func testANewerLoginCopyReplacesTheStoredValue() throws {
-        try store.set("before-rollback", for: token)
-        try keychains.loginOnlyStore.set("after-rollback", for: token)
-
-        XCTAssertEqual(try store.value(for: token), "after-rollback")
-        XCTAssertEqual(keychains.item(token, dataProtection: true)?.value, "after-rollback")
-        XCTAssertNil(keychains.item(token, dataProtection: false))
+    func testTheDataProtectionValueWinsOverAnyLoginCopy() throws {
+        try store.set("stored", for: token)
+        let planted = [kSecAttrService as String: token.rawValue, kSecValueData as String: Data("planted".utf8)]
+            as [String: Any]
+        let flagged = planted.merging([kSecUseDataProtectionKeychain as String: false]) { $1 }
+        XCTAssertEqual(keychains.client(.init(build: "other")).add(flagged as CFDictionary), errSecSuccess)
+        XCTAssertEqual(try store.value(for: token), "stored")
+        XCTAssertEqual(try store.value(for: token), "stored")
     }
 
-    func testAnOlderLoginCopyLosesAndIsRemoved() throws {
-        try keychains.loginOnlyStore.set("old", for: token)
-        keychains.put(.init(value: "new", date: keychains.now + 1), token, dataProtection: true)
-
-        XCTAssertEqual(try store.value(for: token), "new")
-        XCTAssertNil(keychains.item(token, dataProtection: false))
+    func testAMovedSecretLeavesTheLoginKeychainAlone() throws {
+        try store.set("stored", for: token)
+        keychains.before(.delete, .login) { _ in XCTFail("The login keychain was changed") }
+        keychains.before(.read, .login) { _ in XCTFail("The login keychain was read") }
+        XCTAssertEqual(try store.value(for: token), "stored")
     }
 
-    func testAnEqualOrMissingDateKeepsTheStoredValueAndBothCopies() throws {
-        let date = keychains.now
-        for (active, legacy) in [(date, date), (nil, date), (date, nil), (nil, nil)] as [(Date?, Date?)] {
-            keychains.put(.init(value: "stored", date: active), token, dataProtection: true)
-            keychains.put(.init(value: "login", date: legacy), token, dataProtection: false)
-            XCTAssertEqual(try store.value(for: token), "stored")
-            XCTAssertEqual(keychains.item(token, dataProtection: false)?.value, "login")
+    // MARK: - Deletion and downgrade
+
+    func testADeletedSecretStaysDeletedWhenItsOldCopyCannotBeDeleted() throws {
+        for migratesFirst in [true, false] {
+            old.set("legacy", for: token)
+            if migratesFirst { _ = try store.value(for: token) }
+            try store.delete(token)
+            XCTAssertNil(try store.value(for: token))
+            XCTAssertNil(keychains.protectedItem(token))
+            XCTAssertEqual(keychains.loginItem(token)?.value, Data([0xFF]))
+            XCTAssertNil(old.value(for: token), "2.6.0 must not take the erased copy for a token")
         }
     }
 
-    func testAClockSetBackCannotReviveAReplacedOrDeletedValue() throws {
-        keychains.refuse(.delete, dataProtection: false, with: errSecAuthFailed)
-        try keychains.loginOnlyStore.set("old", for: token)
-        keychains.advance(by: -86_400)
+    func testAnErasedLicenseLooksAbsentToOlderReleases() throws {
+        old.set("license", for: .proLicenseActivation)
+        try store.delete(.proLicenseActivation)
+        XCTAssertNil(try store.value(for: .proLicenseActivation))
 
-        try store.set("new", for: token)
-        XCTAssertEqual(try store.value(for: token), "new")
+        // 2.6.0 stops activating when the stored bytes cannot be read at all.
+        let storage = TestSecretStorage()
+        try storage.set(try XCTUnwrap(old.value(for: .proLicenseActivation)), for: .proLicenseActivation)
+        XCTAssertNil(try LicenseActivationStore(secrets: storage).load())
+    }
+
+    func testASecretSavedByAnOlderReleaseAfterADeletionIsKept() throws {
+        old.set("legacy", for: token)
+        try store.delete(token)
+        old.set("after-downgrade", for: token)
+        XCTAssertEqual(old.value(for: token), "after-downgrade")
+        XCTAssertEqual(try store.value(for: token), "after-downgrade")
+
+        // With both items present 2.6.0 writes both; the next deletion erases both.
+        old.set("again", for: token)
+        XCTAssertEqual(try store.value(for: token), "again")
         try store.delete(token)
         XCTAssertNil(try store.value(for: token))
+        XCTAssertNil(old.value(for: token))
     }
 
-    func testAnUnreadableNewerLoginCopyIsNotReplacedByTheOlderValue() throws {
-        try store.set("old", for: token)
-        try keychains.loginOnlyStore.set("newer", for: token)
-        keychains.before(.read, dataProtection: false) { _ in }
-        keychains.before(.read, dataProtection: false) {
-            $0.refuse(.read, dataProtection: false, with: errSecUserCanceled)
-        }
-        assertRefused(errSecUserCanceled) { _ = try store.value(for: token) }
-    }
-
-    // MARK: - Deletion
-
-    func testARefusedLoginDeleteDoesNotBlockDeletionAndIsRetried() throws {
-        try store.set("secret", for: token)
-        try keychains.loginOnlyStore.set("login", for: token)
-        keychains.refuse(.delete, dataProtection: false, with: errSecAuthFailed)
-
-        try store.delete(token)
-        XCTAssertNil(try store.value(for: token))
-        XCTAssertNotEqual(keychains.item(token, dataProtection: true)?.value, "secret")
-
-        keychains.refuse(.delete, dataProtection: false, with: nil)
-        XCTAssertNil(try store.value(for: token))
-        XCTAssertNil(keychains.item(token, dataProtection: false))
-    }
-
-    func testARefusedDeleteThrowsAndChangesNothing() throws {
-        try store.set("secret", for: token)
-        keychains.refuse(.update, dataProtection: true, with: errSecInteractionNotAllowed)
+    func testADeleteThatLeavesAReadableSecretThrowsAndCanBeRepeated() throws {
+        old.set("legacy", for: token)
+        keychains.lockLogin(true)
         assertRefused(errSecInteractionNotAllowed) { try store.delete(token) }
-        XCTAssertEqual(try store.value(for: token), "secret")
+        keychains.lockLogin(false)
+        XCTAssertEqual(try store.value(for: token), "legacy")
+
+        keychains.refuse(.delete, .dataProtection, with: errSecInteractionNotAllowed)
+        assertRefused(errSecInteractionNotAllowed) { try store.delete(token) }
+        keychains.refuse(.delete, .dataProtection, with: nil)
+        try store.delete(token)
+        XCTAssertNil(try store.value(for: token))
     }
 
     func testAReadRacingADeleteCannotReviveTheSecret() throws {
-        try keychains.loginOnlyStore.set("first-migration", for: token)
-        keychains.before(.add, dataProtection: true) { [token] in try? $0.store.delete(token) }
-        XCTAssertNil(try store.value(for: token))
-        XCTAssertNil(try store.value(for: token))
-
-        try store.set("stored", for: token)
-        try keychains.loginOnlyStore.set("newer", for: token)
-        keychains.before(.update, dataProtection: true) { [token] in try? $0.store.delete(token) }
-        XCTAssertNil(try store.value(for: token))
-        XCTAssertNil(try store.value(for: token))
-    }
-
-    func testASecretSavedAfterADeletionIsKept() throws {
-        try store.set("first", for: token)
-        try store.delete(token)
-        try keychains.loginOnlyStore.set("from-older-release", for: token)
-        XCTAssertEqual(try store.value(for: token), "from-older-release")
-
-        try store.delete(token)
-        try store.set("again", for: token)
-        XCTAssertEqual(try store.value(for: token), "again")
-    }
-
-    // MARK: - Cleanup
-
-    func testALoginCopyChangedDuringMigrationSurvivesAndWins() throws {
-        try keychains.loginOnlyStore.set("first", for: token)
-        // The third login read is the check just before the delete.
-        keychains.before(.read, dataProtection: false) { _ in }
-        keychains.before(.read, dataProtection: false) { _ in }
-        keychains.before(.read, dataProtection: false) { [token] in
-            try? $0.loginOnlyStore.set("second", for: token)
+        for creator in [FakeKeychains.release26, .init()] {
+            let keychains = FakeKeychains()
+            let item = [kSecAttrService as String: token.rawValue, kSecValueData as String: Data("legacy".utf8)]
+                as [String: Any]
+            let flagged = item.merging([kSecUseDataProtectionKeychain as String: false]) { $1 }
+            XCTAssertEqual(keychains.client(creator).add(flagged as CFDictionary), errSecSuccess)
+            keychains.before(.add, .dataProtection) { [token] in try? $0.store.delete(token) }
+            XCTAssertNil(try keychains.store.value(for: token))
+            XCTAssertNil(try keychains.store.value(for: token))
         }
-
-        XCTAssertEqual(try store.value(for: token), "first")
-        XCTAssertEqual(keychains.item(token, dataProtection: false)?.value, "second")
-        XCTAssertEqual(try store.value(for: token), "second")
     }
 
-    func testARefusedCleanupIsRetriedByTheNextRead() throws {
-        try keychains.loginOnlyStore.set("legacy", for: token)
-        keychains.refuse(.delete, dataProtection: false, with: errSecAuthFailed)
-        XCTAssertEqual(try store.value(for: token), "legacy")
-        XCTAssertNotNil(keychains.item(token, dataProtection: false))
-
-        keychains.refuse(.delete, dataProtection: false, with: nil)
-        XCTAssertEqual(try store.value(for: token), "legacy")
-        XCTAssertNil(keychains.item(token, dataProtection: false))
+    func testAnOldValueReplacedDuringMigrationIsReadAgain() throws {
+        old.set("first", for: token)
+        keychains.before(.add, .dataProtection) { [token] in Release26($0).set("second", for: token) }
+        XCTAssertEqual(try store.value(for: token), "second")
+        XCTAssertEqual(try store.value(for: token), "second")
     }
 
     // MARK: - Refused access
 
-    func testARefusedDataProtectionKeychainFallsBackToTheLoginCopyUntouched() throws {
-        try keychains.loginOnlyStore.set("legacy", for: token)
-        for status in [errSecInteractionNotAllowed, errSecNotAvailable, errSecMissingEntitlement] {
-            keychains.refuse(.read, dataProtection: true, with: status)
-            XCTAssertEqual(try store.value(for: token), "legacy")
-            XCTAssertEqual(keychains.item(token, dataProtection: false)?.value, "legacy")
-            XCTAssertNil(keychains.item(token, dataProtection: true))
-        }
+    func testAReleaseWithoutKeychainAccessReportsItAndKeepsTheLoginCopy() throws {
+        old.set("legacy", for: token)
+        let unentitled = keychains.store(.init(build: "2.6.0", isEntitled: false))
+        assertRefused(errSecMissingEntitlement) { _ = try unentitled.value(for: token) }
+        assertRefused(errSecMissingEntitlement) { try unentitled.set("new", for: token) }
+        assertRefused(errSecMissingEntitlement) { try unentitled.delete(token) }
+        XCTAssertEqual(old.value(for: token), "legacy")
     }
 
-    func testRefusedAccessIsNeverReportedAsAMissingSecret() throws {
-        keychains.refuse(.read, dataProtection: true, with: errSecInteractionNotAllowed)
-        assertRefused(errSecInteractionNotAllowed) { _ = try store.value(for: token) }
-        keychains.refuse(.read, dataProtection: true, with: nil)
+    func testRefusedAccessIsNeverReportedAsAMissingSecretOrReplacesAVoiceKey() throws {
+        let voices = VoiceprintStore(secrets: store, directory: try temporaryDirectory())
+        keychains.refuse(.read, .dataProtection, with: errSecInteractionNotAllowed)
+        assertRefused(errSecInteractionNotAllowed) { try voices.save(Voiceprint(embedding: [1, 2])) }
+        keychains.refuse(.read, .dataProtection, with: nil)
 
-        keychains.refuse(.read, dataProtection: false, with: errSecAuthFailed)
-        assertRefused(errSecAuthFailed) { _ = try store.value(for: token) }
-        assertRefused(errSecAuthFailed) { _ = try keychains.loginOnlyStore.value(for: token) }
-        try store.delete(token)
-        assertRefused(errSecAuthFailed) { _ = try store.value(for: token) }
-
-        try store.set("stored", for: token)
-        XCTAssertEqual(try store.value(for: token), "stored")
-    }
-
-    func testRefusedAccessCannotReplaceAVoiceKey() throws {
-        let directory = FileManager.default.temporaryDirectory
-            .appendingPathComponent("portavoz-voice-key-\(UUID().uuidString)", isDirectory: true)
-        defer { try? FileManager.default.removeItem(at: directory) }
-        let voices = VoiceprintStore(secrets: store, directory: directory)
-        keychains.refuse(.read, dataProtection: true, with: errSecInteractionNotAllowed)
-
-        XCTAssertThrowsError(try voices.save(Voiceprint(embedding: [1, 2])))
+        old.set("legacy", for: .voiceprintKey)
+        keychains.before(.read, .dataProtection) { $0.refuse(.read, .dataProtection, with: errSecIO) }
+        assertRefused(errSecIO) { _ = try store.value(for: .voiceprintKey) }
+        keychains.refuse(.read, .dataProtection, with: nil)
+        keychains.lockLogin(true)
+        assertRefused(errSecInteractionNotAllowed) { try voices.save(Voiceprint(embedding: [1, 2])) }
         XCTAssertFalse(voices.exists)
-        XCTAssertNil(keychains.item(.voiceprintKey, dataProtection: true))
-        XCTAssertNil(keychains.item(.voiceprintKey, dataProtection: false))
+        XCTAssertNil(keychains.protectedItem(.voiceprintKey))
+        XCTAssertEqual(keychains.loginItem(.voiceprintKey)?.value, Data("legacy".utf8))
     }
 
-    // MARK: - Dev and Stable
-
-    func testADevResetLeavesTheReleaseVoicesReadable() throws {
-        let support = FileManager.default.temporaryDirectory
-            .appendingPathComponent("portavoz-voice-homes-\(UUID().uuidString)", isDirectory: true)
-        defer { try? FileManager.default.removeItem(at: support) }
-        let release = VoiceIdentityLocation(bundleIdentifier: "app.portavoz.mac", applicationSupport: support)
-        let development = VoiceIdentityLocation(bundleIdentifier: "app.portavoz.mac.dev", applicationSupport: support)
-        XCTAssertEqual(release.directory.lastPathComponent, "Portavoz")
-        XCTAssertEqual(release, VoiceIdentityLocation(bundleIdentifier: nil, applicationSupport: support))
-
-        // The release app has not migrated yet: both builds use the login keychain.
-        let login = keychains.loginOnlyStore
-        try VoiceprintStore(secrets: login, location: release).save(Voiceprint(embedding: [1, 2]))
-        try VoiceGallery(secrets: login, location: release)
-            .remember(RememberedVoice(name: "Ana", embedding: [3, 4]))
-
-        let devVoice = VoiceprintStore(secrets: login, location: development)
-        let devGallery = VoiceGallery(secrets: login, location: development)
-        XCTAssertFalse(devVoice.exists)
-        try devVoice.save(Voiceprint(embedding: [9, 9]))
-        try devGallery.remember(RememberedVoice(name: "Dev", embedding: [9, 9]))
-        try devVoice.delete()
-        try devGallery.deleteAll()
-
-        XCTAssertEqual(try VoiceprintStore(secrets: store, location: release).load()?.embedding, [1, 2])
-        XCTAssertEqual(try VoiceGallery(secrets: store, location: release).voices().map(\.name), ["Ana"])
+    func testTheCommandLineReportsARefusalInsteadOfAMissingToken() async throws {
+        keychains.refuse(.read, .dataProtection, with: errSecInteractionNotAllowed)
+        let secrets = ManageSecrets(storage: store)
+        func resolve(_ environment: [String: String]) async throws -> String? {
+            try await CLICredentialResolver.resolve(
+                secrets: secrets, identifier: .gitHubToken, environmentVariable: "TOKEN", environment: environment)
+        }
+        let fallback = try await resolve(["TOKEN": "from-environment"])
+        XCTAssertEqual(fallback, "from-environment")
+        do {
+            _ = try await resolve(["TOKEN": ""])
+            XCTFail("Expected the refusal")
+        } catch {
+            XCTAssertTrue(error is KeychainSecretStore.SecretError)
+        }
     }
 
-    func testTheBundledToolUsesItsOwnAppsVoiceFolder() throws {
-        let root = FileManager.default.temporaryDirectory
-            .appendingPathComponent("portavoz-bundle-\(UUID().uuidString)", isDirectory: true)
-        defer { try? FileManager.default.removeItem(at: root) }
-        let contents = root.appendingPathComponent("Portavoz Dev.app/Contents", isDirectory: true)
+    // MARK: - Local builds
+
+    func testLocalBuildsCannotReachAnyReleaseSecretOrVoice() throws {
+        let identifiers: [SecretIdentifier] = [
+            .gitHubToken, .linearToken, .byokAPIKey, .voiceprintKey, .voiceGalleryKey, .proLicenseActivation
+        ]
+        // The same build creates both, so ownership alone would allow every change.
+        let local = keychains.store(.init(build: "2.6.0", isEntitled: false), installation: .development)
+        for identifier in identifiers {
+            old.set("release", for: identifier)
+            XCTAssertNil(try local.value(for: identifier))
+            try local.set("local", for: identifier)
+            XCTAssertEqual(try local.value(for: identifier), "local")
+            try local.delete(identifier)
+            XCTAssertEqual(old.value(for: identifier), "release")
+            XCTAssertEqual(try store.value(for: identifier), "release")
+        }
+
+        let support = try temporaryDirectory()
+        XCTAssertEqual(
+            VoiceprintStore.defaultDirectory(for: .release, in: support).lastPathComponent, "Portavoz")
+        XCTAssertEqual(
+            VoiceprintStore.defaultDirectory(for: .development, in: support).lastPathComponent, "Portavoz Dev")
+    }
+
+    func testOnlyAReleaseBundleAndLinksToItUseTheReleaseSecrets() throws {
         let files = FileManager.default
-        for name in ["MacOS", "Helpers"] {
-            try files.createDirectory(at: contents.appendingPathComponent(name), withIntermediateDirectories: true)
+        func executable(bundle identifier: String, hasProfile: Bool) throws -> [URL] {
+            let root = try temporaryDirectory()
+            let contents = root.appendingPathComponent("Any.app/Contents", isDirectory: true)
+            for name in ["MacOS", "Helpers"] {
+                try files.createDirectory(at: contents.appendingPathComponent(name), withIntermediateDirectories: true)
+            }
+            try PropertyListSerialization.data(
+                fromPropertyList: ["CFBundleIdentifier": identifier], format: .xml, options: 0
+            ).write(to: contents.appendingPathComponent("Info.plist"))
+            if hasProfile { try Data().write(to: contents.appendingPathComponent("embedded.provisionprofile")) }
+            let app = contents.appendingPathComponent("MacOS/portavoz-app")
+            try Data().write(to: app)
+            let helper = contents.appendingPathComponent("Helpers/portavoz-cli")
+            try files.createSymbolicLink(atPath: helper.path, withDestinationPath: "../MacOS/portavoz-app")
+            let external = root.appendingPathComponent("portavoz-cli")
+            try files.createSymbolicLink(at: external, withDestinationURL: helper)
+            return [app, helper, external]
         }
-        try PropertyListSerialization.data(
-            fromPropertyList: ["CFBundleIdentifier": "app.portavoz.mac.dev"], format: .xml, options: 0
-        ).write(to: contents.appendingPathComponent("Info.plist"))
-        try Data().write(to: contents.appendingPathComponent("MacOS/portavoz-app"))
-        let helper = contents.appendingPathComponent("Helpers/portavoz-cli")
-        try files.createSymbolicLink(atPath: helper.path, withDestinationPath: "../MacOS/portavoz-app")
-        let external = root.appendingPathComponent("portavoz-cli")
-        try files.createSymbolicLink(at: external, withDestinationURL: helper)
 
-        for executable in [helper, external] {
-            XCTAssertEqual(VoiceIdentityLocation.bundleIdentifier(ofExecutable: executable), "app.portavoz.mac.dev")
+        for url in try executable(bundle: "app.portavoz.mac", hasProfile: true) {
+            XCTAssertEqual(PortavozInstallation(executable: url), .release, url.path)
         }
-        XCTAssertNil(VoiceIdentityLocation.bundleIdentifier(ofExecutable: root.appendingPathComponent("tool")))
+        let local = try executable(bundle: "app.portavoz.mac", hasProfile: false)
+            + executable(bundle: "app.portavoz.mac.dev", hasProfile: true)
+            + [URL(fileURLWithPath: "/tmp/.build/debug/portavoz-cli")]
+        for url in local {
+            XCTAssertEqual(PortavozInstallation(executable: url), .development, url.path)
+        }
+        XCTAssertEqual(PortavozInstallation(executable: nil), .development)
+        XCTAssertEqual(PortavozInstallation.current, .development)
     }
 }

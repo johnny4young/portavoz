@@ -110,7 +110,7 @@ final class KeychainSecretReplacementTests: XCTestCase {
         let fixture = SecurityFixture(
             data: original, accessibility: "original-accessibility",
             updateStatuses: [errSecAuthFailed])
-        let store = KeychainSecretStore(security: fixture.client)
+        let store = KeychainSecretStore(security: fixture.client, installation: .development)
 
         XCTAssertThrowsError(try store.set("replacement-fixture", for: identifier)) { error in
             XCTAssertFalse(error.localizedDescription.contains("original-fixture"))
@@ -125,7 +125,7 @@ final class KeychainSecretReplacementTests: XCTestCase {
 
     func testMissingItemCreatesWithDeviceOnlyAccessibility() throws {
         let fixture = SecurityFixture()
-        let store = KeychainSecretStore(security: fixture.client)
+        let store = KeychainSecretStore(security: fixture.client, installation: .development)
         try store.set("created-fixture", for: identifier)
 
         let state = fixture.snapshot()
@@ -137,7 +137,7 @@ final class KeychainSecretReplacementTests: XCTestCase {
     func testSuccessfulReplacementChangesOnlyTheValue() throws {
         let fixture = SecurityFixture(
             data: Data("original-fixture".utf8), accessibility: "original-accessibility")
-        let store = KeychainSecretStore(security: fixture.client)
+        let store = KeychainSecretStore(security: fixture.client, installation: .development)
         try store.set("replacement-fixture", for: identifier)
 
         let state = fixture.snapshot()
@@ -152,7 +152,7 @@ final class KeychainSecretReplacementTests: XCTestCase {
 
     func testDuplicateFirstWriterConvergesWithOneUpdateRetry() throws {
         let fixture = SecurityFixture(contender: Data("contender-fixture".utf8))
-        let store = KeychainSecretStore(security: fixture.client)
+        let store = KeychainSecretStore(security: fixture.client, installation: .development)
         try store.set("replacement-fixture", for: identifier)
 
         let state = fixture.snapshot()
@@ -165,7 +165,7 @@ final class KeychainSecretReplacementTests: XCTestCase {
         let original = Data("contender-fixture".utf8)
         let fixture = SecurityFixture(
             updateStatuses: [errSecItemNotFound, errSecAuthFailed], contender: original)
-        let store = KeychainSecretStore(security: fixture.client)
+        let store = KeychainSecretStore(security: fixture.client, installation: .development)
 
         XCTAssertThrowsError(try store.set("replacement-fixture", for: identifier))
         let state = fixture.snapshot()
@@ -176,7 +176,7 @@ final class KeychainSecretReplacementTests: XCTestCase {
 
     func testFailedCreationDoesNotDeleteAnything() throws {
         let fixture = SecurityFixture(addStatus: errSecNotAvailable)
-        let store = KeychainSecretStore(security: fixture.client)
+        let store = KeychainSecretStore(security: fixture.client, installation: .development)
 
         XCTAssertThrowsError(try store.set("created-fixture", for: identifier))
         XCTAssertEqual(fixture.snapshot().operations, ["update", "add"])
@@ -186,7 +186,7 @@ final class KeychainSecretReplacementTests: XCTestCase {
     func testMalformedStoredDataFailsClosedWithoutMutation() throws {
         let malformed = Data([0xFF, 0xFE])
         let fixture = SecurityFixture(data: malformed)
-        let store = KeychainSecretStore(security: fixture.client)
+        let store = KeychainSecretStore(security: fixture.client, installation: .development)
 
         XCTAssertThrowsError(try store.value(for: identifier)) { error in
             guard let secretError = error as? KeychainSecretStore.SecretError,
@@ -200,7 +200,7 @@ final class KeychainSecretReplacementTests: XCTestCase {
 
     func testMissingItemReadsNilWithOneDataValueQuery() throws {
         let fixture = SecurityFixture()
-        let store = KeychainSecretStore(security: fixture.client)
+        let store = KeychainSecretStore(security: fixture.client, installation: .development)
 
         XCTAssertNil(try store.value(for: identifier))
         XCTAssertEqual(
@@ -217,29 +217,12 @@ final class KeychainSecretReplacementTests: XCTestCase {
             add: { _ in errSecParam },
             copyMatching: { _ in (errSecSuccess, nil) },
             delete: { _ in errSecParam })
-        let store = KeychainSecretStore(security: client)
+        let store = KeychainSecretStore(security: client, installation: .development)
 
         XCTAssertThrowsError(try store.value(for: identifier)) { error in
             guard case .invalidData? = error as? KeychainSecretStore.SecretError else {
                 return XCTFail("Expected a content-free invalid-data error")
             }
-        }
-    }
-
-    func testDataProtectionRequiresTheApplicationIdentifierEntitlement() {
-        let key = "com.apple.application-identifier"
-        let cases: [(entitlements: [String: Any], expected: Bool)] = [
-            ([key: "TEAMID1234.app.portavoz.mac"], true),
-            ([:], false),
-            (["com.apple.developer.team-identifier": "TEAMID1234"], false),
-            ([key: ""], false),
-            ([key: 123], false)
-        ]
-        for (entitlements, expected) in cases {
-            XCTAssertEqual(
-                KeychainSecretStore.isDataProtectionKeychainEntitled { entitlements[$0] },
-                expected,
-                "\(entitlements)")
         }
     }
 }

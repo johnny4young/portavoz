@@ -71,13 +71,10 @@ public struct VoiceGallery: Sendable {
     private let keyIdentifier: SecretIdentifier
     private let fileURL: URL
 
-    public init(secrets: any SecretStoring, location: VoiceIdentityLocation) {
-        self.init(secrets: secrets, directory: location.directory, keyIdentifier: location.voiceGalleryKey)
-    }
-
+    /// Stored as `voice-gallery.enc`.
     public init(
         secrets: any SecretStoring,
-        directory: URL,
+        directory: URL = VoiceprintStore.defaultDirectory,
         keyIdentifier: SecretIdentifier = .voiceGalleryKey
     ) {
         self.secrets = secrets

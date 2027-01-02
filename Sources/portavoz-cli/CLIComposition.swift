@@ -102,9 +102,8 @@ struct CLIPlatformDependencies {
     init() {
         let secretStorage = KeychainSecretStore()
         secrets = ManageSecrets(storage: secretStorage)
-        let location = VoiceIdentityLocation.current
-        voiceprintStore = VoiceprintStore(secrets: secretStorage, location: location)
-        voiceGallery = VoiceGallery(secrets: secretStorage, location: location)
+        voiceprintStore = VoiceprintStore(secrets: secretStorage)
+        voiceGallery = VoiceGallery(secrets: secretStorage)
     }
 
     func transcribeAudio(modelsDirectory: String?) -> TranscribeAudioFile {

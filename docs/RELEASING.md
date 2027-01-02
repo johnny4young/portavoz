@@ -464,38 +464,33 @@ source.
 
 ### First-release Data Protection Keychain migration check (D743)
 
-Before publishing the first release that ships Data Protection Keychain
-migration, verify the provisioned build in a disposable macOS user account or
-VMPal VM (never against the maintainer's live keychain), with
-`PORTAVOZ_GITHUB_TOKEN`, `PORTAVOZ_LINEAR_TOKEN`, and `PORTAVOZ_BYOK_API_KEY`
-unset:
+Before publishing the first release that ships the Data Protection Keychain,
+verify the provisioned build in a disposable macOS user account or VMPal VM
+(never against the maintainer's live keychain), with `PORTAVOZ_GITHUB_TOKEN`,
+`PORTAVOZ_LINEAR_TOKEN` and `PORTAVOZ_BYOK_API_KEY` unset. "Login copy" is
+`security find-generic-password -s <item> -a portavoz -w ~/Library/Keychains/login.keychain-db`.
+macOS keeps the old item and the app overwrites it, so expect it to exist without
+the secret (`ff`, or `{}` for the license).
 
-1. With the previous provisioned release (`v2.6.0` or prior), enroll a
-   voiceprint and save a GitHub token.
-2. Upgrade to the new provisioned release build and verify the previously
-   enrolled voiceprint still loads in `Portavoz.app`.
-3. Run `printf 'test-token-1' | /Applications/Portavoz.app/Contents/Helpers/portavoz-cli secrets set-github-token`
-   and repeat through an external symlink (for example,
-   `~/.local/bin/portavoz-cli`); after each write, confirm
-   `security find-generic-password -s app.portavoz.github-token -a portavoz`
-   finds nothing in the legacy login keychain and that `Portavoz.app` reads the
-   updated token.
-4. Relaunch `Portavoz.app`, replace and clear the token
-   (`portavoz-cli secrets clear-github-token`), and confirm legacy
-   login-keychain items for migrated secrets are gone and the token stays
-   cleared after another launch.
-5. Locked screen: start a recording, lock the screen (Control-Command-Q) for at
-   least two minutes, then unlock and stop. Separately run
-   `sleep 60; portavoz-cli voice status` and lock the screen before it reads.
-   The recording must name your enrolled voice, and the command must report it
-   without a Keychain error.
-6. From another Mac, run `portavoz-cli voice status` over SSH. It must report the
-   enrolled voice or a Keychain error, never a missing enrollment.
-7. Reinstall the previous provisioned release (`v2.6.0` or prior). Record whether
-   it still reads the migrated secrets, save a different GitHub token in it,
-   upgrade again, and confirm the newer token wins.
-8. Install Portavoz Dev beside the release app, enroll and delete a voice in Dev,
-   and confirm the release app still loads its own voice.
+1. In 2.6.0, enroll your voice, remember another voice, save a GitHub token and
+   activate a test license.
+2. Upgrade. Both voices, the token and the license still work, and no login copy
+   holds its secret.
+3. Save a token with
+   `printf 'test-token-1' | /Applications/Portavoz.app/Contents/Helpers/portavoz-cli secrets set-github-token`
+   and again through a link such as `~/.local/bin/portavoz-cli`. The app reads each one.
+4. Clear the token and relaunch: it stays cleared in the app and the CLI.
+5. Downgrade to 2.6.0. It shows no GitHub token, and the voices and the license
+   still work. Save a new token, upgrade, and confirm the app reads that one.
+   Then clear it, and confirm both versions show none.
+6. Deactivate the license, downgrade to 2.6.0, and confirm it can activate again.
+7. Start a recording, lock the screen for at least two minutes, unlock and stop:
+   the recording names your voice. Run `sleep 60; portavoz-cli voice status` and
+   lock the screen before it reads: no Keychain error.
+8. Over SSH from another Mac, `portavoz-cli voice status` reports the enrolled
+   voice or a Keychain error, never a missing enrollment.
+9. Install Portavoz Dev beside it. Dev shows no token, license or voice. Save and
+   delete each there, and confirm the release app keeps its own.
 
 ### Local-only development versus exact-ID sync qualification (D403)
 
@@ -506,11 +501,23 @@ fully local and the Sync pane reports that the build is not provisioned.
 disposable validation, launch explicitly with
 `open -na "/Applications/Portavoz Dev.app" --args -use-temp-store`. An ordinary
 manual Dev launch shares the normal default SQLite URL with release; a different
-bundle identity does not isolate that library. Only its encrypted voices are
-separate, in `Application Support/Portavoz Dev` (D743). Do not use a normal launch to
+bundle identity does not isolate that library. Its tokens, license and voices are
+separate from the release app (D743) and are entered once for all local builds. Do not use a normal launch to
 qualify an installation or run automated tests against real data. The
 temp-store launch also starts with an empty model root and reports managed
 Whisper models as missing, so it validates UI and storage, not transcription.
+
+Local builds made before D743 saved voices in `Application Support/Portavoz`. They
+may include other people's voices whose agreed time has ended, and local builds
+no longer open or delete them, because they may belong to the release app. If you
+use the release app, remove them there in Settings. If you never installed it,
+quit every Portavoz build and run:
+
+```sh
+cd ~/Library/Application\ Support/Portavoz && rm -f voiceprint.enc voiceprint.lock voice-gallery.enc voice-gallery.lock
+security delete-generic-password -s app.portavoz.voiceprint-key -a portavoz
+security delete-generic-password -s app.portavoz.voice-gallery-key -a portavoz
+```
 
 `make install` changes the bundle identifier to `app.portavoz.mac.dev`, so it
 now rejects `PORTAVOZ_PROVISIONING_PROFILE`: a profile for the production App ID

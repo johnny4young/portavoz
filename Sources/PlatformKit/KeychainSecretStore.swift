@@ -7,14 +7,13 @@ import Security
 public struct KeychainSecretStore: SecretStoring, Sendable {
     private static let account = "portavoz"
     let security: SecurityClient
-    private let useDataProtectionKeychain: Bool
+    private let installation: PortavozInstallation
 
     /// Readable while the screen is locked, so a recording or job keeps its secrets.
     static var accessibility: CFString { kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly }
 
     struct StoredItem: Sendable {
         var data: Data?
-        var modificationDate: Date?
         var generic: Data?
     }
 
@@ -38,7 +37,6 @@ public struct KeychainSecretStore: SecretStoring, Sendable {
                     status,
                     StoredItem(
                         data: values[kSecValueData as String] as? Data,
-                        modificationDate: values[kSecAttrModificationDate as String] as? Date,
                         generic: values[kSecAttrGeneric as String] as? Data))
             },
             delete: { SecItemDelete($0) })
@@ -64,43 +62,17 @@ public struct KeychainSecretStore: SecretStoring, Sendable {
     }
 
     public init() {
-        security = .live
-        useDataProtectionKeychain = Self.isDataProtectionKeychainEntitled()
+        self.init(security: .live, installation: .current)
     }
 
-    init(security: SecurityClient, useDataProtectionKeychain: Bool = false) {
+    init(security: SecurityClient, installation: PortavozInstallation) {
         self.security = security
-        self.useDataProtectionKeychain = useDataProtectionKeychain
-    }
-
-    /// The application identifier is what gives a macOS process a default
-    /// Data Protection access group. macOS refuses to launch a binary that
-    /// claims it without an authorizing profile, so its presence is enough.
-    static func isDataProtectionKeychainEntitled(
-        entitlementValue: (String) -> Any? = Self.liveEntitlementValue
-    ) -> Bool {
-        #if os(macOS)
-        guard let applicationIdentifier = entitlementValue("com.apple.application-identifier") as? String else {
-            return false
-        }
-        return !applicationIdentifier.isEmpty
-        #else
-        return false
-        #endif
-    }
-
-    private static func liveEntitlementValue(_ key: String) -> Any? {
-        #if os(macOS)
-        guard let task = SecTaskCreateFromSelf(nil) else { return nil }
-        return SecTaskCopyValueForEntitlement(task, key as CFString, nil)
-        #else
-        return nil
-        #endif
+        self.installation = installation
     }
 
     public func set(_ secret: String, for identifier: SecretIdentifier) throws {
         #if os(macOS)
-        if useDataProtectionKeychain {
+        if installation == .release {
             return try setDataProtectionValue(secret, for: identifier)
         }
         // The login keychain has no accessibility classes, so only the value changes.
@@ -130,9 +102,13 @@ public struct KeychainSecretStore: SecretStoring, Sendable {
     }
 
     func matchingQuery(for identifier: SecretIdentifier) -> [String: Any] {
-        [
+        let prefix = "app.portavoz."
+        let service = installation == .release
+            ? identifier.rawValue
+            : prefix + "dev." + identifier.rawValue.replacingOccurrences(of: prefix, with: "", options: .anchored)
+        return [
             kSecClass as String: kSecClassGenericPassword,
-            kSecAttrService as String: identifier.rawValue,
+            kSecAttrService as String: service,
             kSecAttrAccount as String: Self.account
         ]
     }
@@ -147,7 +123,7 @@ public struct KeychainSecretStore: SecretStoring, Sendable {
 
     public func value(for identifier: SecretIdentifier) throws -> String? {
         #if os(macOS)
-        if useDataProtectionKeychain {
+        if installation == .release {
             return try dataProtectionValue(for: identifier)
         }
         #endif
@@ -168,7 +144,7 @@ public struct KeychainSecretStore: SecretStoring, Sendable {
 
     public func delete(_ identifier: SecretIdentifier) throws {
         #if os(macOS)
-        if useDataProtectionKeychain {
+        if installation == .release {
             return try deleteDataProtectionValue(for: identifier)
         }
         #endif

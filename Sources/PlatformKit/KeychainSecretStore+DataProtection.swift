@@ -4,190 +4,143 @@ import OSLog
 import PortavozCore
 import Security
 
-/// Data Protection Keychain path. The login keychain may still hold a copy from
-/// an older release or an unprovisioned build, and the newest of the two wins.
+/// The release app's path: the Data Protection Keychain always wins. The login
+/// keychain is read only to move a secret that an older release left there.
 extension KeychainSecretStore {
-    /// Content-free state kept in `kSecAttrGeneric` beside each secret.
-    struct Stamp: Codable, Equatable {
-        /// New on every write, so a migration replaces only the item it read.
-        let revision: UUID
-        /// A deleted secret stays as a marker: an older copy cannot come back.
-        let isDeleted: Bool
-        /// The login-keychain copy this write replaced, stale whatever the clock says.
-        let supersededLegacyDate: Date?
-    }
-
-    private enum ReadPass {
-        case settled(String?)
-        /// Another process moved or replaced an item mid-read.
-        case contended
-    }
-
     private enum Keychain {
         case dataProtection, login
     }
 
     private static let maximumReadPasses = 4
-    private static let deletedPayload = Data([0])
+    /// `kSecAttrGeneric` of an item whose login copy is gone. Until then it holds
+    /// the revision of the write, and the next read tries the cleanup again.
+    private static let settled = Data("settled".utf8)
     private static let logger = Logger(subsystem: "app.portavoz", category: "KeychainSecretStore")
 
-    // MARK: - Operations
+    /// Replaces a login copy that macOS lets us overwrite but not delete.
+    /// Releases up to 2.6.0 must not take it for a secret: they reject invalid
+    /// UTF-8, and they ignore a license they cannot decode but stop at a read error.
+    static func erasedPayload(for identifier: SecretIdentifier) -> Data {
+        identifier == .proLicenseActivation ? Data("{}".utf8) : Data([0xFF])
+    }
 
     func dataProtectionValue(for identifier: SecretIdentifier) throws -> String? {
         for _ in 0..<Self.maximumReadPasses {
-            if case .settled(let value) = try readPass(identifier) { return value }
+            let active = read(identifier, from: .dataProtection)
+            if active.status == errSecSuccess, let item = active.item {
+                let value = try decodeStrictUTF8(item.data)
+                if item.generic != Self.settled { eraseReplacedLoginCopy(of: item, identifier) }
+                return value
+            }
+            guard active.status == errSecItemNotFound else { throw SecretError.keychain(active.status) }
+            try requireDataProtectionAccess()
+
+            let login = read(identifier, from: .login)
+            switch login.status {
+            case errSecSuccess where login.item?.data != Self.erasedPayload(for: identifier):
+                let value = try decodeStrictUTF8(login.item?.data)
+                if migrate(value, identifier) { return value }
+            case errSecSuccess, errSecItemNotFound:
+                // Another process may have moved the secret between the two reads.
+                let moved = read(identifier, from: .dataProtection).status
+                if moved == errSecItemNotFound { return nil }
+                guard moved == errSecSuccess else { throw SecretError.keychain(moved) }
+            default:
+                throw SecretError.keychain(login.status)
+            }
         }
         throw SecretError.contended
     }
 
     func setDataProtectionValue(_ secret: String, for identifier: SecretIdentifier) throws {
-        let legacy = read(identifier, from: .login, includingValue: false)
-        let data = Data(secret.utf8)
-        let stamp = try encodedStamp(isDeleted: false, superseding: legacy.item)
-        try write(attributes(data, stamp: stamp), query: query(identifier, in: .dataProtection))
-
-        guard let replaced = legacy.item else { return }
-        let stored = read(identifier, from: .dataProtection, includingValue: true).item
-        if stored?.data == data, stored?.generic == stamp {
-            deleteLegacy(identifier, ifUnchangedFrom: replaced)
-        }
+        let item = newItem(secret)
+        try write(attributes(item), query: query(identifier, in: .dataProtection))
+        eraseReplacedLoginCopy(of: item, identifier)
     }
 
-    /// The marker is written first: from then on the secret is gone for every
-    /// reader, even if the login keychain refuses to drop its copy.
+    /// The login copy goes first: if it stays readable this throws with the
+    /// secret still in place, instead of a later read bringing it back.
     func deleteDataProtectionValue(for identifier: SecretIdentifier) throws {
-        let legacy = read(identifier, from: .login, includingValue: false)
-        let stamp = try encodedStamp(isDeleted: true, superseding: legacy.item)
-        try write(attributes(Self.deletedPayload, stamp: stamp), query: query(identifier, in: .dataProtection))
-        deleteLegacy(identifier)
+        try requireDataProtectionAccess()
+        let erased = eraseLoginCopy(identifier)
+        guard erased == errSecSuccess else { throw SecretError.keychain(erased) }
+        let status = security.delete(query(identifier, in: .dataProtection) as CFDictionary)
+        guard status == errSecSuccess || status == errSecItemNotFound else { throw SecretError.keychain(status) }
     }
 
-    // MARK: - Reading
-
-    private func readPass(_ identifier: SecretIdentifier) throws -> ReadPass {
-        let active = read(identifier, from: .dataProtection, includingValue: true)
-        guard active.status == errSecSuccess || active.status == errSecItemNotFound else {
-            return .settled(try legacyFallback(identifier, refusal: active.status))
-        }
-
-        // Attributes alone never raise an access prompt.
-        let legacy = read(identifier, from: .login, includingValue: false)
-        switch legacy.status {
-        case errSecSuccess:
-            break
-        case errSecItemNotFound:
-            if let item = active.item { return .settled(try activeValue(item)) }
-            // Another process may have moved the item between the two reads.
-            let moved = read(identifier, from: .dataProtection, includingValue: false)
-            switch moved.status {
-            case errSecItemNotFound: return .settled(nil)
-            case errSecSuccess: return .contended
-            default: throw SecretError.keychain(moved.status)
-            }
-        default:
-            // A broken login keychain must not hide a working secret, but it
-            // may hold a newer one than "missing" or "deleted".
-            guard let item = active.item, stamp(of: item)?.isDeleted != true else {
-                throw SecretError.keychain(legacy.status)
-            }
-            return .settled(try activeValue(item))
-        }
-
-        guard let legacyItem = legacy.item else { throw SecretError.invalidData }
-        if let item = active.item, !isNewer(legacyItem, than: item) {
-            let value = try activeValue(item)
-            if isStale(legacyItem, comparedTo: item) { deleteLegacy(identifier) }
-            return .settled(value)
-        }
-        return try migrate(identifier, replacing: active.item)
+    /// Without the entitlement a read answers "not found", which would look like
+    /// a missing secret. Only a write or delete is refused, so delete an item
+    /// that never exists.
+    private func requireDataProtectionAccess() throws {
+        let probe = query(SecretIdentifier(rawValue: "app.portavoz.access-check"), in: .dataProtection)
+        let status = security.delete(probe as CFDictionary)
+        guard status == errSecSuccess || status == errSecItemNotFound else { throw SecretError.keychain(status) }
     }
 
-    /// Only reading falls back. "Missing" here would let a caller create a new
-    /// encryption key, so without a login copy the refusal itself is thrown.
-    private func legacyFallback(_ identifier: SecretIdentifier, refusal: OSStatus) throws -> String {
-        let legacy = read(identifier, from: .login, includingValue: true)
-        guard legacy.status == errSecSuccess else { throw SecretError.keychain(refusal) }
-        return try decodeStrictUTF8(legacy.item?.data)
-    }
+    // MARK: - Login copy
 
-    private func migrate(_ identifier: SecretIdentifier, replacing item: StoredItem?) throws -> ReadPass {
-        let legacy = read(identifier, from: .login, includingValue: true)
-        if legacy.status == errSecItemNotFound { return .contended }
-        guard legacy.status == errSecSuccess, let legacyItem = legacy.item else {
-            throw SecretError.keychain(legacy.status)
-        }
-        let value = try decodeStrictUTF8(legacyItem.data)
-        let data = Data(value.utf8)
-        let stamp = try encodedStamp(isDeleted: false, superseding: legacyItem)
+    /// False when another process changed the secret meanwhile and it must be read again.
+    private func migrate(_ value: String, _ identifier: SecretIdentifier) -> Bool {
+        let item = newItem(value)
+        let target = query(identifier, in: .dataProtection)
+        let status = security.add(target.merging(attributes(item)) { _, new in new } as CFDictionary)
+        if status == errSecDuplicateItem { return false }
+        guard status == errSecSuccess else { return true }
 
-        var target = query(identifier, in: .dataProtection)
-        let values = attributes(data, stamp: stamp)
-        let status: OSStatus
-        if let item {
-            target[kSecAttrGeneric as String] = item.generic
-            status = security.update(target as CFDictionary, values as CFDictionary)
-        } else {
-            status = security.add(target.merging(values) { _, new in new } as CFDictionary)
-        }
-        switch status {
-        case errSecSuccess: break
-        case errSecItemNotFound, errSecDuplicateItem: return .contended
-        default: return .settled(value)
-        }
-
-        let stored = read(identifier, from: .dataProtection, includingValue: true)
-        switch stored.status {
-        case errSecSuccess where stored.item?.data == data && stored.item?.generic == stamp:
-            deleteLegacy(identifier, ifUnchangedFrom: legacyItem)
-            return .settled(value)
+        let login = read(identifier, from: .login)
+        switch login.status {
+        case errSecSuccess where login.item?.data == item.data:
+            eraseReplacedLoginCopy(of: item, identifier)
+            return true
         case errSecSuccess, errSecItemNotFound:
-            return .contended
+            // Deleted or replaced after we read it: take back only what we added.
+            var added = target
+            added[kSecAttrGeneric as String] = item.generic
+            _ = security.delete(added as CFDictionary)
+            return false
         default:
-            return .settled(value)
+            return true
         }
     }
 
-    // MARK: - Which copy wins
-
-    private func activeValue(_ item: StoredItem) throws -> String? {
-        stamp(of: item)?.isDeleted == true ? nil : try decodeStrictUTF8(item.data)
+    /// Runs only once the new item reads back as written. A refusal is not an
+    /// error: the secret is saved, and the item stays marked for the next read.
+    private func eraseReplacedLoginCopy(of item: StoredItem, _ identifier: SecretIdentifier) {
+        let stored = read(identifier, from: .dataProtection).item
+        guard let stored, stored.data == item.data, stored.generic == item.generic else { return }
+        let status = eraseLoginCopy(identifier)
+        guard status == errSecSuccess else {
+            Self.logger.error("A replaced login-keychain copy remains: \(status, privacy: .public)")
+            return
+        }
+        var target = query(identifier, in: .dataProtection)
+        target[kSecAttrGeneric as String] = item.generic
+        _ = security.update(target as CFDictionary, [kSecAttrGeneric as String: Self.settled] as CFDictionary)
     }
 
-    /// An equal or missing date keeps the Data Protection item.
-    private func isNewer(_ legacy: StoredItem, than item: StoredItem) -> Bool {
-        guard let legacyDate = legacy.modificationDate, let itemDate = item.modificationDate,
-            legacyDate != stamp(of: item)?.supersededLegacyDate
-        else { return false }
-        return legacyDate > itemDate
-    }
-
-    /// A losing copy is removed only when it is known to be old, never on a guess.
-    private func isStale(_ legacy: StoredItem, comparedTo item: StoredItem) -> Bool {
-        let stamp = stamp(of: item)
-        if stamp?.isDeleted == true { return true }
-        guard let legacyDate = legacy.modificationDate else { return false }
-        if legacyDate == stamp?.supersededLegacyDate { return true }
-        return item.modificationDate.map { legacyDate < $0 } ?? false
-    }
-
-    // MARK: - Login-keychain cleanup
-
-    /// Another build may have saved a newer value since `item` was read.
-    private func deleteLegacy(_ identifier: SecretIdentifier, ifUnchangedFrom item: StoredItem) {
-        let current = read(identifier, from: .login, includingValue: false)
-        guard let currentItem = current.item, currentItem.modificationDate == item.modificationDate else { return }
-        deleteLegacy(identifier)
-    }
-
-    /// Best effort: every later read finds the stale copy and tries again.
-    private func deleteLegacy(_ identifier: SecretIdentifier) {
-        let status = security.delete(query(identifier, in: .login) as CFDictionary)
+    /// macOS refuses to delete an item another build created, but lets us overwrite it.
+    private func eraseLoginCopy(_ identifier: SecretIdentifier) -> OSStatus {
+        let target = query(identifier, in: .login) as CFDictionary
+        var status = security.delete(target)
         if status != errSecSuccess, status != errSecItemNotFound {
-            Self.logger.error("A stale login-keychain copy was not removed: \(status, privacy: .public)")
+            let erased = [kSecValueData as String: Self.erasedPayload(for: identifier)]
+            status = security.update(target, erased as CFDictionary)
         }
+        return status == errSecItemNotFound ? errSecSuccess : status
     }
 
     // MARK: - Items
+
+    private func newItem(_ value: String) -> StoredItem {
+        StoredItem(data: Data(value.utf8), generic: Data(UUID().uuidString.utf8))
+    }
+
+    private func attributes(_ item: StoredItem) -> [String: Any] {
+        var values: [String: Any] = [kSecAttrAccessible as String: Self.accessibility]
+        values[kSecValueData as String] = item.data
+        values[kSecAttrGeneric as String] = item.generic
+        return values
+    }
 
     private func query(_ identifier: SecretIdentifier, in keychain: Keychain) -> [String: Any] {
         var query = matchingQuery(for: identifier)
@@ -196,30 +149,13 @@ extension KeychainSecretStore {
     }
 
     private func read(
-        _ identifier: SecretIdentifier, from keychain: Keychain, includingValue: Bool
+        _ identifier: SecretIdentifier, from keychain: Keychain
     ) -> (status: OSStatus, item: StoredItem?) {
         var query = query(identifier, in: keychain)
         query[kSecReturnAttributes as String] = true
-        if includingValue { query[kSecReturnData as String] = true }
+        query[kSecReturnData as String] = true
         query[kSecMatchLimit as String] = kSecMatchLimitOne
         return security.copyMatching(query as CFDictionary)
-    }
-
-    private func attributes(_ data: Data, stamp: Data) -> [String: Any] {
-        [
-            kSecValueData as String: data,
-            kSecAttrGeneric as String: stamp,
-            kSecAttrAccessible as String: Self.accessibility
-        ]
-    }
-
-    private func encodedStamp(isDeleted: Bool, superseding legacy: StoredItem?) throws -> Data {
-        try JSONEncoder().encode(
-            Stamp(revision: UUID(), isDeleted: isDeleted, supersededLegacyDate: legacy?.modificationDate))
-    }
-
-    private func stamp(of item: StoredItem) -> Stamp? {
-        item.generic.flatMap { try? JSONDecoder().decode(Stamp.self, from: $0) }
     }
 }
 #endif

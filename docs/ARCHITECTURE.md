@@ -5775,13 +5775,13 @@ content.
 
 `PortavozCore` defines stable secret identifiers and the `SecretStoring` port.
 `PlatformKit.KeychainSecretStore` is the concrete device-only adapter and is
-constructed only by the app and CLI composition roots. On macOS, a process
-that holds the `com.apple.application-identifier` entitlement uses the Data
-Protection Keychain and its default access group. macOS refuses to launch a
-binary that claims that entitlement without an authorizing provisioning
-profile. Ad-hoc, Dev, and `swift test` builds do not hold it and keep the
-file-based login keychain. `portavoz-cli` is a symlink to the app executable,
-so both share one access group. `ApplicationKit` exposes
+constructed only by the app and CLI composition roots. On macOS,
+`PortavozInstallation` decides which secrets a process owns. A bundle named
+`app.portavoz.mac` with an embedded provisioning profile is the release app and
+uses the Data Protection Keychain with its default access group; its
+`portavoz-cli` is a link to the same executable. Every other build uses its own
+item names in the login keychain and its own voice folder, and never touches the
+release ones. `ApplicationKit` exposes
 asynchronous user-managed credential operations, so Settings credential and
 publishing-command paths do not block their actor on Security.framework calls.
 `ProEntitlementService` follows the same rule: async methods read and write the
@@ -5799,13 +5799,10 @@ attention, and its end turns those three features off once.
 Credential replacement uses an injected synchronous Security boundary and atomic
 value-only updates. Missing-item creation and one duplicate-add retry preserve
 that boundary without deleting prior authority. In Data Protection mode every
-`SecItem*` call names its keychain explicitly. When the login keychain also
-holds a copy, the newest wins; a read moves it over, verifies the new item, and
-only then removes the old one. A deletion stays as an empty marker, so an older
-copy or a racing read cannot bring the secret back. A refused read falls back to
-the login copy or throws, never reporting a missing secret. Portavoz Dev keeps
-its encrypted voices and their keys apart through
-`DiarizationKit.VoiceIdentityLocation`. Stored malformed bytes produce
+`SecItem*` call names its keychain explicitly, and that keychain always wins. A
+secret found only in the login keychain is added, read back, and then erased
+there. A refusal throws, never reporting a missing secret, and a deletion throws
+if a readable copy remains. Stored malformed bytes produce
 a content-free error; encrypted voice-store transaction ownership is unchanged.
 CLI publishing adapters resolve a credential lazily only after ApplicationKit
 has admitted the local document or pending work, preserving local errors and
@@ -6951,10 +6948,8 @@ behind aspirational diagrams:
   `0600`, retries interrupted
   acquisition, and spans file presence, Keychain access, decode, mutation,
   encryption, atomic replacement, or deletion. It survives payload reset, so
-  independent store values and current cooperating processes sharing both the
-  identity root and the same keychain backend (provisioned Stable and its
-  symlinked CLI on DPK, or unprovisioned ad-hoc builds on legacy; Dev has its own root)
-  cannot lose a gallery update or strand ciphertext
+  independent store values and cooperating processes of one installation (the
+  release app and its linked CLI, or local builds) cannot lose a gallery update or strand ciphertext
   without its key. The lock is advisory; a still-running older binary does not
   participate and must not mutate voice identity concurrently. The
   synchronous capability remains off MainActor through the existing utility

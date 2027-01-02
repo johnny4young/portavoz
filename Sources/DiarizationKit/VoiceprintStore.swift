@@ -28,13 +28,23 @@ public struct VoiceprintStore: Sendable {
     private let keyIdentifier: SecretIdentifier
     private let fileURL: URL
 
-    public init(secrets: any SecretStoring, location: VoiceIdentityLocation) {
-        self.init(secrets: secrets, directory: location.directory, keyIdentifier: location.voiceprintKey)
+    public static var defaultDirectory: URL {
+        defaultDirectory(for: .current)
+    }
+
+    /// Local builds cannot open the release app's keys, so sharing its folder
+    /// would let their reset destroy its voices.
+    static func defaultDirectory(
+        for installation: PortavozInstallation,
+        in applicationSupport: URL = .applicationSupportDirectory
+    ) -> URL {
+        applicationSupport.appendingPathComponent(
+            installation == .release ? "Portavoz" : "Portavoz Dev", isDirectory: true)
     }
 
     public init(
         secrets: any SecretStoring,
-        directory: URL,
+        directory: URL = VoiceprintStore.defaultDirectory,
         keyIdentifier: SecretIdentifier = .voiceprintKey
     ) {
         self.secrets = secrets
