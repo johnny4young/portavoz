@@ -11,15 +11,14 @@ extension CloudMeetingSyncCoordinator {
             && shouldProceed(at: .admission)
     }
 
-    /// What one account's copies were stored as says nothing about another's.
-    /// Cleared on both sides of the switch: before, so an interrupted one is
-    /// repeated; after, for a format recorded in between.
+    /// Runs on both sides of the switch: before, so an interrupted one is
+    /// repeated; after, for anything recorded in between.
     func updateAccount(status: CloudSyncAccountStatus, fingerprint: String?) async throws {
         let scope = await transportStore.currentSnapshot().accountScopeFingerprint
         let isNewScope = status == .available && scope != fingerprint
-        if isNewScope { try await meetingStore.forgetMeetingSyncEncryption() }
+        if isNewScope { try await leaveAccountScope() }
         try await transportStore.updateAccount(status: status, fingerprint: fingerprint)
-        if isNewScope { try await meetingStore.forgetMeetingSyncEncryption() }
+        if isNewScope { try await leaveAccountScope() }
     }
 
     /// Meetings a rewrite may replace: the current account's zone holds their
@@ -59,6 +58,7 @@ extension CloudMeetingSyncCoordinator {
         if !shouldProceed(at: .admission) {
             guard snapshot.initialSeedState != .requested else { return nil }
             held = try await meetingStore.pendingMeetingSyncRewrites()
+                + meetingStore.pendingMeetingSyncReuploads()
         }
         return snapshot.attempts
             .filter { $0.phase == .retryWaiting && !held.contains($0.meetingID) }

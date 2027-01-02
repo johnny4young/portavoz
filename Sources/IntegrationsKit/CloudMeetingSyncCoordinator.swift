@@ -69,13 +69,13 @@ public actor CloudMeetingSyncCoordinator {
         at date: Date = Date()
     ) async throws -> CloudMeetingEncodedRecord? {
         let rewrites = try await meetingStore.pendingMeetingSyncRewrites()
+        let reuploads = try await meetingStore.pendingMeetingSyncReuploads()
         let encoded = try await transportStore.encodedRecord(for: recordID, at: date)
         // Read last: an account change clears the metadata this depends on.
-        let sendable = shouldProceed(at: .admission) ? await meetingsReadableInZone() : []
-        let isUnsendable = rewrites.contains {
-            CloudMeetingRecordCodec.recordID(for: $0) == recordID && !sendable.contains($0)
-        }
-        return isUnsendable ? nil : encoded
+        let mayRecover = shouldProceed(at: .admission)
+        let sendable = mayRecover ? await meetingsReadableInZone() : []
+        let held = mayRecover ? rewrites.filter { !sendable.contains($0) } : rewrites + reuploads
+        return held.contains { CloudMeetingRecordCodec.recordID(for: $0) == recordID } ? nil : encoded
     }
 
     /// Explicit opt-in writes only durable account-scoped intent. Preparation
@@ -290,6 +290,9 @@ public actor CloudMeetingSyncCoordinator {
     ) async throws -> CloudSyncFailureResolution {
         let envelope = try await transportStore.envelope(from: record)
         let failure = CloudSyncFailureClassifier.classify(error)
+        if CloudSyncFailureClassifier.isMissingRecord(error) {
+            try await forgetLostCopy(of: envelope.meetingID, at: date)
+        }
         // A conflict record can arrive without its asset or in a newer format.
         // Back off then, and let fetchChanges deliver the complete record.
         if failure.category == .serverConflict,

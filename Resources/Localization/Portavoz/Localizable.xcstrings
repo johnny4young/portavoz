@@ -24045,6 +24045,16 @@
         }
       }
     },
+    "iCloud data was deleted in Settings. Turn sync back on to upload new changes.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Los datos de iCloud se eliminaron en Configuración. Activa la sincronización para subir nuevos cambios."
+          }
+        }
+      }
+    },
     "iCloud is temporarily unavailable. Portavoz will retry.": {
       "localizations": {
         "es": {

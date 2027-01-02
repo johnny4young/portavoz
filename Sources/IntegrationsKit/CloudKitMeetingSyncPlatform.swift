@@ -143,11 +143,18 @@ public actor CloudKitMeetingSyncPlatform: CloudMeetingSyncPlatform {
     }
 }
 
-/// A bounded manual cycle for the automaticallySync=false engine. Sending
-/// first creates the custom zone and publishes already-staged work; fetching
-/// then applies remote generations, and the final send publishes any local
-/// generation produced by deterministic replay/conflict resolution.
+/// A bounded manual cycle for the automaticallySync=false engine. Fetching
+/// first reports a deleted or purged zone before sending could recreate it and
+/// upload into it; the last send publishes what replay or conflict resolution
+/// produced.
 public actor CloudKitMeetingSyncDriver: CloudMeetingSyncEngineDriving {
+    struct Steps: Sendable {
+        var fetch: @Sendable () async throws -> Void
+        var prepare: @Sendable () async throws -> Int
+        var send: @Sendable () async throws -> Void
+        var canSend: @Sendable () async -> Bool
+    }
+
     private let engine: CKSyncEngine
     private let delegate: CloudMeetingSyncEngineDelegate
 
@@ -161,16 +168,25 @@ public actor CloudKitMeetingSyncDriver: CloudMeetingSyncEngineDriving {
 
     public func synchronize() async throws {
         do {
-            _ = try await delegate.preparePendingChanges(in: engine)
-            try await engine.sendChanges()
-            try await engine.fetchChanges()
-            _ = try await delegate.preparePendingChanges(in: engine)
-            try await engine.sendChanges()
+            try await Self.runCycle(Steps(
+                fetch: { [engine] in try await engine.fetchChanges() },
+                prepare: { [engine, delegate] in try await delegate.preparePendingChanges(in: engine) },
+                send: { [engine] in try await engine.sendChanges() },
+                canSend: { [delegate] in await delegate.canSend() }))
         } catch is CancellationError {
             throw CancellationError()
         } catch {
             throw CloudMeetingSyncPlatformError.synchronizationFailed
         }
+    }
+
+    static func runCycle(_ steps: Steps) async throws {
+        try await steps.fetch()
+        guard await steps.canSend() else { return }
+        _ = try await steps.prepare()
+        try await steps.send()
+        guard await steps.canSend(), try await steps.prepare() > 0 else { return }
+        try await steps.send()
     }
 
     public func recoverAllRecords(

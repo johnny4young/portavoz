@@ -184,6 +184,10 @@ struct MeetingSyncSettingsSection: View {
                     "Transcript edits conflict between two Macs on %d meetings. Review or undo your recent edits to resume syncing them.",
                     status.progress.conflictCount)
         }
+        if status.zoneWasPurged {
+            return L10n.text(
+                "iCloud data was deleted in Settings. Turn sync back on to upload new changes.")
+        }
         if !status.isEnabled {
             return L10n.text("Off. Portavoz has not contacted iCloud for meeting sync.")
         }

@@ -26,7 +26,7 @@ final class MeetingSyncStateTests: XCTestCase {
                 [
                     "meetingID", "localGeneration", "acknowledgedGeneration",
                     "changedAt", "isDeleted", "stagedAt",
-                    "acknowledgedEncryption", "rewriteGeneration",
+                    "acknowledgedEncryption", "rewriteGeneration", "hasCloudCopy",
                 ])
             XCTAssertTrue(
                 try db.foreignKeys(on: "meetingSyncState").isEmpty,
@@ -61,6 +61,32 @@ final class MeetingSyncStateTests: XCTestCase {
             XCTAssertEqual(row.localGeneration, 1)
             XCTAssertEqual(row.acknowledgedGeneration, 0)
             XCTAssertFalse(row.isDeleted)
+        }
+    }
+
+    func testUpgradingKeepsTheCloudCopyOfEveryAcknowledgedMeeting() throws {
+        for version in ["v75", "v76"] {
+            let database = try DatabaseQueue()
+            let migrator = StorageSchema.migrator()
+            try migrator.migrate(database, upTo: version)
+            try database.write { db in
+                for (id, acknowledged) in [("synced", 1), ("waiting", 0)] {
+                    try db.execute(
+                        sql: """
+                            INSERT INTO meetingSyncState (
+                                meetingID, localGeneration, acknowledgedGeneration, changedAt, isDeleted
+                            ) VALUES (?, 2, ?, ?, 0)
+                            """,
+                        arguments: [id, acknowledged, Date(timeIntervalSince1970: 1_784_282_400)])
+                }
+            }
+
+            try migrator.migrate(database)
+
+            let copies = try database.read { db in
+                try String.fetchAll(db, sql: "SELECT meetingID FROM meetingSyncState WHERE hasCloudCopy = 1")
+            }
+            XCTAssertEqual(copies, ["synced"], "upgrading from \(version)")
         }
     }
 

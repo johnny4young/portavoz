@@ -551,7 +551,10 @@ final class UITestMeetingSyncClient: MeetingSyncModelClient {
     func accountDidChange() async -> CloudMeetingSyncStatus { status }
     func synchronizeNow() async -> CloudMeetingSyncStatus {
         if ProcessInfo.processInfo.arguments.contains("-uitest-sync-unsupported-format") {
-            status = readyStatus(seed: status.initialSeedState, unsupportedFormats: 1)
+            // A second sync finds the iCloud data deleted.
+            status = status.progress.unsupportedFormatCount > 0
+                ? purgedStatus()
+                : readyStatus(seed: status.initialSeedState, unsupportedFormats: 1)
         }
         return status
     }
@@ -595,6 +598,18 @@ final class UITestMeetingSyncClient: MeetingSyncModelClient {
 
     func setRemoteNotificationsEnabled(_ enabled: Bool) {
         _ = enabled
+    }
+
+    private func purgedStatus() -> CloudMeetingSyncStatus {
+        CloudMeetingSyncStatus(
+            phase: .paused,
+            accountStatus: .available,
+            isEnabled: false,
+            initialSeedState: .blocked,
+            progress: CloudMeetingSyncStatus.localOnly.progress,
+            nextRetryAt: nil,
+            failure: nil,
+            zoneWasPurged: true)
     }
 
     private func readyStatus(

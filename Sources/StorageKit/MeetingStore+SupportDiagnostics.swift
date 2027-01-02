@@ -227,10 +227,10 @@ extension MeetingStore {
         try Dictionary(
             uniqueKeysWithValues: Row.fetchAll(
                 db,
-                sql: "SELECT meetingID, acknowledgedGeneration FROM meetingSyncState")
+                sql: "SELECT meetingID, hasCloudCopy FROM meetingSyncState")
             .map { row -> (String, PrivacyReceiptSyncDisclosure) in
                 (row["meetingID"],
-                 syncDisclosure(acknowledgedGeneration: row["acknowledgedGeneration"]))
+                 syncDisclosure(hasCloudCopy: row["hasCloudCopy"]))
             })
     }
 

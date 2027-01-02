@@ -7,10 +7,10 @@ import XCTest
 @testable import StorageKit
 
 final class CloudMeetingSyncRecoveryTests: XCTestCase {
-    private var fixture: RecoveryFixture!
+    private var fixture: SyncRecoveryFixture!
 
     override func setUp() async throws {
-        fixture = try await RecoveryFixture.make()
+        fixture = try await SyncRecoveryFixture.make()
     }
 
     override func tearDown() async throws {
@@ -208,7 +208,7 @@ final class CloudMeetingSyncRecoveryTests: XCTestCase {
 
     func testARewriteQueuedForOneAccountIsNotUploadedToAnother() async throws {
         for isAlreadyStaged in [false, true] {
-            let fixture = try await RecoveryFixture.make()
+            let fixture = try await SyncRecoveryFixture.make()
             defer { fixture.cleanup() }
             let meeting = Meeting(title: "First account", startedAt: fixture.now)
             _ = try await fixture.coordinator.handleFetchedRecord(
@@ -221,7 +221,7 @@ final class CloudMeetingSyncRecoveryTests: XCTestCase {
                 XCTAssertEqual(staged.count, 1)
             }
 
-            let status = await fixture.lifecycle(account: RecoveryFixture.otherAccount).enable()
+            let status = await fixture.lifecycle(account: SyncRecoveryFixture.otherAccount).enable()
 
             XCTAssertTrue(status.isEnabled)
             let uploads = try await fixture.coordinator.stagePendingChanges(at: fixture.now)
@@ -242,7 +242,7 @@ final class CloudMeetingSyncRecoveryTests: XCTestCase {
         let staged = try await fixture.coordinator.stagePendingChanges(at: fixture.now)
         let recordID = try XCTUnwrap(staged.first)
 
-        let other = RecoveryFixture.otherAccount
+        let other = SyncRecoveryFixture.otherAccount
         try await fixture.transportStore.updateAccount(status: .available, fingerprint: other)
         try await fixture.transportStore.grantConsent(forAccountFingerprint: other, at: fixture.now)
 
@@ -261,7 +261,7 @@ final class CloudMeetingSyncRecoveryTests: XCTestCase {
         _ = try await fixture.coordinator.handleFetchedRecord(ownRecord, at: fixture.now)
         let queued = try await fixture.coordinator.queueLegacyAssetRewrites()
         XCTAssertEqual(queued, 1)
-        _ = await fixture.lifecycle(account: RecoveryFixture.otherAccount).enable()
+        _ = await fixture.lifecycle(account: SyncRecoveryFixture.otherAccount).enable()
         _ = try await fixture.coordinator.stagePendingChanges(at: fixture.now)
 
         _ = await fixture.lifecycle().enable()
@@ -274,7 +274,7 @@ final class CloudMeetingSyncRecoveryTests: XCTestCase {
     func testAddingTheWholeLibraryStillUploadsAMeetingWithAQueuedRewrite() async throws {
         let meeting = Meeting(title: "Chosen for both accounts", startedAt: fixture.now)
         try await fixture.queueRewrite(of: meeting)
-        let lifecycle = fixture.lifecycle(account: RecoveryFixture.otherAccount)
+        let lifecycle = fixture.lifecycle(account: SyncRecoveryFixture.otherAccount)
         _ = await lifecycle.enable()
         _ = await lifecycle.includeExistingLibrary()
 
@@ -289,7 +289,7 @@ final class CloudMeetingSyncRecoveryTests: XCTestCase {
         meeting.title = "Edited here"
         try await fixture.meetingStore.save(meeting)
 
-        _ = await fixture.lifecycle(account: RecoveryFixture.otherAccount).enable()
+        _ = await fixture.lifecycle(account: SyncRecoveryFixture.otherAccount).enable()
 
         let pending = try await fixture.meetingStore.pendingMeetingSyncChanges()
         XCTAssertEqual(pending.map(\.meetingID), [meeting.id])
@@ -299,7 +299,7 @@ final class CloudMeetingSyncRecoveryTests: XCTestCase {
         let meeting = Meeting(title: "Two accounts", startedAt: fixture.now)
         let change = try await fixture.saveAndAcknowledge(meeting, encryption: .clientEncrypted)
 
-        _ = await fixture.lifecycle(account: RecoveryFixture.otherAccount).enable()
+        _ = await fixture.lifecycle(account: SyncRecoveryFixture.otherAccount).enable()
         let afterSwitch = try await fixture.encryption(of: meeting)
         XCTAssertEqual(afterSwitch, .unknown)
 
@@ -531,7 +531,7 @@ final class CloudMeetingSyncRecoveryTests: XCTestCase {
         XCTAssertNil(signedOut.nextRetryAt)
         try await fixture.transportStore.updateAccount(
             status: .available,
-            fingerprint: RecoveryFixture.otherAccount)
+            fingerprint: SyncRecoveryFixture.otherAccount)
         let otherAccount = await fixture.lifecycle().currentStatus()
         XCTAssertNil(otherAccount.nextRetryAt)
     }
@@ -555,7 +555,7 @@ final class CloudMeetingSyncRecoveryTests: XCTestCase {
         let coordinator = fixture.coordinator
         let transportStore = fixture.transportStore
         await fixture.driver.setAfterDelivery {
-            let other = RecoveryFixture.otherAccount
+            let other = SyncRecoveryFixture.otherAccount
             try? await coordinator.updateAccount(status: .available, fingerprint: other)
             try? await transportStore.grantConsent(forAccountFingerprint: other, at: Date())
         }
@@ -645,7 +645,7 @@ final class CloudMeetingSyncRecoveryTests: XCTestCase {
     }
 }
 
-private struct RecoveryFixture {
+struct SyncRecoveryFixture {
     let root: URL
     let now = Date(timeIntervalSince1970: 1_785_000_000)
     let localDeviceID = UUID(uuidString: "70000000-0000-0000-0000-000000000001")!
@@ -653,14 +653,14 @@ private struct RecoveryFixture {
     let meetingStore: MeetingStore
     let transportStore: CloudMeetingSyncStateStore
     let coordinator: CloudMeetingSyncCoordinator
-    let driver = RecoveryTestDriver()
+    let driver = SyncRecoveryTestDriver()
     static let account = CloudMeetingSyncStateStore.accountFingerprint(
         forCloudRecordName: "recovery-account")
     static let otherAccount = CloudMeetingSyncStateStore.accountFingerprint(
         forCloudRecordName: "other-account")
 
-    static func make() async throws -> RecoveryFixture {
-        let fixture = try RecoveryFixture()
+    static func make() async throws -> SyncRecoveryFixture {
+        let fixture = try SyncRecoveryFixture()
         try await fixture.transportStore.updateAccount(status: .available, fingerprint: account)
         try await fixture.transportStore.grantConsent(
             forAccountFingerprint: account,
@@ -687,14 +687,14 @@ private struct RecoveryFixture {
 
     func lifecycle(
         appVersion: String = "2.6.0",
-        account: String = RecoveryFixture.account,
+        account: String = SyncRecoveryFixture.account,
         maintenanceGate: DurableMaintenanceGate = .unrestricted
     ) -> CloudMeetingSyncLifecycle {
         CloudMeetingSyncLifecycle(
             meetingStore: meetingStore,
             transportStore: transportStore,
             localDeviceID: localDeviceID,
-            platform: RecoveryTestPlatform(
+            platform: SyncRecoveryTestPlatform(
                 identity: CloudMeetingSyncAccountIdentity(
                     status: .available,
                     fingerprint: account),
@@ -807,7 +807,7 @@ private struct RecoveryFixture {
     }
 }
 
-private actor RecoveryTestDriver: CloudMeetingSyncEngineDriving {
+actor SyncRecoveryTestDriver: CloudMeetingSyncEngineDriving {
     private(set) var fullFetchCount = 0
     private(set) var synchronizeCount = 0
     private(set) var retriedBatchSizes: [Int] = []
@@ -817,7 +817,8 @@ private actor RecoveryTestDriver: CloudMeetingSyncEngineDriving {
     private var afterFullFetch: @Sendable () async -> Void = {}
     private var afterDelivery: @Sendable () async -> Void = {}
     private var afterBatch: @Sendable () async -> Void = {}
-    private var delegate: CloudMeetingSyncEngineDelegate?
+    private(set) var delegate: CloudMeetingSyncEngineDelegate?
+    private(set) var cancelCount = 0
 
     func attach(_ delegate: CloudMeetingSyncEngineDelegate) { self.delegate = delegate }
     func setServerRecords(_ records: [CKRecord]) { serverRecords = records }
@@ -867,12 +868,12 @@ private actor RecoveryTestDriver: CloudMeetingSyncEngineDriving {
         return true
     }
 
-    func cancel() async {}
+    func cancel() async { cancelCount += 1 }
 }
 
-private struct RecoveryTestPlatform: CloudMeetingSyncPlatform {
+struct SyncRecoveryTestPlatform: CloudMeetingSyncPlatform {
     let identity: CloudMeetingSyncAccountIdentity
-    let driver: RecoveryTestDriver
+    let driver: SyncRecoveryTestDriver
 
     func accountIdentity() async throws -> CloudMeetingSyncAccountIdentity { identity }
 
