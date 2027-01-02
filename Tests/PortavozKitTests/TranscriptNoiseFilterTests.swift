@@ -4,11 +4,11 @@ import XCTest
 
 final class TranscriptNoiseFilterTests: XCTestCase {
     private func noise(_ t: String, _ c: Double?) -> Bool {
-        TranscriptNoiseFilter.isLikelyNoise(text: t, confidence: c)
+        TranscriptNoiseFilter.isLikelyNoise(text: t, confidence: c, keepsNumericReplies: true)
     }
 
     func testOwnedTokenFragmentsRequireTheExistingConfidenceFloor() {
-        for text in ["I", "a", "2", ".", ",", "€", "s"] {
+        for text in ["I", "a", ".", ",", "€", "s"] {
             XCTAssertFalse(TranscriptNoiseFilter.isLikelyNoise(
                 text: text, confidence: 0.9, allowsTokenFragments: true), text)
             XCTAssertTrue(TranscriptNoiseFilter.isLikelyNoise(
@@ -17,8 +17,95 @@ final class TranscriptNoiseFilterTests: XCTestCase {
                 text: text, confidence: nil, allowsTokenFragments: true), text)
             XCTAssertTrue(noise(text, 0.9), "Phrase policy is unchanged: " + text)
         }
+        for allows in [false, true] {
+            for (confidence, isNoise) in [(0.9, false), (0.2, true), (nil, true)] as [(Double?, Bool)] {
+                XCTAssertEqual(TranscriptNoiseFilter.isLikelyNoise(
+                    text: "2", confidence: confidence, allowsTokenFragments: allows,
+                    keepsNumericReplies: true), isNoise)
+            }
+        }
         XCTAssertTrue(TranscriptNoiseFilter.isLikelyNoise(
             text: " ", confidence: 1, allowsTokenFragments: true))
+    }
+
+    func testNumericRepliesSurviveAtOrAboveConfidenceFloor() {
+        let floor = TranscriptNoiseFilter.confidenceFloor
+        for text in ["50.", "2027.", "15%", "$1.500.000", "10:30.", "20, 30.", "555 0199",
+                     "50K", "a 50", "y 20"] {
+            XCTAssertFalse(noise(text, 0.97), text)
+            XCTAssertFalse(noise(text, floor), text)
+            XCTAssertTrue(noise(text, floor - 0.01), text)
+        }
+    }
+
+    func testOneDigitRepliesNeedTheQuietSpeechScore() {
+        for text in ["2", "Q4", "v2", "$5M", "1º"] {
+            XCTAssertFalse(noise(text, 0.6), text)
+            XCTAssertTrue(noise(text, 0.59), text)
+            XCTAssertTrue(noise(text, 0.54), text)
+        }
+    }
+
+    func testCallersThatDoNotKeepRepliesSeeNumbersAsNoise() {
+        for text in ["50.", "2027.", "555 01 99", "1", "10%"] {
+            for confidence in [0.97, nil] as [Double?] {
+                XCTAssertTrue(TranscriptNoiseFilter.isLikelyNoise(text: text, confidence: confidence), text)
+            }
+        }
+    }
+
+    func testNumericRepliesWithoutConfidenceNeedTwoDigits() {
+        for text in ["50.", "2027.", "15%", "$1.500.000", "10:30.", "20, 30.", "555 0199",
+                     "50K", "a 50", "y 20"] {
+            XCTAssertFalse(noise(text, nil), text)
+        }
+        for text in ["2", "5", "Q4", "v2", "$5M", "1º", "SR2"] {
+            XCTAssertTrue(noise(text, nil), text)
+        }
+    }
+
+    func testNumericExceptionDoesNotKeepLoneLettersOrPunctuation() {
+        for text in ["R", "I", "a", ".", ",", "€", "$", "%", "—", "", " ", "½", "²"] {
+            XCTAssertTrue(noise(text, 0.97), text)
+            XCTAssertTrue(noise(text, nil), text)
+        }
+        XCTAssertTrue(noise("20, 30, 40, 50.", belowFloor))
+    }
+
+    func testNumericExceptionRejectsSoundSymbolAndTagDigitNoise() {
+        for text in ["♪ 2", "♪ 22", "♫ 50.", "♪ 2 ♪", "[2]", "(2)",
+                     "♩ 2", "♬ 22", "🎵 2", "🎶 50.", "[22", "(2", "22)", "*2*"] {
+            XCTAssertTrue(noise(text, 0.9), text)
+            XCTAssertTrue(noise(text, nil), text)
+        }
+    }
+
+    func testRepeatedDigitRunsStayNoise() {
+        for text in ["1 1 1", "0, 0, 0, 0.", "20, 20, 20.", "2027. 2027. 2027.", "111111", "0000000000"] {
+            XCTAssertTrue(noise(text, 0.97), text)
+            XCTAssertTrue(noise(text, nil), text)
+        }
+        for text in ["42", "3.5", "3,5", "10%", "2027", "555", "1000", "2222", "1.000.000", "20, 20."] {
+            XCTAssertFalse(noise(text, 0.9), text)
+            XCTAssertFalse(noise(text, nil), text)
+        }
+        XCTAssertFalse(noise("5", 0.9))
+    }
+
+    func testCutAndAlternatingLoopsStayNoise() {
+        for text in ["20 20 20 20 2", "1 2 1 2 1 2", "0 0 1 0 0"] {
+            XCTAssertTrue(noise(text, 0.97), text)
+            XCTAssertTrue(noise(text, nil), text)
+        }
+        for text in ["555 01 99", "555 0199", "+1 415 555 0199", "11/11/11", "12/12/2027", "10 10 2027"] {
+            XCTAssertFalse(noise(text, 0.9), text)
+        }
+    }
+
+    func testArabicIndicDecimalDigitsCountAsNumericReplies() {
+        XCTAssertFalse(noise("١٢", 0.9))
+        XCTAssertFalse(noise("١٢", nil))
+        XCTAssertTrue(noise("١٢", belowFloor))
     }
 
     func testLoneLettersAreNoiseRegardlessOfConfidence() {
