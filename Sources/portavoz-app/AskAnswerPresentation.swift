@@ -4,11 +4,6 @@ import Foundation
 enum AskAnswerPresentation {
     static func text(for result: AskMeetingAnswer) -> String {
         guard !result.citations.isEmpty else {
-            if let range = result.appliedDateRange {
-                return L10n.format(
-                    "Nothing related found in %@.",
-                    AskDateRangePresentation.label(for: range))
-            }
             return L10n.text("Nothing related in your meetings yet.")
         }
         return result.generatedText
@@ -48,11 +43,6 @@ enum AskAnswerPresentation {
 
     static func text(for result: AskNoteAnswer) -> String {
         guard !result.citations.isEmpty else {
-            if let range = result.appliedDateRange {
-                return L10n.format(
-                    "No related notes found in %@.",
-                    AskDateRangePresentation.label(for: range))
-            }
             return L10n.text("Nothing related in your notes yet.")
         }
         return result.generatedText

@@ -2280,7 +2280,16 @@ through the same `settledAudioOwner` predicate (never `needsAttention`, unlike
 manual compression) alongside their live
 `.capture` `audioAsset` durations/formats and local `settledAnchorDate` so
 storage footprint estimation never needs to decode lossless files on disk
-(D730, D731). `RecordingsLocation` exposes
+(D730, D731). `InspectRecordingStorageFootprint` and
+`CompressMeetingLibraryBatch` enforce the 7-day minimum safety window from
+`AudioAutoCompressionSetting.after7Days.minimumAgeSeconds` over
+`settledAnchorDate` by default (fail-closed when an anchor is missing, D745):
+default reclaimable counts and bytes cover only eligible meetings, while recent
+meetings are tracked separately and compressed only when `includeRecent: true`
+is passed explicitly. On the default path, per-meeting anti-TOCTOU admission
+reuses `canAutoCompressMeetingAudio(relativeAudioDirectory:olderThan:)` so a
+meeting re-settled after listing or supplied explicitly while recent stays
+lossless. `RecordingsLocation` exposes
 `configuredCustomRoot()`, `unavailableConfiguredRoot()` (detecting an unmounted
 or deleted custom folder recorded in `recordings-root.txt`), deduplicated
 `activeRoots()` across the active and fallback roots, and a hardened
@@ -2865,20 +2874,3 @@ revision-fenced SQLite transaction:
 
 Audio retention counts a merged meeting from the creation of its merged capture
 asset. Compressing that audio later does not restart the count.
-
-## Date-bounded retrieval and evidence
-
-- `SearchHit` exposes `meetingStartedAt: Date?` across lexical, semantic, and
-  date-range evidence queries.
-- `MeetingStore.search`, `searchSemantic`, and `searchNotes` accept an optional
-  half-open `AskDateRange?` (`meeting.startedAt >= ? AND meeting.startedAt < ?`)
-  applied across all three correction-aware lanes (accepted, `segmentCorrectedText`,
-  `transcriptStructuralSearch`). Dated semantic scans bypass
-  `SemanticVectorPackCache` so cached unfiltered vectors never leak or mutate.
-- `MeetingStore.dateScopedEvidence(intent:dateRange:meetingID:limit:)` blends
-  confirmed commitments/decisions with latest-summary unlinked action items and
-  summary decisions (excluding dismissed commitments, dismissed reviews, and
-  linked superseded/reversed decisions), hydrated across all three lanes.
-- `MeetingStore.dateRangeFallbackHits(in:meetingID:limit:)` and
-  `recentNotes(in:limit:)` return bounded in-range records for date-only queries.
-

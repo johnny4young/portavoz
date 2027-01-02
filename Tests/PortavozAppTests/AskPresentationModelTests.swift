@@ -1538,7 +1538,6 @@ private struct AskMemoryPresentationFixture {
             meetingTitle: "Test meeting",
             timestamp: 3,
             transcriptRevision: 0,
-            meetingStartedAt: Date(timeIntervalSince1970: 1_700_000_000),
             text: "Ana will prepare the rollout.")
     }
 
@@ -1551,7 +1550,6 @@ private struct AskMemoryPresentationFixture {
             meetingTitle: "Security review",
             timestamp: 4,
             transcriptRevision: 0,
-            meetingStartedAt: Date(timeIntervalSince1970: 1_700_000_150),
             text: "Security review must pass before the rollout.")
     }
 
@@ -1682,7 +1680,6 @@ private struct AskTopicMemoryPresentationFixture {
             meetingTitle: "Test meeting",
             timestamp: 3,
             transcriptRevision: 0,
-            meetingStartedAt: meetingStartedAt,
             text: "We ship the model on Friday.")
     }
 
@@ -1693,7 +1690,6 @@ private struct AskTopicMemoryPresentationFixture {
             meetingTitle: "Planning baseline",
             timestamp: 4,
             transcriptRevision: 0,
-            meetingStartedAt: meetingStartedAt.addingTimeInterval(-86_400),
             text: "We ship the model on Thursday.")
     }
 

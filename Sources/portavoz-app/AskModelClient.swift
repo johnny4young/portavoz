@@ -29,24 +29,10 @@ protocol AskModelClient: AnyObject {
         onEvidence: @escaping AskEvidenceReceiver,
         onAnswer: @escaping AskAnswerReceiver
     ) async throws -> AskMeetingAnswer
-    func answerAskMeetings(
-        _ question: String,
-        source: AskSourceScope,
-        limit: Int,
-        dateScope: AskDateScope,
-        onEvidence: @escaping AskEvidenceReceiver,
-        onAnswer: @escaping AskAnswerReceiver
-    ) async throws -> AskMeetingAnswer
     func loadAskSourceMeetings(limit: Int) async throws -> [AskSourceMeetingOption]
     func answerAskNotes(
         _ question: String,
         limit: Int,
-        onEvidence: @escaping AskNoteEvidenceReceiver
-    ) async throws -> AskNoteAnswer
-    func answerAskNotes(
-        _ question: String,
-        limit: Int,
-        dateScope: AskDateScope,
         onEvidence: @escaping AskNoteEvidenceReceiver
     ) async throws -> AskNoteAnswer
     func answerAskWeb(
@@ -93,18 +79,6 @@ extension AskModelClient {
             generationOutcome: .unavailable)
     }
 
-    func answerAskNotes(
-        _ question: String,
-        limit: Int,
-        dateScope: AskDateScope,
-        onEvidence: @escaping AskNoteEvidenceReceiver
-    ) async throws -> AskNoteAnswer {
-        if case .range = dateScope {
-            throw AskDateFilterPolicyError.dateRangeUnavailable
-        }
-        return try await answerAskNotes(question, limit: limit, onEvidence: onEvidence)
-    }
-
     func loadAskSourceMeetings(limit _: Int) async throws -> [AskSourceMeetingOption] {
         []
     }
@@ -149,25 +123,6 @@ extension AskModelClient {
             await onAnswer(AskAnswerUpdate(text: text))
         }
         return answer
-    }
-
-    func answerAskMeetings(
-        _ question: String,
-        source: AskSourceScope,
-        limit: Int,
-        dateScope: AskDateScope,
-        onEvidence: @escaping AskEvidenceReceiver,
-        onAnswer: @escaping AskAnswerReceiver
-    ) async throws -> AskMeetingAnswer {
-        if case .range = dateScope {
-            throw AskDateFilterPolicyError.dateRangeUnavailable
-        }
-        return try await answerAskMeetings(
-            question,
-            source: source,
-            limit: limit,
-            onEvidence: onEvidence,
-            onAnswer: onAnswer)
     }
 }
 

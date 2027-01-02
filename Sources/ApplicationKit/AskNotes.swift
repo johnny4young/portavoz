@@ -74,27 +74,6 @@ public protocol AskNoteRetrieving: Sendable {
         limit: Int,
         onEvidence: @escaping AskNoteEvidenceReceiver
     ) async throws -> [AskNoteCitation]
-
-    func retrieve(
-        question: String,
-        limit: Int,
-        dateRange: AskDateRange?,
-        onEvidence: @escaping AskNoteEvidenceReceiver
-    ) async throws -> [AskNoteCitation]
-}
-
-public extension AskNoteRetrieving {
-    func retrieve(
-        question: String,
-        limit: Int,
-        dateRange: AskDateRange?,
-        onEvidence: @escaping AskNoteEvidenceReceiver
-    ) async throws -> [AskNoteCitation] {
-        guard dateRange == nil else {
-            throw AskDateFilterPolicyError.dateRangeUnavailable
-        }
-        return try await retrieve(question: question, limit: limit, onEvidence: onEvidence)
-    }
 }
 
 public protocol AskNoteAnswering: Sendable {
@@ -111,20 +90,17 @@ public struct AskNoteAnswer: Equatable, Sendable {
     public let generatedText: String?
     public let citations: [AskNoteCitation]
     public let generationOutcome: AskGenerationOutcome
-    public let appliedDateRange: AskDateRange?
 
     public init(
         question: String,
         generatedText: String?,
         citations: [AskNoteCitation],
-        generationOutcome: AskGenerationOutcome,
-        appliedDateRange: AskDateRange? = nil
+        generationOutcome: AskGenerationOutcome
     ) {
         self.question = question
         self.generatedText = generatedText
         self.citations = citations
         self.generationOutcome = generationOutcome
-        self.appliedDateRange = appliedDateRange
     }
 }
 
@@ -153,17 +129,13 @@ public struct AskNotes: ApplicationUseCase {
     private let answering: any AskNoteAnswering
     private let telemetry: AskPipelineTelemetry
     private let answerTimeout: Duration
-    private let now: @Sendable () -> Date
-    private let calendar: Calendar
     var answerClock: AskAnswerClock = .continuous
 
     public init(
         retrieval: any AskNoteRetrieving,
         answering: any AskNoteAnswering,
         telemetry: AskPipelineTelemetry = .disabled,
-        answerTimeout: Duration = .seconds(8),
-        now: @escaping @Sendable () -> Date = Date.init,
-        calendar: Calendar = .current
+        answerTimeout: Duration = .seconds(8)
     ) {
         self.retrieval = retrieval
         self.answering = answering
@@ -171,8 +143,6 @@ public struct AskNotes: ApplicationUseCase {
         self.answerTimeout = answerTimeout > .zero
             ? answerTimeout
             : .seconds(8)
-        self.now = now
-        self.calendar = calendar
     }
 
     public func execute(_ request: AskNotesRequest) async throws -> AskNoteAnswer {
@@ -182,19 +152,6 @@ public struct AskNotes: ApplicationUseCase {
     public func answer(
         _ rawQuestion: String,
         limit: Int = 6,
-        onEvidence: @escaping AskNoteEvidenceReceiver = { _ in }
-    ) async throws -> AskNoteAnswer {
-        try await answer(
-            rawQuestion,
-            limit: limit,
-            dateScope: .auto,
-            onEvidence: onEvidence)
-    }
-
-    public func answer(
-        _ rawQuestion: String,
-        limit: Int = 6,
-        dateScope: AskDateScope,
         onEvidence: @escaping AskNoteEvidenceReceiver = { _ in }
     ) async throws -> AskNoteAnswer {
         let question = try AskTypedSource.validatedQuestion(
@@ -207,18 +164,11 @@ public struct AskNotes: ApplicationUseCase {
                     in: .whitespacesAndNewlines),
                 generatedText: nil,
                 citations: [],
-                generationOutcome: .insufficientEvidence,
-                appliedDateRange: nil)
+                generationOutcome: .insufficientEvidence)
         }
-        let resolution = AskQueryTimeParser.resolve(
-            question,
-            scope: dateScope,
-            now: now(),
-            calendar: calendar)
         return try await telemetry.measure(.answer) { trace in
             try await answer(
                 question,
-                resolution: resolution,
                 limit: limit,
                 trace: trace,
                 onEvidence: onEvidence)
@@ -227,7 +177,6 @@ public struct AskNotes: ApplicationUseCase {
 
     private func answer(
         _ question: String,
-        resolution: AskQueryResolution,
         limit: Int,
         trace: AskPipelineTrace,
         onEvidence: @escaping AskNoteEvidenceReceiver
@@ -235,9 +184,8 @@ public struct AskNotes: ApplicationUseCase {
         let gate = AskNoteEvidenceGate(limit: limit)
         let firstEvidence = AskNoteFirstEvidenceMilestone(trace: trace)
         let returned = try await retrieval.retrieve(
-            question: resolution.cleanedQuery,
-            limit: limit,
-            dateRange: resolution.dateRange
+            question: question,
+            limit: limit
         ) { update in
             guard !Task.isCancelled,
                   let admitted = await gate.admit(update)
@@ -257,14 +205,12 @@ public struct AskNotes: ApplicationUseCase {
                 question: question,
                 generatedText: nil,
                 citations: [],
-                generationOutcome: .insufficientEvidence,
-                appliedDateRange: resolution.dateRange)
+                generationOutcome: .insufficientEvidence)
         }
 
         let result = try await generate(
             question: question,
             citations: finalized.citations,
-            appliedDateRange: resolution.dateRange,
             trace: trace)
         await gate.close()
         return result
@@ -273,7 +219,6 @@ public struct AskNotes: ApplicationUseCase {
     private func generate(
         question: String,
         citations: [AskNoteCitation],
-        appliedDateRange: AskDateRange?,
         trace: AskPipelineTrace
     ) async throws -> AskNoteAnswer {
         do {
@@ -291,15 +236,13 @@ public struct AskNotes: ApplicationUseCase {
                 return response(
                     question: question,
                     citations: citations,
-                    outcome: .unavailable,
-                    appliedDateRange: appliedDateRange)
+                    outcome: .unavailable)
             }
             guard let admitted = AskTypedSource.admitAnswer(raw, citations: citations) else {
                 return response(
                     question: question,
                     citations: citations,
-                    outcome: .insufficientEvidence,
-                    appliedDateRange: appliedDateRange)
+                    outcome: .insufficientEvidence)
             }
             try deadline.check()
             trace.reach(.firstToken)
@@ -307,37 +250,32 @@ public struct AskNotes: ApplicationUseCase {
                 question: question,
                 generatedText: admitted.text,
                 citations: admitted.citations,
-                generationOutcome: .generated,
-                appliedDateRange: appliedDateRange)
+                generationOutcome: .generated)
         } catch is CancellationError {
             throw CancellationError()
         } catch is AskTimeoutError {
             return response(
                 question: question,
                 citations: citations,
-                outcome: .timedOut,
-                appliedDateRange: appliedDateRange)
+                outcome: .timedOut)
         } catch {
             return response(
                 question: question,
                 citations: citations,
-                outcome: .failed,
-                appliedDateRange: appliedDateRange)
+                outcome: .failed)
         }
     }
 
     private func response(
         question: String,
         citations: [AskNoteCitation],
-        outcome: AskGenerationOutcome,
-        appliedDateRange: AskDateRange?
+        outcome: AskGenerationOutcome
     ) -> AskNoteAnswer {
         AskNoteAnswer(
             question: question,
             generatedText: nil,
             citations: citations,
-            generationOutcome: outcome,
-            appliedDateRange: appliedDateRange)
+            generationOutcome: outcome)
     }
 }
 

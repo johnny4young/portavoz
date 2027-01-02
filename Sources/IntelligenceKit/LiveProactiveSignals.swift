@@ -61,6 +61,7 @@ public struct LiveProactiveSignalContext: Sendable {
     public let elapsed: TimeInterval
     public let eventEndDate: Date?
     public let now: Date
+    public let calendar: Calendar
 
     public init(
         closedRow: TranscriptSegment?,
@@ -70,7 +71,8 @@ public struct LiveProactiveSignalContext: Sendable {
         pendingObjectiveCount: Int,
         elapsed: TimeInterval,
         eventEndDate: Date?,
-        now: Date = Date()
+        now: Date = Date(),
+        calendar: Calendar = .current
     ) {
         self.closedRow = closedRow
         self.captions = captions
@@ -80,6 +82,7 @@ public struct LiveProactiveSignalContext: Sendable {
         self.elapsed = elapsed
         self.eventEndDate = eventEndDate
         self.now = now
+        self.calendar = calendar
     }
 }
 
@@ -114,7 +117,7 @@ public struct LiveProactiveSignalDetector: Sendable {
             if let decision = detectDecision(in: row, now: context.now) {
                 return decision
             }
-            if let commitment = detectCommitment(in: row, now: context.now) {
+            if let commitment = detectCommitment(in: row, now: context.now, calendar: context.calendar) {
                 return commitment
             }
         }
@@ -189,7 +192,8 @@ public struct LiveProactiveSignalDetector: Sendable {
 
     private mutating func detectCommitment(
         in row: TranscriptSegment,
-        now: Date
+        now: Date,
+        calendar: Calendar
     ) -> LiveProactiveSignal? {
         guard cooldownElapsed(for: .commitment, at: row.endTime, cooldown: Self.commitmentCooldown)
         else { return nil }
@@ -198,10 +202,9 @@ public struct LiveProactiveSignalDetector: Sendable {
         let folded = Self.fold(full)
         let hasCue = Self.commitmentCues.contains { Self.containsPhrase($0, in: folded) }
         guard hasCue else { return nil }
-        let deadlinePhrase = Self.extractDeadlinePhrase(in: folded)
-        let dueDate = deadlinePhrase.flatMap { RelativeDeadlineParser.parse($0, relativeTo: now) }
-        // Without an explicit date cue, require a stronger action verb to keep noise low.
-        guard dueDate != nil
+        let deadline = RelativeDeadlineParser.sentenceDeadline(in: full, relativeTo: now, calendar: calendar)
+        // Without a deadline cue, require a stronger action verb to keep noise low.
+        guard deadline != nil
                 || Self.strongCommitmentCues.contains(where: { Self.containsPhrase($0, in: folded) })
         else { return nil }
         lastEmissionByKind[.commitment] = row.endTime
@@ -209,7 +212,7 @@ public struct LiveProactiveSignalDetector: Sendable {
             kind: .commitment,
             text: Self.snippet(from: full),
             fullText: full,
-            dueDate: dueDate,
+            dueDate: deadline?.date,
             timestamp: row.startTime,
             segmentID: row.id,
             createdAt: now)
@@ -342,26 +345,4 @@ public struct LiveProactiveSignalDetector: Sendable {
         "action item", "take care of",
         "te lo paso", "te envio", "me encargo de", "lo subo", "voy a enviar"
     ]
-
-    private static let spanishMorningPhrases = [
-        "esta manana", "por la manana", "en la manana", "de la manana"
-    ]
-
-    // Phrases accepted by `RelativeDeadlineParser.parse`.
-    private static let deadlinePhrases = [
-        "end of the week", "end of week", "next week", "la proxima semana", "proxima semana",
-        "tomorrow", "manana", "today", "hoy", "eod",
-        "next monday", "next tuesday", "next wednesday", "next thursday", "next friday",
-        "el lunes", "el martes", "el miercoles", "el jueves", "el viernes",
-        "monday", "tuesday", "wednesday", "thursday", "friday",
-        "lunes", "martes", "miercoles", "jueves", "viernes"
-    ]
-
-    private static func extractDeadlinePhrase(in foldedText: String) -> String? {
-        var sanitized = foldedText
-        for morning in spanishMorningPhrases {
-            sanitized = sanitized.replacingOccurrences(of: morning, with: " ")
-        }
-        return deadlinePhrases.first { containsPhrase($0, in: sanitized) }
-    }
 }

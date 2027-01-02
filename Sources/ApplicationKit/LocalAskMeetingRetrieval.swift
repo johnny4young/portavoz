@@ -67,21 +67,6 @@ extension LocalAskMeetingRetrieval {
         limit: Int,
         trace: AskPipelineTrace
     ) async throws -> [AskSearchResult] {
-        try await search(
-            query: query,
-            source: source,
-            limit: limit,
-            dateRange: nil,
-            trace: trace)
-    }
-
-    public func search(
-        query: String,
-        source: AskSourceScope,
-        limit: Int,
-        dateRange: AskDateRange?,
-        trace: AskPipelineTrace
-    ) async throws -> [AskSearchResult] {
         guard limit > 0 else { return [] }
         let meetingID = try Self.meetingID(for: source)
         try Task.checkCancellation()
@@ -89,8 +74,7 @@ extension LocalAskMeetingRetrieval {
             try await store.search(
                 query,
                 meetingID: meetingID,
-                limit: limit,
-                dateRange: dateRange)
+                limit: limit)
         }
         try Task.checkCancellation()
         return await trace.measure(.citationFetch) {
@@ -141,199 +125,55 @@ extension LocalAskMeetingRetrieval {
         trace: AskPipelineTrace,
         onEvidence: @escaping AskEvidenceReceiver
     ) async throws -> [AskCitation] {
-        try await retrieve(
-            question: question,
-            source: source,
-            limit: limit,
-            filter: AskQueryFilter(),
-            trace: trace,
-            onEvidence: onEvidence)
-    }
-
-    public func retrieve(
-        question: String,
-        source: AskSourceScope,
-        limit: Int,
-        filter: AskQueryFilter,
-        trace: AskPipelineTrace,
-        onEvidence: @escaping AskEvidenceReceiver
-    ) async throws -> [AskCitation] {
         guard limit > 0 else {
             await onEvidence(AskEvidenceUpdate(phase: .fused, citations: []))
             return []
         }
-        let meetingID = try Self.meetingID(for: source)
+        _ = try Self.meetingID(for: source)
         try Task.checkCancellation()
-        let trimmedQuery = question.trimmingCharacters(in: .whitespacesAndNewlines)
-        let topicTerms = AskQueryStopwords.topicTerms(from: trimmedQuery)
-        let queries = trimmedQuery.isEmpty
-            ? []
-            : await trace.measure(.expansion) { [lexicalExpander] in
-                lexicalExpander.expand(trimmedQuery)
-            }
-        try Task.checkCancellation()
-        var hybridCitations = try await retrieveHybridCitations(
-            HybridSearchContext(
-                trimmedQuery: trimmedQuery,
-                queries: queries,
-                source: source,
-                filter: filter,
-                topicTerms: topicTerms,
-                limit: limit,
-                trace: trace,
-                onEvidence: onEvidence))
-        hybridCitations = try await finalizeDateScopedCitations(
-            hybridCitations,
-            filter: filter,
-            meetingID: meetingID,
-            topicTerms: topicTerms,
-            limit: limit)
-        try Task.checkCancellation()
-        await onEvidence(AskEvidenceUpdate(phase: .fused, citations: hybridCitations))
-        try Task.checkCancellation()
-        return hybridCitations
-    }
-
-    private struct HybridSearchContext {
-        let trimmedQuery: String
-        let queries: [String]
-        let source: AskSourceScope
-        let filter: AskQueryFilter
-        let topicTerms: [String]
-        let limit: Int
-        let trace: AskPipelineTrace
-        let onEvidence: AskEvidenceReceiver
-    }
-
-    private func retrieveHybridCitations(
-        _ context: HybridSearchContext
-    ) async throws -> [AskCitation] {
-        let trimmedQuery = context.trimmedQuery
-        let queries = context.queries
-        let source = context.source
-        let filter = context.filter
-        let topicTerms = context.topicTerms
-        let limit = context.limit
-        let trace = context.trace
-        let onEvidence = context.onEvidence
-        let dateRange = filter.dateRange
-        let lexical: [SearchHit]
-        let semantic: SemanticCandidates
-        if queries.isEmpty {
-            lexical = []
-            semantic = .empty
-        } else {
-            async let semanticResult = semanticCandidates(
-                queries: queries,
-                source: source,
-                dateRange: dateRange,
-                trace: trace)
-            lexical = try await trace.measure(.lexicalQuery) { [store] in
-                try await Self.retrieveLexical(
-                    queries: queries,
-                    store: store,
-                    source: source,
-                    limit: Self.candidateLimit(for: queries),
-                    dateRange: dateRange)
-            }
-            try Task.checkCancellation()
-            await onEvidence(AskEvidenceUpdate(
-                phase: .lexical,
-                citations: lexical.prefix(limit).map(Self.citation)))
-            try Task.checkCancellation()
-            semantic = try await semanticResult
+        let queries = await trace.measure(.expansion) { [lexicalExpander] in
+            lexicalExpander.expand(question)
         }
         try Task.checkCancellation()
-        var citations = trimmedQuery.isEmpty
-            ? []
-            : try await fusedCitations(
-                question: trimmedQuery,
-                lexical: lexical,
-                semanticResult: semantic,
-                limit: limit,
-                trace: trace)
-        if citations.isEmpty,
-           !trimmedQuery.isEmpty,
-           dateRange == nil || !topicTerms.isEmpty {
+        async let semanticResult = semanticCandidates(
+            queries: queries,
+            source: source,
+            trace: trace)
+        let lexical = try await trace.measure(.lexicalQuery) { [store] in
+            try await Self.retrieveLexical(
+                queries: queries,
+                store: store,
+                source: source,
+                limit: Self.candidateLimit(for: queries))
+        }
+        try Task.checkCancellation()
+        await onEvidence(AskEvidenceUpdate(
+            phase: .lexical,
+            citations: lexical.prefix(limit).map(Self.citation)))
+        try Task.checkCancellation()
+        let semantic = try await semanticResult
+        try Task.checkCancellation()
+        var citations = try await fusedCitations(
+            question: question,
+            lexical: lexical,
+            semanticResult: semantic,
+            limit: limit,
+            trace: trace)
+
+        if citations.isEmpty {
             citations = try await lateFallback(
-                question: trimmedQuery,
+                question: question,
                 excluding: queries,
                 source: source,
-                dateRange: dateRange,
                 limit: limit,
                 onEvidence: onEvidence)
         }
-        return citations
-    }
-
-    private func finalizeDateScopedCitations(
-        _ hybridCitations: [AskCitation],
-        filter: AskQueryFilter,
-        meetingID: MeetingID?,
-        topicTerms: [String],
-        limit: Int
-    ) async throws -> [AskCitation] {
-        guard let dateRange = filter.dateRange else { return hybridCitations }
         try Task.checkCancellation()
-        var citations = hybridCitations
-        if filter.intent == .commitments || filter.intent == .decisions {
-            let storedHits = try await store.dateScopedEvidence(
-                intent: filter.intent,
-                dateRange: dateRange,
-                meetingID: meetingID,
-                limit: max(limit * 4, 24))
-            try Task.checkCancellation()
-            citations = Self.mergeStoredEvidence(
-                storedHits.map(Self.citation),
-                hybrid: hybridCitations,
-                topicTerms: topicTerms,
-                limit: limit)
-        }
-        if citations.isEmpty, topicTerms.isEmpty {
-            let fallbackHits = try await store.dateRangeFallbackHits(
-                in: dateRange,
-                meetingID: meetingID,
-                limit: limit)
-            try Task.checkCancellation()
-            citations = fallbackHits.map(Self.citation)
-        }
+        await onEvidence(AskEvidenceUpdate(
+            phase: .fused,
+            citations: citations))
+        try Task.checkCancellation()
         return citations
-    }
-
-    private static func mergeStoredEvidence(
-        _ stored: [AskCitation],
-        hybrid: [AskCitation],
-        topicTerms: [String],
-        limit: Int
-    ) -> [AskCitation] {
-        guard !stored.isEmpty else { return Array(hybrid.prefix(limit)) }
-        var merged: [AskCitation] = []
-        var seen = Set<UUID>()
-        func append(_ items: [AskCitation]) {
-            for item in items where merged.count < limit {
-                if let id = item.segmentID {
-                    guard seen.insert(id).inserted else { continue }
-                }
-                merged.append(item)
-            }
-        }
-        if topicTerms.isEmpty {
-            append(stored)
-            append(hybrid)
-            return merged
-        }
-        let matching = stored.filter { citation in
-            let folded = AskQueryStopwords.fold(citation.text)
-            return topicTerms.contains(where: { folded.contains($0) })
-        }
-        let nonMatching = stored.filter { citation in
-            let folded = AskQueryStopwords.fold(citation.text)
-            return !topicTerms.contains(where: { folded.contains($0) })
-        }
-        append(matching)
-        append(hybrid)
-        append(nonMatching)
-        return merged
     }
 
     private func fusedCitations(
@@ -372,7 +212,6 @@ extension LocalAskMeetingRetrieval {
         question: String,
         excluding initialQueries: [String],
         source: AskSourceScope,
-        dateRange: AskDateRange?,
         limit: Int,
         onEvidence: @escaping AskEvidenceReceiver
     ) async throws -> [AskCitation] {
@@ -386,14 +225,12 @@ extension LocalAskMeetingRetrieval {
         async let semanticResult = semanticCandidates(
             queries: queries,
             source: source,
-            dateRange: dateRange,
             trace: trace)
         let lexical = try await Self.retrieveLexical(
             queries: queries,
             store: store,
             source: source,
-            limit: Self.candidateLimit(for: queries),
-            dateRange: dateRange)
+            limit: Self.candidateLimit(for: queries))
         try Task.checkCancellation()
         if !lexical.isEmpty {
             await onEvidence(AskEvidenceUpdate(
@@ -412,7 +249,6 @@ extension LocalAskMeetingRetrieval {
     private func semanticCandidates(
         queries: [String],
         source: AskSourceScope,
-        dateRange: AskDateRange?,
         trace: AskPipelineTrace
     ) async throws -> SemanticCandidates {
         do {
@@ -432,14 +268,11 @@ extension LocalAskMeetingRetrieval {
                         vectors: vectors,
                         profile: profile,
                         source: source,
-                        dateRange: dateRange,
                         semanticIndex: semanticIndex)
                 }
             }
         } catch is CancellationError {
             throw CancellationError()
-        } catch let error as AskDateFilterPolicyError {
-            throw error
         } catch {
             try Task.checkCancellation()
             return .empty
@@ -474,7 +307,6 @@ extension LocalAskMeetingRetrieval {
         vectors: [[Float]],
         profile: SemanticEmbeddingProfile,
         source: AskSourceScope,
-        dateRange: AskDateRange?,
         semanticIndex: any SemanticIndexSearching
     ) async throws -> SemanticCandidates {
         var result = SemanticCandidates.empty
@@ -488,8 +320,7 @@ extension LocalAskMeetingRetrieval {
         for (variant, variantHits) in try await semanticIndex.search(
             vectors,
             profile: profile,
-            limit: candidateLimit,
-            dateRange: dateRange
+            limit: candidateLimit
         ).enumerated() {
             try Task.checkCancellation()
             for (rank, hit) in variantHits.enumerated()
@@ -540,7 +371,6 @@ extension LocalAskMeetingRetrieval {
             meetingTitle: hit.meetingTitle,
             timestamp: hit.startTime,
             transcriptRevision: hit.transcriptRevision,
-            meetingStartedAt: hit.meetingStartedAt,
             text: hit.text)
     }
 
@@ -551,8 +381,7 @@ extension LocalAskMeetingRetrieval {
             segmentID: hit.segmentID,
             sourceSegmentIDs: hit.sourceSegmentIDs,
             snippet: hit.snippet,
-            timestamp: hit.startTime,
-            meetingStartedAt: hit.meetingStartedAt)
+            timestamp: hit.startTime)
     }
 
     /// Lexical half of local RAG, public so the scale harness can measure the
@@ -561,13 +390,12 @@ extension LocalAskMeetingRetrieval {
         queries: [String],
         store: MeetingStore,
         source: AskSourceScope = .library,
-        limit: Int,
-        dateRange: AskDateRange? = nil
+        limit: Int
     ) async throws -> [SearchHit] {
         guard limit > 0 else { return [] }
         let meetingID = try meetingID(for: source)
         try Task.checkCancellation()
-        let queryTerms = queries.map { Self.contentTerms(from: $0, stripStopwords: dateRange != nil) }
+        let queryTerms = queries.map(Self.contentTerms)
         let terms = Self.uniqueTerms(queryTerms.flatMap { $0 })
         guard !terms.isEmpty else { return [] }
 
@@ -579,8 +407,7 @@ extension LocalAskMeetingRetrieval {
                 queryTerms: queryTerms,
                 store: store,
                 meetingID: meetingID,
-                limit: limit,
-                dateRange: dateRange)
+                limit: limit)
         }
 
         let perTermLimit = limit <= 48 ? max(64, limit * 4) : 256
@@ -592,8 +419,7 @@ extension LocalAskMeetingRetrieval {
             let termHits = try await store.search(
                 term,
                 meetingID: meetingID,
-                limit: perTermLimit,
-                dateRange: dateRange)
+                limit: perTermLimit)
             try Task.checkCancellation()
             for (rank, hit) in termHits.enumerated() {
                 scores[hit.segmentID, default: 0] += 1.0 / Double(60 + rank)
@@ -619,8 +445,7 @@ extension LocalAskMeetingRetrieval {
         queryTerms: [[String]],
         store: MeetingStore,
         meetingID: MeetingID?,
-        limit: Int,
-        dateRange: AskDateRange?
+        limit: Int
     ) async throws -> [SearchHit] {
         var hits: [SearchHit] = []
         var seen = Set<UUID>()
@@ -631,8 +456,7 @@ extension LocalAskMeetingRetrieval {
                 query,
                 meetingID: meetingID,
                 limit: min(12, limit),
-                requireAll: false,
-                dateRange: dateRange)
+                requireAll: false)
             try Task.checkCancellation()
             for hit in queryHits
             where seen.insert(hit.segmentID).inserted {
@@ -642,15 +466,10 @@ extension LocalAskMeetingRetrieval {
         return Array(hits.prefix(limit))
     }
 
-    private static func contentTerms(
-        from query: String,
-        stripStopwords: Bool
-    ) -> [String] {
-        let raw = query.split(whereSeparator: \.isWhitespace)
+    private static func contentTerms(from query: String) -> [String] {
+        query.split(whereSeparator: \.isWhitespace)
             .map { $0.trimmingCharacters(in: .punctuationCharacters) }
             .filter { $0.count >= 4 }
-        guard stripStopwords else { return raw }
-        return raw.filter { !AskQueryStopwords.isStopword($0) }
     }
 
     private static func uniqueTerms(_ terms: [String]) -> [String] {

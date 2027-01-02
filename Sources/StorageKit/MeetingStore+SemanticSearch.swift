@@ -88,10 +88,9 @@ extension MeetingStore {
     public func searchSemantic(
         _ query: [Float],
         profile: SemanticEmbeddingProfile,
-        limit: Int = 8,
-        dateRange: AskDateRange? = nil
+        limit: Int = 8
     ) async throws -> [SearchHit] {
-        try await searchSemantic([query], profile: profile, limit: limit, dateRange: dateRange)
+        try await searchSemantic([query], profile: profile, limit: limit)
             .first ?? []
     }
 
@@ -106,8 +105,7 @@ extension MeetingStore {
     public func searchSemantic(
         _ queries: [[Float]],
         profile: SemanticEmbeddingProfile,
-        limit: Int = 8,
-        dateRange: AskDateRange? = nil
+        limit: Int = 8
     ) async throws -> [[SearchHit]] {
         guard let batch = SemanticQueryBatch(
             queries: queries,
@@ -116,27 +114,20 @@ extension MeetingStore {
         else { return [[SearchHit]](repeating: [], count: queries.count) }
         let cache = semanticVectorCache
         return try await database.read { db in
-            try Self.searchSemantic(batch, in: db, cache: cache, dateRange: dateRange)
+            try Self.searchSemantic(batch, in: db, cache: cache)
         }
     }
 
     private static func searchSemantic(
         _ batch: SemanticQueryBatch,
         in database: Database,
-        cache: SemanticVectorPackCache,
-        dateRange: AskDateRange?
+        cache: SemanticVectorPackCache
     ) throws -> [[SearchHit]] {
-        let candidates: [[SemanticCandidate]]
-        if let dateRange {
-            // Bypass the unfiltered vector pack cache so out-of-range meetings never leak or mutate cache state.
-            candidates = try semanticCandidates(for: batch, in: database, dateRange: dateRange)
-        } else {
-            candidates = try semanticPackedCandidates(
-                for: batch.packQuery,
-                in: database,
-                cache: cache)
-                ?? semanticCandidates(for: batch, in: database)
-        }
+        let candidates = try semanticPackedCandidates(
+            for: batch.packQuery,
+            in: database,
+            cache: cache)
+            ?? semanticCandidates(for: batch, in: database)
         var results = [[SearchHit]](
             repeating: [],
             count: batch.resultCount)
@@ -150,13 +141,11 @@ extension MeetingStore {
 
     private static func semanticCandidates(
         for batch: SemanticQueryBatch,
-        in database: Database,
-        dateRange: AskDateRange? = nil
+        in database: Database
     ) throws -> [[SemanticCandidate]] {
         let scan = try semanticScan(
             profileFingerprint: batch.profileFingerprint,
-            in: database,
-            dateRange: dateRange)
+            in: database)
         let rows = try Row.fetchCursor(
             database,
             sql: scan.sql,
@@ -208,20 +197,12 @@ extension MeetingStore {
 
     static func semanticScan(
         profileFingerprint: String,
-        in database: Database,
-        dateRange: AskDateRange? = nil
+        in database: Database
     ) throws -> (sql: String, arguments: StatementArguments) {
         let hasAnyCorrections = try Bool.fetchOne(
             database,
             sql: "SELECT EXISTS (SELECT 1 FROM transcriptCorrection LIMIT 1)") ?? false
         guard hasAnyCorrections else {
-            if let dateRange {
-                return datedSemanticScan(
-                    profileFingerprint: profileFingerprint,
-                    dateRange: dateRange,
-                    hasAnyCorrections: false,
-                    hasCorrectionVectors: false)
-            }
             return (acceptedUnfencedSemanticScanSQL, [profileFingerprint])
         }
         let hasCorrectionVectors = try Bool.fetchOne(
@@ -259,13 +240,10 @@ extension MeetingStore {
                 )
                 """,
             arguments: [profileFingerprint, profileFingerprint]) ?? false
-        if let dateRange {
-            return datedSemanticScan(
-                profileFingerprint: profileFingerprint, dateRange: dateRange,
-                hasAnyCorrections: true, hasCorrectionVectors: hasCorrectionVectors)
-        }
         if hasCorrectionVectors {
-            return (correctedSemanticScanSQL, [profileFingerprint, profileFingerprint, profileFingerprint])
+            return (
+                correctedSemanticScanSQL,
+                [profileFingerprint, profileFingerprint, profileFingerprint])
         }
         return (acceptedSemanticScanSQL, [profileFingerprint])
     }
@@ -382,7 +360,6 @@ extension MeetingStore {
                        segment.startTime AS startTime,
                        segment.text AS text,
                        meeting.title AS title,
-                       meeting.startedAt AS meetingStartedAt,
                        meeting.transcriptRevision AS transcriptRevision
                 FROM segment
                 JOIN meeting ON meeting.id = segment.meetingID
@@ -405,8 +382,7 @@ extension MeetingStore {
                 text: row["text"],
                 snippet: row["text"],
                 startTime: row["startTime"],
-                transcriptRevision: row["transcriptRevision"],
-                meetingStartedAt: row["meetingStartedAt"])
+                transcriptRevision: row["transcriptRevision"])
         }
         return current
     }
@@ -481,8 +457,7 @@ extension MeetingStore {
                 snippet: hit.snippet,
                 startTime: hit.startTime,
                 transcriptRevision: hit.transcriptRevision,
-                semanticSimilarity: candidate.score,
-                meetingStartedAt: hit.meetingStartedAt)
+                semanticSimilarity: candidate.score)
         }
     }
 
@@ -504,7 +479,6 @@ extension MeetingStore {
                            segment.startTime AS startTime,
                            segment.text AS text,
                            meeting.title AS title,
-                           meeting.startedAt AS meetingStartedAt,
                            meeting.transcriptRevision AS transcriptRevision
                     FROM segment
                     JOIN meeting ON meeting.id = segment.meetingID AND meeting.deletedAt IS NULL
@@ -524,8 +498,7 @@ extension MeetingStore {
                     text: row["text"],
                     snippet: row["text"],
                     startTime: row["startTime"],
-                    transcriptRevision: row["transcriptRevision"],
-                    meetingStartedAt: row["meetingStartedAt"])
+                    transcriptRevision: row["transcriptRevision"])
             }
         }
         return hits
@@ -550,7 +523,6 @@ extension MeetingStore {
                            corrected.text AS text,
                            corrected.correctionID AS correctionID,
                            meeting.title AS title,
-                           meeting.startedAt AS meetingStartedAt,
                            meeting.transcriptRevision AS transcriptRevision
                     FROM segmentCorrectedText AS corrected
                     JOIN segment ON segment.id = corrected.segmentID
@@ -584,8 +556,7 @@ extension MeetingStore {
                     text: row["text"],
                     snippet: row["text"],
                     startTime: row["startTime"],
-                    transcriptRevision: row["transcriptRevision"],
-                    meetingStartedAt: row["meetingStartedAt"])
+                    transcriptRevision: row["transcriptRevision"])
             }
         }
         return hits
@@ -631,8 +602,7 @@ extension MeetingStore {
                     text: row["text"],
                     snippet: row["text"],
                     startTime: row["startTime"],
-                    transcriptRevision: row["transcriptRevision"],
-                    meetingStartedAt: row["meetingStartedAt"])
+                    transcriptRevision: row["transcriptRevision"])
             }
         }
         return hits
@@ -726,7 +696,6 @@ private enum SemanticSearchSQL {
                structural.text AS text,
                structural.correctionID AS correctionID,
                meeting.title AS title,
-               meeting.startedAt AS meetingStartedAt,
                meeting.transcriptRevision AS transcriptRevision,
                (
                    -- SQLite does not promise GROUP_CONCAT follows a

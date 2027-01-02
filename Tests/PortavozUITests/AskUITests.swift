@@ -82,30 +82,6 @@ final class AskUITests: PortavozUITestCase {
     }
 
     @MainActor
-    func testDateFilterChipAppearsRemovesAndShowsEmptyRangeAction() throws {
-        let app = try XCUIApplication.portavoz(seedDemo: true, simulateNoAppleIntelligence: true)
-        app.launchArguments += ["-seed-ask-dates"]
-        app.launchPortavoz()
-        defer { finishUITestApplication(app) }
-
-        ask("What did I commit to this week?", in: app)
-        let chip = element("ask-date-filter-chip-", in: app)
-        XCTAssertTrue(chip.waitForExistenceFast(timeout: 10))
-        attachScreenshot(of: app, named: "pr-ask-date-chip-light")
-
-        element("ask-date-filter-remove-", in: app).click()
-        XCTAssertTrue(chip.waitForDisappearance(timeout: 10))
-
-        let field = app.textFields["ask-question-field"]
-        field.click()
-        typeText("What happened last month?", in: app)
-        app.buttons["ask-submit"].click()
-        let searchAll = element("ask-date-filter-search-all-", in: app)
-        XCTAssertTrue(searchAll.waitForExistenceFast(timeout: 10))
-        attachScreenshot(of: app, named: "pr-ask-date-empty-range")
-    }
-
-    @MainActor
     private func ask(_ question: String, in app: XCUIApplication) {
         XCTAssertTrue(app.waitForSeededLibraryToSettle())
         app.buttons["library-ask-button"].click()

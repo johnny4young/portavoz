@@ -99,24 +99,6 @@ final class AppAskModelClient: AskModelClient {
             question,
             source: source,
             limit: limit,
-            dateScope: .auto,
-            onEvidence: onEvidence,
-            onAnswer: onAnswer)
-    }
-
-    func answerAskMeetings(
-        _ question: String,
-        source: AskSourceScope,
-        limit: Int,
-        dateScope: AskDateScope,
-        onEvidence: @escaping AskEvidenceReceiver,
-        onAnswer: @escaping AskAnswerReceiver
-    ) async throws -> AskMeetingAnswer {
-        try await useCase.answer(
-            question,
-            source: source,
-            limit: limit,
-            dateScope: dateScope,
             onEvidence: onEvidence,
             onAnswer: onAnswer)
     }
@@ -138,16 +120,10 @@ final class AppAskModelClient: AskModelClient {
         limit: Int,
         onEvidence: @escaping AskNoteEvidenceReceiver
     ) async throws -> AskNoteAnswer {
-        try await noteUseCase.answer(question, limit: limit, dateScope: .auto, onEvidence: onEvidence)
-    }
-
-    func answerAskNotes(
-        _ question: String,
-        limit: Int,
-        dateScope: AskDateScope,
-        onEvidence: @escaping AskNoteEvidenceReceiver
-    ) async throws -> AskNoteAnswer {
-        try await noteUseCase.answer(question, limit: limit, dateScope: dateScope, onEvidence: onEvidence)
+        try await noteUseCase.answer(
+            question,
+            limit: limit,
+            onEvidence: onEvidence)
     }
 
     func answerAskWeb(
@@ -575,54 +551,31 @@ private struct UITestAskMeetingRetrieval: AskMeetingRetrieving {
         question: String,
         source: AskSourceScope,
         limit: Int,
-        trace: AskPipelineTrace,
-        onEvidence: @escaping AskEvidenceReceiver
-    ) async throws -> [AskCitation] {
-        try await retrieve(
-            question: question,
-            source: source,
-            limit: limit,
-            filter: AskQueryFilter(),
-            trace: trace,
-            onEvidence: onEvidence)
-    }
-
-    func retrieve(
-        question: String,
-        source: AskSourceScope,
-        limit: Int,
-        filter: AskQueryFilter,
         trace _: AskPipelineTrace,
         onEvidence: @escaping AskEvidenceReceiver
     ) async throws -> [AskCitation] {
-        let meetingID = try LocalAskMeetingRetrieval.meetingID(for: source)
-        let query = question.trimmingCharacters(in: .whitespacesAndNewlines)
-        let hits: [SearchHit] = if !query.isEmpty {
-            try await store.search(
-                query,
-                meetingID: meetingID,
-                limit: limit,
-                requireAll: false,
-                dateRange: filter.dateRange)
-        } else if let dateRange = filter.dateRange {
-            try await store.dateRangeFallbackHits(
-                in: dateRange,
-                meetingID: meetingID,
-                limit: limit)
-        } else { [] }
-        let citations = hits.map { hit in
+        let citations = try await store.search(
+            question,
+            meetingID: try LocalAskMeetingRetrieval.meetingID(for: source),
+            limit: limit,
+            requireAll: false
+        ).map { hit in
             AskCitation(
                 segmentID: hit.segmentID,
                 meetingID: hit.meetingID,
                 meetingTitle: hit.meetingTitle,
                 timestamp: hit.startTime,
                 transcriptRevision: hit.transcriptRevision,
-                meetingStartedAt: hit.meetingStartedAt,
                 text: hit.text)
         }
-        await onEvidence(AskEvidenceUpdate(phase: .lexical, citations: citations))
-        try await Self.pauseAfterLexicalEvidenceIfRequested(hasEvidence: !citations.isEmpty)
-        await onEvidence(AskEvidenceUpdate(phase: .fused, citations: citations))
+        await onEvidence(AskEvidenceUpdate(
+            phase: .lexical,
+            citations: citations))
+        try await Self.pauseAfterLexicalEvidenceIfRequested(
+            hasEvidence: !citations.isEmpty)
+        await onEvidence(AskEvidenceUpdate(
+            phase: .fused,
+            citations: citations))
         return citations
     }
 

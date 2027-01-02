@@ -56,8 +56,6 @@ extension AskModel {
         let askedAt: Date
         /// From the question to the answer, before evidence rows load.
         let answeredIn: Duration?
-        /// Date range automatically applied to retrieval for this exchange.
-        let appliedDateRange: AskDateRange?
         /// Arrives after the answer; empty when no local model could suggest.
         var followUps: [String] = []
 
@@ -73,8 +71,7 @@ extension AskModel {
             source: ExchangeSource = .library,
             evidence: AskEvidence? = nil,
             askedAt: Date = Date(),
-            answeredIn: Duration? = nil,
-            appliedDateRange: AskDateRange? = nil
+            answeredIn: Duration? = nil
         ) {
             self.id = id
             self.question = question
@@ -90,7 +87,6 @@ extension AskModel {
             answerDocument = MarkdownDocument.parse(answer)
             self.askedAt = askedAt
             self.answeredIn = answeredIn
-            self.appliedDateRange = appliedDateRange
         }
 
         var hasCitations: Bool {
@@ -118,7 +114,5 @@ extension AskModel {
         var sourceCatalogState = SourceCatalogState.idle
         var webSourceDraft = ""
         var webConsentApproved = false
-        var rerunningExchangeIDs: Set<UUID> = []
-        var dateFilterErrorByExchangeID: [UUID: String] = [:]
     }
 }

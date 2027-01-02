@@ -499,7 +499,6 @@ extension AppServices {
         await seedAskTopicMemoryIfRequested(
             meetingID: meetingID,
             citedSegmentID: citedSegmentID)
-        await seedAskDatesIfRequested()
     }
 
     func projectAskMemoryGraph(

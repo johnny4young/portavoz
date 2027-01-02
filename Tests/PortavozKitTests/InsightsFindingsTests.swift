@@ -102,4 +102,64 @@ final class InsightsFindingsTests: XCTestCase {
         let topics = InsightsFindings.recurringTopics(facts, exclude: ["marta"], minMeetings: 2)
         XCTAssertEqual(topics.map(\.term), ["Zephyr"])
     }
+
+    func testRecurringTopicMostRecentIsIndependentOfInputOrder() throws {
+        let day12 = fact("m1", day: 12, minutes: 30, hasDecision: true, transcript: "el plan Zephyr")
+        let day13 = fact("m2", day: 13, minutes: 30, hasDecision: true, transcript: "seguimos con Zephyr")
+        let day14 = fact("m3", day: 14, minutes: 30, hasDecision: true, transcript: "cerramos Zephyr")
+        let expectedOrder = [day14.id, day13.id, day12.id]
+
+        for ordering in [
+            [day14, day13, day12],
+            [day12, day13, day14],
+            [day13, day14, day12],
+        ] {
+            let topic = try XCTUnwrap(
+                InsightsFindings.recurringTopics(ordering, minMeetings: 2).first)
+            XCTAssertEqual(topic.term, "Zephyr")
+            XCTAssertEqual(topic.mostRecent, day14.id)
+            XCTAssertEqual(topic.meetingIDs, expectedOrder)
+        }
+    }
+
+    func testRecurringTopicMostRecentTieBreaksDeterministically() throws {
+        let a = fact("a", day: 14, minutes: 30, hasDecision: true, transcript: "el plan Zephyr")
+        let b = fact("b", day: 14, minutes: 30, hasDecision: true, transcript: "el plan Zephyr")
+        let expectedWinner = a.id.rawValue.uuidString > b.id.rawValue.uuidString ? a.id : b.id
+        let expectedLoser = expectedWinner == a.id ? b.id : a.id
+
+        let first = try XCTUnwrap(InsightsFindings.recurringTopics([a, b], minMeetings: 2).first)
+        let second = try XCTUnwrap(InsightsFindings.recurringTopics([b, a], minMeetings: 2).first)
+        XCTAssertEqual(first.mostRecent, expectedWinner)
+        XCTAssertEqual(second.mostRecent, expectedWinner)
+        XCTAssertEqual(first.meetingIDs, [expectedWinner, expectedLoser])
+        XCTAssertEqual(second.meetingIDs, [expectedWinner, expectedLoser])
+    }
+
+    func testRecurringTopicsExcludeWeekdaysMonthsAndLanguages() {
+        let transcript = "on Monday and Friday in December using English and Spanish; Lunes, Miércoles, Diciembre, Inglés, Zephyr"
+        let facts = [
+            fact("m1", day: 14, minutes: 30, hasDecision: true, transcript: transcript),
+            fact("m2", day: 13, minutes: 30, hasDecision: true, transcript: transcript),
+            fact("m3", day: 12, minutes: 30, hasDecision: true, transcript: transcript),
+        ]
+
+        let topics = InsightsFindings.recurringTopics(facts, minMeetings: 2, limit: 3)
+        XCTAssertEqual(topics.map(\.term), ["Zephyr"])
+        XCTAssertEqual(topics.first?.mostRecent, facts[0].id)
+    }
+
+    func testRecurringTopicsExcludeFoldedNamesAndKeepDisplayAccents() throws {
+        let facts = [
+            fact("m1", day: 14, minutes: 30, hasDecision: true, transcript: "hoy José y marta revisan Bogotá"),
+            fact("m2", day: 13, minutes: 30, hasDecision: true, transcript: "luego Jose y Marta viajan a Bogota"),
+        ]
+
+        let topics = InsightsFindings.recurringTopics(
+            facts, exclude: ["Marta", "jose"], minMeetings: 2)
+        let topic = try XCTUnwrap(topics.first)
+        XCTAssertEqual(topics.count, 1)
+        XCTAssertEqual(topic.term, "Bogotá")
+        XCTAssertEqual(topic.count, 2)
+    }
 }

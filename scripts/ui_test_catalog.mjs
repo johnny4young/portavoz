@@ -89,7 +89,6 @@ export const FEATURE_TESTS = Object.freeze({
     testId('LibraryUITests', 'testAskConversationAnswersAndSeeksToExactCitation'),
     testId('AskUITests', 'testAnswerNamesWhoSaidItOpensItsCommitmentAndAsksAFollowUp'),
     testId('AskUITests', 'testNarrowDarkAnswerStacksTheMomentUnderTheQuote'),
-    testId('AskUITests', 'testDateFilterChipAppearsRemovesAndShowsEmptyRangeAction'),
   ]),
   insights: Object.freeze([
     testId('InsightsUITests', 'testInsightsShowsCompleteLocalDashboard'),

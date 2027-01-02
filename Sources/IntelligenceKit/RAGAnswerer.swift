@@ -12,7 +12,6 @@ public struct RAGPassage: Sendable, Equatable {
     public let meetingTitle: String
     public let timestamp: TimeInterval
     public let transcriptRevision: Int?
-    public let meetingDate: Date?
     public let text: String
 
     public init(
@@ -22,7 +21,6 @@ public struct RAGPassage: Sendable, Equatable {
         meetingTitle: String,
         timestamp: TimeInterval,
         transcriptRevision: Int? = nil,
-        meetingDate: Date? = nil,
         text: String
     ) {
         self.segmentID = segmentID
@@ -31,7 +29,6 @@ public struct RAGPassage: Sendable, Equatable {
         self.meetingTitle = meetingTitle
         self.timestamp = timestamp
         self.transcriptRevision = transcriptRevision
-        self.meetingDate = meetingDate
         self.text = text
     }
 }
@@ -248,21 +245,16 @@ enum RAGFactAnswerPrompt {
 
     static func make(
         question: String,
-        context: RAGAnswerContext,
-        referenceDate: Date? = nil,
-        calendar: Calendar = .current
+        context: RAGAnswerContext
     ) -> String {
-        let transcript = transcriptPrompt(context.transcriptPassages, calendar: calendar)
+        let transcript = transcriptPrompt(context.transcriptPassages)
         let transcriptMarkers = transcriptSourceMarkers(
             context.transcriptPassages)
         let graph = graphPrompt(
             facts: context.factPage.facts,
             transcriptMarkers: transcriptMarkers)
-        let header = referenceDate.map {
-            "Today's date: \(RAGAnswerPrompt.dayString($0, calendar: calendar))\n\n"
-        } ?? ""
         return """
-            \(header)Transcript passages:
+            Transcript passages:
             \(transcript.isEmpty ? "(none)" : transcript)
 
             Typed source-backed facts:
@@ -285,16 +277,10 @@ enum RAGFactAnswerPrompt {
             """
     }
 
-    private static func transcriptPrompt(
-        _ passages: [RAGPassage],
-        calendar: Calendar = .current
-    ) -> String {
+    private static func transcriptPrompt(_ passages: [RAGPassage]) -> String {
         passages.enumerated().map { index, passage in
-            let dateAttr = passage.meetingDate.map {
-                " date=\"\(RAGAnswerPrompt.dayString($0, calendar: calendar))\""
-            } ?? ""
-            return "[T\(index + 1)] (\(passage.meetingTitle), "
-                + "\(timestamp(passage.timestamp))\(dateAttr)) \(passage.text)"
+            "[T\(index + 1)] (\(passage.meetingTitle), "
+                + "\(timestamp(passage.timestamp))) \(passage.text)"
         }.joined(separator: "\n")
     }
 
@@ -427,16 +413,7 @@ import FoundationModels
 /// not in the passages is "no lo encuentro".
 @available(macOS 26.0, iOS 26.0, *)
 public struct RAGAnswerer: RAGTextAnswering {
-    private let now: @Sendable () -> Date
-    private let calendar: Calendar
-
-    public init(
-        now: @escaping @Sendable () -> Date = Date.init,
-        calendar: Calendar = .current
-    ) {
-        self.now = now
-        self.calendar = calendar
-    }
+    public init() {}
 
     public func answer(question: String, passages: [RAGPassage]) async throws -> String {
         if let reason = FoundationModelSummaryProvider.unavailabilityReason() {
@@ -448,9 +425,7 @@ public struct RAGAnswerer: RAGTextAnswering {
 
         let prompt = try RAGAnswerPrompt.make(
             question: question,
-            passages: passages,
-            referenceDate: now(),
-            calendar: calendar)
+            passages: passages)
 
         let session = LanguageModelSession(
             instructions: RAGAnswerPrompt.instructions)
@@ -478,9 +453,7 @@ public struct RAGAnswerer: RAGTextAnswering {
 
         let prompt = try RAGAnswerPrompt.make(
             question: question,
-            passages: passages,
-            referenceDate: now(),
-            calendar: calendar)
+            passages: passages)
         let session = LanguageModelSession(
             instructions: RAGAnswerPrompt.instructions)
         return try await IntelligenceScheduler.shared.run(.interactive) {
@@ -555,9 +528,7 @@ public struct RAGAnswerer: RAGTextAnswering {
         }
         let prompt = try RAGNoteAnswerPrompt.make(
             question: question,
-            passages: notePassages,
-            referenceDate: now(),
-            calendar: calendar)
+            passages: notePassages)
         let session = LanguageModelSession(
             instructions: RAGNoteAnswerPrompt.instructions)
         return try await IntelligenceScheduler.shared.run(.interactive) {
@@ -590,9 +561,7 @@ public struct RAGAnswerer: RAGTextAnswering {
 
         let prompt = RAGFactAnswerPrompt.make(
             question: question,
-            context: context,
-            referenceDate: now(),
-            calendar: calendar)
+            context: context)
         let session = LanguageModelSession(
             instructions: RAGFactAnswerPrompt.instructions)
         return try await IntelligenceScheduler.shared.run(.interactive) {
@@ -614,8 +583,7 @@ public struct RAGAnswerer: RAGTextAnswering {
         let prompt = try RAGFollowUpPrompt.make(
             question: question,
             answer: answer,
-            passages: passages,
-            calendar: calendar)
+            passages: passages)
         let session = LanguageModelSession(
             instructions: RAGFollowUpPrompt.instructions)
         let text = try await IntelligenceScheduler.shared.run(

@@ -235,32 +235,6 @@ public struct ShadowComparingSemanticIndex: SemanticIndexSearching {
         return controlHits
     }
 
-    public func search(
-        _ query: [Float],
-        profile: SemanticEmbeddingProfile,
-        limit: Int,
-        dateRange: AskDateRange?
-    ) async throws -> [SearchHit] {
-        try await control.search(
-            query,
-            profile: profile,
-            limit: limit,
-            dateRange: dateRange)
-    }
-
-    public func search(
-        _ queries: [[Float]],
-        profile: SemanticEmbeddingProfile,
-        limit: Int,
-        dateRange: AskDateRange?
-    ) async throws -> [[SearchHit]] {
-        try await control.search(
-            queries,
-            profile: profile,
-            limit: limit,
-            dateRange: dateRange)
-    }
-
     private static func evidenceKey(_ hit: SearchHit) -> EvidenceKey {
         EvidenceKey(
             segmentID: hit.segmentID,
