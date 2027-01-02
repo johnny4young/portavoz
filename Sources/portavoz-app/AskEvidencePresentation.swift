@@ -94,12 +94,15 @@ enum AskEvidencePresentation {
     }
 
     /// The answer with who said each cited line, for the pasteboard.
-    static func markdown(question: String, answer: String, rows: [Row]) -> String {
+    static func markdown(
+        question: String, answer: String, rows: [Row], dateRange: AskDateRange? = nil
+    ) -> String {
         AskMarkdown.format(
             question: question, answer: answer,
             sources: rows.map { row in
                 if case .voice(let name, _) = row.speaker { return (row.citation, name) }
                 return (row.citation, nil)
-            })
+            },
+            dates: dateRange.map { AskAnswerPresentation.dates(of: $0) })
     }
 }

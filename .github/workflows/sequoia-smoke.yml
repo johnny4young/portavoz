@@ -1,0 +1,108 @@
+name: Sequoia Smoke
+
+# Manual dispatch only, to spare the shared macOS runners: launches the packaged
+# Debug app on hosted macOS 15.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sequoia-smoke-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build-app:
+    runs-on: ${{ vars.USE_LOCAL_MACOS_RUNNER == 'true' && 'tart-macos-26' || 'macos-26' }}
+    timeout-minutes: 30
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Verify fixed Tahoe toolchain
+        run: scripts/verify-ci-toolchain.sh 26 26.6
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          check-latest: true
+          package-manager-cache: false
+
+      - name: Identify MLX metallib cache key
+        id: mlx_cache_key
+        run: node scripts/ci_local_cache.mjs mlx-key --github-output "$GITHUB_OUTPUT"
+
+      - name: Restore MLX metallib cache
+        if: runner.environment == 'github-hosted'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .build/mlx
+          key: ${{ steps.mlx_cache_key.outputs.key }}
+
+      - name: Restore local MLX metallib cache
+        if: runner.environment != 'github-hosted'
+        run: |
+          node scripts/ci_local_cache.mjs restore-dir \
+            --namespace mlx-metallib \
+            --key "${{ steps.mlx_cache_key.outputs.key }}" \
+            --target .build/mlx
+
+      - name: Build Debug ad-hoc packaged app
+        env:
+          PORTAVOZ_RELEASE_COMMIT: ${{ github.sha }}
+        run: scripts/make-app.sh
+
+      - name: Verify macOS 15 back-deployment load contract
+        run: scripts/swift-backdeploy-libs.sh --verify dist/Portavoz.app
+
+      # Artifacts drop executable bits and symlinks; tar keeps the bundle intact.
+      - name: Archive packaged app with bundle permissions
+        run: COPYFILE_DISABLE=1 tar -czf "$RUNNER_TEMP/portavoz-app.tar.gz" -C dist Portavoz.app
+
+      - name: Upload packaged app for Sequoia smoke
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: sequoia-smoke-app-${{ github.run_id }}
+          path: ${{ runner.temp }}/portavoz-app.tar.gz
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 1
+
+  smoke-macos-15:
+    needs: build-app
+    runs-on: macos-15
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Download packaged app
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: sequoia-smoke-app-${{ github.run_id }}
+          path: ${{ runner.temp }}/app-archive
+
+      - name: Launch the app on macOS 15
+        env:
+          PORTAVOZ_SMOKE_HOLD_SECONDS: "10"
+          PORTAVOZ_RELEASE_COMMIT: ${{ github.sha }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/smoke"
+          tar -xzf "$RUNNER_TEMP/app-archive/portavoz-app.tar.gz" -C "$RUNNER_TEMP/smoke"
+          cp packaging/portavoz-resource-bench.entitlements "$RUNNER_TEMP/smoke/adhoc.entitlements"
+          cd "$RUNNER_TEMP"
+          bash "$GITHUB_WORKSPACE/scripts/vm-sequoia-guest-smoke.sh"
+
+      - name: Upload smoke receipt and launch log
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: sequoia-smoke-receipt-${{ github.run_id }}
+          path: ${{ runner.temp }}/smoke/out
+          if-no-files-found: warn
+          retention-days: 7

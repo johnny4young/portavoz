@@ -5158,16 +5158,6 @@
         }
       }
     },
-    "Converts audio to AAC to save disk space, with no audible loss for speech": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Convierte el audio a AAC para ahorrar espacio, sin pérdida audible en voz"
-          }
-        }
-      }
-    },
     "Copied": {
       "localizations": {
         "es": {
@@ -12535,6 +12525,16 @@
         }
       }
     },
+    "No match for your words. Other moments from %@:": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nada coincide con tus palabras. Otros momentos de %@:"
+          }
+        }
+      }
+    },
     "No matches": {
       "localizations": {
         "es": {
@@ -12812,12 +12812,12 @@
         }
       }
     },
-    "No uncompressed recordings left to compress.": {
+    "No recordings older than 7 days are ready to compress.": {
       "localizations": {
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "No quedan grabaciones sin comprimir."
+            "value": "No hay grabaciones de más de 7 días listas para comprimir."
           }
         }
       }
@@ -24974,6 +24974,106 @@
           "stringUnit": {
             "state": "translated",
             "value": "Portavoz se detuvo antes de iniciar trabajo en segundo plano. Tu biblioteca original no se modificó ni se eliminó."
+          }
+        }
+      }
+    },
+    "Replaces originals with AAC; irreversible. Refine may separate speakers worse.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reemplaza los originales por AAC; irreversible. Refinar puede separar peor las voces."
+          }
+        }
+      }
+    },
+    "1 recent meeting kept uncompressed for 7 days.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 reunión reciente se conserva sin comprimir durante 7 días."
+          }
+        }
+      }
+    },
+    "%d recent meetings kept uncompressed for 7 days.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%d reuniones recientes se conservan sin comprimir durante 7 días."
+          }
+        }
+      }
+    },
+    "Compress recent recordings…": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Comprimir grabaciones recientes…"
+          }
+        }
+      }
+    },
+    "Compress recent recordings?": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "¿Comprimir grabaciones recientes?"
+          }
+        }
+      }
+    },
+    "Compress anyway": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Comprimir de todos modos"
+          }
+        }
+      }
+    },
+    "Audio settled within the last 7 days will be replaced with compressed AAC (1 meeting, ~%@ reclaimable). Originals cannot be restored, and refining later may separate speakers less accurately (especially in Spanish).": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El audio finalizado en los últimos 7 días se reemplazará por AAC comprimido (1 reunión, ~%@ recuperables). Los originales no se pueden restaurar y refinar después puede separar peor a los hablantes (en especial en español)."
+          }
+        }
+      }
+    },
+    "Audio settled within the last 7 days will be replaced with compressed AAC (%d meetings, ~%@ reclaimable). Originals cannot be restored, and refining later may separate speakers less accurately (especially in Spanish).": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El audio finalizado en los últimos 7 días se reemplazará por AAC comprimido (%d reuniones, ~%@ recuperables). Los originales no se pueden restaurar y refinar después puede separar peor a los hablantes (en especial en español)."
+          }
+        }
+      }
+    },
+    "Nothing related found for %@.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se encontró nada relacionado para %@."
+          }
+        }
+      }
+    },
+    "Search all dates": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Buscar en todas las fechas"
           }
         }
       }

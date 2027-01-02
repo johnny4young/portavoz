@@ -39,6 +39,7 @@ public struct AskCitation: Equatable, Sendable {
     public let meetingTitle: String
     public let timestamp: TimeInterval
     public let transcriptRevision: Int
+    public let meetingStartedAt: Date?
     public let text: String
 
     public init(
@@ -48,6 +49,7 @@ public struct AskCitation: Equatable, Sendable {
         meetingTitle: String,
         timestamp: TimeInterval,
         transcriptRevision: Int = 0,
+        meetingStartedAt: Date? = nil,
         text: String
     ) {
         self.segmentID = segmentID
@@ -56,6 +58,7 @@ public struct AskCitation: Equatable, Sendable {
         self.meetingTitle = meetingTitle
         self.timestamp = timestamp
         self.transcriptRevision = transcriptRevision
+        self.meetingStartedAt = meetingStartedAt
         self.text = text
     }
 }
@@ -67,6 +70,10 @@ public struct AskMeetingAnswer: Equatable, Sendable {
     public let generatedText: String?
     public let citations: [AskCitation]
     public let generationOutcome: AskGenerationOutcome
+    /// The meeting dates the answer was limited to, for the surface to disclose.
+    public var dateRange: AskDateRange?
+    /// No passage matched the question's words, so these are other moments of those dates.
+    public var showsOtherMoments = false
 
     public init(
         question: String,
@@ -99,6 +106,7 @@ public enum AskSourcePolicyError: Error, Equatable, LocalizedError {
     case meetingScopeUnavailable
     case graphFactsRequireLibrary
     case sourceEvidenceMismatch
+    case dateFilterUnavailable
 
     public var errorDescription: String? {
         switch self {
@@ -112,6 +120,8 @@ public enum AskSourcePolicyError: Error, Equatable, LocalizedError {
             "Graph facts require explicit Library scope."
         case .sourceEvidenceMismatch:
             "Ask returned evidence outside the selected source."
+        case .dateFilterUnavailable:
+            "This Ask adapter cannot filter by date without widening scope."
         }
     }
 }
@@ -153,9 +163,30 @@ public protocol AskMeetingRetrieving: Sendable {
         trace: AskPipelineTrace,
         onEvidence: @escaping AskEvidenceReceiver
     ) async throws -> [AskCitation]
+    func retrieve(
+        question: String,
+        source: AskSourceScope,
+        limit: Int,
+        dateFilter: AskDateFilter?,
+        trace: AskPipelineTrace,
+        onEvidence: @escaping AskEvidenceReceiver
+    ) async throws -> [AskCitation]
 }
 
 public extension AskMeetingRetrieving {
+    func retrieve(
+        question: String,
+        source: AskSourceScope,
+        limit: Int,
+        dateFilter: AskDateFilter?,
+        trace: AskPipelineTrace,
+        onEvidence: @escaping AskEvidenceReceiver
+    ) async throws -> [AskCitation] {
+        guard dateFilter == nil else { throw AskSourcePolicyError.dateFilterUnavailable }
+        return try await retrieve(
+            question: question, source: source, limit: limit, trace: trace, onEvidence: onEvidence)
+    }
+
     func search(
         query: String,
         source: AskSourceScope,

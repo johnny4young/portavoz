@@ -26,6 +26,7 @@ protocol AskModelClient: AnyObject {
         _ question: String,
         source: AskSourceScope,
         limit: Int,
+        dates: AskDateScope,
         onEvidence: @escaping AskEvidenceReceiver,
         onAnswer: @escaping AskAnswerReceiver
     ) async throws -> AskMeetingAnswer
@@ -33,6 +34,7 @@ protocol AskModelClient: AnyObject {
     func answerAskNotes(
         _ question: String,
         limit: Int,
+        dates: AskDateScope,
         onEvidence: @escaping AskNoteEvidenceReceiver
     ) async throws -> AskNoteAnswer
     func answerAskWeb(
@@ -70,6 +72,7 @@ extension AskModelClient {
     func answerAskNotes(
         _ question: String,
         limit _: Int,
+        dates _: AskDateScope,
         onEvidence _: @escaping AskNoteEvidenceReceiver
     ) async throws -> AskNoteAnswer {
         AskNoteAnswer(
@@ -111,6 +114,7 @@ extension AskModelClient {
         _ question: String,
         source: AskSourceScope,
         limit: Int,
+        dates _: AskDateScope,
         onEvidence: @escaping AskEvidenceReceiver,
         onAnswer: @escaping AskAnswerReceiver
     ) async throws -> AskMeetingAnswer {

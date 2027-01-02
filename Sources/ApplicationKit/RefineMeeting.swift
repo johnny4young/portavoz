@@ -494,7 +494,8 @@ public struct RefineMeeting: ApplicationUseCase {
             modelName: modelName))
         let splitMic = TranscriptDiscontinuitySplitter.splitWithMetrics(
             TranscriptContentPolicy.retainLexicalSegments(result.segments).filter {
-                !TranscriptNoiseFilter.isLikelyNoise(text: $0.text, confidence: $0.confidence)
+                !TranscriptNoiseFilter.isLikelyNoise(
+                    text: $0.text, confidence: $0.confidence, keepsNumericReplies: true)
             },
             captureReport: captureReport,
             channel: .microphone)

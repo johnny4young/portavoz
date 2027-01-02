@@ -434,17 +434,17 @@ public struct FoundationModelSummaryProvider: SummaryProvider {
                 detail: detail,
                 priority: priority)
             return [note]
-        } catch let generationError as LanguageModelSession.GenerationError {
-            guard case .exceededContextWindowSize = generationError else {
-                throw generationError
+        } catch {
+            guard FoundationModelRecovery(error) == .shrinkPrompt else {
+                throw error
             }
             guard let retryBudget = TranscriptFormatter.nextOnDeviceRetryBudget(
                 for: chunk.count)
             else {
-                throw generationError
+                throw error
             }
             let retryChunks = TranscriptFormatter.chunk(chunk, budget: retryBudget)
-            guard retryChunks.count > 1 else { throw generationError }
+            guard retryChunks.count > 1 else { throw error }
 
             var notes: [String] = []
             for (retryIndex, retryChunk) in retryChunks.enumerated() {
@@ -477,19 +477,17 @@ public struct FoundationModelSummaryProvider: SummaryProvider {
                     options: .greedy(maximumResponseTokens: detail.noteTokens + 100)
                 ).content.rendered
             }
-        } catch let generationError as LanguageModelSession.GenerationError {
-            switch generationError {
-            case .decodingFailure, .unsupportedGuide:
-                try Task.checkCancellation()
-                return try await IntelligenceScheduler.shared.run(priority) {
-                    let session = LanguageModelSession(instructions: instructions)
-                    return try await session.respond(
-                        to: prompt,
-                        options: .greedy(maximumResponseTokens: detail.noteTokens)
-                    ).content
-                }
-            default:
-                throw generationError
+        } catch {
+            guard FoundationModelRecovery(error) == .retryWithoutSchema else {
+                throw error
+            }
+            try Task.checkCancellation()
+            return try await IntelligenceScheduler.shared.run(priority) {
+                let session = LanguageModelSession(instructions: instructions)
+                return try await session.respond(
+                    to: prompt,
+                    options: .greedy(maximumResponseTokens: detail.noteTokens)
+                ).content
             }
         }
     }
@@ -534,9 +532,9 @@ private extension FoundationModelSummaryProvider {
                         for: request,
                         includeEvidence: includeEvidence)
                 }
-            } catch let generationError as LanguageModelSession.GenerationError {
-                guard case .exceededContextWindowSize = generationError else {
-                    throw generationError
+            } catch {
+                guard FoundationModelRecovery(error) == .shrinkPrompt else {
+                    throw error
                 }
                 if let nextMaterialBudget = TranscriptFormatter.nextOnDeviceRetryBudget(
                     for: currentMaterial.count) {
@@ -560,7 +558,7 @@ private extension FoundationModelSummaryProvider {
                         continue
                     }
                 }
-                throw generationError
+                throw error
             }
         }
     }

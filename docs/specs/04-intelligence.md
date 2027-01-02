@@ -121,7 +121,7 @@ release. Neither runtime layer replaces scheduling.
 Requires active Apple Intelligence (`unavailabilityReason()` provides the human-readable reason: ineligible device / AI turned off / model downloading). The app-owned `FoundationModelsCapability` is `available`, `unavailable(reason)`, or `requiresMacOS26` below macOS 26 (or under `-simulate-sequoia-capabilities`), where the default summary engine becomes MLX.
 
 **3B model budgets (measured, nonnegotiable):**
-- The 4096-token window counts EVERYTHING: instructions + prompt + guided-generation schema + output. Structured-pass material ≤ 3000 chars (`TranscriptFormatter.onDeviceReduceBudget`); the user-notes block (`PromptFactory.notesBlock`, at most 800 chars, never above `TranscriptFormatter.onDeviceNotesBudget`) is subtracted from that material budget, and the final guided-generation pass retries `.exceededContextWindowSize` on fresh sessions at successively tighter budgets down to `onDeviceRetryFloor` (500 chars).
+- The 4096-token window counts EVERYTHING: instructions + prompt + guided-generation schema + output. Structured-pass material ≤ 3000 chars (`TranscriptFormatter.onDeviceReduceBudget`); the user-notes block (`PromptFactory.notesBlock`, at most 800 chars, never above `TranscriptFormatter.onDeviceNotesBudget`) is subtracted from that material budget, and the final guided-generation pass retries a context overflow on fresh sessions at successively tighter budgets down to `onDeviceRetryFloor` (500 chars). `FoundationModelRecovery` decides which errors recover: a build linked against the macOS 27 SDK throws `LanguageModelError` and `GeneratedContent.ParsingError` on macOS 27 instead of the `GenerationError` cases macOS 26 throws.
 - Recursive map-reduce: 4000-char chunks (`onDeviceChunkBudget`) → notes with `maximumResponseTokens: 250` (guarantees ≥4× compression per level → convergence; without the cap, it does NOT converge) → recurse until it fits; max depth 4. A 4500-character chunk reached 4089/4096 tokens on macOS 26.5.2 after OS-owned instructions/tokenization evolved, so it is no longer admissible. One oversized transcript line is hard-split in one forward Character-boundary traversal so it cannot bypass the cap or trigger repeated remainder scans. If the framework still reports `exceededContextWindowSize` for unusually dense Unicode or future tokenizer drift, only that map chunk is retried in fresh sessions at successively halved budgets down to a 500-character floor; cancellation and other generation failures are never retried.
 - **Always greedy decoding** (`GenerationOptions.greedy(maximumResponseTokens:)`, the one IntelligenceKit helper that picks the `sampling:` or `samplingMode:` initializer per compiler, D538): with sampling, the 3B invents action items (observed). Strict guidance: "solo compromisos explícitos, array vacío si no hubo".
 - FRESH session per chunk (sessions accumulate context and overflow on the second chunk).
@@ -619,7 +619,9 @@ counts so incomplete evidence cannot authorize an exhaustive claim. Exact graph
 source segments are deduplicated by segment identity for prompt material, fact
 markers carry structure only, and generated claims may cite `[T…]` or `[S…]`
 exact segment markers but never `[F…]` alone. Missing primary, duplicate, or
-cross-lane-inconsistent source provenance fails before model execution. No
+cross-lane-inconsistent source provenance fails before model execution. Titles,
+passages and fact text are flattened to one line and escaped, so they cannot
+forge a marker, a field or a prompt section. No
 free-form Ask, CLI, MCP, command-palette, or meeting-brief consumer invokes
 this boundary. The separate D361–D366 explorers render validated typed
 facts directly and never call `answerBundle`.
@@ -2753,3 +2755,72 @@ should be built on `NLTagger(.lexicalClass, .lemma)` and
 `lower`/verb, to lemmatize contractions to `not`, and to segment the anchor's
 sentence — which removes the hand-kept vocabularies and token windows that
 failed three times.
+
+### Relative weekday deadline resolution
+
+`RelativeDeadlineParser` (`PortavozCore`) resolves spoken deadlines relative
+to the meeting's start date using Monday-to-Sunday week indexing
+(`(weekday + 5) % 7`), independent of `calendar.firstWeekday`.
+
+- Plain weekdays resolve to the nearest strictly-future occurrence.
+- A weekday of next week (`Friday next week`, `el viernes de la próxima semana`)
+  resolves to that day of the following Mon–Sun week and is not ambiguous.
+- English `next <weekday>` resolves to that day of the following Mon–Sun week
+  (`7 - currentMondayIndex + targetMondayIndex`).
+- Spanish `proximo`/`proxima`/`siguiente <weekday>` resolves to the nearest
+  strictly-future occurrence.
+- `hasAmbiguousWeekdayModifier(_:relativeTo:calendar:)` returns `true` when the
+  phrase carries a modifier and `targetMondayIndex > currentMondayIndex`, so
+  the following-week and nearest readings differ by seven days (explicit dates
+  such as `"next Friday, Oct 30"` remain unambiguous).
+- `MeetingGeneratedDocumentValues.dueLabel(for:)` appends ` · <raw>` to the
+  formatted due date whenever `hasAmbiguousWeekdayModifier` is `true`, covering
+  both `MeetingActionItemsView` and `MeetingExecutiveBriefView` without altering
+  stored summaries or migration history.
+- A weekday beside `last` or `pasado` is not a deadline.
+- `sentenceDeadline(in:relativeTo:calendar:)` reads a whole utterance with the
+  same phrase lists. End of week, next week, tomorrow and today outrank a
+  weekday; end of day yields to any named day. Possessive days (`Friday's deck`,
+  `la reunión del viernes`) count only when nothing else is named. An explicit
+  date after a weekday applies within the same sentence and only if it falls on
+  that weekday. `domingo` needs a day cue, since it is also a name.
+- An utterance with several candidate days (`Friday or Monday`) yields a
+  deadline without a date: `LiveProactiveSignalDetector` still shows the card.
+  It passes `LiveProactiveSignalContext.calendar` (default `.current`).
+
+## Dates in Ask questions
+
+`AskDatedQuestion` (PortavozCore) reads dates without a model and filters only
+when the question clearly says when the meeting took place. A wrong range hides
+the answer and a missed one behaves like an undated question, so every other use
+of a date gives no filter. The question must:
+
+- end with one of: today, yesterday, this or last week or month, "last N
+  days/weeks", "in <month> [year]", an ISO day, or "since" any of them, with
+  their Spanish forms;
+- ask what was said or decided in its main clause ("what did we decide",
+  "which decisions were made"), or for a list of meetings, decisions
+  or notes ("summarize the meetings from");
+- put nothing before the date but a short topic ("about pricing"), without a
+  second verb, a nested clause or another meeting. A month or a day allows no
+  topic, because "the launch in March" dates the launch.
+
+Weeks follow the calendar's first weekday, and a month without a year is the
+latest one that is not in the future.
+
+`AskMeetings.answer` (library scope only) and `AskNotes.answer` filter by
+`meeting.startedAt` and return the applied `dateRange`; surfaces must show it.
+`AskMeetings.search`, `evidence` and questions about one meeting are never
+filtered. A date narrows where Ask searches, not how: the lexical, semantic and
+late expansion stages are the undated ones inside the range. Their lexical terms
+drop question words and keep short ones such as "tax", because a range holds few
+lines. Questions without a topic about decisions, or about what the user
+committed to, start from the stored ones of the period. Only when all of that
+finds nothing does the answer use other moments of the period, spread over its
+meetings, and `showsOtherMoments` then always makes the surface say so.
+Retrieval adapters that cannot filter throw `dateFilterUnavailable` instead of
+widening the search.
+
+Answer prompts state today's date, and transcript passages carry the day of
+their meeting when it is known. Retrieval enforces the range, so the prompt adds
+no rule about it.

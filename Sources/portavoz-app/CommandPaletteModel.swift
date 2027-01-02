@@ -22,6 +22,9 @@ final class CommandPaletteModel {
         let text: String
         let citations: [AskCitation]
         let generationOutcome: AskGenerationOutcome
+        var dateRange: AskDateRange?
+        /// Why the search of all dates failed; the dated answer stays.
+        var wideSearchError: String?
     }
 
     struct State {
@@ -208,15 +211,25 @@ final class CommandPaletteModel {
         }
         state.recall = nil
         recordCurrentQuery()
+        startAnswer(question, dates: .automatic)
+    }
+
+    /// The same question over every meeting, so it spends no second Pro use.
+    func searchAllDates() {
+        guard let answer = state.answer, answer.dateRange != nil, !state.isAnswering else { return }
+        startAnswer(answer.question, dates: .allDates)
+    }
+
+    private func startAnswer(_ question: String, dates: AskDateScope) {
         generation += 1
         let requestGeneration = generation
         searchTask?.cancel()
         answerTask?.cancel()
         searchTask = nil
         state.isAnswering = true
-        state.answer = nil
+        if dates == .automatic { state.answer = nil }
         answerTask = Task { [weak self] in
-            await self?.answer(question, generation: requestGeneration)
+            await self?.answer(question, dates: dates, generation: requestGeneration)
         }
     }
 
@@ -225,7 +238,8 @@ final class CommandPaletteModel {
         return AskMarkdown.format(
             question: answer.question,
             answer: answer.text,
-            citations: answer.citations)
+            citations: answer.citations,
+            dates: answer.dateRange.map { AskAnswerPresentation.dates(of: $0) })
     }
 
     private func search(_ query: String, generation requestGeneration: Int) async {
@@ -238,7 +252,7 @@ final class CommandPaletteModel {
         searchTask = nil
     }
 
-    private func answer(_ question: String, generation requestGeneration: Int) async {
+    private func answer(_ question: String, dates: AskDateScope, generation requestGeneration: Int) async {
         // `isAnswering` gates `submit`, so leaking it true would be a palette
         // that refuses every further Enter. Today no early return below can
         // leak it — every site that cancels this task also bumps `generation`,
@@ -257,20 +271,29 @@ final class CommandPaletteModel {
             let result = try await client.answerAskMeetings(
                 question,
                 source: .library,
-                limit: 6)
+                limit: 6,
+                dates: dates,
+                onEvidence: { _ in },
+                onAnswer: { _ in })
             guard !Task.isCancelled, generation == requestGeneration else { return }
             answer = PaletteAnswer(
                 question: question,
                 text: AskAnswerPresentation.text(for: result),
                 citations: result.citations,
-                generationOutcome: result.generationOutcome)
+                generationOutcome: result.generationOutcome,
+                dateRange: result.dateRange)
         } catch is CancellationError {
             return
         } catch {
             guard !Task.isCancelled, generation == requestGeneration else { return }
+            let message = L10n.format("Search failed: %@", error.localizedDescription)
+            guard dates == .automatic else {
+                state.answer?.wideSearchError = message
+                return
+            }
             answer = PaletteAnswer(
                 question: question,
-                text: L10n.format("Search failed: %@", error.localizedDescription),
+                text: message,
                 citations: [],
                 generationOutcome: .failed)
         }

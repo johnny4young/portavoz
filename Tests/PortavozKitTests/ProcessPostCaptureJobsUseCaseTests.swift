@@ -80,6 +80,46 @@ final class ProcessPostCaptureJobsUseCaseTests: XCTestCase {
         ])
     }
 
+    func testPostCaptureKeepsHighConfidenceNumericMicrophoneReply() async throws {
+        let fixture = Fixture(now: now)
+        let microphoneAsset = fixture.asset(channel: .microphone, sha256: "microphone-sha")
+        let assets = [microphoneAsset]
+        let fingerprint = try XCTUnwrap(InitialTranscriptionOperationFingerprint.compute(
+            meetingID: fixture.meeting.id,
+            transcriptRevision: fixture.meeting.transcriptRevision,
+            assets: assets))
+        let job = fixture.job(kind: .transcription, fingerprint: fingerprint)
+        let punctuation = TranscriptSegment(
+            meetingID: fixture.meeting.id, channel: .microphone, text: ".",
+            language: "es", startTime: 1, endTime: 1.4, confidence: 0.97, isFinal: true)
+        let lowConfidenceNumber = TranscriptSegment(
+            meetingID: fixture.meeting.id, channel: .microphone, text: "50.",
+            language: "es", startTime: 2, endTime: 2.5, confidence: 0.2, isFinal: true)
+        let number = TranscriptSegment(
+            meetingID: fixture.meeting.id, channel: .microphone, text: "50.",
+            language: "es", startTime: 3, endTime: 3.5, confidence: 0.97, isFinal: true)
+        let store = WorkflowStoreFake(
+            jobs: [job],
+            details: [fixture.meeting.id: fixture.detail()],
+            assets: [fixture.meeting.id: assets])
+        let capabilities = WorkflowCapabilitiesFake(
+            transcriptions: [.microphone: fixture.transcription([punctuation, lowConfidenceNumber, number])])
+        let workflow = ProcessPostCaptureJobs(
+            store: store,
+            capabilities: capabilities,
+            heartbeatInterval: .seconds(3_600),
+            now: { processPostCaptureNow })
+
+        let result = await workflow.execute(.init(owner: "test-owner"))
+
+        XCTAssertEqual(result.processedJobCount, 1)
+        let storedPublication = await store.transcriptionPublication()
+        let published = try XCTUnwrap(storedPublication)
+        XCTAssertEqual(published.artifact.segments.map(\.text), ["50."])
+        XCTAssertEqual(published.artifact.segments.map(\.channel), [.microphone])
+        XCTAssertEqual(published.artifact.segments.map(\.startTime), [3])
+    }
+
     func testPostCaptureSplitsBeforeNormalizingVocabulary() async throws {
         let glossary = [GlossaryEntry(canonical: "FastAPI", kind: .product)]
         let lexicon = VocabularyLexicon { word, _ in

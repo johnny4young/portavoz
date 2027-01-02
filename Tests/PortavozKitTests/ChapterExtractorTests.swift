@@ -57,6 +57,23 @@ final class ChapterExtractorTests: XCTestCase {
         XCTAssertTrue(ChapterExtractor.chapters(from: []).isEmpty)
     }
 
+    func testAFigureNeverLabelsAChapter() {
+        let chapters = ChapterExtractor.chapters(from: [
+            segment(0, 5, "Arranquemos con el estado de Zephyr."),
+            segment(140, 141, "1"),
+            segment(142, 144, "555 01 99"),
+            segment(145, 150, "Ahora el presupuesto"),
+        ])
+        XCTAssertEqual(chapters.last?.title, "Ahora el presupuesto")
+
+        let onlyFigures = ChapterExtractor.chapters(from: [
+            segment(0, 5, "Arranquemos con el estado de Zephyr."),
+            segment(140, 141, "1"),
+            segment(142, 144, "Vale"),
+        ])
+        XCTAssertEqual(onlyFigures.last?.title, "Vale")
+    }
+
     func testABareReplyNeverLabelsAChapter() {
         let chapters = ChapterExtractor.chapters(from: [
             segment(0, 2, "Okay, sounds good."),

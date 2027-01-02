@@ -92,6 +92,7 @@ final class AppAskModelClient: AskModelClient {
         _ question: String,
         source: AskSourceScope,
         limit: Int,
+        dates: AskDateScope,
         onEvidence: @escaping AskEvidenceReceiver,
         onAnswer: @escaping AskAnswerReceiver
     ) async throws -> AskMeetingAnswer {
@@ -99,6 +100,7 @@ final class AppAskModelClient: AskModelClient {
             question,
             source: source,
             limit: limit,
+            dates: dates,
             onEvidence: onEvidence,
             onAnswer: onAnswer)
     }
@@ -118,11 +120,13 @@ final class AppAskModelClient: AskModelClient {
     func answerAskNotes(
         _ question: String,
         limit: Int,
+        dates: AskDateScope,
         onEvidence: @escaping AskNoteEvidenceReceiver
     ) async throws -> AskNoteAnswer {
         try await noteUseCase.answer(
             question,
             limit: limit,
+            dates: dates,
             onEvidence: onEvidence)
     }
 
@@ -551,6 +555,7 @@ private struct UITestAskMeetingRetrieval: AskMeetingRetrieving {
         question: String,
         source: AskSourceScope,
         limit: Int,
+        dateFilter: AskDateFilter?,
         trace _: AskPipelineTrace,
         onEvidence: @escaping AskEvidenceReceiver
     ) async throws -> [AskCitation] {
@@ -558,7 +563,8 @@ private struct UITestAskMeetingRetrieval: AskMeetingRetrieving {
             question,
             meetingID: try LocalAskMeetingRetrieval.meetingID(for: source),
             limit: limit,
-            requireAll: false
+            requireAll: false,
+            dateRange: dateFilter?.range
         ).map { hit in
             AskCitation(
                 segmentID: hit.segmentID,
