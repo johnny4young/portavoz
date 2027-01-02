@@ -65,6 +65,18 @@ final class TranscriptNoiseFilterTests: XCTestCase {
         }
     }
 
+    func testRepeatedDigitRunsStayNoise() {
+        for text in ["1 1 1", "0, 0, 0, 0.", "20, 20, 20.", "2027. 2027. 2027.", "111111", "0000000000"] {
+            XCTAssertTrue(noise(text, 0.97), text)
+            XCTAssertTrue(noise(text, nil), text)
+        }
+        for text in ["42", "3.5", "3,5", "10%", "2027", "555", "1000", "2222", "1.000.000", "20, 20."] {
+            XCTAssertFalse(noise(text, 0.9), text)
+            XCTAssertFalse(noise(text, nil), text)
+        }
+        XCTAssertFalse(noise("5", 0.9))
+    }
+
     func testArabicIndicDecimalDigitsCountAsNumericReplies() {
         XCTAssertFalse(noise("١٢", 0.9))
         XCTAssertFalse(noise("١٢", nil))

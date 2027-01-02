@@ -30,10 +30,10 @@ public enum TranscriptNoiseFilter {
         }
         // Numeric replies ("50.", "2027.", "$1.500.000") carry few or no
         // letters; keep them at `confidenceFloor`, or with 2+ decimal digits
-        // when confidence is missing, unless decorated as sound/music noise.
+        // when confidence is missing, unless sound/music-decorated or a loop.
         let isSoundLike = TranscriptContentPolicy.isSoundAnnotation(trimmed)
             || TranscriptContentPolicy.containsMusicSymbol(trimmed)
-        let keepsNumeric = digitCount > 0 && !isSoundLike && (
+        let keepsNumeric = digitCount > 0 && !isSoundLike && !isRepeatedDigitRun(trimmed) && (
             confidence.map { $0 >= confidenceFloor } ?? (digitCount >= 2)
         )
         // Phrase-shaped results cannot be a lone letter. A producer-owned
@@ -59,6 +59,17 @@ public enum TranscriptNoiseFilter {
         if let confidence, confidence < confidenceFloor, words.count <= 3,
             !keepsShortReply { return true }
         return false
+    }
+
+    /// What engines loop on noise: one figure said three or more times, or a
+    /// single digit six or more times.
+    private static func isRepeatedDigitRun(_ text: String) -> Bool {
+        let figures = text.unicodeScalars
+            .split { !decimalDigits.contains($0) }
+            .map { String($0) }
+        if figures.count >= 3, Set(figures).count == 1 { return true }
+        let digits = figures.joined()
+        return digits.count >= 6 && Set(digits).count == 1
     }
 
     /// English and Spanish short replies carry decisions ("yes", "agreed") and

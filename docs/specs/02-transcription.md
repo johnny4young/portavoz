@@ -654,7 +654,9 @@ results then pass through `TranscriptNoiseFilter`, `SpeakerEchoFilter` and
 `TranscriptNoiseFilter` keeps numeric replies containing Unicode decimal digits
 when confidence meets `confidenceFloor` (0.42), or when at least two decimal
 digits are present and confidence is absent, while continuing to drop lone
-letters, punctuation-only text, and non-decimal numeric symbols (`½`, `²`).
+letters, punctuation-only text, non-decimal numeric symbols (`½`, `²`), and
+repeated-digit loops (one figure three or more times, or a single digit six or
+more times).
 
 **Speaker echo (D602).** When both channels carry audio, post-capture
 transcription and Refine ask the app adapter for a `MicrophoneEchoProfile`.
