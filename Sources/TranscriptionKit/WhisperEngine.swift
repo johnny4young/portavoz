@@ -139,6 +139,8 @@ public actor WhisperEngine {
             download: false
         )
         let pipe = try await WhisperKit(config)
+        // After loading: WhisperKit only loads and unloads its own decoder class.
+        pipe.textDecoder = WindowScoringTextDecoder(pipe.textDecoder)
         return WhisperEngine(
             pipe: pipe,
             installationLeases: [prepared.modelLease, prepared.tokenizerLease])
@@ -169,25 +171,8 @@ public actor WhisperEngine {
             let tokenizer = pipe.tokenizer {
             promptTokens = tokenizer.encode(text: " " + prompt)
         }
-        let options = DecodingOptions(
-            task: .transcribe,
-            language: hints.language,
-            temperature: 0,
-            // WhisperKit defaults `detectLanguage` to false while prefill is
-            // enabled. With a nil language that silently prefills English,
-            // which can turn Spanish turns into English-looking output.
-            // Explicit automatic detection makes each VAD chunk choose its
-            // spoken language while `.transcribe` preserves that language.
-            detectLanguage: Self.shouldDetectLanguage(for: hints),
-            wordTimestamps: wordTimestamps,
-            promptTokens: promptTokens,
-            // The default (16!) races the workers over shared decoder state
-            // and chunks vanish SILENTLY: a real 482 s meeting collapsed to
-            // 3 segments, non-deterministically, with zero errors surfaced.
-            // One worker is correct and cheap — the ANE serializes anyway.
-            concurrentWorkerCount: 1,
-            chunkingStrategy: .vad
-        )
+        let options = Self.decodingOptions(
+            for: hints, promptTokens: promptTokens, wordTimestamps: wordTimestamps)
         let started = Date()
         // Load + peak-normalize ourselves: WhisperKit's energy VAD has an
         // absolute threshold and quiet meetings sit right at it.
@@ -237,6 +222,36 @@ public actor WhisperEngine {
             detectedSpeechSeconds: regions.map {
                 max(0, $0.reduce(0) { $0 + $1.upperBound - $1.lowerBound } - faint.droppedSeconds)
             }
+        )
+    }
+
+    static func decodingOptions(
+        for hints: TranscriptionHints, promptTokens: [Int]?, wordTimestamps: Bool
+    ) -> DecodingOptions {
+        DecodingOptions(
+            task: .transcribe,
+            language: hints.language,
+            temperature: 0,
+            // WhisperKit defaults `detectLanguage` to false while prefill is
+            // enabled. With a nil language that silently prefills English,
+            // which can turn Spanish turns into English-looking output.
+            // Explicit automatic detection makes each VAD chunk choose its
+            // spoken language while `.transcribe` preserves that language.
+            detectLanguage: Self.shouldDetectLanguage(for: hints),
+            wordTimestamps: wordTimestamps,
+            // A phrase after a long silence keeps its real start time.
+            maxInitialTimestamp: nil,
+            promptTokens: promptTokens,
+            firstTokenLogProbThreshold: -1.5,
+            // The no-speech checks can erase a quiet one-word reply that the
+            // speech detector already accepted.
+            noSpeechThreshold: nil,
+            // The default (16!) races the workers over shared decoder state
+            // and chunks vanish SILENTLY: a real 482 s meeting collapsed to
+            // 3 segments, non-deterministically, with zero errors surfaced.
+            // One worker is correct and cheap — the ANE serializes anyway.
+            concurrentWorkerCount: 1,
+            chunkingStrategy: .vad
         )
     }
 
@@ -385,9 +400,6 @@ public actor WhisperEngine {
     ) -> [TranscriptSegment] {
         var segments: [TranscriptSegment] = []
         for result in results {
-            let windowTokenCounts = result.segments.reduce(into: [Int: Int]()) {
-                $0[$1.seek, default: 0] += $1.tokens.count
-            }
             for segment in result.segments {
                 let rawCleaned = Self.cleanSegmentText(segment.text)
                 let text = TranscriptionTextFilter.strippingCaptionMarkers(rawCleaned)
@@ -407,27 +419,13 @@ public actor WhisperEngine {
                         language: language ?? result.language,
                         startTime: TimeInterval(segment.start),
                         endTime: TimeInterval(segment.end),
-                        confidence: Self.confidence(
-                            averageLogProb: segment.avgLogprob,
-                            windowTokenCount: windowTokenCounts[segment.seek] ?? 0),
+                        confidence: min(1, Double(exp(segment.avgLogprob))),
                         isFinal: true,
                         words: words
                     ))
             }
         }
         return segments
-    }
-
-    /// Start-of-transcript, language, task and `<|0.00|>`.
-    static let prefillTokenCount = 4
-
-    /// `TranscriptNoiseFilter`'s floors were tuned on averages that counted the
-    /// prefill tokens as certain. WhisperKit averages sampled tokens only, which
-    /// scores short real phrases below the floor, so restore the tuned scale.
-    static func confidence(averageLogProb: Float, windowTokenCount: Int) -> Double {
-        let sampled = windowTokenCount - prefillTokenCount
-        let scale = sampled > 0 ? Float(sampled) / Float(windowTokenCount) : 1
-        return min(1, Double(exp(averageLogProb * scale)))
     }
 
     static func postprocessSegments(_ segments: [TranscriptSegment]) -> [TranscriptSegment] {

@@ -86,24 +86,60 @@ final class WhisperDecodeRecoveryTests: XCTestCase {
         }
     }
 
-    func testConfidenceKeepsTheScaleTheNoiseFloorWasTunedOn() throws {
-        // Four prefill tokens plus six sampled ones, averaging -1 per sampled token.
-        let window = [
-            TranscriptionSegment(seek: 0, start: 0, end: 1, text: "Fix login.",
-                                 tokens: Array(0..<7), avgLogprob: -1),
-            TranscriptionSegment(seek: 0, start: 1, end: 2, text: "Then ship.",
-                                 tokens: Array(7..<10), avgLogprob: -1),
-        ]
-        let result = TranscriptionResult(
-            text: "", segments: window, language: "en", timings: TranscriptionTimings())
-        let segments = WhisperEngine.buildSegments(
-            from: [result], meetingID: MeetingID(), channel: .microphone, language: "en")
+    func testDecodingOptionsPinTheDefaultsThatDecideWhichSpeechSurvives() {
+        let options = WhisperEngine.decodingOptions(
+            for: TranscriptionHints(), promptTokens: nil, wordTimestamps: false)
+        XCTAssertNil(options.maxInitialTimestamp)
+        XCTAssertNil(options.noSpeechThreshold)
+        XCTAssertEqual(options.firstTokenLogProbThreshold, -1.5)
+        XCTAssertEqual(options.logProbThreshold, -1)
+        XCTAssertEqual(options.chunkingStrategy, .vad)
+        XCTAssertEqual(options.concurrentWorkerCount, 1)
+    }
 
-        XCTAssertEqual(segments.count, 2)
-        for segment in segments {
-            XCTAssertEqual(try XCTUnwrap(segment.confidence), exp(-0.6), accuracy: 1e-5)
-            XCTAssertFalse(TranscriptNoiseFilter.isLikelyNoise(
-                text: segment.text, confidence: segment.confidence))
-        }
+    private static let endToken = 50257
+
+    /// Four prompt tokens, the sampled ones, then the end of text.
+    private static func window(
+        sampled: [Float], end: Float, fallback: DecodingFallback? = nil
+    ) -> DecodingResult {
+        var result = DecodingResult.emptyResults
+        result.tokenLogProbs = [[50258: 0], [50259: 0], [50360: 0], [50365: 0]]
+            + sampled.enumerated().map { [$0.offset: $0.element] } + [[endToken: end]]
+        result.avgLogProb = (sampled.reduce(0, +) + end) / Float(sampled.count + 1)
+        result.compressionRatio = 1
+        result.fallback = fallback
+        return result
+    }
+
+    private static func rescore(_ result: DecodingResult) -> DecodingResult {
+        WindowScoringTextDecoder.rescored(
+            result, endToken: endToken,
+            options: WhisperEngine.decodingOptions(
+                for: TranscriptionHints(), promptTokens: nil, wordTimestamps: false))
+    }
+
+    func testShortQuietPhraseKeepsItsFirstDecodeAndConfidence() {
+        let quiet = Self.window(
+            sampled: [-1.3, -1.3, -1.4], end: -2,
+            fallback: DecodingFallback(needsFallback: true, fallbackReason: "logProbThreshold"))
+        XCTAssertLessThan(quiet.avgLogProb, -1)
+
+        let rescored = Self.rescore(quiet)
+
+        XCTAssertNil(rescored.fallback)
+        XCTAssertEqual(rescored.avgLogProb, -0.5, accuracy: 1e-5)
+        XCTAssertFalse(TranscriptNoiseFilter.isLikelyNoise(
+            text: "Fix login.", confidence: Double(exp(rescored.avgLogProb))))
+    }
+
+    func testUnreliableWindowsStillFallBack() {
+        let guessed = Self.rescore(Self.window(sampled: Array(repeating: -2, count: 20), end: 0))
+        XCTAssertEqual(guessed.fallback?.fallbackReason, "logProbThreshold")
+
+        let firstToken = DecodingFallback(needsFallback: true, fallbackReason: "firstTokenLogProbThreshold")
+        let rejected = Self.rescore(Self.window(sampled: [], end: 0, fallback: firstToken))
+        XCTAssertEqual(rejected.fallback?.fallbackReason, "firstTokenLogProbThreshold")
+        XCTAssertEqual(rejected.fallback?.needsFallback, true)
     }
 }
