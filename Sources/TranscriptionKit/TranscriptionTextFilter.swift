@@ -60,6 +60,10 @@ enum TranscriptionTextFilter {
         silenceHallucinations.contains(normalizedPhrase(text))
     }
 
+    private static func isBareFigure(_ text: String) -> Bool {
+        hasLexicalContent(text) && !text.contains(where: \.isLetter)
+    }
+
     /// Low mic signal makes the live engine emit character noise —
     /// "DDDDD", "....", "kkkkkk" (field evidence, Jul 2026). A delta is
     /// noise when, after normalizing, every "word" is the same character
@@ -88,7 +92,8 @@ enum TranscriptionTextFilter {
     ) -> Set<String> {
         var startsByPhrase: [String: [TimeInterval]] = [:]
         for segment in segments
-            where segment.channel == .microphone && isKnownSilenceHallucination(segment.text) {
+            where segment.channel == .microphone
+                && (isKnownSilenceHallucination(segment.text) || isBareFigure(segment.text)) {
             startsByPhrase[normalizedPhrase(segment.text), default: []].append(segment.startTime)
         }
 

@@ -101,6 +101,18 @@ final class SubtitleExportTests: XCTestCase {
         XCTAssertEqual(cues.map(\.displayText), ["Alex: primero", "Alex: segundo"])
     }
 
+    func testLongDashRunsCollapseWithoutStallingTheExport() {
+        let dashes = String(repeating: "-", count: 20_000)
+        let clock = ContinuousClock()
+        let elapsed = clock.measure {
+            XCTAssertEqual(SubtitleExport.inlineText(dashes + ">"), "->")
+            XCTAssertEqual(SubtitleExport.inlineText(dashes), dashes)
+        }
+
+        XCTAssertEqual(SubtitleExport.inlineText("a -> b --x> c --->--> d"), "a -> b --x> c ->-> d")
+        XCTAssertLessThan(elapsed, .seconds(5), "dash-by-dash collapsing takes about 40 s here")
+    }
+
     func testCueFieldsCannotForgeSubtitleLinesOrTimestampArrows() {
         let ana = Speaker(
             meetingID: meeting,
