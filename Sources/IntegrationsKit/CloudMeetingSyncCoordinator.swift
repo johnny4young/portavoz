@@ -28,7 +28,7 @@ public actor CloudMeetingSyncCoordinator {
 
     let meetingStore: MeetingStore
     let transportStore: CloudMeetingSyncStateStore
-    private let localDeviceID: UUID
+    let localDeviceID: UUID
     private let initialSeedBatchSize: Int
     private let maintenanceGate: DurableMaintenanceGate
     let currentAppVersion: String
@@ -166,6 +166,7 @@ public actor CloudMeetingSyncCoordinator {
             change,
             encryption: CloudMeetingRecordCodec.encryption(of: record))
         try await transportStore.completeSend(of: envelope, savedRecord: record)
+        try await transportStore.clearUndecodableRecord(for: envelope.meetingID)
         try await completeInitialSeedIfDrained(at: date)
         return await transportStore.hasOutgoingAttempt(for: envelope.meetingID)
     }
@@ -194,9 +195,7 @@ public actor CloudMeetingSyncCoordinator {
     ) async throws -> CloudMeetingFetchResult {
         let envelope = try await transportStore.envelope(from: record)
         let encryption = CloudMeetingRecordCodec.encryption(of: record)
-        switch try await transportStore.replayDecision(
-            for: envelope,
-            localDeviceID: localDeviceID) {
+        switch try await replayDecision(for: envelope) {
         case .ignoreOwnDevice:
             try await transportStore.rememberRecord(record)
             try await meetingStore.recordMeetingSyncEncryption(

@@ -282,9 +282,7 @@ private actor OfflineDriver: CloudMeetingSyncEngineDriving {
         return .completed
     }
 
-    func recoverRecords(for meetingIDs: [MeetingID]) async throws {
-        _ = meetingIDs
-    }
+    func recoverRecords(for _: [MeetingID], expectedAccountFingerprint _: String) async throws {}
 
     func cancel() async {}
 }

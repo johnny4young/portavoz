@@ -2944,7 +2944,8 @@ Protection setting. Accessibility boundaries are `detail-privacy-receipt`,
 `detail-privacy-receipt-sync`, and `privacy-remote-event-<index>`. Settings ›
 iCloud sync counts synced meetings this version cannot read and those that
 could not be downloaded or decoded in `settings-sync-status-detail`; only the
-second kind offers Retry now. English and Spanish catalog entries preserve the same evidence
+second kind offers Retry now. Both counts show only while sync is on and the
+iCloud account is available. English and Spanish catalog entries preserve the same evidence
 meaning. The sync element exposes its localized status as the accessibility
 label and the complete disclosure as its value, so assistive technology
 receives the same evidence as the visual card.

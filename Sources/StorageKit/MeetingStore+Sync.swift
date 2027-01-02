@@ -223,6 +223,54 @@ extension MeetingStore {
         }
     }
 
+    /// Rewrites still waiting to be sent, without a later local edit.
+    public func pendingMeetingSyncRewrites() async throws -> [MeetingID] {
+        try await database.read { db in
+            try MeetingSyncStateRecord.fetchAll(
+                db,
+                sql: "SELECT * FROM meetingSyncState WHERE \(Self.isPendingSyncRewrite) ORDER BY meetingID")
+                .map { try $0.syncChange.meetingID }
+        }
+    }
+
+    /// The generation is spent, not reused: an upload of it may still arrive,
+    /// and another Mac would reject a second edit with the same number.
+    public func withdrawMeetingSyncRewrites(meetingIDs: [MeetingID]) async throws {
+        try await database.write { db in
+            for meetingID in meetingIDs {
+                try db.execute(
+                    sql: """
+                        UPDATE meetingSyncState
+                           SET acknowledgedGeneration = localGeneration, rewriteGeneration = NULL
+                         WHERE meetingID = ? AND \(Self.isPendingSyncRewrite)
+                        """,
+                    arguments: [meetingID.rawValue.uuidString])
+            }
+        }
+    }
+
+    /// What one account's copies were stored as says nothing about another's.
+    public func forgetMeetingSyncEncryption() async throws {
+        try await database.write { db in
+            try db.execute(sql: "UPDATE meetingSyncState SET acknowledgedEncryption = 'unknown'")
+        }
+    }
+
+    /// Whether this Mac's last change to the meeting is the envelope's edit.
+    public func holdsEdit(of envelope: MeetingSyncEnvelope) async throws -> Bool {
+        try await database.read { db in
+            guard let record = try MeetingSyncStateRecord.fetchOne(
+                db,
+                key: envelope.meetingID.rawValue.uuidString)
+            else { return false }
+            // SQLite keeps dates to the millisecond.
+            return abs(record.changedAt.timeIntervalSince(envelope.changedAt)) < 0.002
+        }
+    }
+
+    private static let isPendingSyncRewrite =
+        "localGeneration > acknowledgedGeneration AND rewriteGeneration = localGeneration"
+
     private static let needsSyncRewrite = """
         isDeleted = 0 AND acknowledgedGeneration > 0
         AND localGeneration = acknowledgedGeneration

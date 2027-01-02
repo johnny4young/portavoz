@@ -167,7 +167,9 @@ struct MeetingSyncSettingsSection: View {
         }
     }
 
-    private var statusDetail: String {
+    private var statusDetail: String { Self.statusDetail(for: status) }
+
+    static func statusDetail(for status: CloudMeetingSyncStatus) -> String {
         if let failure = status.failure {
             return failureDetail(failure)
         }
@@ -181,27 +183,13 @@ struct MeetingSyncSettingsSection: View {
                     "Transcript edits conflict between two Macs on %d meetings. Review or undo your recent edits to resume syncing them.",
                     status.progress.conflictCount)
         }
-        if status.progress.unsupportedFormatCount > 0 {
-            return status.progress.unsupportedFormatCount == 1
-                ? L10n.text("1 synced meeting needs another version of Portavoz to open.")
-                : L10n.format(
-                    "%d synced meetings need another version of Portavoz to open.",
-                    status.progress.unsupportedFormatCount)
-        }
-        if status.progress.failedRecoveryCount > 0 {
-            return status.progress.failedRecoveryCount == 1
-                ? L10n.text(
-                    "1 synced meeting could not be downloaded or decoded. Try again later or tap Retry now.")
-                : L10n.format(
-                    "%d synced meetings could not be downloaded or decoded. Try again later or tap Retry now.",
-                    status.progress.failedRecoveryCount)
-        }
         if !status.isEnabled {
             return L10n.text("Off. Portavoz has not contacted iCloud for meeting sync.")
         }
         switch status.accountStatus {
         case .available:
-            return L10n.text("Connected to your private iCloud database.")
+            return recoveryDetail(status.progress)
+                ?? L10n.text("Connected to your private iCloud database.")
         case .signedOut:
             return L10n.text("Sign in to iCloud on this Mac to continue.")
         case .restricted:
@@ -213,7 +201,26 @@ struct MeetingSyncSettingsSection: View {
         }
     }
 
-    private func failureDetail(_ failure: CloudMeetingSyncLifecycleFailure) -> String {
+    private static func recoveryDetail(_ progress: CloudMeetingSyncProgress) -> String? {
+        if progress.unsupportedFormatCount > 0 {
+            return progress.unsupportedFormatCount == 1
+                ? L10n.text("1 synced meeting needs another version of Portavoz to open.")
+                : L10n.format(
+                    "%d synced meetings need another version of Portavoz to open.",
+                    progress.unsupportedFormatCount)
+        }
+        if progress.failedRecoveryCount > 0 {
+            return progress.failedRecoveryCount == 1
+                ? L10n.text(
+                    "1 synced meeting could not be downloaded or decoded. Try again later or tap Retry now.")
+                : L10n.format(
+                    "%d synced meetings could not be downloaded or decoded. Try again later or tap Retry now.",
+                    progress.failedRecoveryCount)
+        }
+        return nil
+    }
+
+    private static func failureDetail(_ failure: CloudMeetingSyncLifecycleFailure) -> String {
         switch failure {
         case .capabilityUnavailable:
             return L10n.text(

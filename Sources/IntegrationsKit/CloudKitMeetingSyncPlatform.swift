@@ -187,14 +187,13 @@ public actor CloudKitMeetingSyncDriver: CloudMeetingSyncEngineDriving {
                 return .completed
             }
             try Task.checkCancellation()
-            guard await delegate.canContinueRecovery(for: expectedAccountFingerprint) else {
-                return .paused
-            }
-            for (recordID, result) in page.modifications {
-                await deliver(result.map(\.record), for: recordID)
-            }
-            for deletion in page.deletions {
-                await delegate.handleRecoveredDeletion(deletion.recordID)
+            let deleted = page.deletions.map { ($0.recordID, Result<CKRecord, Error>.failure(CKError(.unknownItem))) }
+            for (recordID, result) in page.modifications.mapValues({ $0.map(\.record) }) + deleted {
+                guard await delegate.handleRecovered(
+                    result,
+                    for: recordID,
+                    account: expectedAccountFingerprint)
+                else { return .paused }
             }
             token = page.changeToken
             moreComing = page.moreComing
@@ -230,31 +229,24 @@ public actor CloudKitMeetingSyncDriver: CloudMeetingSyncEngineDriving {
         }
     }
 
-    public func recoverRecords(for meetingIDs: [MeetingID]) async throws {
-        let recordIDs = meetingIDs.map(CloudMeetingRecordCodec.recordID(for:))
-        // CloudKit refuses requests for more than a few hundred records.
-        for start in stride(from: 0, to: recordIDs.count, by: 50) {
-            let batch = Array(recordIDs[start..<min(start + 50, recordIDs.count)])
-            do {
-                for (recordID, result) in try await engine.database.records(for: batch) {
-                    await deliver(result, for: recordID)
-                }
-            } catch is CancellationError {
-                throw CancellationError()
-            } catch {
-                throw CloudMeetingSyncPlatformError.synchronizationFailed
+    public func recoverRecords(
+        for meetingIDs: [MeetingID],
+        expectedAccountFingerprint: String
+    ) async throws {
+        do {
+            let results = try await engine.database.records(
+                for: meetingIDs.map(CloudMeetingRecordCodec.recordID(for:)))
+            for (recordID, result) in results {
+                guard await delegate.handleRecovered(
+                    result,
+                    for: recordID,
+                    account: expectedAccountFingerprint)
+                else { return }
             }
-        }
-    }
-
-    private func deliver(_ result: Result<CKRecord, Error>, for recordID: CKRecord.ID) async {
-        switch result {
-        case .success(let record):
-            await delegate.handleRecoveredRecord(record)
-        case .failure(let error as CKError) where error.code == .unknownItem:
-            await delegate.handleRecoveredDeletion(recordID)
-        case .failure:
-            await delegate.handleRecoveredRecordFailure(recordID)
+        } catch is CancellationError {
+            throw CancellationError()
+        } catch {
+            throw CloudMeetingSyncPlatformError.synchronizationFailed
         }
     }
 

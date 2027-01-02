@@ -71,7 +71,6 @@ final class CloudMeetingSyncRecoveryTests: XCTestCase {
         let status = await fixture.lifecycle().currentStatus()
         XCTAssertEqual(status.progress.failedRecoveryCount, 1)
         XCTAssertTrue(status.canRetry)
-        XCTAssertNil(status.nextRetryAt)
         let exhausted = await fixture.eligible(appVersion: "2.6.0")
         XCTAssertTrue(exhausted.isEmpty)
         let afterUpdate = await fixture.eligible(appVersion: "2.7.0")
@@ -89,9 +88,9 @@ final class CloudMeetingSyncRecoveryTests: XCTestCase {
             fixture.encryptedRecord(meeting),
             at: fixture.now)
 
-        meeting.title = "Same generation, other content"
+        meeting.title = "Same generation, other edit"
         let collision = try await fixture.coordinator.handleFetchedRecord(
-            fixture.encryptedRecord(meeting),
+            fixture.encryptedRecord(meeting, changedAt: fixture.now.addingTimeInterval(60)),
             at: fixture.now)
         XCTAssertEqual(collision, .undecodable(.other))
 
@@ -206,54 +205,195 @@ final class CloudMeetingSyncRecoveryTests: XCTestCase {
         XCTAssertEqual(local?.title, "Edited here")
     }
 
-    func testRewritesNeverUploadAMeetingToAnotherAccount() async throws {
-        let meeting = Meeting(title: "First account", startedAt: fixture.now)
+    func testARewriteQueuedForOneAccountIsNotUploadedToAnother() async throws {
+        for isAlreadyStaged in [false, true] {
+            let fixture = try await RecoveryFixture.make()
+            defer { fixture.cleanup() }
+            let meeting = Meeting(title: "First account", startedAt: fixture.now)
+            _ = try await fixture.coordinator.handleFetchedRecord(
+                fixture.unencryptedAssetRecord(meeting),
+                at: fixture.now)
+            let queued = try await fixture.coordinator.queueLegacyAssetRewrites()
+            XCTAssertEqual(queued, 1)
+            if isAlreadyStaged {
+                let staged = try await fixture.coordinator.stagePendingChanges(at: fixture.now)
+                XCTAssertEqual(staged.count, 1)
+            }
+
+            let status = await fixture.lifecycle(account: RecoveryFixture.otherAccount).enable()
+
+            XCTAssertTrue(status.isEnabled)
+            let uploads = try await fixture.coordinator.stagePendingChanges(at: fixture.now)
+            XCTAssertTrue(uploads.isEmpty)
+            let pending = try await fixture.meetingStore.pendingMeetingSyncChanges()
+            XCTAssertTrue(pending.isEmpty)
+        }
+    }
+
+    func testAnEditMadeBeforeAnAccountChangeStaysQueued() async throws {
+        var meeting = Meeting(title: "Original", startedAt: fixture.now)
+        try await fixture.queueRewrite(of: meeting)
+        meeting.title = "Edited here"
+        try await fixture.meetingStore.save(meeting)
+
+        _ = await fixture.lifecycle(account: RecoveryFixture.otherAccount).enable()
+
+        let pending = try await fixture.meetingStore.pendingMeetingSyncChanges()
+        XCTAssertEqual(pending.map(\.meetingID), [meeting.id])
+    }
+
+    func testTheReceiptForgetsWhatAnotherAccountProved() async throws {
+        let meeting = Meeting(title: "Two accounts", startedAt: fixture.now)
+        let change = try await fixture.saveAndAcknowledge(meeting, encryption: .clientEncrypted)
+
+        _ = await fixture.lifecycle(account: RecoveryFixture.otherAccount).enable()
+        let afterSwitch = try await fixture.encryption(of: meeting)
+        XCTAssertEqual(afterSwitch, .unknown)
+
+        _ = await fixture.lifecycle().enable()
         _ = try await fixture.coordinator.handleFetchedRecord(
+            fixture.unencryptedAssetRecord(
+                meeting,
+                from: fixture.localDeviceID,
+                generation: change.generation),
+            at: fixture.now)
+        let afterReturn = try await fixture.encryption(of: meeting)
+        XCTAssertEqual(afterReturn, .unencryptedAsset)
+    }
+
+    /// An update that encodes more fields changes every stored digest.
+    func testAMeetingReceivedBeforeAnUpdateIsNotReportedAsFailed() async throws {
+        let meeting = Meeting(title: "Already here", startedAt: fixture.now)
+        let envelope = fixture.envelope(meeting)
+        _ = try await fixture.meetingStore.applyRemoteMeetingSyncEnvelope(envelope)
+        try await fixture.transportStore.markReplayApplied(envelope)
+        try await fixture.transportStore.replaceCursorDigests(with: String(repeating: "0", count: 64))
+
+        let result = try await fixture.coordinator.handleFetchedRecord(
             fixture.unencryptedAssetRecord(meeting),
             at: fixture.now)
-        _ = try await fixture.coordinator.handleFetchedRecord(
-            fixture.record(for: MeetingID(), formatVersion: 3, payload: Data()),
-            at: fixture.now)
-        try await fixture.transportStore.markFullFetchCompleted(version: 1)
-        let before = try await fixture.coordinator.legacyAssetRewriteCandidates()
-        XCTAssertEqual(before, [meeting.id])
 
-        let otherAccount = CloudMeetingSyncStateStore.accountFingerprint(
-            forCloudRecordName: "other-account")
-        try await fixture.transportStore.updateAccount(status: .available, fingerprint: otherAccount)
-        try await fixture.transportStore.grantConsent(
-            forAccountFingerprint: otherAccount,
-            at: fixture.now)
+        XCTAssertEqual(result, .ignoredDuplicate)
+        let filed = await fixture.transportStore.currentSnapshot().undecodableRecords
+        XCTAssertTrue(filed.isEmpty)
+        let rewrites = try await fixture.coordinator.legacyAssetRewriteCandidates()
+        XCTAssertTrue(rewrites.isEmpty)
+    }
 
+    func testARecordThisVersionCannotReadIsNotRewritten() async throws {
+        let meeting = Meeting(title: "Replaced by a newer version", startedAt: fixture.now)
+        let legacy = try fixture.unencryptedAssetRecord(meeting)
+        let unreadable = fixture.record(for: meeting.id, formatVersion: 3, payload: Data())
+
+        _ = try await fixture.coordinator.handleFetchedRecord(legacy, at: fixture.now)
         let queued = try await fixture.coordinator.queueLegacyAssetRewrites()
-        XCTAssertEqual(queued, 0)
-        let snapshot = await fixture.transportStore.currentSnapshot()
-        XCTAssertTrue(snapshot.undecodableRecords.isEmpty)
-        XCTAssertNil(snapshot.fullFetchCompletedVersion)
+        XCTAssertEqual(queued, 1)
+        _ = try await fixture.coordinator.stagePendingChanges(at: fixture.now)
+        _ = try await fixture.coordinator.handleFetchedRecord(unreadable, at: fixture.now)
+
+        let uploads = try await fixture.coordinator.stagePendingChanges(at: fixture.now)
+        XCTAssertTrue(uploads.isEmpty)
+        let candidates = try await fixture.coordinator.legacyAssetRewriteCandidates()
+        XCTAssertTrue(candidates.isEmpty)
     }
 
     func testFullFetchRunsOnceAndRewritesContinueInBatches() async throws {
-        let records = try (0..<7).map {
-            try fixture.unencryptedAssetRecord(Meeting(title: "Legacy \($0)", startedAt: fixture.now))
-        }
+        let meetings = (0..<7).map { Meeting(title: "Legacy \($0)", startedAt: fixture.now) }
         // Neither may keep the pass from finishing: one is not a meeting, and
         // repeating the download cannot make the other readable.
         let foreign = CKRecord(
             recordType: "FutureKind",
             recordID: CKRecord.ID(recordName: "future", zoneID: CloudMeetingRecordCodec.zoneID))
         let corrupt = fixture.record(for: MeetingID(), payload: Data("not-json".utf8))
-        await fixture.driver.setServerRecords(records + [foreign, corrupt])
+        await fixture.driver.setServerRecords(
+            try meetings.map { try fixture.unencryptedAssetRecord($0) } + [foreign, corrupt])
+        let coordinator = fixture.coordinator
+        await fixture.driver.setOnSynchronize {
+            for recordID in try await coordinator.stagePendingChanges() {
+                guard let sent = try await coordinator.encodedRecord(for: recordID) else { continue }
+                _ = try await coordinator.handleSavedRecord(sent.record)
+            }
+        }
         let lifecycle = fixture.lifecycle()
 
         let first = await lifecycle.synchronizeNow()
-        XCTAssertEqual(first.progress.pendingLocalChanges, 5)
+        XCTAssertEqual(first.progress.pendingLocalChanges, 0)
         XCTAssertTrue(first.canContinueRecovery)
         let second = await lifecycle.synchronizeNow()
-        XCTAssertEqual(second.progress.pendingLocalChanges, 7)
         XCTAssertFalse(second.hasPendingRecovery)
         XCTAssertFalse(second.canContinueRecovery)
+        for meeting in meetings {
+            let encryption = try await fixture.encryption(of: meeting)
+            XCTAssertEqual(encryption, .clientEncrypted)
+        }
         let fullFetches = await fixture.driver.fullFetchCount
         XCTAssertEqual(fullFetches, 1)
+    }
+
+    /// The driver sends nothing here, as when iCloud storage is full.
+    func testRefusedRewritesDoNotPileUp() async throws {
+        await fixture.driver.setServerRecords(try (0..<7).map {
+            try fixture.unencryptedAssetRecord(Meeting(title: "Legacy \($0)", startedAt: fixture.now))
+        })
+        let lifecycle = fixture.lifecycle()
+
+        for _ in 0..<2 {
+            let status = await lifecycle.synchronizeNow()
+            XCTAssertEqual(status.progress.pendingLocalChanges, 5)
+            XCTAssertTrue(status.hasPendingRecovery)
+            XCTAssertFalse(status.canContinueRecovery)
+        }
+    }
+
+    func testARetryThatCannotRunYetWaitsWithoutWakingSync() async throws {
+        let corrupt = fixture.record(for: MeetingID(), payload: Data("not-json".utf8))
+        _ = try await fixture.coordinator.handleFetchedRecord(corrupt, at: fixture.now)
+        try await fixture.transportStore.markFullFetchCompleted(
+            version: CloudMeetingRecordCodec.currentRecoveryVersion)
+
+        let status = await fixture.lifecycle().currentStatus()
+
+        XCTAssertNil(status.nextRetryAt)
+        XCTAssertTrue(status.hasPendingRecovery)
+        XCTAssertFalse(status.canContinueRecovery)
+    }
+
+    func testAnAccountChangeDuringRecoveryStoresNothingMore() async throws {
+        let meetings = ["First", "Second"].map { Meeting(title: $0, startedAt: fixture.now) }
+        await fixture.driver.setServerRecords(try meetings.map { try fixture.encryptedRecord($0) })
+        let coordinator = fixture.coordinator
+        let transportStore = fixture.transportStore
+        await fixture.driver.setAfterDelivery {
+            let other = RecoveryFixture.otherAccount
+            try? await coordinator.updateAccount(status: .available, fingerprint: other)
+            try? await transportStore.grantConsent(forAccountFingerprint: other, at: Date())
+        }
+
+        _ = await fixture.lifecycle().synchronizeNow()
+
+        let second = try await fixture.meetingStore.liveMeeting(meetings[1].id)
+        XCTAssertNil(second)
+        let snapshot = await transportStore.currentSnapshot()
+        XCTAssertTrue(snapshot.recordMetadata.isEmpty)
+        XCTAssertTrue(snapshot.replayCursors.isEmpty)
+        XCTAssertNil(snapshot.fullFetchCompletedVersion)
+    }
+
+    func testRetriesStopBetweenBatchesWhenSyncMayNotContinue() async throws {
+        for _ in 0..<51 {
+            try await fixture.coordinator.recordUndeliveredRecord(
+                CloudMeetingRecordCodec.recordID(for: MeetingID()),
+                at: fixture.now)
+        }
+        try await fixture.transportStore.markFullFetchCompleted(
+            version: CloudMeetingRecordCodec.currentRecoveryVersion)
+        let transportStore = fixture.transportStore
+        await fixture.driver.setAfterBatch { try? await transportStore.revokeConsent() }
+
+        _ = await fixture.lifecycle().synchronizeNow()
+
+        let batches = await fixture.driver.retriedBatchSizes
+        XCTAssertEqual(batches, [50])
     }
 
     func testAPausedRecoveryStaysPendingWithoutHoldingBackOrdinarySync() async throws {
@@ -323,8 +463,10 @@ private struct RecoveryFixture {
     let transportStore: CloudMeetingSyncStateStore
     let coordinator: CloudMeetingSyncCoordinator
     let driver = RecoveryTestDriver()
-    private static let account = CloudMeetingSyncStateStore.accountFingerprint(
+    static let account = CloudMeetingSyncStateStore.accountFingerprint(
         forCloudRecordName: "recovery-account")
+    static let otherAccount = CloudMeetingSyncStateStore.accountFingerprint(
+        forCloudRecordName: "other-account")
 
     static func make() async throws -> RecoveryFixture {
         let fixture = try RecoveryFixture()
@@ -352,7 +494,10 @@ private struct RecoveryFixture {
         try? FileManager.default.removeItem(at: root)
     }
 
-    func lifecycle(appVersion: String = "2.6.0") -> CloudMeetingSyncLifecycle {
+    func lifecycle(
+        appVersion: String = "2.6.0",
+        account: String = RecoveryFixture.account
+    ) -> CloudMeetingSyncLifecycle {
         CloudMeetingSyncLifecycle(
             meetingStore: meetingStore,
             transportStore: transportStore,
@@ -360,7 +505,7 @@ private struct RecoveryFixture {
             platform: RecoveryTestPlatform(
                 identity: CloudMeetingSyncAccountIdentity(
                     status: .available,
-                    fingerprint: Self.account),
+                    fingerprint: account),
                 driver: driver),
             currentAppVersion: appVersion)
     }
@@ -393,13 +538,14 @@ private struct RecoveryFixture {
     func envelope(
         _ meeting: Meeting,
         from sourceDeviceID: UUID? = nil,
-        generation: Int = 1
+        generation: Int = 1,
+        changedAt: Date? = nil
     ) -> MeetingSyncEnvelope {
         MeetingSyncEnvelope(
             meetingID: meeting.id,
             sourceDeviceID: sourceDeviceID ?? remoteDeviceID,
             generation: generation,
-            changedAt: now,
+            changedAt: changedAt ?? now,
             mutation: .upsert(MeetingSyncAggregate(
                 meeting: MeetingSyncTimed(value: meeting, createdAt: now, updatedAt: now),
                 speakers: [],
@@ -412,10 +558,11 @@ private struct RecoveryFixture {
     func encryptedRecord(
         _ meeting: Meeting,
         from sourceDeviceID: UUID? = nil,
-        generation: Int = 1
+        generation: Int = 1,
+        changedAt: Date? = nil
     ) throws -> CKRecord {
         try CloudMeetingRecordCodec(inlinePayloadLimit: 1).encode(
-            envelope(meeting, from: sourceDeviceID, generation: generation),
+            envelope(meeting, from: sourceDeviceID, generation: generation, changedAt: changedAt),
             assetDirectory: root.appendingPathComponent("encrypted", isDirectory: true)).record
     }
 
@@ -449,36 +596,78 @@ private struct RecoveryFixture {
     }
 }
 
+private extension CloudMeetingSyncStateStore {
+    func replaceCursorDigests(with digest: String) throws {
+        try commitSnapshot {
+            snapshot.replayCursors = snapshot.replayCursors.map {
+                CloudSyncReplayCursor(
+                    meetingID: $0.meetingID,
+                    sourceDeviceID: $0.sourceDeviceID,
+                    generation: $0.generation,
+                    payloadSHA256: digest)
+            }
+        }
+    }
+}
+
 private actor RecoveryTestDriver: CloudMeetingSyncEngineDriving {
     private(set) var fullFetchCount = 0
     private(set) var synchronizeCount = 0
+    private(set) var retriedBatchSizes: [Int] = []
     private var serverRecords: [CKRecord] = []
     private var isPaused = false
+    private var onSynchronize: @Sendable () async throws -> Void = {}
     private var afterFullFetch: @Sendable () async -> Void = {}
+    private var afterDelivery: @Sendable () async -> Void = {}
+    private var afterBatch: @Sendable () async -> Void = {}
     private var delegate: CloudMeetingSyncEngineDelegate?
 
     func attach(_ delegate: CloudMeetingSyncEngineDelegate) { self.delegate = delegate }
     func setServerRecords(_ records: [CKRecord]) { serverRecords = records }
     func setPaused() { isPaused = true }
+    func setOnSynchronize(_ action: @escaping @Sendable () async throws -> Void) { onSynchronize = action }
     func setAfterFullFetch(_ action: @escaping @Sendable () async -> Void) { afterFullFetch = action }
+    func setAfterDelivery(_ action: @escaping @Sendable () async -> Void) { afterDelivery = action }
+    func setAfterBatch(_ action: @escaping @Sendable () async -> Void) { afterBatch = action }
 
-    func synchronize() async throws { synchronizeCount += 1 }
+    func synchronize() async throws {
+        synchronizeCount += 1
+        try await onSynchronize()
+    }
 
     func recoverAllRecords(
         expectedAccountFingerprint: String
     ) async throws -> CloudMeetingRecoveryFetchOutcome {
         fullFetchCount += 1
-        guard !isPaused else { return .paused }
-        for record in serverRecords { await delegate?.handleRecoveredRecord(record) }
+        guard !isPaused, await deliver(serverRecords, account: expectedAccountFingerprint) else {
+            return .paused
+        }
         await afterFullFetch()
         return .completed
     }
 
-    func recoverRecords(for meetingIDs: [MeetingID]) async throws {
+    func recoverRecords(
+        for meetingIDs: [MeetingID],
+        expectedAccountFingerprint: String
+    ) async throws {
+        retriedBatchSizes.append(meetingIDs.count)
         let wanted = Set(meetingIDs.map(CloudMeetingRecordCodec.recordID(for:)))
-        for record in serverRecords where wanted.contains(record.recordID) {
-            await delegate?.handleRecoveredRecord(record)
+        _ = await deliver(
+            serverRecords.filter { wanted.contains($0.recordID) },
+            account: expectedAccountFingerprint)
+        await afterBatch()
+    }
+
+    private func deliver(_ records: [CKRecord], account: String) async -> Bool {
+        for record in records {
+            guard let delegate, await delegate.handleRecovered(
+                .success(record),
+                for: record.recordID,
+                account: account)
+            else { return false }
+            await afterDelivery()
         }
+        return true
     }
 
     func cancel() async {}

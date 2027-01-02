@@ -294,6 +294,73 @@ final class MeetingSyncModelTests: XCTestCase {
         XCTAssertEqual(client.synchronizeCount, 1)
     }
 
+    /// Recovery writes to the journal while its own sync is still running.
+    func testAJournalChangeDoesNotCancelTheSyncInProgress() async throws {
+        let client = TestMeetingSyncModelClient()
+        let model = MeetingSyncModel(client: client, journalDebounce: .milliseconds(1))
+        await model.start()
+        await model.send(.enable)
+        try await waitUntil { client.journalContinuation != nil }
+        client.suspendSynchronization = true
+        client.yieldJournal() // Initial observation is deliberately ignored.
+        client.yieldJournal()
+        try await waitUntil { client.synchronizationContinuation != nil }
+
+        client.yieldJournal()
+        try await Task.sleep(for: .milliseconds(50))
+        client.resumeSynchronization()
+        try await waitUntil { client.synchronizeCount == 2 && !model.isBusy }
+
+        XCTAssertEqual(client.cancelledSynchronizations, 0)
+    }
+
+    func testWorkQueuedDuringARecoveryBatchIsNotCancelled() async throws {
+        let client = TestMeetingSyncModelClient()
+        client.onSynchronize = {
+            client.suspendSynchronization = client.synchronizeCount == 1
+            return .readyForTests(canContinueRecovery: client.synchronizeCount < 3)
+        }
+        let model = MeetingSyncModel(client: client)
+        await model.start()
+        await model.send(.enable)
+        await model.send(.synchronize)
+        try await waitUntil { client.synchronizationContinuation != nil }
+
+        await model.send(.synchronize)
+        client.resumeSynchronization()
+        try await waitUntil { client.synchronizeCount == 3 && !model.isBusy }
+
+        XCTAssertEqual(client.cancelledSynchronizations, 0)
+    }
+
+    func testRecoveryTextNeverHidesThatSyncIsOffOrSignedOut() async {
+        let progress = CloudMeetingSyncProgress(
+            pendingLocalChanges: 0,
+            queuedTransfers: 0,
+            retryingTransfers: 0,
+            failedTransfers: 0,
+            failedRecoveryCount: 1)
+        func detail(isEnabled: Bool, account: CloudSyncAccountStatus) -> String {
+            MeetingSyncSettingsSection.statusDetail(for: CloudMeetingSyncStatus(
+                phase: .failed,
+                accountStatus: account,
+                isEnabled: isEnabled,
+                initialSeedState: .notRequested,
+                progress: progress,
+                nextRetryAt: nil,
+                failure: nil))
+        }
+        XCTAssertEqual(
+            detail(isEnabled: false, account: .available),
+            L10n.text("Off. Portavoz has not contacted iCloud for meeting sync."))
+        XCTAssertEqual(
+            detail(isEnabled: true, account: .signedOut),
+            L10n.text("Sign in to iCloud on this Mac to continue."))
+        XCTAssertEqual(
+            detail(isEnabled: true, account: .available),
+            L10n.text("1 synced meeting could not be downloaded or decoded. Try again later or tap Retry now."))
+    }
+
     func testUserActionQueuedWhileBusyIsNotReplacedBySynchronization() async throws {
         let client = TestMeetingSyncModelClient()
         client.suspendEnable = true
@@ -526,6 +593,7 @@ private final class TestMeetingSyncModelClient: MeetingSyncModelClient {
     var resumeCount = 0
     var enableCount = 0
     var synchronizeCount = 0
+    var cancelledSynchronizations = 0
     var accountChangeCount = 0
     var pauseCount = 0
     var journalObservationCount = 0
@@ -575,6 +643,7 @@ private final class TestMeetingSyncModelClient: MeetingSyncModelClient {
                 synchronizationContinuation = continuation
             }
         }
+        if Task.isCancelled { cancelledSynchronizations += 1 }
         if let onSynchronize {
             status = onSynchronize()
         }
@@ -681,7 +750,8 @@ private extension CloudMeetingSyncStatus {
     }
 
     static func readyForTests(
-        seed: CloudSyncInitialSeedState
+        seed: CloudSyncInitialSeedState = .notRequested,
+        canContinueRecovery: Bool = false
     ) -> CloudMeetingSyncStatus {
         CloudMeetingSyncStatus(
             phase: seed == .requested ? .pending : .synchronized,
@@ -694,6 +764,8 @@ private extension CloudMeetingSyncStatus {
                 retryingTransfers: 0,
                 failedTransfers: 0),
             nextRetryAt: nil,
-            failure: nil)
+            failure: nil,
+            hasPendingRecovery: canContinueRecovery,
+            canContinueRecovery: canContinueRecovery)
     }
 }

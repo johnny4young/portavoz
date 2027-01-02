@@ -281,13 +281,7 @@ private extension MeetingSyncModel {
                         continue
                     }
                     self.journalRestartAttempts = 0
-                    self.debounceTask?.cancel()
-                    self.debounceTask = Task { @MainActor [weak self] in
-                        guard let self else { return }
-                        try? await Task.sleep(for: self.journalDebounce)
-                        guard !Task.isCancelled else { return }
-                        await self.requestSynchronization()
-                    }
+                    self.scheduleSynchronization(in: \.debounceTask, after: self.journalDebounce)
                 }
                 guard !Task.isCancelled, let self, self.journalGeneration == generation else { return }
                 guard self.status.isEnabled else {
@@ -343,20 +337,27 @@ private extension MeetingSyncModel {
         retryTask?.cancel()
         retryTask = nil
         guard let retryAt = status.nextRetryAt else { return }
-        let delay = max(0, retryAt.timeIntervalSinceNow)
-        retryTask = Task { @MainActor [weak self] in
-            try? await Task.sleep(for: .seconds(delay))
-            guard !Task.isCancelled, let self else { return }
-            await self.requestSynchronization()
-        }
+        scheduleSynchronization(in: \.retryTask, after: .seconds(max(0, retryAt.timeIntervalSinceNow)))
     }
 
     func scheduleRecoveryContinuationIfNeeded() {
         continuationTask?.cancel()
         continuationTask = nil
-        guard status.isEnabled, status.canContinueRecovery else { return }
-        continuationTask = Task { @MainActor [weak self] in
+        guard status.canContinueRecovery else { return }
+        scheduleSynchronization(in: \.continuationTask, after: .zero)
+    }
+
+    /// The slot is emptied when the wait ends, so a later schedule or stop can
+    /// cancel only a wait, never the sync it started.
+    func scheduleSynchronization(
+        in slot: ReferenceWritableKeyPath<MeetingSyncModel, Task<Void, Never>?>,
+        after delay: Duration
+    ) {
+        self[keyPath: slot]?.cancel()
+        self[keyPath: slot] = Task { @MainActor [weak self] in
+            try? await Task.sleep(for: delay)
             guard !Task.isCancelled, let self else { return }
+            self[keyPath: slot] = nil
             await self.requestSynchronization()
         }
     }

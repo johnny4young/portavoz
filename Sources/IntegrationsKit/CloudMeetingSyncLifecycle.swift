@@ -28,7 +28,10 @@ public protocol CloudMeetingSyncEngineDriving: Sendable {
     func recoverAllRecords(
         expectedAccountFingerprint: String
     ) async throws -> CloudMeetingRecoveryFetchOutcome
-    func recoverRecords(for meetingIDs: [MeetingID]) async throws
+    func recoverRecords(
+        for meetingIDs: [MeetingID],
+        expectedAccountFingerprint: String
+    ) async throws
     func cancel() async
 }
 
@@ -202,7 +205,6 @@ public actor CloudMeetingSyncLifecycle {
         let unsupportedFormats = snapshot.undecodableRecords.filter {
             $0.reason == .unsupportedVersion
         }.count
-        let otherUndecodable = snapshot.undecodableRecords.filter { $0.reason == .other }
         let progress = CloudMeetingSyncProgress(
             pendingLocalChanges: journal.pendingCount,
             queuedTransfers: snapshot.attempts.count,
@@ -210,7 +212,7 @@ public actor CloudMeetingSyncLifecycle {
             failedTransfers: blocked.count,
             conflictCount: conflicts,
             unsupportedFormatCount: unsupportedFormats,
-            failedRecoveryCount: otherUndecodable.count)
+            failedRecoveryCount: snapshot.undecodableRecords.count - unsupportedFormats)
         let failure = journalFailure ?? lifecycleFailure
         let enabled = snapshot.consentedAccountFingerprint != nil
         let phase = Self.phase(
@@ -222,20 +224,13 @@ public actor CloudMeetingSyncLifecycle {
                 delegateFailed: delegateFailure != nil,
                 lifecycleFailure: failure,
                 hasPendingRecovery: hasPendingRecovery))
-        let recoveryRetryAt = otherUndecodable
-            .filter { $0.retryCount < CloudMeetingSyncStateStore.maxUndecodableRetries }
-            .compactMap(\.nextRetryAt)
-            .min()
-        let nextRetryAt = [retrying.compactMap(\.nextRetryAt).min(), recoveryRetryAt]
-            .compactMap { $0 }
-            .min()
         return CloudMeetingSyncStatus(
             phase: phase,
             accountStatus: snapshot.accountStatus,
             isEnabled: enabled,
             initialSeedState: snapshot.initialSeedState,
             progress: progress,
-            nextRetryAt: nextRetryAt,
+            nextRetryAt: retrying.compactMap(\.nextRetryAt).min(),
             failure: failure ?? (delegateFailure == nil ? nil : .synchronizationFailed),
             hasPendingRecovery: hasPendingRecovery,
             canContinueRecovery: canContinueRecovery && hasPendingRecovery)
@@ -266,7 +261,7 @@ private extension CloudMeetingSyncLifecycle {
         }
 
         do {
-            try await transportStore.updateAccount(
+            try await coordinator.updateAccount(
                 status: identity.status,
                 fingerprint: identity.fingerprint)
         } catch {
@@ -364,8 +359,9 @@ private extension CloudMeetingSyncLifecycle {
                 driver: driver,
                 expectedAccountFingerprint: expectedAccountFingerprint)
             else { return }
-            if queuedRewrites > 0 { try await driver.synchronize() }
-            canContinueRecovery = await delegate.lastFailure() == nil
+            guard queuedRewrites > 0 else { return }
+            try await driver.synchronize()
+            canContinueRecovery = try await meetingStore.pendingMeetingSyncRewrites().isEmpty
         } catch {
             lifecycleFailure = Self.failure(for: error, fallback: .synchronizationFailed)
         }
@@ -390,7 +386,13 @@ private extension CloudMeetingSyncLifecycle {
         let retryIDs = await transportStore.eligibleUndecodableMeetingIDs(
             currentAppVersion: currentAppVersion,
             at: Date())
-        if !retryIDs.isEmpty { try await driver.recoverRecords(for: retryIDs) }
+        // CloudKit refuses requests for more than a few hundred records.
+        for start in stride(from: 0, to: retryIDs.count, by: 50) {
+            guard await coordinator.canContinueRecovery(for: account) else { return nil }
+            try await driver.recoverRecords(
+                for: Array(retryIDs[start...].prefix(50)),
+                expectedAccountFingerprint: account)
+        }
         guard await coordinator.canContinueRecovery(for: account) else { return nil }
         return try await coordinator.queueLegacyAssetRewrites()
     }
@@ -400,6 +402,10 @@ private extension CloudMeetingSyncLifecycle {
         if (snapshot.fullFetchCompletedVersion ?? 0) < CloudMeetingRecordCodec.currentRecoveryVersion {
             return true
         }
+        let retryIDs = await transportStore.eligibleUndecodableMeetingIDs(
+            currentAppVersion: currentAppVersion,
+            at: Date())
+        if !retryIDs.isEmpty { return true }
         return try await !coordinator.legacyAssetRewriteCandidates().isEmpty
     }
 

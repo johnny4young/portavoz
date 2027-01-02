@@ -1576,7 +1576,10 @@ makes no cloud claim (D115, D744).
 `queueMeetingSyncRewrite` raises `localGeneration` and sets `rewriteGeneration`
 for acknowledged, live, unedited meetings whose copy is `unencrypted-asset`.
 While both values match, a remote live envelope replaces the rewrite
-(`.rewriteSuperseded`) instead of waiting behind it.
+(`.rewriteSuperseded`) instead of waiting behind it. An account change calls
+`withdrawMeetingSyncRewrites`, which acknowledges the waiting generation without
+reusing its number, and `forgetMeetingSyncEncryption`, which returns every row
+to `unknown`. A later local edit is not a rewrite and stays queued.
 
 `supportDiagnosticsSnapshot()` reads every support-safe live meeting, privacy
 coverage boundary, durable job, generation run, egress event, content-free

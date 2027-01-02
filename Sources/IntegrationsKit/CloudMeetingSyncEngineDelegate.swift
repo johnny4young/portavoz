@@ -38,33 +38,32 @@ public actor CloudMeetingSyncEngineDelegate: CKSyncEngineDelegate {
         await coordinator.canContinueRecovery(for: accountFingerprint)
     }
 
-    /// A record of another kind is not a skipped meeting, so it must not keep
-    /// the recovery pass from finishing.
-    public func handleRecoveredRecord(_ record: CKRecord) async {
-        guard record.recordType == CloudMeetingRecordCodec.recordType,
-              CloudMeetingRecordCodec.meetingID(from: record.recordID) != nil
-        else { return }
+    /// Returns false, without storing anything, once recovery must stop: sync
+    /// was paused, the account changed or a recording started.
+    public func handleRecovered(
+        _ result: Result<CKRecord, Error>,
+        for recordID: CKRecord.ID,
+        account: String
+    ) async -> Bool {
+        guard await coordinator.canContinueRecovery(for: account) else { return false }
         do {
-            _ = try await coordinator.handleFetchedRecord(record)
+            switch result {
+            case .success(let record):
+                // Another kind of record is not a skipped meeting, so it must
+                // not keep the recovery pass from finishing.
+                guard record.recordType == CloudMeetingRecordCodec.recordType,
+                      CloudMeetingRecordCodec.meetingID(from: recordID) != nil
+                else { return true }
+                _ = try await coordinator.handleFetchedRecord(record)
+            case .failure(let error as CKError) where error.code == .unknownItem:
+                try await coordinator.handleFetchedRecordDeletion(recordID)
+            case .failure:
+                try await coordinator.recordUndeliveredRecord(recordID)
+            }
         } catch {
             latestFailure = .fetchedRecord
         }
-    }
-
-    public func handleRecoveredDeletion(_ recordID: CKRecord.ID) async {
-        do {
-            try await coordinator.handleFetchedRecordDeletion(recordID)
-        } catch {
-            latestFailure = .deletedRecord
-        }
-    }
-
-    public func handleRecoveredRecordFailure(_ recordID: CKRecord.ID) async {
-        do {
-            try await coordinator.recordUndeliveredRecord(recordID)
-        } catch {
-            latestFailure = .fetchedRecord
-        }
+        return true
     }
 
     public func restoredEngineState() async throws -> CKSyncEngine.State.Serialization? {
@@ -121,15 +120,15 @@ public actor CloudMeetingSyncEngineDelegate: CKSyncEngineDelegate {
             }
             try await setAvailableAccount(currentUser)
         case .noAccount:
-            try await transportStore.updateAccount(status: .signedOut, fingerprint: nil)
+            try await coordinator.updateAccount(status: .signedOut, fingerprint: nil)
         case .restricted:
-            try await transportStore.updateAccount(status: .restricted, fingerprint: nil)
+            try await coordinator.updateAccount(status: .restricted, fingerprint: nil)
         case .couldNotDetermine, .temporarilyUnavailable:
-            try await transportStore.updateAccount(
+            try await coordinator.updateAccount(
                 status: .temporarilyUnavailable,
                 fingerprint: nil)
         @unknown default:
-            try await transportStore.updateAccount(status: .unknown, fingerprint: nil)
+            try await coordinator.updateAccount(status: .unknown, fingerprint: nil)
         }
     }
 
@@ -201,13 +200,13 @@ private extension CloudMeetingSyncEngineDelegate {
             case .signIn(let currentUser):
                 try await setAvailableAccount(currentUser)
             case .signOut:
-                try await transportStore.updateAccount(
+                try await coordinator.updateAccount(
                     status: .signedOut,
                     fingerprint: nil)
             case .switchAccounts(_, let currentUser):
                 try await setAvailableAccount(currentUser)
             @unknown default:
-                try await transportStore.updateAccount(
+                try await coordinator.updateAccount(
                     status: .unknown,
                     fingerprint: nil)
             }
@@ -219,7 +218,7 @@ private extension CloudMeetingSyncEngineDelegate {
     func setAvailableAccount(_ currentUser: CKRecord.ID) async throws {
         let fingerprint = CloudMeetingSyncStateStore.accountFingerprint(
             forCloudRecordName: currentUser.recordName)
-        try await transportStore.updateAccount(
+        try await coordinator.updateAccount(
             status: .available,
             fingerprint: fingerprint)
     }
