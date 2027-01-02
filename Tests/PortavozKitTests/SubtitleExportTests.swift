@@ -306,6 +306,42 @@ final class SubtitleExportTests: XCTestCase {
         XCTAssertNil(cues.last?.speaker)
     }
 
+    func testRowInsideASplitRowKeepsItsOwnTime() {
+        let long = "Revisamos el plan del trimestre con calma. Luego vemos los cambios del equipo. "
+            + "Al final publicamos la nota."
+        let cues = SubtitleExport.cues(
+            segments: [segment(long, start: 0, end: 15), segment("Sí", start: 4, end: 5)],
+            speakers: [])
+
+        XCTAssertEqual(cues.filter { $0.text.contains("Sí") }.map(\.start), [4])
+    }
+
+    func testLongSpeakerNameLeavesRoomForALineOfSpeech() {
+        let speaker = Speaker(
+            meetingID: meeting, label: "S1", displayName: String(repeating: "N", count: 90))
+        let short = SubtitleExport.cues(
+            segments: [segment("hola mundo", start: 0, end: 2, speaker: speaker.id)],
+            speakers: [speaker])
+        XCTAssertEqual(short.map(\.text), ["hola mundo"])
+
+        let long = SubtitleExport.cues(
+            segments: [segment(
+                "Revisamos el plan del trimestre con calma y luego vemos los cambios del equipo",
+                start: 0, end: 5, speaker: speaker.id)],
+            speakers: [speaker])
+        XCTAssertEqual(long.count, 2)
+    }
+
+    func testPerCharacterTimingsNeverCutInsideAWord() {
+        let characters = "今日は新しい会議の予定を確認します".enumerated().map {
+            (text: String($1), start: Double($0) * 0.6, end: Double($0 + 1) * 0.6)
+        }
+        let cues = SubtitleExport.cues(segments: [timed(characters, spaced: false)], speakers: [])
+
+        XCTAssertEqual(cues.map(\.text), ["今日は新しい会議の", "予定を確認します"])
+        XCTAssertEqual(cues.last?.start ?? 0, 5.4, accuracy: 0.001)
+    }
+
     func testStoredWordTimingsCutAtSentencesWithExactTimes() {
         let cues = SubtitleExport.cues(
             segments: [timed([

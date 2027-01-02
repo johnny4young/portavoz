@@ -32,7 +32,10 @@ enum SubtitleCueSplitter {
         _ row: SubtitleExport.Cue, into tokens: [Token]
     ) -> [SubtitleExport.Cue] {
         // Every piece reserves the prefix: an overlapping voice can bring it back.
-        let budget = SubtitleExport.maximumCueCharacters - row.prefix.count
+        // A very long name still leaves one line of speech.
+        let budget = max(
+            SubtitleExport.maximumCueCharacters - row.prefix.count,
+            SubtitleExport.maximumLineCharacters)
         var cues: [SubtitleExport.Cue] = []
         var rest = tokens[...]
         while let first = rest.first {
@@ -83,22 +86,29 @@ enum SubtitleCueSplitter {
     /// Stored word timings, or nil when they do not describe this exact text in order.
     private static func timedTokens(_ words: [TimedWord]?, in row: SubtitleExport.Cue) -> [Token]? {
         guard let words, TimedWord.joinedText(words) == row.text else { return nil }
+        // Engines time subwords or single characters; only a whole word unit may end a token.
+        var unitEnds: Set<Int> = [0]
+        var offset = 0
+        for unit in units(of: row.text) {
+            offset += unit.text.utf8.count
+            unitEnds.insert(offset)
+        }
+        offset = 0
         var tokens: [Token] = []
         for word in words {
             let start = min(max(word.startTime, row.start), row.end)
             let end = min(word.endTime, row.end)
             guard end >= start, start >= tokens.last?.end ?? row.start else { return nil }
-            // "1" + ",000" is one word; only unspaced scripts break without a space.
-            if !tokens.isEmpty, !word.hasLeadingSpace,
-               !TranscriptDiscontinuitySplitter.containsUnspacedScript(word.text) {
-                tokens[tokens.count - 1].text += word.text
-                tokens[tokens.count - 1].end = end
-            } else {
+            if unitEnds.contains(offset) {
                 tokens.append(Token(
                     text: word.text,
                     hasLeadingSpace: !tokens.isEmpty && word.hasLeadingSpace,
                     start: start, end: end))
+            } else {
+                tokens[tokens.count - 1].text += word.text
+                tokens[tokens.count - 1].end = end
             }
+            offset += word.text.utf8.count { $0 != UInt8(ascii: " ") }
         }
         return tokens
     }

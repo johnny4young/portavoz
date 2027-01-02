@@ -115,6 +115,7 @@ public enum SubtitleExport {
             } else if var last = cues.last,
                 last.speakerID == row.speakerID,
                 last.isCorrected == row.isCorrected,
+                row.start >= last.start,
                 row.end - last.start <= maximumCueSeconds,
                 last.prefix.count + last.text.count + text.count + 1 <= maximumCueCharacters {
                 last.end = max(last.end, row.end)
