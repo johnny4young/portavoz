@@ -227,16 +227,21 @@ remove it. The root cause is open, and it has not been measured on a physical Ma
 ### macOS 15 Sequoia runtime awaits a real Sequoia launch
 
 D722 lowers the floor to macOS 15 while hosted CI only builds and tests on
-macOS 26. The guarded Foundation Models, SpeechAnalyzer and App Intents paths
-are proven at compile time and by the packaging load-contract check, not on
-Sequoia. `-simulate-sequoia-capabilities` reaches only the app capability state,
+macOS 26. Two manual checks launch the app on macOS 15 (D746): the
+`sequoia-smoke.yml` workflow on a hosted runner and `make vm-smoke-sequoia` in a
+local virtual machine. They prove that the app opens its database and services,
+stays alive and leaves no crash report; they do not look at the window, onboarding or Settings.
+The guarded Foundation Models, SpeechAnalyzer and App Intents paths are proven
+at compile time and by the packaging load-contract check, not on Sequoia.
+`-simulate-sequoia-capabilities` reaches only the app capability state,
 the Apple Speech choice, the Translate menu and the First Listen copy, through
 unit tests; direct `FoundationModelSummaryProvider` callers (catch-up, next
 question, Ask, meeting type, brief, objectives, speaker naming) still take the
-Tahoe path under it, and no UI test runs with it. A release candidate needs one
-launch, recording, transcription, summary and Sparkle update on a physical or
-virtual macOS 15 Mac, plus a look at the Home, Ask, Radar and Meeting Detail
-toolbars, whose trailing actions use `.automatic` placement below macOS 26.
+Tahoe path under it, and no UI test runs with it. A release candidate still
+needs onboarding, Settings, one recording, transcription, summary and Sparkle
+update on a physical or virtual macOS 15 Mac, plus a look at the Home, Ask,
+Radar and Meeting Detail toolbars, whose trailing actions use `.automatic`
+placement below macOS 26.
 
 Transcript translation stays Tahoe-only: the headless
 `TranslationSession(installedSource:target:)` the worker uses needs macOS 26,
