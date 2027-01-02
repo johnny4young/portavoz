@@ -119,6 +119,37 @@ final class InsightsReadModelTests: XCTestCase {
 
         XCTAssertEqual(Set(model.topics.map(\.term)), ["DE", "LA", "Zephyr"])
     }
+
+    func testTopicsWrittenInAParticipantNameStayUnlessTheyAreTheName() {
+        let fixture = InsightsReadModelFixture()
+        let first = fixture.meeting(daysFromNow: -1, duration: 1_800)
+        let second = fixture.meeting(daysFromNow: -2, duration: 900)
+        func topics(_ transcript: String, participants: [String]) -> Set<String> {
+            let input = InsightsFindingInput(
+                transcript: transcript, summaryMarkdown: nil, actionItemCount: 0)
+            let model = InsightsReadModel.compute(
+                meetings: [first, second],
+                facts: InsightsLibraryFacts(
+                    topParticipants: participants.map { InsightsParticipant(name: $0, meetings: 2) },
+                    openActionItems: 0,
+                    doneActionItems: 0),
+                balance: nil,
+                findingInputs: [first.id: input, second.id: input],
+                scope: .week,
+                now: fixture.now,
+                calendar: fixture.calendar)
+            return Set(model.topics.map(\.term))
+        }
+
+        XCTAssertEqual(
+            topics(
+                "con Marta y Carlos, Zephyr y Nimbus",
+                participants: ["Marta (Zephyr)", "Carlos [Nimbus]"]),
+            ["Nimbus", "Zephyr"])
+        XCTAssertEqual(
+            topics("con José vemos QA, DA y UX", participants: ["Carlos QA", "José da Silva", "UX"]),
+            ["DA", "QA"])
+    }
 }
 
 private struct InsightsReadModelFixture {

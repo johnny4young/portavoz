@@ -70,17 +70,20 @@ public enum InsightsFindings {
     /// Salient terms appearing in at least `minMeetings` distinct meetings,
     /// most-recurring first. A term is counted once per meeting. `exclude`
     /// (case- and accent-folded) drops known participant names — a person who
-    /// shows up a lot is a participant, not a topic. EN/ES weekdays, months,
-    /// and core language names are filtered out too.
+    /// shows up a lot is a participant, not a topic. `excludeUnlessAcronym`
+    /// keeps terms written in all capitals. EN/ES weekdays, months, and core
+    /// language names are filtered out too.
     ///
     /// Two passes so English sentence-openers ("Thank", "It's") never read as
     /// a topic: pass 1 builds the set of terms that are *strong* (acronym /
     /// CamelCase / letter+digit) or appear capitalized MID-sentence somewhere
     /// (the mark of a proper noun); pass 2 counts only those terms.
     public static func recurringTopics(
-        _ facts: [MeetingFact], exclude: Set<String> = [], minMeetings: Int = 2, limit: Int = 3
+        _ facts: [MeetingFact], exclude: Set<String> = [], excludeUnlessAcronym: Set<String> = [],
+        minMeetings: Int = 2, limit: Int = 3
     ) -> [RecurringTopic] {
         let excluded = Set(exclude.map(fold)).union(Self.nonTopicWords)
+        let excludedWords = Set(excludeUnlessAcronym.map(fold))
         // Newest first, so display casing and `mostRecent` never depend on input order.
         let newestFirst = facts.sorted {
             $0.startedAt != $1.startedAt
@@ -101,7 +104,8 @@ public enum InsightsFindings {
         var byTerm: [String: [MeetingID]] = [:]
         for entry in perFact {
             let keys = Set(entry.terms.map(\.key)).intersection(proper).subtracting(excluded)
-            for key in keys {
+            for key in keys
+            where !excludedWords.contains(key) || display[key]?.allSatisfy(\.isUppercase) == true {
                 byTerm[key, default: []].append(entry.fact.id)
             }
         }

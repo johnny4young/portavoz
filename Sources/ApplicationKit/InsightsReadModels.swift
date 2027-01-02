@@ -147,7 +147,8 @@ public struct InsightsReadModel: Sendable {
             noDecision: InsightsFindings.noDecision(Array(findingFacts)),
             topics: InsightsFindings.recurringTopics(
                 Array(findingFacts),
-                exclude: exclusions))
+                exclude: exclusions.full,
+                excludeUnlessAcronym: exclusions.words))
     }
 }
 
@@ -184,25 +185,32 @@ private enum InsightsLexicon {
 }
 
 private extension InsightsReadModel {
+    /// `full` names are never topics; `words` from inside them still allow acronyms.
     static func participantNames(
         facts: InsightsLibraryFacts?,
         balance: InsightsVoiceBalance?
-    ) -> Set<String> {
-        var names = InsightsLexicon.selfNames
+    ) -> (full: Set<String>, words: Set<String>) {
+        var full = InsightsLexicon.selfNames
+        var words: Set<String> = []
         let people = (balance?.participants.map(\.name) ?? [])
             + (facts?.topParticipants.map(\.name) ?? [])
-        for name in people {
+        for person in people {
+            // Bracketed text is an affiliation or note, not part of the name.
+            let name = person.replacingOccurrences(
+                of: #"\([^)]*\)|\[[^\]]*\]"#, with: " ", options: .regularExpression)
+                .trimmingCharacters(in: .whitespaces)
+            full.formUnion([person, name])
             // Whole words keep "Jean-Pierre" excluded; their parts cover "Jean".
             // Function words are skipped so "de la Cruz" never hides "DE"/"LA".
             for word in name.split(whereSeparator: \.isWhitespace).map(String.init) {
                 for token in [word] + BilingualFunctionWords.foldedTokens(in: word)
                 where token.count >= 2
                     && !BilingualFunctionWords.all.contains(token.lowercased()) {
-                    names.insert(token)
+                    words.insert(token)
                 }
             }
         }
-        return names
+        return (full, words)
     }
 
     static func markdownHasDecision(_ markdown: String?) -> Bool {
