@@ -1477,4 +1477,4 @@ engine or claim a general speed/accuracy improvement until those gates pass.
 
 ## Pinned model mirror failover
 
-`.github/workflows/model-links.yml` detects unreachable Hugging Face artifact URLs on a weekly schedule and on manual dispatch, but downloads still depend on a single origin (`huggingface.co`). Adding HTTPS-only `fallbackBases: [URL]` failover (preserving SHA-256 and `sizeBytes` verification) belongs in the external `local-model-store` package (pinned at `0.1.3` in `Package.swift`), alongside hosting mirror copies for critical first-run models.
+`model-links.yml` reports unreachable Hugging Face artifact URLs weekly, but downloads still depend on a single origin (`huggingface.co`). Adding HTTPS-only `fallbackBases: [URL]` failover (preserving SHA-256 and `sizeBytes` verification) belongs in the external `local-model-store` package (pinned at `0.1.3` in `Package.swift`), alongside hosting mirror copies for critical first-run models.

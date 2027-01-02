@@ -6038,8 +6038,8 @@ cancelled run opens or updates one issue; `ui-nightly-watch.yml` is also dispatc
 and opens another while verified evidence on `main` is older than 48 hours. `ci-time-slo.yml`
 keeps one issue open each day while the newest 20 pull request heads miss the
 execution or total p95. `model-links.yml` checks every pinned Hugging Face
-model artifact URL each week (or on manual dispatch) and keeps one issue open
-while any URL is unreachable. A push run
+model artifact URL each week (or on manual dispatch) and fails when one is
+unreachable. A push run
 on `main` ends with an `alert` job that keeps one issue open while the newest push
 run is red; the dispatch-only watch can repair that issue when the job could not.
 The interruption controls run only on manual dispatch, and only when a behavior
