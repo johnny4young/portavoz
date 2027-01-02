@@ -374,13 +374,19 @@ struct MeetingSyncStateRecord: Codable, FetchableRecord, PersistableRecord {
     var hasCloudCopy = false
 }
 
-private extension MeetingSyncStateRecord {
+extension MeetingSyncStateRecord {
     /// Compared by time because a rewrite takes a new generation without a new
     /// edit. SQLite keeps dates to the millisecond.
     func holds(_ edit: MeetingSyncEnvelope) -> Bool {
         abs(changedAt.timeIntervalSince(edit.changedAt)) < 0.002
     }
 
+    func isNewer(than edit: MeetingSyncEnvelope) -> Bool {
+        changedAt > edit.changedAt && !holds(edit)
+    }
+}
+
+private extension MeetingSyncStateRecord {
     var syncChange: MeetingSyncChange {
         get throws {
             MeetingSyncChange(

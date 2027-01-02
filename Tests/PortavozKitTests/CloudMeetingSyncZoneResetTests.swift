@@ -115,7 +115,8 @@ final class CloudMeetingSyncZoneResetTests: XCTestCase {
     }
 
     func testOnlyANewerCopyFromAnotherMacReplacesAReupload() async throws {
-        for (offset, title) in [(-60.0, "Mine"), (0, "Theirs"), (60, "Theirs")] {
+        // Dates lose up to a millisecond in the database and in the record.
+        for (offset, title) in [(-60.0, "Mine"), (-0.001, "Theirs"), (0, "Theirs"), (60, "Theirs")] {
             let fixture = try await restartFixture()
             let meeting = Meeting(title: "Mine", startedAt: fixture.now)
             let change = try await upload(meeting)
