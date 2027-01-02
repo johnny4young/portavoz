@@ -91,20 +91,9 @@ public enum BYOKModelDiscovery {
         for scope: DataEgressDestinationScope,
         timeoutInterval: TimeInterval
     ) -> URLSessionConfiguration {
-        let configuration: URLSessionConfiguration
-        switch scope {
-        case .localDevice:
-            configuration = LoopbackURLSession.makeConfiguration()
-        case .remote:
-            configuration = .ephemeral
-            configuration.urlCache = nil
-            configuration.httpCookieStorage = nil
-            configuration.urlCredentialStorage = nil
-            configuration.requestCachePolicy = .reloadIgnoringLocalCacheData
-            configuration.httpCookieAcceptPolicy = .never
-            configuration.httpShouldSetCookies = false
-            configuration.waitsForConnectivity = false
-        }
+        let configuration = LoopbackURLSession.makeConfiguration()
+        // `nil` follows the system proxy, which a remote provider may need.
+        if scope == .remote { configuration.connectionProxyDictionary = nil }
         configuration.timeoutIntervalForRequest = max(5, timeoutInterval)
         configuration.timeoutIntervalForResource = max(10, timeoutInterval + 5)
         return configuration

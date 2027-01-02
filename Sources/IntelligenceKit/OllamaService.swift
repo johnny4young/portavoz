@@ -60,7 +60,7 @@ public enum OllamaService {
         return parseModels(data)
     }
 
-    private static func makeRequest(path: String, timeoutInterval: TimeInterval) -> URLRequest {
+    static func makeRequest(path: String, timeoutInterval: TimeInterval) -> URLRequest {
         var request = URLRequest(url: baseURL.appendingPathComponent(path))
         request.timeoutInterval = timeoutInterval
         request.httpShouldHandleCookies = false

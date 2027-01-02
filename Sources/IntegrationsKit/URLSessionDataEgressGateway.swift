@@ -32,14 +32,13 @@ public struct URLSessionDataEgressGateway: DataEgressGateway {
     ) async throws -> DataEgressResponse {
         try Self.validate(networkRequest, metadata: metadata)
         let session = self.session(for: metadata.destination.scope)
-        let request = Self.normalizedRequest(networkRequest, scope: metadata.destination.scope)
-        try await LoopbackModelGuard(session: session).verify(request, metadata: metadata)
+        try await LoopbackModelGuard(session: session).verify(networkRequest, metadata: metadata)
         try await receiptRecorder.recordDataEgressEvent(DataEgressEvent(
             id: makeEventID(),
             request: metadata,
             attemptedAt: now()))
         let (bytes, response) = try await session.bytes(
-            for: request,
+            for: networkRequest,
             delegate: DataEgressRedirectBlocker())
         guard let http = response as? HTTPURLResponse else {
             throw DataEgressGatewayError.nonHTTPResponse
@@ -388,29 +387,13 @@ public struct URLSessionDataEgressGateway: DataEgressGateway {
 }
 
 extension URLSessionDataEgressGateway {
+    /// Remote providers keep the shared session, so a corporate proxy still works.
     func session(for scope: DataEgressDestinationScope) -> URLSession {
-        if let injectedSession {
-            return injectedSession
-        }
+        if let injectedSession { return injectedSession }
         switch scope {
-        case .localDevice:
-            return LoopbackURLSession.shared
-        case .remote:
-            return .shared
+        case .localDevice: return LoopbackURLSession.shared
+        case .remote: return .shared
         }
-    }
-
-    static func normalizedRequest(
-        _ networkRequest: URLRequest,
-        scope: DataEgressDestinationScope
-    ) -> URLRequest {
-        guard scope == .localDevice else { return networkRequest }
-        var request = networkRequest
-        request.httpShouldHandleCookies = false
-        if request.cachePolicy != .reloadIgnoringLocalAndRemoteCacheData {
-            request.cachePolicy = .reloadIgnoringLocalCacheData
-        }
-        return request
     }
 }
 

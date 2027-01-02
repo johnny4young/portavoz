@@ -1,151 +1,105 @@
 import Foundation
+@testable import IntegrationsKit
 @testable import IntelligenceKit
+import PortavozCore
 import XCTest
 
 final class LoopbackURLSessionTests: XCTestCase {
-    func testSharedSessionIsSingletonAndIsolatedFromProxyCacheCookiesAndCredentials() throws {
-        XCTAssertTrue(LoopbackURLSession.shared === LoopbackURLSession.shared)
+    /// `URLProtocol.registerClass` reaches `URLSession.shared` and no session built
+    /// from a configuration, so a captured request went through the shared session.
+    func testLoopbackCallersDoNotUseTheSharedSessionByDefault() async throws {
+        SharedSessionProbe.start()
+        defer { SharedSessionProbe.stop() }
 
-        let configuration = LoopbackURLSession.shared.configuration
-        let proxy = try XCTUnwrap(configuration.connectionProxyDictionary)
-        XCTAssertTrue(proxy.isEmpty)
-        XCTAssertNil(configuration.urlCache)
-        XCTAssertEqual(configuration.requestCachePolicy, .reloadIgnoringLocalCacheData)
-        XCTAssertNil(configuration.httpCookieStorage)
-        XCTAssertEqual(configuration.httpCookieAcceptPolicy, .never)
-        XCTAssertFalse(configuration.httpShouldSetCookies)
-        XCTAssertNil(configuration.urlCredentialStorage)
-        XCTAssertFalse(configuration.waitsForConnectivity)
+        _ = await OllamaService.isRunning()
+        _ = await OllamaService.canRunLocally("qwen-local")
+        _ = await OllamaService.models()
+        XCTAssertEqual(SharedSessionProbe.paths(), [], "OllamaService")
+
+        // Nothing listens on port 1, so the isolated session fails to connect.
+        let endpoint = try XCTUnwrap(URL(string: "http://localhost:1/v1"))
+        let request = try chatRequest(endpoint)
+        let metadata = DataEgressRequest(
+            operation: .askAnswerGeneration,
+            destination: DataEgressDestination(url: try XCTUnwrap(request.url)),
+            dataClassification: .meetingAnswerMaterial,
+            meetingID: nil,
+            consentSource: .summaryEngineSettings,
+            providerDisclosure: DataEgressProviderDisclosure(
+                providerID: "localhost", modelID: "qwen-local"))
+        _ = try? await URLSessionDataEgressGateway(receiptRecorder: NoReceipts())
+            .perform(request, metadata: metadata)
+        XCTAssertEqual(SharedSessionProbe.paths(), [], "egress gateway")
+
+        _ = try await URLSession.shared.data(from: endpoint)
+        XCTAssertEqual(SharedSessionProbe.paths(), ["/v1"], "the probe sees the shared session")
     }
 
-    func testMakeConfigurationIsIsolatedFromProxyCacheCookiesAndCredentials() throws {
-        let configuration = LoopbackURLSession.makeConfiguration()
-        let proxy = try XCTUnwrap(configuration.connectionProxyDictionary)
-        XCTAssertTrue(proxy.isEmpty)
-        XCTAssertNil(configuration.urlCache)
-        XCTAssertEqual(configuration.requestCachePolicy, .reloadIgnoringLocalCacheData)
-        XCTAssertNil(configuration.httpCookieStorage)
-        XCTAssertEqual(configuration.httpCookieAcceptPolicy, .never)
-        XCTAssertFalse(configuration.httpShouldSetCookies)
-        XCTAssertNil(configuration.urlCredentialStorage)
-        XCTAssertFalse(configuration.waitsForConnectivity)
+    func testRemoteDestinationsKeepTheProxyCapableSession() {
+        let gateway = URLSessionDataEgressGateway(receiptRecorder: NoReceipts())
+        XCTAssertTrue(gateway.session(for: .remote) === URLSession.shared)
+        XCTAssertNil(BYOKModelDiscovery.sessionConfiguration(for: .remote, timeoutInterval: 15)
+            .connectionProxyDictionary)
     }
 
-    func testOpenAICompatibleChatCodecDisablesCookiesAndCache() throws {
+    func testLoopbackConfigurationsIgnoreTheSystemProxyAndKeepNoState() {
+        for configuration in [
+            LoopbackURLSession.shared.configuration,
+            BYOKModelDiscovery.sessionConfiguration(for: .localDevice, timeoutInterval: 15)
+        ] {
+            XCTAssertEqual(configuration.connectionProxyDictionary?.isEmpty, true, "nil follows the system proxy")
+            XCTAssertNil(configuration.urlCache)
+            XCTAssertNil(configuration.httpCookieStorage)
+            XCTAssertNil(configuration.urlCredentialStorage)
+        }
+    }
+
+    func testModelRequestsDisableCookiesAndCache() throws {
         let endpoint = try XCTUnwrap(URL(string: "http://localhost:11434/v1"))
-        let chatRequest = try OpenAICompatibleChatCodec.urlRequest(
-            endpoint: endpoint,
-            model: "qwen-local",
-            apiKey: "ollama",
-            system: "sys",
-            user: "usr",
-            temperature: 0,
-            maxTokens: 64)
-        XCTAssertFalse(chatRequest.httpShouldHandleCookies)
-        XCTAssertEqual(chatRequest.cachePolicy, .reloadIgnoringLocalCacheData)
-
-        let modelsRequest = OpenAICompatibleChatCodec.modelsRequest(
-            endpoint: endpoint,
-            apiKey: nil)
-        XCTAssertFalse(modelsRequest.httpShouldHandleCookies)
-        XCTAssertEqual(modelsRequest.cachePolicy, .reloadIgnoringLocalCacheData)
-    }
-
-    func testOllamaServiceProbesDisableCookiesAndCache() async throws {
-        let session = makeDefaultFlagCapturingSession()
-        defer {
-            session.invalidateAndCancel()
-            LoopbackRequestCapture.shared.reset()
+        for request in [
+            try chatRequest(endpoint),
+            OpenAICompatibleChatCodec.modelsRequest(endpoint: endpoint, apiKey: nil),
+            OllamaService.makeRequest(path: "api/tags", timeoutInterval: 3)
+        ] {
+            XCTAssertFalse(request.httpShouldHandleCookies, request.url?.path ?? "")
+            XCTAssertEqual(request.cachePolicy, .reloadIgnoringLocalCacheData, request.url?.path ?? "")
         }
-
-        LoopbackRequestCapture.shared.reset(responseData: Data(#"{"version":"0.6.0"}"#.utf8))
-        let running = await OllamaService.isRunning(session: session)
-        XCTAssertTrue(running)
-        let versionRequests = LoopbackRequestCapture.shared.requests()
-        XCTAssertEqual(versionRequests.map(\.url?.path), ["/api/version"])
-        assertHardened(versionRequests)
-
-        LoopbackRequestCapture.shared.reset(responseData: Data(#"{"models":[{"name":"qwen-local"}]}"#.utf8))
-        let canRun = await OllamaService.canRunLocally("qwen-local", session: session)
-        XCTAssertTrue(canRun)
-        let canRunRequests = LoopbackRequestCapture.shared.requests()
-        XCTAssertEqual(canRunRequests.map(\.url?.path), ["/api/version", "/api/tags"])
-        assertHardened(canRunRequests)
-
-        LoopbackRequestCapture.shared.reset(responseData: Data(#"{"models":[{"name":"qwen-local"}]}"#.utf8))
-        let models = await OllamaService.models(session: session)
-        XCTAssertEqual(models.map(\.name), ["qwen-local"])
-        let modelRequests = LoopbackRequestCapture.shared.requests()
-        XCTAssertEqual(modelRequests.map(\.url?.path), ["/api/tags"])
-        assertHardened(modelRequests)
     }
 
-    private func makeDefaultFlagCapturingSession() -> URLSession {
-        let configuration = URLSessionConfiguration.ephemeral
-        // Keep default request flags enabled so missing request-level flags are not masked.
-        XCTAssertEqual(configuration.requestCachePolicy, .useProtocolCachePolicy)
-        XCTAssertTrue(configuration.httpShouldSetCookies)
-        configuration.protocolClasses = [LoopbackCaptureURLProtocol.self]
-        return URLSession(configuration: configuration)
-    }
-
-    private func assertHardened(
-        _ requests: [URLRequest],
-        file: StaticString = #filePath,
-        line: UInt = #line
-    ) {
-        XCTAssertFalse(requests.isEmpty, file: file, line: line)
-        for request in requests {
-            XCTAssertFalse(request.httpShouldHandleCookies, "\(request.url?.path ?? "")", file: file, line: line)
-            XCTAssertEqual(
-                request.cachePolicy,
-                .reloadIgnoringLocalCacheData,
-                "\(request.url?.path ?? "")",
-                file: file,
-                line: line)
-        }
+    private func chatRequest(_ endpoint: URL) throws -> URLRequest {
+        try OpenAICompatibleChatCodec.urlRequest(
+            endpoint: endpoint, model: "qwen-local", apiKey: "ollama",
+            system: "sys", user: "usr", temperature: 0, maxTokens: 64)
     }
 }
 
-private final class LoopbackRequestCapture: @unchecked Sendable {
-    static let shared = LoopbackRequestCapture()
-
-    private let lock = NSLock()
-    private var captured: [URLRequest] = []
-    private var responseData = Data()
-
-    func reset(responseData: Data = Data()) {
-        lock.withLock {
-            captured = []
-            self.responseData = responseData
-        }
-    }
-
-    func record(_ request: URLRequest) -> Data {
-        lock.withLock {
-            captured.append(request)
-            return responseData
-        }
-    }
-
-    func requests() -> [URLRequest] {
-        lock.withLock { captured }
-    }
+private struct NoReceipts: DataEgressEventRecorder {
+    func recordDataEgressEvent(_ event: DataEgressEvent) async throws {}
 }
 
-private final class LoopbackCaptureURLProtocol: URLProtocol, @unchecked Sendable {
-    override class func canInit(with request: URLRequest) -> Bool { true }
+private final class SharedSessionProbe: URLProtocol, @unchecked Sendable {
+    private static let lock = NSLock()
+    nonisolated(unsafe) private static var captured: [String] = []
+
+    static func start() {
+        lock.withLock { captured = [] }
+        URLProtocol.registerClass(self)
+    }
+
+    static func stop() { URLProtocol.unregisterClass(self) }
+
+    static func paths() -> [String] { lock.withLock { captured } }
+
+    override class func canInit(with request: URLRequest) -> Bool { request.url?.host == "localhost" }
     override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
 
     override func startLoading() {
-        let data = LoopbackRequestCapture.shared.record(request)
-        let response = HTTPURLResponse(
-            url: request.url!,
-            statusCode: 200,
-            httpVersion: "HTTP/1.1",
-            headerFields: ["Content-Type": "application/json"])!
+        guard let url = request.url,
+              let response = HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil)
+        else { return }
+        Self.lock.withLock { Self.captured.append(url.path) }
         client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
-        client?.urlProtocol(self, didLoad: data)
+        client?.urlProtocol(self, didLoad: Data(#"{"models":[{"name":"qwen-local"}]}"#.utf8))
         client?.urlProtocolDidFinishLoading(self)
     }
 

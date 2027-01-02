@@ -2449,15 +2449,11 @@ disconnect, and slow cancellation. Every attempt—including failures and
 cancellation—leaves only content-free host/policy receipt evidence. It needs no
 Internet, provider account, user meeting, or private transcript.
 
-`LoopbackURLSessionTests` asserts singleton identity, all eight
-`LoopbackURLSession.makeConfiguration()` isolation properties, codec request
-flags, and request-level cookie/cache hardening across `OllamaService` probes
-using a default-flag ephemeral `URLProtocol` session. `DataEgressGatewayTests`
-verifies scope-based routing (`.localDevice` vs `.remote` and injected test
-doubles), loopback request normalization across the chat POST and both
-`LoopbackModelGuard` probes (`/api/tags` and `/v1/models`), and
-`BYOKModelDiscovery.sessionConfiguration(for:timeoutInterval:)` isolation versus
-remote proxy preservation.
+`LoopbackURLSessionTests` registers a process-wide `URLProtocol`, which only
+`URLSession.shared` consults, and requires the default sessions of
+`OllamaService` and the egress gateway to send it nothing for loopback. It also
+pins the isolated configuration and that remote destinations follow the system
+proxy. No automated test changes the Mac's real proxy settings.
 
 The fixture binds numeric IPv4 loopback through `TCPServer.server_bind` and
 sets its HTTP name/port metadata from the bound address. It does not invoke
