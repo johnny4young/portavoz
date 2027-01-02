@@ -11,7 +11,8 @@ public enum TranscriptContentPolicy {
     }
 
     private static let musicMarks = "♩♪♫♬🎵🎶"
-    private static let musicSymbols = CharacterSet(charactersIn: musicMarks)
+    // Not a CharacterSet: on macOS 26 it misses the emoji in this mix.
+    private static let musicSymbols = Set(musicMarks.unicodeScalars)
     private static let soundTag = try? NSRegularExpression(
         pattern: #"\[[^\]]*\]|\([^)]*\)|[\#(musicMarks)][^\#(musicMarks)]*[\#(musicMarks)]|[\#(musicMarks)]"#)
 
