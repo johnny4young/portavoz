@@ -620,8 +620,8 @@ source segments are deduplicated by segment identity for prompt material, fact
 markers carry structure only, and generated claims may cite `[T…]` or `[S…]`
 exact segment markers but never `[F…]` alone. Missing primary, duplicate, or
 cross-lane-inconsistent source provenance fails before model execution. Titles,
-passages and fact text are escaped like every other Ask source, so they cannot
-forge a marker or a field. No
+passages and fact text are flattened to one line and escaped, so they cannot
+forge a marker, a field or a prompt section. No
 free-form Ask, CLI, MCP, command-palette, or meeting-brief consumer invokes
 this boundary. The separate D361–D366 explorers render validated typed
 facts directly and never call `answerBundle`.

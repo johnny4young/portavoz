@@ -279,8 +279,8 @@ enum RAGFactAnswerPrompt {
 
     private static func transcriptPrompt(_ passages: [RAGPassage]) -> String {
         passages.enumerated().map { index, passage in
-            "[T\(index + 1)] (\(RAGAnswerPrompt.escape(passage.meetingTitle)), "
-                + "\(timestamp(passage.timestamp))) \(RAGAnswerPrompt.escape(passage.text))"
+            "[T\(index + 1)] (\(RAGAnswerPrompt.escape(oneLine(passage.meetingTitle))), "
+                + "\(timestamp(passage.timestamp))) \(RAGAnswerPrompt.escape(oneLine(passage.text)))"
         }.joined(separator: "\n")
     }
 
@@ -328,8 +328,8 @@ enum RAGFactAnswerPrompt {
                 + "primarySource=\(primary); sources=\(sourceList)"
         }.joined(separator: "\n")
         let sourcePrompt = graphSources.enumerated().map { index, passage in
-            "[S\(index + 1)] (\(RAGAnswerPrompt.escape(passage.meetingTitle)), "
-                + "\(timestamp(passage.timestamp))) \(RAGAnswerPrompt.escape(passage.text))"
+            "[S\(index + 1)] (\(RAGAnswerPrompt.escape(oneLine(passage.meetingTitle))), "
+                + "\(timestamp(passage.timestamp))) \(RAGAnswerPrompt.escape(oneLine(passage.text)))"
         }.joined(separator: "\n")
         return (factPrompt, sourcePrompt)
     }
