@@ -270,7 +270,7 @@ private extension MeetingDetailView {
                     candidates: detail.commitmentInboxCandidates(),
                     ownerChoices: detail.commitmentOwnerChoices(),
                     presentation: presentation),
-                speakers: detail.speakers),
+                speakers: detail.speakers, meetingDate: detail.meeting.startedAt),
             actions: coordinator.generatedDocumentActions(
                 summary: summary,
                 detail: detail,

@@ -2753,3 +2753,35 @@ should be built on `NLTagger(.lexicalClass, .lemma)` and
 `lower`/verb, to lemmatize contractions to `not`, and to segment the anchor's
 sentence — which removes the hand-kept vocabularies and token windows that
 failed three times.
+
+### Relative weekday deadline resolution
+
+`RelativeDeadlineParser` (`PortavozCore`) resolves spoken deadlines relative
+to the meeting's start date using Monday-to-Sunday week indexing
+(`(weekday + 5) % 7`), independent of `calendar.firstWeekday`.
+
+- Plain weekdays resolve to the nearest strictly-future occurrence.
+- A weekday of next week (`Friday next week`, `el viernes de la próxima semana`)
+  resolves to that day of the following Mon–Sun week and is not ambiguous.
+- English `next <weekday>` resolves to that day of the following Mon–Sun week
+  (`7 - currentMondayIndex + targetMondayIndex`).
+- Spanish `proximo`/`proxima`/`siguiente <weekday>` resolves to the nearest
+  strictly-future occurrence.
+- `hasAmbiguousWeekdayModifier(_:relativeTo:calendar:)` returns `true` when the
+  phrase carries a modifier and `targetMondayIndex > currentMondayIndex`, so
+  the following-week and nearest readings differ by seven days (explicit dates
+  such as `"next Friday, Oct 30"` remain unambiguous).
+- `MeetingGeneratedDocumentValues.dueLabel(for:)` appends ` · <raw>` to the
+  formatted due date whenever `hasAmbiguousWeekdayModifier` is `true`, covering
+  both `MeetingActionItemsView` and `MeetingExecutiveBriefView` without altering
+  stored summaries or migration history.
+- A weekday beside `last` or `pasado` is not a deadline.
+- `sentenceDeadline(in:relativeTo:calendar:)` reads a whole utterance with the
+  same phrase lists. End of week, next week, tomorrow and today outrank a
+  weekday; end of day yields to any named day. Possessive days (`Friday's deck`,
+  `la reunión del viernes`) count only when nothing else is named. An explicit
+  date after a weekday applies within the same sentence and only if it falls on
+  that weekday. `domingo` needs a day cue, since it is also a name.
+- An utterance with several candidate days (`Friday or Monday`) yields a
+  deadline without a date: `LiveProactiveSignalDetector` still shows the card.
+  It passes `LiveProactiveSignalContext.calendar` (default `.current`).

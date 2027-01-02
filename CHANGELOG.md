@@ -6,6 +6,7 @@ catchy entry for every user-visible change — feature name + what it gives you.
 
 ## January 2, 2027
 
+- **📅 Accurate "next weekday" due dates** — "next Monday" and "el próximo viernes" no longer land a week late, unclear phrases show the spoken words beside the date, and live cards give the same date as summaries.
 - **🛡️ Safer batch audio compression** — recordings from the last 7 days keep their original audio unless you confirm, and the AAC tooltip now says what you give up.
 
 ## 2.6.0 — December 24, 2026
