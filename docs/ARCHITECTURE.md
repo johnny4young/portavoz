@@ -5320,8 +5320,10 @@ consent, no model or meeting identity, and a destination scope consistent with
 the host. It stores the host but never URL path/query, question, page text,
 prompt, answer, or citation. Remote summary and Apuntador chat requests also
 require HTTPS. The Web gateway accepts only body-free GET,
-requires HTTPS for remote destinations, blocks redirects, normalizes response
-headers, and streams to a 512 KiB ceiling; all other current gateway responses
+requires HTTPS for remote destinations, refuses a name or connected peer outside
+the public Internet (`AskWebPublicAddress`; a configured proxy or PAC script skips
+the name check, and a proxy peer skips the peer check), blocks redirects, normalizes
+response headers, and streams to a 512 KiB ceiling; all other current gateway responses
 retain a 2 MiB ceiling. Per-meeting receipt projection remains unchanged.
 A 1.x library may hold `dictation-polish` attempts in that global journal. The
 operation, its classification and its consent source remain only so those rows
@@ -6035,7 +6037,9 @@ verified evidence; a hosted-automation advisory fails the run. An unverified or
 cancelled run opens or updates one issue; `ui-nightly-watch.yml` is also dispatch-only
 and opens another while verified evidence on `main` is older than 48 hours. `ci-time-slo.yml`
 keeps one issue open each day while the newest 20 pull request heads miss the
-execution or total p95. A push run
+execution or total p95. `model-links.yml` checks every pinned Hugging Face
+model artifact URL each week (or on manual dispatch) and fails when one is
+unreachable. A push run
 on `main` ends with an `alert` job that keeps one issue open while the newest push
 run is red; the dispatch-only watch can repair that issue when the job could not.
 The interruption controls run only on manual dispatch, and only when a behavior

@@ -63,8 +63,9 @@ let package = Package(
         .package(url: "https://github.com/ml-explore/mlx-swift-lm.git", exact: "3.33.0", traits: []),
         // Tokenizer runtime for the embedded summarizer: mlx-swift-lm 3.x
         // deliberately decoupled swift-transformers — the app provides it
-        // through the MLXHuggingFace macros.
-        .package(url: "https://github.com/huggingface/swift-transformers.git", .upToNextMinor(from: "1.4.0")),
+        // through the MLXHuggingFace macros. 1.4.1 is the floor: it keeps
+        // Hub tokens out of URLCache and requires swift-huggingface 1.0.4.
+        .package(url: "https://github.com/huggingface/swift-transformers.git", .upToNextMinor(from: "1.4.1")),
     ],
     targets: [
         // Shared domain primitives every Kit builds on.

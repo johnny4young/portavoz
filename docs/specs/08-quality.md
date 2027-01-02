@@ -3090,7 +3090,7 @@ issue. GitHub lists an open pull request on its older runs with the pull request
 head, so a run's pull request link is accepted when that head is the run's commit or when it
 names the run's own branch in the same repository and was opened before the run started (one extra pull request read); any other link fails the job. Heads count
 from an hour back, so finished runs stop changing between reads, and a
-failed or timed-out attempt stays in the p95 even when a newer run cancelled it (D638). Run `node --test scripts/ci_time_slo.test.mjs`.
+failed or timed-out attempt stays in the p95 even when a newer run cancelled it (D638). Run `node --test scripts/ci_time_slo.test.mjs`. `model-links.yml` runs Mondays at 07:23 UTC and by dispatch: `scripts/model_links.mjs` reads every artifact from `Sources/ModelStoreKit` and sends one `HEAD` per file, following redirects, so no weights are downloaded. It exits 1 for a missing file (any final 4xx except 408 and 429, or a login page) or a catalog it cannot fully read, and 2 when rate limits, server errors or the network left some files unchecked after three attempts. The failed run is the alert; it opens no issue. Run `node --test scripts/model_links.test.mjs`.
 The interruption controls run only on manual dispatch, and only when one of their behavior files changes: `INTERRUPTION_CONTROL_FILES` no
 longer lists the workflow, the Makefile or the selector, and the full-catalog dispatch still
 covers those owners. The

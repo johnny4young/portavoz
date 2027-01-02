@@ -638,6 +638,75 @@ final class DataEgressGatewayTests: XCTestCase {
             }
     }
 
+    func testRemoteWebNameWithoutOnlyPublicAddressesStopsBeforeReceiptAndTransport() async throws {
+        let state = ReceiptTransportState.shared
+        let recorder = ReceiptRecorderProbe(state: state)
+        let session = receiptSession()
+        defer { session.invalidateAndCancel(); state.reset() }
+        var gateway = URLSessionDataEgressGateway(session: session, receiptRecorder: recorder)
+        let url = try XCTUnwrap(URL(string: "https://rebind.example.com/page"))
+
+        gateway.usesProxy = { _ in false }
+
+        let refusals: [(addresses: [String], error: AskWebRetrievalError)] = [
+            (["127.0.0.1"], .blockedURL), (["93.184.215.14", "fd00::1"], .blockedURL), ([], .transport)
+        ]
+        for (addresses, expected) in refusals {
+            state.reset()
+            gateway.resolveWebHost = { host in
+                XCTAssertEqual(host, "rebind.example.com")
+                return addresses
+            }
+            await XCTAssertThrowsErrorAsync(
+                try await URLSessionAskWebSourceRetrieval(gateway: gateway).retrieve(url)
+            ) { error in
+                XCTAssertEqual(error as? AskWebRetrievalError, expected)
+            }
+            XCTAssertEqual(state.snapshot().timeline, [], "\(addresses)")
+        }
+    }
+
+    func testProxiedWebNameIsNotLookedUpLocally() async throws {
+        let state = ReceiptTransportState.shared
+        let session = receiptSession()
+        defer { session.invalidateAndCancel(); state.reset() }
+        state.reset()
+        var gateway = URLSessionDataEgressGateway(
+            session: session, receiptRecorder: ReceiptRecorderProbe(state: state))
+        gateway.usesProxy = { _ in true }
+        gateway.resolveWebHost = { host in
+            XCTFail("looked up \(host)")
+            return []
+        }
+        let url = try XCTUnwrap(URL(string: "https://rebind.example.com/page"))
+
+        _ = try? await URLSessionAskWebSourceRetrieval(gateway: gateway).retrieve(url)
+
+        XCTAssertEqual(state.snapshot().timeline, ["receipt", "transport"])
+    }
+
+    /// The stub answers without a network peer, like a response whose peer is unknown.
+    func testRemoteWebResponseIsDiscardedUnlessItsPeerIsPublic() async throws {
+        let state = ReceiptTransportState.shared
+        let recorder = ReceiptRecorderProbe(state: state)
+        let session = receiptSession()
+        defer { session.invalidateAndCancel(); state.reset() }
+        state.reset(
+            responseData: Data("router admin page".utf8),
+            responseHeaders: ["Content-Type": "text/plain"])
+        var gateway = URLSessionDataEgressGateway(session: session, receiptRecorder: recorder)
+        gateway.usesProxy = { _ in false }
+        gateway.resolveWebHost = { _ in ["93.184.215.14"] }
+        let url = try XCTUnwrap(URL(string: "https://rebind.example.com/page"))
+
+        await XCTAssertThrowsErrorAsync(
+            try await URLSessionAskWebSourceRetrieval(gateway: gateway).retrieve(url)
+        ) { error in
+            XCTAssertEqual(error as? AskWebRetrievalError, .blockedURL)
+        }
+        XCTAssertEqual(state.snapshot().timeline, ["receipt", "transport"])
+    }
+
     func testGatewayPersistsContentFreeReceiptBeforeTransport() async throws {
         let state = ReceiptTransportState.shared
         state.reset()
