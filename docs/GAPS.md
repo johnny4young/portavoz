@@ -408,7 +408,7 @@ VAD windows (`TranscriptSegment.shifted(by:)`), but keeps
 `WhisperEngine.defaultWordTimestamps = false` behind an explicit opt-in: paired
 Apple Silicon runs (`whisper-large-v3-turbo`, AMI `IS1009a` 14.0 min VAD and
 180 s VAD/whole-file) showed WhisperKit's `wordTimestamps: true` mutates the
-decoder's `seek` cursor (`TranscribeTask.swift:221-223`), diverging text and
+decoder's `seek` cursor (`TranscribeTask.swift:226-228`, unchanged in 1.2.0), diverging text and
 dropping spoken utterances (`exactTextMatch = false`, `1,429` word diffs on
 14 min VAD; `37 → 34` segments dropping a spoken sentence on 180 s whole-file;
 `+34.4%` overhead on 180 s VAD, `+2.6%` on 14 min VAD). Closing this needs live

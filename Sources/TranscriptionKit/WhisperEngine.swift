@@ -316,42 +316,60 @@ public actor WhisperEngine {
         channel: AudioChannel,
         language: String?
     ) async throws -> [TranscriptSegment] {
-        let results = try await pipe.transcribe(audioArray: samples, decodeOptions: options)
-        var segments = Self.postprocessSegments(Self.buildSegments(
-            from: results,
-            meetingID: meetingID,
-            channel: channel,
-            language: language,
-            includeWordTimings: options.wordTimestamps))
-
-        // The VAD-chunked path SWALLOWS failed chunks (they only reach the
-        // debug log), so a systematic per-chunk failure looks like a mostly
-        // silent meeting — a real 482 s recording came back as 3 segments.
-        // Coverage must be measured on the CLEANED segments: poisoned
-        // chunks return valid-looking timespans whose text cleans to
-        // nothing. When the fast path covers suspiciously little audio (and
-        // the normalized file actually contains audible signal), redo it
-        // sequentially without the vocabulary prompt.
-        let fileDuration = Double(samples.count) / Double(WhisperKit.sampleRate)
-        if fileDuration > 60,
-           Self.coverage(of: segments) < fileDuration * 0.2,
-           Self.hasAudibleSignal(in: samples) {
-            var sequential = options
-            sequential.chunkingStrategy = nil
-            sequential.promptTokens = nil
-            let retried = try await pipe.transcribe(
-                audioArray: samples, decodeOptions: sequential)
-            let rebuilt = Self.postprocessSegments(Self.buildSegments(
-                from: retried,
+        func decode(_ options: DecodingOptions) async throws -> [TranscriptSegment] {
+            Self.postprocessSegments(Self.buildSegments(
+                from: try await pipe.transcribe(audioArray: samples, decodeOptions: options),
                 meetingID: meetingID,
                 channel: channel,
                 language: language,
-                includeWordTimings: sequential.wordTimestamps))
-            if Self.coverage(of: rebuilt) > Self.coverage(of: segments) {
-                segments = rebuilt
-            }
+                includeWordTimings: options.wordTimestamps))
         }
-        return segments
+        return try await Self.retryingSparseDecode(
+            fileDuration: Double(samples.count) / Double(WhisperKit.sampleRate),
+            hasAudibleSignal: { Self.hasAudibleSignal(in: samples) },
+            chunked: { try await decode(options) },
+            sequential: {
+                var sequential = options
+                sequential.chunkingStrategy = nil
+                sequential.promptTokens = nil
+                return try await decode(sequential)
+            })
+    }
+
+    /// The VAD-chunked path only throws when EVERY chunk fails; a partial
+    /// failure still returns the surviving chunks, so it looks like a mostly
+    /// silent meeting — a real 482 s recording came back as 3 segments.
+    /// Coverage must be measured on the CLEANED segments: poisoned chunks
+    /// return valid-looking timespans whose text cleans to nothing. When the
+    /// fast path fails or covers suspiciously little of an audible file, redo
+    /// it sequentially without the vocabulary prompt. A cancel never retries.
+    static func retryingSparseDecode(
+        isolation: isolated (any Actor)? = #isolation,
+        fileDuration: TimeInterval,
+        hasAudibleSignal: () -> Bool,
+        chunked: () async throws -> [TranscriptSegment],
+        sequential: () async throws -> [TranscriptSegment]
+    ) async throws -> [TranscriptSegment] {
+        var segments: [TranscriptSegment] = []
+        var failure: (any Error)?
+        do {
+            segments = try await chunked()
+        } catch is CancellationError {
+            throw CancellationError()
+        } catch {
+            failure = error
+        }
+        // The chunker returns partial results, or another chunk's error, when cancelled.
+        try Task.checkCancellation()
+        guard fileDuration > 60,
+              coverage(of: segments) < fileDuration * 0.2,
+              hasAudibleSignal()
+        else {
+            if let failure { throw failure }
+            return segments
+        }
+        let retried = try await sequential()
+        return coverage(of: retried) > coverage(of: segments) ? retried : segments
     }
 
     static func shouldDetectLanguage(for hints: TranscriptionHints) -> Bool {
@@ -367,6 +385,9 @@ public actor WhisperEngine {
     ) -> [TranscriptSegment] {
         var segments: [TranscriptSegment] = []
         for result in results {
+            let windowTokenCounts = result.segments.reduce(into: [Int: Int]()) {
+                $0[$1.seek, default: 0] += $1.tokens.count
+            }
             for segment in result.segments {
                 let rawCleaned = Self.cleanSegmentText(segment.text)
                 let text = TranscriptionTextFilter.strippingCaptionMarkers(rawCleaned)
@@ -386,13 +407,27 @@ public actor WhisperEngine {
                         language: language ?? result.language,
                         startTime: TimeInterval(segment.start),
                         endTime: TimeInterval(segment.end),
-                        confidence: min(1, Double(exp(segment.avgLogprob))),
+                        confidence: Self.confidence(
+                            averageLogProb: segment.avgLogprob,
+                            windowTokenCount: windowTokenCounts[segment.seek] ?? 0),
                         isFinal: true,
                         words: words
                     ))
             }
         }
         return segments
+    }
+
+    /// Start-of-transcript, language, task and `<|0.00|>`.
+    static let prefillTokenCount = 4
+
+    /// `TranscriptNoiseFilter`'s floors were tuned on averages that counted the
+    /// prefill tokens as certain. WhisperKit averages sampled tokens only, which
+    /// scores short real phrases below the floor, so restore the tuned scale.
+    static func confidence(averageLogProb: Float, windowTokenCount: Int) -> Double {
+        let sampled = windowTokenCount - prefillTokenCount
+        let scale = sampled > 0 ? Float(sampled) / Float(windowTokenCount) : 1
+        return min(1, Double(exp(averageLogProb * scale)))
     }
 
     static func postprocessSegments(_ segments: [TranscriptSegment]) -> [TranscriptSegment] {
