@@ -159,7 +159,8 @@ extension AskDatedQuestion {
         period(#"\b(?:last year|a\u00f1o (?:pasado|anterior))\b"#, .year, -1),
         period(#"\b(?:this year|este a\u00f1o)\b"#, .year, 0),
         Expression(
-            pattern: #"\b(?:(?:last|past|[u\u00fa]ltim[oa]s) \d{1,3} (?:days?|weeks?|months?|d[i\u00ed]as?|semanas?|mes(?:es)?)"#
+            pattern: #"\b(?:(?:last|past|[u\u00fa]ltim[oa]s) \d{1,3} (?:days?|weeks?|months?|d[i\u00ed]as?"#
+                + #"|semanas?|mes(?:es)?)"#
                 + #"|past (?:week|month)|[u\u00fa]ltim(?:a semana|o mes))\b"#,
             range: rolling),
         // A bare month name can be a person or a verb: "what did April say", "we may ship".
@@ -184,7 +185,8 @@ extension AskDatedQuestion {
     private static let commitmentPattern = #"\b(?:commit(?:s|ted|ments?)?|promised?|action items?|to-?dos?|i agreed?"#
         + #"|compromisos?|compromet[i\u00ed]|promet[i\u00ed]|pendientes?|acord\u00e9)\b"#
     private static let decisionPattern =
-        #"\b(?:decisions?|decided?|agreed?|decisi[o\u00f3]n(?:es)?|decid(?:[i\u00ed]|i[o\u00f3]|imos)|acuerdos?|acord(?:amos|ado))\b"#
+        #"\b(?:decisions?|decided?|agreed?|decisi[o\u00f3]n(?:es)?|decid(?:[i\u00ed]|i[o\u00f3]|imos)"#
+        + #"|acuerdos?|acord(?:amos|ado))\b"#
 
     private static func period(_ pattern: String, _ unit: Calendar.Component, _ offset: Int) -> Expression {
         Expression(pattern: pattern) { _, now, calendar in

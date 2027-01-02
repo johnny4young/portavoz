@@ -88,9 +88,27 @@ extension MeetingStore {
         return result
     }
 
+    /// Hydrates aligned word timings for eligible remote-channel segments from
+    /// raw `segmentWords` blobs read in the same database snapshot.
+    static func hydrateSegmentWords(
+        _ segments: [TranscriptSegment],
+        rawByID: [String: Data]
+    ) -> [TranscriptSegment] {
+        guard !rawByID.isEmpty else { return segments }
+        return segments.map { segment -> TranscriptSegment in
+            guard isEligibleForStoredSegmentWords(segment),
+                  let data = rawByID[segment.id.uuidString],
+                  let words = SegmentWordsCodec.decode(data, for: segment)
+            else { return segment }
+            var copy = segment
+            copy.words = words
+            return copy
+        }
+    }
+
     /// Reads `MeetingDetail` and its matching `segmentWords` blobs in a single
-    /// snapshot transaction and hydrates `segment.words`. Intended exclusively
-    /// for `postCaptureDetail(_:)` before diarization; `detail(_:)` and UI
+    /// snapshot transaction and hydrates `segment.words`. Used by
+    /// `postCaptureDetail(_:)` before diarization; `detail(_:)` and UI
     /// observations never touch `segmentWords`.
     public func detailWithSegmentWords(_ id: MeetingID) async throws -> MeetingDetail? {
         let key = id.rawValue.uuidString
@@ -100,16 +118,9 @@ extension MeetingStore {
             return (detail, rawByID)
         }
         guard let snapshot else { return nil }
-        guard !snapshot.rawByID.isEmpty else { return snapshot.detail }
-        let hydratedSegments = snapshot.detail.segments.map { segment -> TranscriptSegment in
-            guard Self.isEligibleForStoredSegmentWords(segment),
-                  let data = snapshot.rawByID[segment.id.uuidString],
-                  let words = SegmentWordsCodec.decode(data, for: segment)
-            else { return segment }
-            var copy = segment
-            copy.words = words
-            return copy
-        }
+        let hydratedSegments = Self.hydrateSegmentWords(
+            snapshot.detail.segments,
+            rawByID: snapshot.rawByID)
         return MeetingDetail(
             meeting: snapshot.detail.meeting,
             speakers: snapshot.detail.speakers,
