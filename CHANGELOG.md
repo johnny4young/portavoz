@@ -4,9 +4,10 @@ Public releases are summarized first; the dated ledger keeps every
 user-visible change in the order it landed. Contributors: add one short,
 catchy entry for every user-visible change — feature name + what it gives you.
 
-## January 1, 2027
+## January 2, 2027
 
 - **🔄 No more meetings lost between Macs** — long meetings that an older Portavoz skipped now arrive through iCloud sync, older uploads are replaced with encrypted ones, and the privacy receipt says "encrypted on your Mac" only when that is certain. Update Portavoz on all your Macs.
+- **🛡️ Safer batch audio compression** — recordings from the last 7 days keep their original audio unless you confirm, and the AAC tooltip now says what you give up.
 
 ## 2.6.0 — December 24, 2026
 

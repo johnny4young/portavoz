@@ -25579,3 +25579,16 @@ Turbo/Compact than as a silent default replacement.
 4. Meetings with an unencrypted asset are uploaded again in batches of five, and only when the current account's zone holds their record. The journal is the queue, so there is no second list to keep in step. `rewriteGeneration` marks an upload that carries no edit: a remote edit replaces it, and a later local edit ends it. No batch is queued while one is waiting, so refused uploads do not pile up. Each rewrite is checked when it is staged and again when it is encoded, so one queued under another account is withdrawn instead of uploaded, even if the app quit during the change. Local edits stay queued.
 
 **Consequence:** A Mac still on v2.4.0 keeps its local copy but cannot read a rewritten record until it is updated.
+
+## D745 — Batch audio compression enforces the 7-day safety window and replaces "no audible loss" copy (Dec 2026)
+
+**Context:** Automatic audio compression already waited at least 7 days because the single Spanish multi-speaker benchmark regressed under 64 kbps mono AAC (ΔWER 2.87%, ΔDER +31.8 pp, 2 → 3 speakers). Manual batch compression ignored that window and compressed newly settled meetings immediately without confirmation, and the per-meeting tooltip promised "no audible loss for speech".
+
+**Decision:**
+1. `InspectRecordingStorageFootprint` and `CompressMeetingLibraryBatch` reuse `AudioAutoCompressionSetting.after7Days.minimumAgeSeconds` as the single source of truth for the default 7-day window over `audioSettledAnchorDate`, failing closed when a meeting anchor is missing.
+2. Default reclaimable counts and byte estimates include only eligible (`>= 7 days`) meetings; recent uncompressed meetings are tracked separately and exposed with an exclusion notice (`settings-recordings-recent-excluded`).
+3. On the default path (`includeRecent: false`), per-meeting anti-TOCTOU admission reuses `canAutoCompressMeetingAudio(relativeAudioDirectory:olderThan:)` so explicit recent directories or meetings re-settled after listing stay lossless.
+4. Opting into recent meetings requires confirmation (`settings-recordings-compress-recent`, `-confirm`, `-cancel`) using a snapshotted directory list withdrawn by refreshes that clear the offer, warning that originals cannot be restored and refining later may separate speakers less accurately (especially in Spanish).
+5. The per-meeting AAC tooltip drops the "no audible loss for speech" claim and states the irreversible trade-off and speaker-separation risk.
+
+**Rationale:** Manual batch compression must match the safety boundary of automatic compression and keep Settings reclaimable estimates honest about what the default action touches, while leaving an informed opt-in for users who explicitly want to free space sooner.

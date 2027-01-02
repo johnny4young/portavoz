@@ -257,7 +257,12 @@ folder instead of waiting.
 Settings › Recordings reads `InspectRecordingStorageFootprint` (ApplicationKit)
 over `MeetingStore.audioCompressionCandidates()` and the app's
 `AppRecordingStorageFootprintScanner`, which walks both active roots without
-following symlinks. `CompressMeetingLibraryBatch` runs `CompressMeetingAudio`
+following symlinks. Both `InspectRecordingStorageFootprint` and
+`CompressMeetingLibraryBatch` enforce the 7-day safety window over
+`audioSettledAnchorDate` by default (failing closed when an anchor is missing);
+recent meetings are reported separately in `RecordingStorageFootprint`, and the
+batch compresses them only after the Settings confirmation. Meeting Detail's
+per-meeting compression has no age limit. `CompressMeetingLibraryBatch` runs `CompressMeetingAudio`
 for each candidate in sequence and checks cancellation and capture activity
 between meetings. The batch lists only `ready` meetings; `needsAttention` ones
 need the per-meeting action. `AppServices` owns one
@@ -268,8 +273,9 @@ Meeting Detail compression and trim try the mutex only after taking the folder
 lock, so their wait behind Refine never blocks a move or batch. The batch holds
 the mutex for its whole run, including while it waits on a meeting's folder lock
 (for example behind Refine), so a move or a Meeting Detail compression during
-that wait is refused as busy. The batch re-checks each meeting with
-the same `ready`-only rule it used to list it. `AppServices` also owns
+that wait is refused as busy. The batch re-checks each meeting with the same
+`ready`-only rule it used to list it, and with the 7-day `audioSettledAnchorDate`
+cutoff unless the caller explicitly opted into recent meetings. `AppServices` also owns
 one `MeetingAudioPlaybackLeaseRegistry`: Meeting Detail holds a lease while a
 playback session is prepared, the batch and maintenance sweeps skip leased
 folders, manual compression ignores only its own token, bundle export holds a

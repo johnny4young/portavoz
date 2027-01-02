@@ -118,9 +118,18 @@ struct AudioStorageBatchTests {
                     ])
             ])
 
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        let agedAnchor = now.addingTimeInterval(-8 * 86_400)
         let footprint = try await InspectRecordingStorageFootprint(
-            candidates: StaticCandidateList(candidates: []),
-            scanner: StaticFootprintScanner(scan: rawScan)
+            candidates: StaticCandidateList(candidates: [
+                AudioCompressionCandidate(
+                    meetingID: meetingID,
+                    relativeAudioDirectory: "Audio/one",
+                    startedAt: agedAnchor,
+                    settledAnchorDate: agedAnchor)
+            ]),
+            scanner: StaticFootprintScanner(scan: rawScan),
+            compressionNow: { now }
         ).execute(())
 
         let bitrate48k = try #require(AudioTranscoder.admittedBitrate(sampleRate: 48_000, channelCount: 1))
@@ -134,6 +143,186 @@ struct AudioStorageBatchTests {
         #expect(footprint.compressibleRawBytes == oneHourRaw48k + oneHourRaw16k)
         #expect(footprint.estimatedReclaimableBytes == expectedReclaimable)
         #expect(footprint.compressibleDirectories == ["Audio/one"])
+        #expect(footprint.recentUncompressedMeetingCount == 0)
+    }
+
+    @Test
+    func inspectFootprintExcludesRecentMeetingsFromEligibleCountAndSavings() async throws {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        let oldID = MeetingID()
+        let recentID = MeetingID()
+        let missingAnchorID = MeetingID()
+        let futureID = MeetingID()
+        let boundaryID = MeetingID()
+        let rawBytes: Int64 = 100_000_000
+        let scan = RecordingStorageRawScan(
+            totalAudioBytes: rawBytes * 5,
+            compressibleCandidates: [
+                ScannedCompressibleCandidate(
+                    meetingID: oldID, relativeAudioDirectory: "Audio/old",
+                    losslessChannels: [ScannedLosslessChannel(
+                        channel: .system, byteCount: rawBytes,
+                        durationSeconds: 1_000, sampleRate: 48_000, channelCount: 1)]),
+                ScannedCompressibleCandidate(
+                    meetingID: boundaryID, relativeAudioDirectory: "Audio/boundary",
+                    losslessChannels: [ScannedLosslessChannel(
+                        channel: .system, byteCount: rawBytes,
+                        durationSeconds: 1_000, sampleRate: 48_000, channelCount: 1)]),
+                ScannedCompressibleCandidate(
+                    meetingID: recentID, relativeAudioDirectory: "Audio/recent",
+                    losslessChannels: [ScannedLosslessChannel(
+                        channel: .system, byteCount: rawBytes,
+                        durationSeconds: 1_000, sampleRate: 48_000, channelCount: 1)]),
+                ScannedCompressibleCandidate(
+                    meetingID: futureID, relativeAudioDirectory: "Audio/future",
+                    losslessChannels: [ScannedLosslessChannel(
+                        channel: .system, byteCount: rawBytes,
+                        durationSeconds: 1_000, sampleRate: 48_000, channelCount: 1)]),
+                ScannedCompressibleCandidate(
+                    meetingID: missingAnchorID, relativeAudioDirectory: "Audio/missing",
+                    losslessChannels: [ScannedLosslessChannel(
+                        channel: .system, byteCount: rawBytes,
+                        durationSeconds: 1_000, sampleRate: 48_000, channelCount: 1)])
+            ])
+        let candidates = [
+            AudioCompressionCandidate(
+                meetingID: oldID, relativeAudioDirectory: "Audio/old",
+                startedAt: now.addingTimeInterval(-8 * 86_400),
+                settledAnchorDate: now.addingTimeInterval(-8 * 86_400)),
+            AudioCompressionCandidate(
+                meetingID: boundaryID, relativeAudioDirectory: "Audio/boundary",
+                startedAt: now.addingTimeInterval(-7 * 86_400),
+                settledAnchorDate: now.addingTimeInterval(-7 * 86_400)),
+            AudioCompressionCandidate(
+                meetingID: recentID, relativeAudioDirectory: "Audio/recent",
+                startedAt: now.addingTimeInterval(-3_600),
+                settledAnchorDate: now.addingTimeInterval(-3_600)),
+            AudioCompressionCandidate(
+                meetingID: futureID, relativeAudioDirectory: "Audio/future",
+                startedAt: now.addingTimeInterval(3_600),
+                settledAnchorDate: now.addingTimeInterval(3_600))
+        ]
+
+        let footprint = try await InspectRecordingStorageFootprint(
+            candidates: StaticCandidateList(candidates: candidates),
+            scanner: StaticFootprintScanner(scan: scan),
+            compressionNow: { now }
+        ).execute(())
+
+        #expect(footprint.compressibleMeetingCount == 2)
+        #expect(footprint.compressibleDirectories == ["Audio/old", "Audio/boundary"])
+        #expect(footprint.compressibleRawBytes == rawBytes * 2)
+        #expect(footprint.recentUncompressedMeetingCount == 3)
+        #expect(footprint.recentUncompressedDirectories == ["Audio/recent", "Audio/future", "Audio/missing"])
+        #expect(footprint.recentUncompressedRawBytes == rawBytes * 3)
+        #expect(footprint.recentEstimatedReclaimableBytes > 0)
+        #expect(footprint.estimatedReclaimableBytes < footprint.recentEstimatedReclaimableBytes)
+    }
+
+    @Test
+    func batchSkipsRecentMeetingAndCompressesAgedMeetingByDefault() async throws {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        let fixture = try await MultiMeetingFixture(
+            count: 2, seconds: 2,
+            createdDates: [now.addingTimeInterval(-8 * 86_400), now.addingTimeInterval(-3_600)])
+        defer { fixture.remove() }
+
+        let result = try await fixture.batch().execute(CompressMeetingLibraryBatchRequest(now: now))
+
+        #expect(result.totalCandidates == 1)
+        #expect(result.compressedCount == 1)
+        #expect(result.skippedCount == 0)
+        #expect(MeetingAudioLayout.channelFile(
+            named: "system", in: fixture.url(for: fixture.directories[0]))?.pathExtension == "m4a")
+        #expect(MeetingAudioLayout.channelFile(
+            named: "system", in: fixture.url(for: fixture.directories[1]))?.pathExtension == "caf")
+    }
+
+    @Test
+    func batchSkipsExplicitRecentDirectoryWhenIncludeRecentIsFalse() async throws {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        let fixture = try await MultiMeetingFixture(
+            count: 1, seconds: 2,
+            createdDates: [now.addingTimeInterval(-3_600)])
+        defer { fixture.remove() }
+
+        let result = try await fixture.batch().execute(CompressMeetingLibraryBatchRequest(
+            directories: fixture.directories,
+            includeRecent: false,
+            now: now))
+
+        #expect(result.totalCandidates == 1)
+        #expect(result.compressedCount == 0)
+        #expect(result.skippedCount == 1)
+        #expect(MeetingAudioLayout.channelFile(
+            named: "system", in: fixture.url(for: fixture.directories[0]))?.pathExtension == "caf")
+    }
+
+    @Test
+    func batchCompressesRecentMeetingOnlyWhenIncludeRecentIsTrueAndStillSkipsNeedsAttention() async throws {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        let fixture = try await MultiMeetingFixture(
+            count: 2, seconds: 2,
+            createdDates: [now.addingTimeInterval(-3_600), now.addingTimeInterval(-3_600)])
+        defer { fixture.remove() }
+        var attention = fixture.meetings[1]
+        attention.lifecycleState = .needsAttention
+        attention.lastProcessingError = "summary.generation.failed"
+        try await fixture.store.save(attention)
+
+        let result = try await fixture.batch().execute(CompressMeetingLibraryBatchRequest(
+            directories: fixture.directories,
+            includeRecent: true,
+            now: now))
+
+        #expect(result.totalCandidates == 2)
+        #expect(result.compressedCount == 1)
+        #expect(result.skippedCount == 1)
+        #expect(MeetingAudioLayout.channelFile(
+            named: "system", in: fixture.url(for: fixture.directories[0]))?.pathExtension == "m4a")
+        #expect(MeetingAudioLayout.channelFile(
+            named: "system", in: fixture.url(for: fixture.directories[1]))?.pathExtension == "caf")
+    }
+
+    @Test
+    func batchSkipsMeetingReSettledAfterListing() async throws {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        let fixture = try await MultiMeetingFixture(
+            count: 1, seconds: 2,
+            createdDates: [now.addingTimeInterval(-8 * 86_400)])
+        defer { fixture.remove() }
+        let store = fixture.store
+        let meetingID = fixture.meetings[0].id
+
+        let result = try await fixture.batch().execute(CompressMeetingLibraryBatchRequest(
+            now: now,
+            progress: { update in
+                if update.completed == 0 {
+                    do {
+                        try await store.database.write { db in
+                            try ProcessingJobRecord(ProcessingJob(
+                                id: ProcessingJobID(),
+                                meetingID: meetingID,
+                                kind: .diarization,
+                                inputFingerprint: "resettled",
+                                state: .succeeded,
+                                attempt: 1,
+                                createdAt: now,
+                                finishedAt: now,
+                                updatedAt: now
+                            )).insert(db)
+                        }
+                    } catch {
+                        Issue.record("Failed to insert re-settled processing job: \(error)")
+                    }
+                }
+            }))
+
+        #expect(result.totalCandidates == 1)
+        #expect(result.compressedCount == 0)
+        #expect(result.skippedCount == 1)
+        #expect(MeetingAudioLayout.channelFile(
+            named: "system", in: fixture.url(for: fixture.directories[0]))?.pathExtension == "caf")
     }
 
     // MARK: - Batch compression, leases, mutex, cancellation
@@ -600,12 +789,13 @@ private struct MultiMeetingFixture {
     let meetings: [Meeting]
     let directories: [String]
 
-    init(count: Int, seconds: Double) async throws {
+    init(count: Int, seconds: Double, createdDates: [Date]? = nil) async throws {
         let root = try makeTempDir("multi")
         let store = try MeetingStore.inMemory()
         var meetings: [Meeting] = []
         var directories: [String] = []
         let baseStart = Date(timeIntervalSince1970: 1_700_000_000)
+        let defaultCreatedAt = Date().addingTimeInterval(-8 * 86_400)
 
         for idx in 0..<count {
             let id = MeetingID()
@@ -622,7 +812,11 @@ private struct MultiMeetingFixture {
                 endedAt: baseStart.addingTimeInterval(Double(idx) * 60 + seconds),
                 audioDirectory: rel, lifecycleState: .ready, transcriptRevision: 1)
             try await store.save(meeting)
+            let createdAt = createdDates?[idx] ?? defaultCreatedAt
             try await store.database.write { db in
+                try db.execute(
+                    sql: "UPDATE meeting SET createdAt = ? WHERE id = ?",
+                    arguments: [createdAt, id.rawValue.uuidString])
                 try AudioAssetRecord(AudioAsset(
                     meetingID: id, channel: .system, role: .capture,
                     relativePath: "\(rel)/system.caf",

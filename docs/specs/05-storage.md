@@ -2293,7 +2293,16 @@ through the same `settledAudioOwner` predicate (never `needsAttention`, unlike
 manual compression) alongside their live
 `.capture` `audioAsset` durations/formats and local `settledAnchorDate` so
 storage footprint estimation never needs to decode lossless files on disk
-(D730, D731). `RecordingsLocation` exposes
+(D730, D731). `InspectRecordingStorageFootprint` and
+`CompressMeetingLibraryBatch` enforce the 7-day minimum safety window from
+`AudioAutoCompressionSetting.after7Days.minimumAgeSeconds` over
+`settledAnchorDate` by default (fail-closed when an anchor is missing, D745):
+default reclaimable counts and bytes cover only eligible meetings, while recent
+meetings are tracked separately and compressed only when `includeRecent: true`
+is passed explicitly. On the default path, per-meeting anti-TOCTOU admission
+reuses `canAutoCompressMeetingAudio(relativeAudioDirectory:olderThan:)` so a
+meeting re-settled after listing or supplied explicitly while recent stays
+lossless. `RecordingsLocation` exposes
 `configuredCustomRoot()`, `unavailableConfiguredRoot()` (detecting an unmounted
 or deleted custom folder recorded in `recordings-root.txt`), deduplicated
 `activeRoots()` across the active and fallback roots, and a hardened
