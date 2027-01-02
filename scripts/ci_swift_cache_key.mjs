@@ -31,7 +31,9 @@ export const IOS_BUILD_CONTRACT = Object.freeze({
     '--only-use-versions-from-resolved-file',
   ]),
   triple: 'arm64-apple-ios26.0-simulator',
-  targets: Object.freeze(['PortavozCore', 'StorageKit', 'ApplicationKit', 'IntegrationsKit']),
+  targets: Object.freeze([
+    'PortavozCore', 'PlatformKit', 'AudioCaptureKit', 'StorageKit', 'ApplicationKit', 'IntegrationsKit',
+  ]),
 });
 
 export const UI_MLX_BUILD_CONTRACT = Object.freeze({

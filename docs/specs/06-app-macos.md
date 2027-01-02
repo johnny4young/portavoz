@@ -2946,15 +2946,21 @@ meeting shows the tracking start date; any remote attempt shows purpose, host,
 and time plus the conservative warning that content may have left the Mac.
 D115 adds the orthogonal journal disclosure: once iCloud acknowledges any text
 generation, the headline becomes “No third-party service used” when applicable
-and `detail-privacy-receipt-sync` states that the text was encrypted on the
-Mac before it was stored in the user's private iCloud database. The copy remains disclosed after later
-edits or pause. It never says end-to-end because that depends on the user's
-Advanced Data Protection setting. Accessibility boundaries are
-`detail-privacy-receipt`, `detail-privacy-receipt-sync`, and
-`privacy-remote-event-<index>`. English and Spanish catalog entries preserve
-the same evidence meaning. The sync element exposes its localized status as
-the accessibility label and the complete encryption disclosure as its value,
-so assistive technology receives the same evidence as the visual card.
+and `detail-privacy-receipt-sync` states that the meeting's text was encrypted
+on the Mac before it was stored in the user's private iCloud database only when
+`syncEncryption == .clientEncrypted`; `.unencryptedAsset` and `.unknown` use the
+neutral copy “Stored in your private iCloud database.” in both text and
+accessibility value (D744). The copy remains disclosed after later edits or
+pause. It never says end-to-end because that depends on the user's Advanced Data
+Protection setting. Accessibility boundaries are `detail-privacy-receipt`,
+`detail-privacy-receipt-sync`, and `privacy-remote-event-<index>`. Settings ›
+iCloud sync counts synced meetings this version cannot read and those that
+could not be downloaded or decoded in `settings-sync-status-detail`; only the
+second kind offers Retry now. Both counts show only while sync is on and the
+iCloud account is available. English and Spanish catalog entries preserve the same evidence
+meaning. The sync element exposes its localized status as the accessibility
+label and the complete disclosure as its value, so assistive technology
+receives the same evidence as the visual card.
 
 **Model credits (D570).** The credits section of Data & privacy lists
 `ModelCatalog.credits`: each model the app can download, with its original

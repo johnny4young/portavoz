@@ -226,7 +226,8 @@ extension ArchitectureDependencyTests {
         let decisions = try Self.contents(of: "docs/DECISIONS.md")
 
         XCTAssertTrue(runner.contains(
-            "targets=(PortavozCore StorageKit ApplicationKit IntegrationsKit)"))
+            "targets=(PortavozCore PlatformKit AudioCaptureKit "
+                + "StorageKit ApplicationKit IntegrationsKit)"))
         XCTAssertTrue(runner.contains("arm64-apple-ios26.0-simulator"))
         XCTAssertTrue(runner.contains("for target in \"${targets[@]}\""))
         XCTAssertTrue(workflow.contains("  ios-portability:"))

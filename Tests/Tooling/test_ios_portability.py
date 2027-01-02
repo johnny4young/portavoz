@@ -18,6 +18,7 @@ class IOSPortabilityTests(unittest.TestCase):
         sdk_version: str = "26.6",
         create_sdk: bool = True,
         fail_target: str | None = None,
+        built_modules: tuple[str, ...] = ("IntelligenceKit",),
     ) -> tuple[subprocess.CompletedProcess[str], list[list[str]], Path]:
         root = Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, root, True)
@@ -26,6 +27,8 @@ class IOSPortabilityTests(unittest.TestCase):
         sdk = root / "iPhoneSimulator.sdk"
         if create_sdk:
             sdk.mkdir()
+        for module in built_modules:
+            (root / "scratch" / f"{module}.swiftmodule").mkdir(parents=True)
         log = root / "swift.jsonl"
         swift = binary / "swift"
         swift.write_text(
@@ -86,10 +89,20 @@ class IOSPortabilityTests(unittest.TestCase):
         result, calls, root = self.run_runner()
 
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(len(calls), 4)
         self.assertEqual(
-            [call[call.index("--target") + 1] for call in calls],
-            ["PortavozCore", "StorageKit", "ApplicationKit", "IntegrationsKit"],
+            [
+                (call[call.index("--target") + 1], "--disable-default-traits" in call)
+                for call in calls
+            ],
+            [
+                ("PortavozCore", True),
+                ("PlatformKit", True),
+                ("AudioCaptureKit", True),
+                ("StorageKit", True),
+                ("ApplicationKit", True),
+                ("IntegrationsKit", True),
+                ("IntelligenceKit", False),
+            ],
         )
         for call in calls:
             self.assertEqual(call[0], "build")
@@ -123,8 +136,17 @@ class IOSPortabilityTests(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertEqual(
             [call[call.index("--target") + 1] for call in calls],
-            ["PortavozCore", "StorageKit"],
+            ["PortavozCore", "PlatformKit", "AudioCaptureKit", "StorageKit"],
         )
+
+    def test_rejects_mlx_built_for_ios_and_a_build_it_cannot_inspect(self):
+        with_mlx, _, _ = self.run_runner(built_modules=("IntelligenceKit", "MLXLLM"))
+        self.assertEqual(with_mlx.returncode, 1)
+        self.assertIn("MLX was compiled for iOS", with_mlx.stderr)
+
+        uninspectable, _, _ = self.run_runner(built_modules=())
+        self.assertEqual(uninspectable.returncode, 1)
+        self.assertIn("No IntelligenceKit module found", uninspectable.stderr)
 
 
 if __name__ == "__main__":

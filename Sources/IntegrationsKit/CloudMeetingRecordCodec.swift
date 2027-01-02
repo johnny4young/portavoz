@@ -39,6 +39,7 @@ public struct CloudMeetingRecordCodec: Sendable {
         zoneName: "PortavozMeetings",
         ownerName: CKCurrentUserDefaultName)
     public static let defaultInlinePayloadLimit = 512 * 1_024
+    public static let currentRecoveryVersion = 1
 
     private enum Field {
         static let formatVersion = "formatVersion"
@@ -74,6 +75,20 @@ public struct CloudMeetingRecordCodec: Sendable {
 
     public static func payloadSHA256(of record: CKRecord) -> String? {
         record.encryptedValues[Field.payloadSHA256]
+    }
+
+    /// Format 1 protects its inline payload but not its asset.
+    public static func encryption(of record: CKRecord) -> MeetingSyncRecordEncryption {
+        let formatVersion: Int? = record[Field.formatVersion]
+        let storage: String? = record[Field.storage]
+        switch (formatVersion, storage.flatMap(Storage.init(rawValue:))) {
+        case (inlineFormatVersion, .inline), (encryptedAssetFormatVersion, .asset):
+            return .clientEncrypted
+        case (inlineFormatVersion, .asset):
+            return .unencryptedAsset
+        default:
+            return .unknown
+        }
     }
 
     static func assetFileName(of record: CKRecord) -> String? {
@@ -328,7 +343,7 @@ public struct CloudMeetingRecordCodec: Sendable {
         return assetURL
     }
 
-    private static func meetingID(from recordID: CKRecord.ID) -> MeetingID? {
+    public static func meetingID(from recordID: CKRecord.ID) -> MeetingID? {
         let prefix = "meeting."
         guard recordID.recordName.hasPrefix(prefix),
               let uuid = UUID(uuidString: String(recordID.recordName.dropFirst(prefix.count)))

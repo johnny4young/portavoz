@@ -352,6 +352,7 @@ final class ArchitectureEvidenceAndSyncTests: ArchitectureDependencyTestCase {
             [
                 "IntegrationsKit/CloudKitMeetingSyncPlatform.swift",
                 "IntegrationsKit/CloudMeetingRecordCodec.swift",
+                "IntegrationsKit/CloudMeetingSyncCoordinator+Recovery.swift",
                 "IntegrationsKit/CloudMeetingSyncCoordinator.swift",
                 "IntegrationsKit/CloudMeetingSyncEngineDelegate.swift",
                 "IntegrationsKit/CloudMeetingSyncRuntime.swift",

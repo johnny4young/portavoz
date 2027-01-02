@@ -6,6 +6,7 @@ catchy entry for every user-visible change — feature name + what it gives you.
 
 ## January 2, 2027
 
+- **🔄 No more meetings lost between Macs** — long meetings that an older Portavoz skipped now arrive through iCloud sync, older uploads are replaced with encrypted ones, and the privacy receipt says "encrypted on your Mac" only when that is certain. Update Portavoz on all your Macs.
 - **🗓️ Ask understands dates** — "What did I commit to this week?" or "¿qué decidimos ayer?" now answers only from those days and shows the dates it used, with one click to search everything.
 - **🧠 Steadier Apple Intelligence summaries on macOS 27** — when a meeting is too dense for the on-device model, Portavoz again retries in smaller pieces instead of failing the summary.
 - **🌐 Exports in one language** — Markdown, PDF, Gist, vault notes, email digests and subtitles use English or Spanish headings, dates and labels to match the text they carry, and count "1 speaker" correctly.

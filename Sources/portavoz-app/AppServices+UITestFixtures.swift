@@ -661,7 +661,7 @@ extension AppServices {
                 assertionFailure("Could not find the seeded meeting's sync generation")
                 return
             }
-            try await store.acknowledgeMeetingSync(change)
+            try await store.acknowledgeMeetingSync(change, encryption: .clientEncrypted)
         } catch {
             assertionFailure("Could not seed private-iCloud receipt: \(error)")
         }

@@ -154,6 +154,20 @@ final class HostSupportDiagnosticsTests: XCTestCase {
         }
     }
 
+    func testTaskInfoCountersMatchNativeUnits() async throws {
+        let before = try OwnProcessResourceUsage.current()
+        let taskInfo = try OwnProcessResourceUsage.currentFromTaskInfo()
+        let after = try OwnProcessResourceUsage.current()
+        assertCPUSeconds(
+            try XCTUnwrap(taskInfo.cpuSeconds),
+            between: try XCTUnwrap(before.cpuSeconds), and: try XCTUnwrap(after.cpuSeconds))
+        // The footprint moves between reads, so this checks the unit and field, not the exact bytes.
+        let ratio = Double(taskInfo.physicalFootprintBytes) / Double(after.physicalFootprintBytes)
+        XCTAssertEqual(ratio, 1, accuracy: 0.5)
+        XCTAssertNil(taskInfo.lifetimeMaxPhysicalFootprintBytes)
+        XCTAssertNil(OwnProcessResourceUsage.availableMemoryBytes(), "macOS has no per-app memory limit")
+    }
+
     func testNativeCPUAccountingIncludesTerminatedThreads() async throws {
         let before = try processCPUSeconds()
         try runTerminatingWorkers()

@@ -81,13 +81,15 @@ extension MeetingStore: DataEgressEventRecorder {
             .order(Column("startedAt"), Column("rowid"))
             .fetchAll(db)
             .map { try $0.run }
+        let sync = try MeetingSyncStateRecord.fetchOne(db, key: meetingID.rawValue.uuidString)
         return PrivacyReceipt(
             meetingID: meetingID,
             meetingStoredAt: storedSince ?? meeting.createdAt,
             trackingStartedAt: trackingStartedAt,
             generationRuns: runs,
             egressEvents: try fetchDataEgressEvents(for: meetingID, in: db),
-            syncDisclosure: try fetchSyncDisclosure(for: meetingID, in: db))
+            syncDisclosure: syncDisclosure(acknowledgedGeneration: sync?.acknowledgedGeneration ?? 0),
+            syncEncryption: sync?.acknowledgedEncryption ?? .unknown)
     }
 
     /// The journal is the meeting database's own content-free record of sync
@@ -95,17 +97,6 @@ extension MeetingStore: DataEgressEventRecorder {
     /// confirmed storing this meeting's text at least once. Disabling sync
     /// keeps journal rows intact on purpose — an acknowledged upload happened,
     /// and the receipt keeps saying so.
-    static func fetchSyncDisclosure(
-        for meetingID: MeetingID,
-        in db: Database
-    ) throws -> PrivacyReceiptSyncDisclosure {
-        let acknowledged = try Int.fetchOne(
-            db,
-            sql: "SELECT acknowledgedGeneration FROM meetingSyncState WHERE meetingID = ?",
-            arguments: [meetingID.rawValue.uuidString])
-        return syncDisclosure(acknowledgedGeneration: acknowledged ?? 0)
-    }
-
     static func syncDisclosure(acknowledgedGeneration: Int) -> PrivacyReceiptSyncDisclosure {
         acknowledgedGeneration > 0
             ? .acknowledgedByPrivateCloud
