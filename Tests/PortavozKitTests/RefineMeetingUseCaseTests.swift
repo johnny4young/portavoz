@@ -137,6 +137,38 @@ final class RefineMeetingUseCaseTests: XCTestCase {
         XCTAssertTrue(microphone.contains("Martes"), "\(microphone)")
     }
 
+    func testRefineKeepsHighConfidenceNumericMicrophoneReply() async throws {
+        let fixture = RefineFixture()
+        let base = fixture.microphoneTranscription
+        let replies = [
+            fixture.segment(
+                text: ".", language: "es", channel: .microphone,
+                start: 10, end: 10.3, confidence: 0.97),
+            fixture.segment(
+                text: "50.", language: "es", channel: .microphone,
+                start: 11, end: 11.4, confidence: 0.2),
+            fixture.segment(
+                text: "50.", language: "es", channel: .microphone,
+                start: 12, end: 12.4, confidence: 0.97),
+        ]
+        let dependencies = RefineDependencies(
+            audio: fixture.audio,
+            systemTranscription: fixture.systemTranscription,
+            microphoneTranscription: FileTranscription(
+                text: base.text,
+                segments: base.segments + replies,
+                audioDuration: base.audioDuration,
+                processingTime: base.processingTime),
+            turns: [SpeakerTurn(voiceLabel: "S1", startTime: 0, endTime: 5)])
+
+        let draft = try await fixture.useCase(dependencies)(
+            fixture.request(dependencies))
+
+        let numericRows = draft.segments.filter { $0.channel == .microphone && $0.text == "50." }
+        XCTAssertEqual(numericRows.map(\.startTime), [12])
+        XCTAssertFalse(draft.segments.contains { $0.channel == .microphone && $0.text == "." })
+    }
+
     func testRefineForecastsTheConfirmedNameApplyWillCarry() async throws {
         let fixture = RefineFixture()
         let personID = PersonID()
