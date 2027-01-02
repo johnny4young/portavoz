@@ -4,11 +4,14 @@ import Foundation
 public enum CloudMeetingDelegateFailure: String, Equatable, Sendable {
     case statePersistence
     case accountTransition
+    case databaseChange
     case recordPreparation
     case fetchedRecord
     case sentRecord
     case deletedRecord
 }
+
+typealias CloudZoneDeletion = (zoneID: CKRecordZone.ID, reason: CKDatabase.DatabaseChange.Deletion.Reason)
 
 /// Thin CKSyncEngine adapter. It persists Apple's opaque state immediately and
 /// forwards content to the deterministic coordinator; no conflict rule lives
@@ -17,6 +20,9 @@ public actor CloudMeetingSyncEngineDelegate: CKSyncEngineDelegate {
     private let coordinator: CloudMeetingSyncCoordinator
     private let transportStore: CloudMeetingSyncStateStore
     private var latestFailure: CloudMeetingDelegateFailure?
+    /// The stored state no longer matches what the engine reported, so nothing
+    /// more may be sent, applied or checkpointed in this cycle.
+    private var blockingFailure: CloudMeetingDelegateFailure?
 
     public init(
         coordinator: CloudMeetingSyncCoordinator,
@@ -27,11 +33,20 @@ public actor CloudMeetingSyncEngineDelegate: CKSyncEngineDelegate {
     }
 
     public func lastFailure() -> CloudMeetingDelegateFailure? {
-        latestFailure
+        blockingFailure ?? latestFailure
+    }
+
+    /// False once a zone was purged or a reported change could not be recorded.
+    func canSend() async -> Bool {
+        let snapshot = await transportStore.currentSnapshot()
+        return blockingFailure == nil
+            && snapshot.isTransportReady
+            && snapshot.zoneReset?.isPending != true
     }
 
     public func clearLastFailure() {
         latestFailure = nil
+        blockingFailure = nil
     }
 
     public func canContinueRecovery(for accountFingerprint: String) async -> Bool {
@@ -138,20 +153,33 @@ public actor CloudMeetingSyncEngineDelegate: CKSyncEngineDelegate {
     ) async {
         switch event {
         case .stateUpdate(let update):
-            do {
-                try await transportStore.persistEngineState(update.stateSerialization)
-            } catch {
-                latestFailure = .statePersistence
+            await handleStateUpdate {
+                try await self.transportStore.persistEngineState(update.stateSerialization)
             }
         case .accountChange(let change):
             await handleAccountChange(change)
+        case .fetchedDatabaseChanges(let changes):
+            await handleZoneDeletions(
+                changes.deletions.map { ($0.zoneID, $0.reason) },
+                clearPendingChanges: { clearPendingEngineChanges(in: syncEngine) })
+        case .sentDatabaseChanges(let changes):
+            await handleZoneSaves(
+                saved: changes.savedZones.map(\.zoneID),
+                failed: changes.failedZoneSaves.map { ($0.zone.zoneID, $0.error) },
+                clearPendingChanges: { clearPendingEngineChanges(in: syncEngine) })
         case .fetchedRecordZoneChanges(let changes):
-            await handleFetchedChanges(changes)
+            await handleFetchedRecords(
+                modifications: changes.modifications.map(\.record),
+                deletions: changes.deletions.map(\.recordID))
         case .sentRecordZoneChanges(let changes):
-            await handleSentChanges(changes, syncEngine: syncEngine)
-        case .fetchedDatabaseChanges,
-             .sentDatabaseChanges,
-             .willFetchChanges,
+            let add = { syncEngine.state.add(pendingRecordZoneChanges: [.saveRecord($0)]) }
+            await handleSavedRecords(changes.savedRecords, addPendingSave: add)
+            await handleFailedRecords(
+                changes.failedRecordSaves.map { ($0.record, $0.error) },
+                clearPendingChanges: { clearPendingEngineChanges(in: syncEngine) },
+                addPendingSave: add,
+                removePendingSave: { syncEngine.state.remove(pendingRecordZoneChanges: [.saveRecord($0)]) })
+        case .willFetchChanges,
              .willFetchRecordZoneChanges,
              .didFetchRecordZoneChanges,
              .didFetchChanges,
@@ -167,6 +195,7 @@ public actor CloudMeetingSyncEngineDelegate: CKSyncEngineDelegate {
         _ context: CKSyncEngine.SendChangesContext,
         syncEngine: CKSyncEngine
     ) async -> CKSyncEngine.RecordZoneChangeBatch? {
+        guard blockingFailure == nil else { return nil }
         let ready = Set(await transportStore.readyRecordIDs(at: Date()))
         let pendingIDs: [CKRecord.ID] = syncEngine.state.pendingRecordZoneChanges.compactMap { change -> CKRecord.ID? in
             guard context.options.scope.contains(change),
@@ -193,6 +222,143 @@ public actor CloudMeetingSyncEngineDelegate: CKSyncEngineDelegate {
     }
 }
 
+extension CloudMeetingSyncEngineDelegate {
+    /// A checkpoint the engine saves past an event that was not recorded would
+    /// hide that event forever, so it is skipped and the event arrives again.
+    func handleStateUpdate(persist: () async throws -> Void) async {
+        guard await canSend() else { return }
+        do {
+            try await persist()
+        } catch {
+            blockingFailure = .statePersistence
+        }
+    }
+
+    func handleZoneDeletions(
+        _ deletions: [CloudZoneDeletion],
+        clearPendingChanges: () -> Void
+    ) async {
+        let reasons = deletions
+            .filter { $0.zoneID == CloudMeetingRecordCodec.zoneID }
+            .map(\.reason)
+        let snapshot = await transportStore.currentSnapshot()
+        guard !reasons.isEmpty, snapshot.isTransportReady, snapshot.zoneReset != .recreating else { return }
+        if reasons.allSatisfy(Self.allowsReupload) {
+            do {
+                try await coordinator.handleZoneDeleted()
+            } catch {
+                blockingFailure = .databaseChange
+            }
+        } else {
+            await purgeZone(clearPendingChanges: clearPendingChanges)
+        }
+    }
+
+    /// An unknown reason is treated as a purge: asking again is safe, uploading
+    /// data the user removed is not.
+    static func allowsReupload(after reason: CKDatabase.DatabaseChange.Deletion.Reason) -> Bool {
+        switch reason {
+        case .deleted, .encryptedDataReset: true
+        case .purged: false
+        @unknown default: false
+        }
+    }
+
+    private func purgeZone(clearPendingChanges: () -> Void) async {
+        clearPendingChanges()
+        // A late reply after Pause or an account change is not about this zone.
+        guard await transportStore.currentSnapshot().isTransportReady else { return }
+        do {
+            try await coordinator.handleZonePurged()
+        } catch {
+            blockingFailure = .databaseChange
+        }
+    }
+
+    func handleZoneSaves(
+        saved: [CKRecordZone.ID],
+        failed: [(zoneID: CKRecordZone.ID, error: Error)],
+        clearPendingChanges: () -> Void
+    ) async {
+        if saved.contains(CloudMeetingRecordCodec.zoneID) {
+            do {
+                try await transportStore.markZoneRecreated()
+            } catch {
+                blockingFailure = .databaseChange
+            }
+        }
+        let isPurged = failed.contains {
+            $0.zoneID == CloudMeetingRecordCodec.zoneID
+                && CloudSyncFailureClassifier.isPurgedZone($0.error)
+        }
+        if isPurged { await purgeZone(clearPendingChanges: clearPendingChanges) }
+    }
+
+    func handleFetchedRecords(modifications: [CKRecord], deletions: [CKRecord.ID]) async {
+        guard await canSend() else { return }
+        for record in modifications {
+            do {
+                _ = try await coordinator.handleFetchedRecord(record)
+            } catch {
+                latestFailure = .fetchedRecord
+            }
+        }
+        for recordID in deletions {
+            do {
+                try await coordinator.handleFetchedRecordDeletion(recordID)
+            } catch {
+                latestFailure = .deletedRecord
+            }
+        }
+    }
+
+    func handleSavedRecords(_ records: [CKRecord], addPendingSave: (CKRecord.ID) -> Void) async {
+        for record in records {
+            do {
+                if try await coordinator.handleSavedRecord(record) {
+                    addPendingSave(record.recordID)
+                }
+            } catch {
+                latestFailure = .sentRecord
+                addPendingSave(record.recordID)
+            }
+        }
+    }
+
+    func handleFailedRecords(
+        _ failures: [(record: CKRecord, error: Error)],
+        clearPendingChanges: () -> Void,
+        addPendingSave: (CKRecord.ID) -> Void,
+        removePendingSave: (CKRecord.ID) -> Void
+    ) async {
+        if failures.contains(where: { CloudSyncFailureClassifier.isPurgedZone($0.error) }) {
+            // The other failures no longer matter, and resolving a conflict now
+            // would apply a record of the purged zone.
+            await purgeZone(clearPendingChanges: clearPendingChanges)
+            for failure in failures {
+                await transportStore.settleOutgoingAsset(of: failure.record)
+            }
+            return
+        }
+        for failure in failures {
+            let recordID = failure.record.recordID
+            do {
+                let resolution = try await coordinator.handleFailedRecord(
+                    failure.record,
+                    error: failure.error)
+                if resolution.shouldRetry {
+                    addPendingSave(recordID)
+                } else {
+                    removePendingSave(recordID)
+                }
+            } catch {
+                latestFailure = .sentRecord
+                addPendingSave(recordID)
+            }
+        }
+    }
+}
+
 private extension CloudMeetingSyncEngineDelegate {
     func handleAccountChange(_ change: CKSyncEngine.Event.AccountChange) async {
         do {
@@ -211,7 +377,18 @@ private extension CloudMeetingSyncEngineDelegate {
                     fingerprint: nil)
             }
         } catch {
-            latestFailure = .accountTransition
+            blockingFailure = .accountTransition
+        }
+    }
+
+    func clearPendingEngineChanges(in syncEngine: CKSyncEngine) {
+        let dbChanges = syncEngine.state.pendingDatabaseChanges
+        if !dbChanges.isEmpty {
+            syncEngine.state.remove(pendingDatabaseChanges: dbChanges)
+        }
+        let recordChanges = syncEngine.state.pendingRecordZoneChanges
+        if !recordChanges.isEmpty {
+            syncEngine.state.remove(pendingRecordZoneChanges: recordChanges)
         }
     }
 
@@ -221,64 +398,5 @@ private extension CloudMeetingSyncEngineDelegate {
         try await coordinator.updateAccount(
             status: .available,
             fingerprint: fingerprint)
-    }
-
-    func handleFetchedChanges(
-        _ changes: CKSyncEngine.Event.FetchedRecordZoneChanges
-    ) async {
-        for modification in changes.modifications {
-            do {
-                _ = try await coordinator.handleFetchedRecord(modification.record)
-            } catch {
-                latestFailure = .fetchedRecord
-            }
-        }
-        for deletion in changes.deletions {
-            do {
-                try await coordinator.handleFetchedRecordDeletion(deletion.recordID)
-            } catch {
-                latestFailure = .deletedRecord
-            }
-        }
-    }
-
-    func handleSentChanges(
-        _ changes: CKSyncEngine.Event.SentRecordZoneChanges,
-        syncEngine: CKSyncEngine
-    ) async {
-        for record in changes.savedRecords {
-            do {
-                let shouldRemainPending = try await coordinator.handleSavedRecord(record)
-                if shouldRemainPending {
-                    syncEngine.state.add(pendingRecordZoneChanges: [
-                        .saveRecord(record.recordID)
-                    ])
-                }
-            } catch {
-                latestFailure = .sentRecord
-                syncEngine.state.add(pendingRecordZoneChanges: [
-                    .saveRecord(record.recordID)
-                ])
-            }
-        }
-        for failure in changes.failedRecordSaves {
-            do {
-                let resolution = try await coordinator.handleFailedRecord(
-                    failure.record,
-                    error: failure.error)
-                let change = CKSyncEngine.PendingRecordZoneChange.saveRecord(
-                    failure.record.recordID)
-                if resolution.shouldRetry {
-                    syncEngine.state.add(pendingRecordZoneChanges: [change])
-                } else {
-                    syncEngine.state.remove(pendingRecordZoneChanges: [change])
-                }
-            } catch {
-                latestFailure = .sentRecord
-                syncEngine.state.add(pendingRecordZoneChanges: [
-                    .saveRecord(failure.record.recordID)
-                ])
-            }
-        }
     }
 }

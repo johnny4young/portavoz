@@ -292,7 +292,7 @@ Singular camelCase tables, 1:1 with Codable records:
 | `summaryActionItemEvidenceSegment` (v12) | id, evidenceID (FK CASCADE), segmentID? (FK SET NULL), ordinal, createdAt; unique evidence+ordinal and evidence+live-segment |
 | `companionCardEvidence` (v13) | id, cardID (unique FK CASCADE), sourceTranscriptRevision, createdAt; one immutable evidence aggregate per Apuntador card |
 | `companionCardEvidenceSegment` (v13) | id, evidenceID (FK CASCADE), role (`question` or `answer`), segmentID? (FK SET NULL), ordinal, createdAt; unique evidence+role+ordinal and evidence+role+live-segment |
-| `meetingSyncState` (v14) | meetingID (TEXT PK, deliberately no FK), localGeneration, acknowledgedGeneration, changedAt, isDeleted; content-free coalesced mutation state with pending index and purge-surviving deletion evidence |
+| `meetingSyncState` (v14, v75–v77) | meetingID (TEXT PK, deliberately no FK), localGeneration, acknowledgedGeneration, changedAt, isDeleted, stagedAt (v75), acknowledgedEncryption and rewriteGeneration (v76), hasCloudCopy (v77); content-free coalesced mutation state with pending index and purge-surviving deletion evidence |
 | `segmentSearch` | FTS5 external-content over segment.text, synchronized by ai/ad/au triggers |
 | `segmentCorrectedText` (v33/v37) | segmentID (TEXT PK, FK cascade), meetingID (FK cascade, indexed), correctionID (UNIQUE, FK cascade), baseTranscriptRevision, non-empty text, optional language, updatedAt, optional embedding BLOB and embeddingFingerprint; disposable one-row-per-segment projection of the active `replaceText` correction (D313), rebuilt transactionally with every correction/revision write and backfilled at migration; v37's derived vector belongs only to the exact current corrected source (D330) |
 | `segmentCorrectedSearch` (v33) | FTS5 external-content over segmentCorrectedText.text, synchronized by GRDB triggers exactly like `segmentSearch` |
@@ -1565,13 +1565,13 @@ fail-closed `DataEgressEventRecorder` implementation used by production network
 composition. Receipt reads include live generation runs but expose only their
 purpose-built provider/model/time/outcome projection, never raw config,
 fingerprints, metrics, or meeting content. The same read transaction also
-projects `meetingSyncState.acknowledgedGeneration` and `acknowledgedEncryption`
-(v76): only a positive acknowledgement records a private-iCloud copy, and only
+projects `meetingSyncState.hasCloudCopy` (v77) and `acknowledgedEncryption`
+(v76): only an acknowledged upload or an applied record sets the first, and only
 `client-encrypted` proves that it was encrypted on a Mac. A late
 acknowledgement cannot change the format of a newer one, and a remote apply
-stores its own format in the same transaction. The disclosure never reverts
-after later local edits or sync pause, while a pending or absent journal row
-makes no cloud claim (D115, D744).
+stores its own format in the same transaction. The disclosure survives
+later local edits and sync pause, and ends when iCloud loses or the user deletes
+the copy; a pending or absent journal row makes no cloud claim (D115, D744, D748).
 
 `queueMeetingSyncRewrite` raises `localGeneration` and sets `rewriteGeneration`
 for acknowledged, live, unedited meetings whose copy is `unencrypted-asset`.
@@ -1582,6 +1582,18 @@ the waiting generation without reusing its number. An account change calls
 `forgetMeetingSyncEncryption`, which returns every row to `unknown`; the row is
 filled again by a record with the same `changedAt`, whatever its generation. A
 later local edit or a full-library seed clears the rewrite and stays queued.
+
+`requeueMeetingsMissingFromCloud` reuses the same marker when iCloud lost the
+record: it clears `hasCloudCopy` and the proven format, raises `localGeneration`
+of unedited rows and sets `rewriteGeneration`. `hasCloudCopy` tells both kinds
+apart. A re-upload is not withdrawn for a missing record, and a remote envelope
+replaces it only when its `changedAt` is not older, because another Mac may bring
+back an older copy. The acknowledged generation never goes down, so a late
+acknowledgement cannot settle it.
+`settleMeetingSyncAfterPurge` clears `hasCloudCopy` and acknowledges every
+waiting generation, so nothing recorded before the purge is uploaded later
+without a new edit or an explicit library seed. Both stamp `stagedAt`, which
+keeps a once-shared meeting from being merged.
 
 `supportDiagnosticsSnapshot()` reads every support-safe live meeting, privacy
 coverage boundary, durable job, generation run, egress event, content-free

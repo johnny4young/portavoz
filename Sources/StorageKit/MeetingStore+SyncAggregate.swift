@@ -474,8 +474,10 @@ extension MeetingStore {
                 in: db)
             return .applied
         }
-        // A rewrite carries no edit, so a remote edit must win over it.
-        if state?.isDeleted != true, state?.rewriteGeneration == pendingGeneration {
+        // An upload without an edit must lose to a remote edit. After a zone was
+        // lost, another Mac can also bring back an older copy, which must not win.
+        if let state, !state.isDeleted, state.rewriteGeneration == pendingGeneration,
+           state.hasCloudCopy || envelope.changedAt >= state.changedAt {
             try replaceWithRemoteMeetingSyncAggregate(aggregate, in: db)
             try settleRemoteMeetingMutation(
                 meetingID: envelope.meetingID,

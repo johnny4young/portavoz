@@ -25616,3 +25616,16 @@ Without a signing identity, the app and Sparkle are signed ad hoc separately, an
 4. The gate stays local and on manual dispatch. Pull requests run no macOS job for it.
 
 **Rationale:** An iOS app can use the shared Kits without first paying for, or shipping, an engine it cannot use, and the units behind support reports stay comparable between platforms.
+
+## D748 — A lost iCloud zone is uploaded again, and a purged one waits for the user (Jan 2027)
+
+**Context:** Portavoz ignored CloudKit's reports about its private zone. When the zone was deleted, sync still said it was up to date, the receipt still claimed a copy, and an edited meeting failed for good because its stored change tag named a record that no longer existed.
+
+**Decision:**
+1. A zone that was deleted, or whose encryption keys were reset, is uploaded again from the local library. Apple's Swift documentation for `encryptedDataReset` recommends this to avoid data loss. Only meetings that the current account's zone held are queued.
+2. A zone that the user purged is never uploaded again on its own. Consent is withdrawn, every waiting upload is settled, and the meetings stay on the Mac. After sync is turned on again, only new edits go up, unless the user includes the existing library. An unknown reason counts as a purge, because asking again is safe and uploading data that someone removed is not.
+3. Schema v77 adds `meetingSyncState.hasCloudCopy`. This amends D115: the receipt claims a copy until iCloud loses it, instead of permanently.
+4. A re-upload carries no edit, so it uses D744's `rewriteGeneration` instead of a second marker. Unlike a format rewrite, it needs no record in the zone, and it loses only to a copy from another Mac that is not older. It waits while a recording is running and is withdrawn when the account changes.
+5. Every cycle fetches before it sends. A report that cannot be recorded stops the cycle and its checkpoint, so CloudKit delivers it again.
+
+**Consequence:** A zone that disappeared before this version is not reported again. Those meetings go up when they are edited or when the user includes the existing library.

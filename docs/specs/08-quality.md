@@ -252,7 +252,7 @@ on GitHub Actions
 build/test, checksum-pinned
 **SwiftLint 0.65.0 `--strict`** on Ubuntu 24.04 (its Linux build needs `libxml2.so.2`,
 which Ubuntu 26.04 dropped), a separate current-SDK iOS 26
-Simulator compile for the six shared targets, and a repository-hygiene/tooling
+Simulator compile for the seven shared targets, and a repository-hygiene/tooling
 gate that runs beside the macOS lanes (D617)). Each behavioral Swift lane owns one
 test invocation, so compilation and tests use the same flags instead of a
 build/test pair that can compile twice. The iOS portability lane owns only its
@@ -778,6 +778,7 @@ while SwiftBuild produces one for each, and the pool resolves the bundle by modu
 | MeetingSyncStateTests | Empty v13→v14 migration, transactional rollback, portable versus device-local mutation filtering, typed-evidence-only replacement, in-flight N/N+1 acknowledgement, bounded live/deleted initial seed with durable cursor progression and idempotent crash-window replay, delete/restore/purge tombstone behavior, and fail-closed limits/acknowledgements |
 | MeetingSyncAggregateTests | Exact-current-generation envelope, deterministic format-v2 codec with canonically ordered correction history, legacy format-v1 local-correction preservation, idempotent full-history replay, matching-base disjoint correction union, competing-lane and accepted-base rejection without partial writes, invalid remote-target and storage-failure propagation without misclassification, correction-tombstone convergence and immutable-collision rejection, millisecond-tied summary-version ordering, device-local path/person/embedding preservation, trigger-echo suppression, deferred live/live local-pending conflict, recoverable privacy-dominant remote deletion, invalid-relation rollback, and immutable summary-root/child collision rejection |
 | CloudMeetingRecordCodecTests | Encrypted inline payload/digest placement, format-v2 client AES-GCM encrypted CKAsset fallback with `encryptedValues["payloadAssetKey"]` custody, tamper/stripped-key/wrong-key/AAD rejection, unique staged `.enc` sibling re-encode safety, plaintext v1 asset reads gated by the encrypted digest, inline payloads limited to format 1, exact `EINVAL`/`ENOTSUP` metadata downgrade classification, private-zone deterministic identity, matching-record reuse, checksum tamper rejection, strict format/type validation, and deletion as a saved tombstone envelope |
+| CloudMeetingSyncZoneResetTests | A lost record or zone is uploaded again as new, deletions stay deletions, only a newer copy from another Mac replaces a re-upload, and a purge uploads nothing until the user asks; another account's meetings never move, every interrupted step finishes at the next launch, and an unrecorded report blocks applying, sending and checkpointing |
 | CloudMeetingSyncStateTests | Content-free snapshot validation, account-scoped consent and explicit seed request/cursor/prepared/completion state across restart, duplicate-request idempotency, account loss/switch semantics, exact-generation attempts, bounded retries, capability-aware private payload integrity, replay cursors, correction-conflict outgoing fences, backward-compatible deferred replay decoding, restart cleanup, and atomic persistence rollback |
 | CloudMeetingSyncEncryptedAssetTests | Backoff and local-edit preservation when a server-conflict record has no asset or an unknown format, and `.enc` removal on every failed, blocked, superseded, account-switch, and outcome-free cycle without deleting a file still in flight |
 | CloudKitMeetingSyncPlatformTests | Exact signed container/service/environment/push/profile admission, supported development signing values, and fail-closed missing or invalid restricted capabilities without creating a container |
@@ -1745,7 +1746,7 @@ Band 6 slice 6C2 adds five pure signed-capability tests, nine process-model
 tests, one architecture/release ratchet, and one XCUITest Settings flow. They
 prove the platform is inert until lifecycle consent, requires the exact named
 container/CloudKit/environment/push/profile evidence, checks the account before
-identity, uses the private database, and drives bounded manual send/fetch/send.
+identity, uses the private database, and drives bounded manual fetch/send cycles.
 The process model performs no observer/APNs work in local-only state, arms and
 disarms content-free wakeups with consent, coalesces journal bursts, responds to
 account and silent-push wakes, preserves explicit user actions FIFO during

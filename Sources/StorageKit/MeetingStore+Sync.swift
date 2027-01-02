@@ -163,6 +163,7 @@ extension MeetingStore {
             // A late acknowledgement says nothing about the newer upload.
             if change.generation >= record.acknowledgedGeneration {
                 record.acknowledgedEncryption = encryption
+                record.hasCloudCopy = true
             }
             record.acknowledgedGeneration = max(
                 record.acknowledgedGeneration,
@@ -192,6 +193,7 @@ extension MeetingStore {
                 edit.map(record.holds) ?? true
             else { return }
             record.acknowledgedEncryption = encryption
+            record.hasCloudCopy = true
             try record.update(db)
         }
     }
@@ -226,11 +228,74 @@ extension MeetingStore {
 
     /// Rewrites still waiting to be sent, without a later local edit.
     public func pendingMeetingSyncRewrites() async throws -> [MeetingID] {
+        try await pendingUneditedMeetings(withCloudCopy: true)
+    }
+
+    /// Unchanged meetings waiting to be uploaded again because the zone lost them.
+    public func pendingMeetingSyncReuploads() async throws -> [MeetingID] {
+        try await pendingUneditedMeetings(withCloudCopy: false)
+    }
+
+    private func pendingUneditedMeetings(withCloudCopy hasCloudCopy: Bool) async throws -> [MeetingID] {
         try await database.read { db in
             try MeetingSyncStateRecord.fetchAll(
                 db,
-                sql: "SELECT * FROM meetingSyncState WHERE \(Self.isPendingSyncRewrite) ORDER BY meetingID")
+                sql: """
+                    SELECT * FROM meetingSyncState
+                     WHERE \(Self.isPendingWithoutEdit) AND hasCloudCopy = ?
+                     ORDER BY meetingID
+                    """,
+                arguments: [hasCloudCopy])
                 .map { try $0.syncChange.meetingID }
+        }
+    }
+
+    /// iCloud no longer holds these meetings. An unchanged one is queued again
+    /// with a new generation and no edit, so a newer copy from another Mac still
+    /// wins. `stagedAt` keeps the proof that the meeting was once shared.
+    public func requeueMeetingsMissingFromCloud(
+        _ meetingIDs: [MeetingID],
+        at timestamp: Date
+    ) async throws {
+        try await database.write { db in
+            for meetingID in meetingIDs {
+                try db.execute(
+                    sql: """
+                        UPDATE meetingSyncState
+                           SET \(Self.forgetsCloudCopy),
+                               localGeneration = localGeneration
+                                   + (localGeneration = acknowledgedGeneration),
+                               rewriteGeneration = CASE
+                                   WHEN localGeneration = acknowledgedGeneration THEN localGeneration + 1
+                                   ELSE rewriteGeneration
+                               END
+                         WHERE meetingID = ? AND hasCloudCopy = 1
+                        """,
+                    arguments: [timestamp, meetingID.rawValue.uuidString])
+            }
+        }
+    }
+
+    /// The user deleted the iCloud data, so nothing recorded until now may be
+    /// uploaded without being asked for again.
+    public func settleMeetingSyncAfterPurge(
+        copiesOf meetingIDs: [MeetingID],
+        at timestamp: Date
+    ) async throws {
+        try await database.write { db in
+            for meetingID in meetingIDs {
+                try db.execute(
+                    sql: """
+                        UPDATE meetingSyncState SET \(Self.forgetsCloudCopy)
+                         WHERE meetingID = ? AND hasCloudCopy = 1
+                        """,
+                    arguments: [timestamp, meetingID.rawValue.uuidString])
+            }
+            try db.execute(sql: """
+                UPDATE meetingSyncState
+                   SET acknowledgedGeneration = localGeneration, rewriteGeneration = NULL
+                 WHERE localGeneration > acknowledgedGeneration
+                """)
         }
     }
 
@@ -243,7 +308,7 @@ extension MeetingStore {
                     sql: """
                         UPDATE meetingSyncState
                            SET acknowledgedGeneration = localGeneration, rewriteGeneration = NULL
-                         WHERE meetingID = ? AND \(Self.isPendingSyncRewrite)
+                         WHERE meetingID = ? AND \(Self.isPendingWithoutEdit)
                         """,
                     arguments: [meetingID.rawValue.uuidString])
             }
@@ -267,7 +332,11 @@ extension MeetingStore {
         }
     }
 
-    private static let isPendingSyncRewrite =
+    private static let forgetsCloudCopy = """
+        stagedAt = COALESCE(stagedAt, ?), hasCloudCopy = 0, acknowledgedEncryption = 'unknown'
+        """
+
+    private static let isPendingWithoutEdit =
         "localGeneration > acknowledgedGeneration AND rewriteGeneration = localGeneration"
 
     private static let needsSyncRewrite = """
@@ -302,6 +371,7 @@ struct MeetingSyncStateRecord: Codable, FetchableRecord, PersistableRecord {
     var isDeleted: Bool
     var acknowledgedEncryption = MeetingSyncRecordEncryption.unknown
     var rewriteGeneration: Int?
+    var hasCloudCopy = false
 }
 
 private extension MeetingSyncStateRecord {

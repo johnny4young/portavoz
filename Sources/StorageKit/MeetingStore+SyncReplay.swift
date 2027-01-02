@@ -531,6 +531,7 @@ extension MeetingStore {
             state.isDeleted = isDeleted
             state.acknowledgedEncryption = encryption
             state.rewriteGeneration = nil
+            state.hasCloudCopy = true
             try state.update(db)
         } else {
             try MeetingSyncStateRecord(
@@ -539,7 +540,8 @@ extension MeetingStore {
                 acknowledgedGeneration: 1,
                 changedAt: changedAt,
                 isDeleted: isDeleted,
-                acknowledgedEncryption: encryption)
+                acknowledgedEncryption: encryption,
+                hasCloudCopy: true)
                 .insert(db)
         }
     }

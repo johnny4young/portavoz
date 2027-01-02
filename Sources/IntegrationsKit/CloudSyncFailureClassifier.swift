@@ -35,7 +35,9 @@ public enum CloudSyncFailureClassifier {
             .requestRateLimited,
             .zoneBusy,
             .serverResponseLost,
-            .partialFailure
+            .partialFailure,
+            .unknownItem,
+            .zoneNotFound
         ]
         let recordCodes: Set<CKError.Code> = [
             .invalidArguments,
@@ -52,6 +54,16 @@ public enum CloudSyncFailureClassifier {
             retryAfter: (error as? CKError)?.retryAfterSeconds
                 ?? error.userInfo[CKErrorRetryAfterKey] as? TimeInterval,
             isRecordRejected: recordCodes.contains(code))
+    }
+
+    /// iCloud no longer has the record, so the stored change tag is useless.
+    static func isMissingRecord(_ error: Error) -> Bool {
+        [.unknownItem, .zoneNotFound].contains((error as? CKError)?.code)
+    }
+
+    /// The user deleted the iCloud data on purpose.
+    static func isPurgedZone(_ error: Error) -> Bool {
+        (error as? CKError)?.code == .userDeletedZone
     }
 
     public static func serverRecord(from error: Error) -> CKRecord? {

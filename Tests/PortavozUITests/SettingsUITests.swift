@@ -497,6 +497,16 @@ final class SettingsUITests: PortavozUITestCase {
             app.buttons["settings-sync-retry"].exists,
             "trying again cannot make an unknown format readable")
         attachScreenshot(of: app, named: "pr-sync-unsupported-format")
+
+        app.buttons["settings-sync-now"].click()
+        XCTAssertTrue(
+            waitForUITestCondition(timeout: 5) {
+                [detail.label, detail.value as? String ?? ""].contains(
+                    "iCloud data was deleted in Settings. Turn sync back on to upload new changes.")
+            },
+            "sync that stopped because its iCloud data was deleted must say so")
+        XCTAssertTrue(enable.exists, "uploading again must require an explicit Enable action")
+        attachScreenshot(of: app, named: "pr-sync-purged")
     }
 
     @MainActor

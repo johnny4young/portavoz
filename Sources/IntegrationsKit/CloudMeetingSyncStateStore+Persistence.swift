@@ -159,6 +159,7 @@ extension CloudMeetingSyncStateStore {
             || !snapshot.deferredReplays.isEmpty
             || !snapshot.undecodableRecords.isEmpty
             || snapshot.fullFetchCompletedVersion != nil
+            || snapshot.zoneReset != nil
             || snapshot.consentedAccountFingerprint != nil
             || snapshot.initialSeedAccountFingerprint != nil
         guard !hasAccountScopedState || snapshot.accountScopeFingerprint != nil else {

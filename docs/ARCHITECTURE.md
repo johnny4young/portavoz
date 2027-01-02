@@ -1701,7 +1701,10 @@ Persisted identifiers are never replaced with random fallback values. Deleted
 meetings are excluded from live aggregate reads, and child records cannot make
 a tombstoned root visible again.
 
-The current schema version is 76. Version 76 adds
+The current schema version is 77. Version 77 adds
+`meetingSyncState.hasCloudCopy`, set for every acknowledged row, because an
+acknowledged generation no longer proves that iCloud still holds the meeting.
+Version 76 adds
 `meetingSyncState.acknowledgedEncryption` (`'unknown'`, `'unencrypted-asset'`,
 `'client-encrypted'`, defaulting existing rows to `'unknown'`) and nullable
 `meetingSyncState.rewriteGeneration` so privacy receipts claim client-side
@@ -5860,6 +5863,13 @@ cycle runs ordinary sync first and recovery second. An account change
 forgets proven formats, a queued rewrite is uploaded only when the current
 account's zone holds its record, and recovery checks the account again before it
 stores each record.
+
+The zone can also disappear. When CloudKit deleted it or reset its encryption
+keys, the meetings it held are uploaded again. When the user deleted the data in
+Settings, consent is withdrawn and nothing is uploaded until they turn sync back
+on. Every cycle fetches first to learn this before it sends. The transport
+records the reset before StorageKit settles its journal, and drops the list of
+meetings last, so an interrupted reset finishes at the next launch (D748).
 
 The existing-library choice first persists account-scoped intent, then admits
 the library through deterministic bounded StorageKit batches. Each batch

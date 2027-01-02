@@ -90,6 +90,7 @@ public actor CloudMeetingSyncLifecycle {
     /// exists. This is the sole automatic process-launch entry point.
     @discardableResult
     public func resumeIfConsented() async -> CloudMeetingSyncStatus {
+        guard await finishPendingZoneReset() else { return await currentStatus() }
         let snapshot = await transportStore.currentSnapshot()
         guard snapshot.consentedAccountFingerprint != nil else {
             return await currentStatus()
@@ -235,7 +236,8 @@ public actor CloudMeetingSyncLifecycle {
             nextRetryAt: nextRetryAt,
             failure: failure ?? (delegateFailure == nil ? nil : .synchronizationFailed),
             hasPendingRecovery: hasPendingRecovery,
-            canContinueRecovery: canContinueRecovery && hasPendingRecovery)
+            canContinueRecovery: canContinueRecovery && hasPendingRecovery,
+            zoneWasPurged: !enabled && snapshot.zoneReset == .purged)
     }
 
     public func journalUpdates() -> AsyncThrowingStream<MeetingSyncJournalStatus, Error> {
@@ -244,7 +246,20 @@ public actor CloudMeetingSyncLifecycle {
 }
 
 private extension CloudMeetingSyncLifecycle {
+    /// Consent is granted only after a purge is settled, or meetings from before
+    /// it would be uploaded.
+    func finishPendingZoneReset() async -> Bool {
+        do {
+            try await coordinator.finishPendingZoneReset()
+            return true
+        } catch {
+            lifecycleFailure = .journalUnavailable
+            return false
+        }
+    }
+
     func refreshAccountAndSynchronize(grantConsent: Bool) async -> CloudMeetingSyncStatus {
+        guard await finishPendingZoneReset() else { return await currentStatus() }
         let identity: CloudMeetingSyncAccountIdentity
         do {
             identity = try await platform.accountIdentity()
@@ -313,7 +328,20 @@ private extension CloudMeetingSyncLifecycle {
             expectedAccountFingerprint: expectedAccountFingerprint)
         isSynchronizing = false
         await transportStore.endSendCycle()
+        await dropBlockedDriver()
         return await currentStatus()
+    }
+
+    /// The engine moved past events that were not recorded. A new one restores
+    /// the last checkpoint and receives them again.
+    func dropBlockedDriver() async {
+        guard await !delegate.canSend() else { return }
+        await driver?.cancel()
+        driver = nil
+        // The purge itself can make the cycle fail, and it already explains it.
+        if await transportStore.currentSnapshot().zoneReset == .purged {
+            lifecycleFailure = nil
+        }
     }
 
     func prepareSyncDriver() async -> (any CloudMeetingSyncEngineDriving, String)? {
@@ -325,6 +353,7 @@ private extension CloudMeetingSyncLifecycle {
             return nil
         }
         do {
+            try await coordinator.finishPendingZoneReset()
             if case .paused = try await coordinator.prepareInitialSeed() {
                 canContinueRecovery = false
                 lifecycleFailure = nil
@@ -361,9 +390,10 @@ private extension CloudMeetingSyncLifecycle {
                 driver: driver,
                 expectedAccountFingerprint: expectedAccountFingerprint)
             else { return }
-            guard queuedRewrites > 0 else { return }
-            try await driver.synchronize()
-            canContinueRecovery = try await !coordinator.nextRewriteBatch().isEmpty
+            if queuedRewrites > 0 { try await driver.synchronize() }
+            let hasMoreRewrites = try await !coordinator.nextRewriteBatch().isEmpty
+            let hasMoreReuploads = try await coordinator.hasUnstagedReuploads()
+            canContinueRecovery = hasMoreRewrites || hasMoreReuploads
         } catch {
             lifecycleFailure = Self.failure(for: error, fallback: .synchronizationFailed)
         }
@@ -410,6 +440,7 @@ private extension CloudMeetingSyncLifecycle {
         }
         if hasRetries { return true }
         if try await !coordinator.waitingRewrites().isEmpty { return true }
+        if try await !meetingStore.pendingMeetingSyncReuploads().isEmpty { return true }
         return try await !coordinator.legacyAssetRewriteCandidates().isEmpty
     }
 
@@ -426,7 +457,10 @@ private extension CloudMeetingSyncLifecycle {
         progress: CloudMeetingSyncProgress,
         state: PhaseState
     ) -> CloudMeetingSyncPhase {
-        guard enabled else { return state.lifecycleFailure == nil ? .localOnly : .failed }
+        guard enabled else {
+            if state.lifecycleFailure != nil || state.delegateFailed { return .failed }
+            return snapshot.zoneReset == .purged ? .paused : .localOnly
+        }
         guard snapshot.accountStatus == .available,
               snapshot.currentAccountFingerprint == snapshot.consentedAccountFingerprint
         else { return .paused }

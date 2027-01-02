@@ -344,6 +344,21 @@ final class MeetingSyncModelTests: XCTestCase {
         XCTAssertEqual(client.cancelledSynchronizations, 0)
     }
 
+    func testDeletedICloudDataIsExplainedWhileSyncIsOff() {
+        let purged = CloudMeetingSyncStatus(
+            phase: .paused,
+            accountStatus: .available,
+            isEnabled: false,
+            initialSeedState: .blocked,
+            progress: CloudMeetingSyncStatus.localOnly.progress,
+            nextRetryAt: nil,
+            failure: nil,
+            zoneWasPurged: true)
+        XCTAssertEqual(
+            MeetingSyncSettingsSection.statusDetail(for: purged),
+            L10n.text("iCloud data was deleted in Settings. Turn sync back on to upload new changes."))
+    }
+
     func testRecoveryTextNeverHidesThatSyncIsOffOrSignedOut() async {
         let progress = CloudMeetingSyncProgress(
             pendingLocalChanges: 0,

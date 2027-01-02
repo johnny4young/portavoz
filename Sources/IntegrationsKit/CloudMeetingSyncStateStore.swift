@@ -73,6 +73,7 @@ public actor CloudMeetingSyncStateStore {
                 snapshot.deferredReplays = []
                 snapshot.undecodableRecords = []
                 snapshot.fullFetchCompletedVersion = nil
+                snapshot.zoneReset = nil
                 // Local unsent work survives an account switch, but a fence
                 // held by a replay that was just cleared cannot. Leaving it
                 // would make the snapshot fail its own validator on this and
@@ -104,9 +105,14 @@ public actor CloudMeetingSyncStateStore {
         else {
             throw CloudMeetingTransportError.accountUnavailable
         }
+        guard snapshot.zoneReset != .purging else {
+            throw CloudMeetingTransportError.invalidState(
+                "a purged zone must be settled before sync is enabled")
+        }
         try commitSnapshot {
             snapshot.consentedAccountFingerprint = fingerprint
             snapshot.consentGrantedAt = date
+            if snapshot.zoneReset == .purged { snapshot.zoneReset = .recreating }
         }
     }
 

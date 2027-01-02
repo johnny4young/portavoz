@@ -45,6 +45,21 @@ public enum CloudSyncReplayDecision: Equatable, Sendable {
     case ignoreStale
 }
 
+/// How far this Mac got in reacting to a zone that disappeared.
+public enum CloudSyncZoneReset: String, Codable, Equatable, Sendable {
+    /// The zone is gone and its meetings still have to be queued again.
+    case deleted
+    /// The user purged the data and the journal still has to be settled.
+    case purging
+    /// Sync stays off until the user turns it on again.
+    case purged
+    /// Turned on again. Reports about the old zone are ignored until the new
+    /// one is saved.
+    case recreating
+
+    var isPending: Bool { self == .deleted || self == .purging }
+}
+
 public struct CloudSyncFailureResolution: Equatable, Sendable {
     public let category: CloudSyncFailureCategory
     public let shouldRetry: Bool
@@ -205,6 +220,7 @@ public struct CloudMeetingSyncSnapshot: Codable, Equatable, Sendable {
     public var replayCursors: [CloudSyncReplayCursor] = []
     public var recordMetadata: [CloudSyncRecordMetadata] = []
     public var fullFetchCompletedVersion: Int?
+    public var zoneReset: CloudSyncZoneReset?
     /// Optional so a snapshot written before this field existed still decodes.
     private var undecodable: [CloudSyncUndecodableRecord]?
     public var undecodableRecords: [CloudSyncUndecodableRecord] {
@@ -301,6 +317,7 @@ public struct CloudMeetingSyncStatus: Equatable, Sendable {
     public let failure: CloudMeetingSyncLifecycleFailure?
     public let hasPendingRecovery: Bool
     public let canContinueRecovery: Bool
+    public let zoneWasPurged: Bool
 
     public init(
         phase: CloudMeetingSyncPhase,
@@ -311,7 +328,8 @@ public struct CloudMeetingSyncStatus: Equatable, Sendable {
         nextRetryAt: Date?,
         failure: CloudMeetingSyncLifecycleFailure?,
         hasPendingRecovery: Bool = false,
-        canContinueRecovery: Bool = false
+        canContinueRecovery: Bool = false,
+        zoneWasPurged: Bool = false
     ) {
         self.phase = phase
         self.accountStatus = accountStatus
@@ -322,6 +340,7 @@ public struct CloudMeetingSyncStatus: Equatable, Sendable {
         self.failure = failure
         self.hasPendingRecovery = hasPendingRecovery
         self.canContinueRecovery = canContinueRecovery
+        self.zoneWasPurged = zoneWasPurged
     }
 
     /// A transcript-edit conflict or unsupported format clears only after an edit or update.
