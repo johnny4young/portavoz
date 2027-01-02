@@ -103,6 +103,8 @@ public struct AskDatedQuestion: Equatable, Sendable {
 
         let words = question.precomposedStringWithCanonicalMapping
             .split(whereSeparator: \.isWhitespace).joined(separator: " ")
+        // Digits of other scripts would leave a number half read.
+        guard words.allSatisfy({ !$0.isNumber || $0.isASCII }) else { return nil }
         for expression in expressions {
             guard let match = find(expression.pattern, in: words) else { continue }
             let before = String(words[..<match.lowerBound])
@@ -159,26 +161,26 @@ extension AskDatedQuestion {
         period(#"\b(?:last year|a\u00f1o (?:pasado|anterior))\b"#, .year, -1),
         period(#"\b(?:this year|este a\u00f1o)\b"#, .year, 0),
         Expression(
-            pattern: #"\b(?:(?:last|past|[u\u00fa]ltim[oa]s) \d{1,3} (?:days?|weeks?|months?|d[i\u00ed]as?"#
+            pattern: #"\b(?:(?:last|past|[u\u00fa]ltim[oa]s) [0-9]{1,3} (?:days?|weeks?|months?|d[i\u00ed]as?"#
                 + #"|semanas?|mes(?:es)?)"#
                 + #"|past (?:week|month)|[u\u00fa]ltim(?:a semana|o mes))\b"#,
             range: rolling),
         // A bare month name can be a person or a verb: "what did April say", "we may ship".
         Expression(
             pattern: #"(?<=\b(?:in|during|of|since|en|durante|de|desde) )"#
-                + #"(?:\#(monthPattern))\b(?: (?:de |del |of )?20\d{2}\b)?"#,
+                + #"(?:\#(monthPattern))\b(?: (?:de |del |of )?20[0-9]{2}\b)?"#,
             range: month),
-        Expression(pattern: #"\b20\d{2}-\d{2}-\d{2}\b"#, range: day)
+        Expression(pattern: #"\b20[0-9]{2}-[0-9]{2}-[0-9]{2}\b"#, range: day)
     ]
 
     /// Another moment next to the one that was read makes the range a guess.
     private static let otherTimePattern =
-        #"\b(?:now|ahora|tomorrow|(?<!la )ma\u00f1ana|next|to may|pr[o\u00f3]xim[oa]|siguiente|20\d{2}|q[1-4]|"#
+        #"\b(?:now|ahora|tomorrow|(?<!la )ma\u00f1ana|next|to may|pr[o\u00f3]xim[oa]|siguiente|(?:19|20)[0-9]{2}|q[1-4]|"#
         + (RelativeDeadlineParser.weekdayNames + ["mi\u{e9}rcoles", "s\u{e1}bado"]
             + months.keys.filter { !["may", "march"].contains($0) }).joined(separator: "|") + #")\b"#
     /// "Due today" and "before March" name other dates than the meeting's.
     private static let unsupportedLeadPattern = #"(?:\b(?:before|after|until|till|by|through|than|except|not|for|due"#
-        + #"|antes del?|despu[e\u00e9]s del?|hasta|para|excepto|no)(?: the| el| la)?|\b\d{1,2} de) $"#
+        + #"|antes del?|despu[e\u00e9]s del?|hasta|para|excepto|no)(?: the| el| la)?|\b[0-9]{1,2} de) $"#
     private static let danglingLeadPattern =
         #"(?:\b(?:since|in|during|of|on|from|the|desde|en|durante|del?|el|la|los|las) )+$"#
 
@@ -198,7 +200,7 @@ extension AskDatedQuestion {
 
     @Sendable
     private static func rolling(_ matched: String, now: Date, calendar: Calendar) -> AskDateRange? {
-        let count = find(#"\d+"#, in: matched).flatMap { Int(matched[$0]) } ?? 1
+        let count = find(#"[0-9]+"#, in: matched).flatMap { Int(matched[$0]) } ?? 1
         let unit: Calendar.Component = find("week|semana", in: matched) != nil
             ? .weekOfYear
             : find("month|mes", in: matched) != nil ? .month : .day
@@ -223,6 +225,7 @@ extension AskDatedQuestion {
     @Sendable
     private static func day(_ matched: String, now: Date, calendar: Calendar) -> AskDateRange? {
         let parts = matched.split(separator: "-").compactMap { Int($0) }
+        guard parts.count == 3 else { return nil }
         let components = DateComponents(calendar: calendar, year: parts[0], month: parts[1], day: parts[2])
         guard components.isValidDate, let date = components.date else { return nil }
         return calendar.dateInterval(of: .day, for: date).flatMap { AskDateRange(start: $0.start, end: $0.end) }

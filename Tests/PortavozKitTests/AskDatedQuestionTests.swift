@@ -65,12 +65,24 @@ final class AskDatedQuestionTests: XCTestCase {
             "What is due today?", "¿Qué tengo pendiente para hoy?", "What is planned for this week?",
             "growth this year compared to last year", "between yesterday and Monday",
             "ayer o el miércoles", "from last month to now", "de marzo a junio", "el 5 de marzo",
-            "week of 2026-02-31", "changes since 2027-05-01", "the last day of the project", "next week"
+            "week of 2026-02-31", "changes since 2027-05-01", "the last day of the project", "next week", "launch in March 1999"
         ] {
             let read = AskDatedQuestion(question, now: Date(timeIntervalSince1970: 1_798_650_000), calendar: calendar())
             XCTAssertNil(read.filter, question)
             XCTAssertEqual(read.text, question)
         }
+    }
+
+    /// `\d` also matches these, but `Int` cannot read them.
+    func testDigitsFromOtherScriptsGiveNoFilter() {
+        for question in [
+            "launch on 20\u{FF12}\u{FF16}-12-03", "launch on 20\u{662}\u{666}-12-03", "launch on 2026-\u{661}\u{662}-03",
+            "budget in the last \u{FF11}\u{FF15} days", "presupuesto de los últimos \u{661}\u{665} días",
+            "launch in March 20\u{FF12}\u{FF15}", "launch in March \u{FF12}\u{FF10}\u{FF12}\u{FF15}"
+        ] {
+            XCTAssertNil(days(question), question)
+        }
+        XCTAssertNil(days("launch on 2026-02-31"), "an impossible date must not roll over to March")
     }
 
     func testWeekStartYearBoundaryAndTimeZone() {
