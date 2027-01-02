@@ -13,6 +13,12 @@ struct SettingsRecordingsSection: View {
     var body: some View {
         Section("Recordings") {
             audioUsageRow
+            if let footprint = model.footprint, footprint.recentUncompressedMeetingCount > 0 {
+                Text(Self.recentExcludedSummary(for: footprint))
+                    .font(.caption)
+                    .foregroundStyle(.ink3)
+                    .accessibilityIdentifier("settings-recordings-recent-excluded")
+            }
             unavailableRootRow
             batchCompressionRow
             if let status = model.batchStatus {
@@ -85,6 +91,25 @@ struct SettingsRecordingsSection: View {
             .accessibilityIdentifier("settings-recordings-clean-orphans-cancel")
         } message: { offer in
             Text(Self.cleanOrphansConfirmationMessage(for: offer))
+        }
+        .confirmationDialog(
+            L10n.text("Compress recent recordings?"),
+            isPresented: Binding(
+                get: { model.isShowingRecentBatchConfirmation },
+                set: { if !$0 { model.cancelRecentBatchCompression() } }),
+            titleVisibility: .visible,
+            presenting: model.recentBatchOffer
+        ) { _ in
+            Button("Compress anyway", role: .destructive) {
+                model.confirmRecentBatchCompression()
+            }
+            .accessibilityIdentifier("settings-recordings-compress-recent-confirm")
+            Button("Cancel", role: .cancel) {
+                model.cancelRecentBatchCompression()
+            }
+            .accessibilityIdentifier("settings-recordings-compress-recent-cancel")
+        } message: { offer in
+            Text(Self.recentBatchConfirmationMessage(for: offer))
         }
         .confirmationDialog(
             L10n.text("Use default recordings folder?"),
@@ -183,12 +208,24 @@ struct SettingsRecordingsSection: View {
                 Button("Cancel") { model.cancelBatchCompression() }
                     .accessibilityIdentifier("settings-recordings-compress-cancel")
             }
-        } else if let footprint = model.footprint, footprint.compressibleMeetingCount > 0 {
-            Button("Compress existing recordings") {
-                model.startBatchCompression()
+        } else if let footprint = model.footprint,
+                  footprint.compressibleMeetingCount > 0 || footprint.recentUncompressedMeetingCount > 0 {
+            HStack(spacing: 10) {
+                if footprint.compressibleMeetingCount > 0 {
+                    Button("Compress existing recordings") {
+                        model.startBatchCompression()
+                    }
+                    .disabled(model.isBusy || footprint.isCustomRootUnavailable)
+                    .accessibilityIdentifier("settings-recordings-compress-existing")
+                }
+                if footprint.recentUncompressedMeetingCount > 0 {
+                    Button("Compress recent recordings…") {
+                        model.requestRecentBatchCompression()
+                    }
+                    .disabled(model.isBusy || footprint.isCustomRootUnavailable)
+                    .accessibilityIdentifier("settings-recordings-compress-recent")
+                }
             }
-            .disabled(model.isBusy || footprint.isCustomRootUnavailable)
-            .accessibilityIdentifier("settings-recordings-compress-existing")
         }
     }
 
@@ -296,8 +333,10 @@ struct SettingsRecordingsSection: View {
         guard panel.runModal() == .OK, let chosen = panel.url else { return }
         model.moveRecordings(to: chosen)
     }
+}
 
-    private static func autoCompressionLabel(for option: AudioAutoCompressionSetting) -> String {
+private extension SettingsRecordingsSection {
+    static func autoCompressionLabel(for option: AudioAutoCompressionSetting) -> String {
         switch option {
         case .manual:
             L10n.text("Manual only")
@@ -308,7 +347,7 @@ struct SettingsRecordingsSection: View {
         }
     }
 
-    private static func retentionLabel(for option: AudioRetentionSetting) -> String {
+    static func retentionLabel(for option: AudioRetentionSetting) -> String {
         switch option {
         case .keep:
             L10n.text("Keep audio")
@@ -323,7 +362,7 @@ struct SettingsRecordingsSection: View {
         }
     }
 
-    private static func retentionConfirmationMessage(
+    static func retentionConfirmationMessage(
         for request: RetentionConfirmationRequest
     ) -> String {
         let days = request.target.retentionDays ?? 0
@@ -346,7 +385,7 @@ struct SettingsRecordingsSection: View {
             days)
     }
 
-    private static func cleanOrphansButtonTitle(for footprint: RecordingStorageFootprint) -> String {
+    static func cleanOrphansButtonTitle(for footprint: RecordingStorageFootprint) -> String {
         let size = ByteCountFormatter.string(fromByteCount: footprint.orphanBytes, countStyle: .file)
         if footprint.orphanDirectoryCount == 1 {
             return L10n.format("Clean up 1 leftover audio folder (%@)", size)
@@ -357,7 +396,7 @@ struct SettingsRecordingsSection: View {
             size)
     }
 
-    private static func cleanOrphansConfirmationMessage(
+    static func cleanOrphansConfirmationMessage(
         for footprint: RecordingStorageFootprint
     ) -> String {
         let size = ByteCountFormatter.string(fromByteCount: footprint.orphanBytes, countStyle: .file)
@@ -374,7 +413,7 @@ struct SettingsRecordingsSection: View {
             size)
     }
 
-    private static func reclaimableSummary(for footprint: RecordingStorageFootprint) -> String {
+    static func reclaimableSummary(for footprint: RecordingStorageFootprint) -> String {
         let reclaimable = ByteCountFormatter.string(
             fromByteCount: footprint.estimatedReclaimableBytes, countStyle: .file)
         if footprint.compressibleMeetingCount == 1 {
@@ -383,6 +422,33 @@ struct SettingsRecordingsSection: View {
         return L10n.format(
             "%d uncompressed meetings (~%@ reclaimable)",
             footprint.compressibleMeetingCount,
+            reclaimable)
+    }
+
+    static func recentExcludedSummary(for footprint: RecordingStorageFootprint) -> String {
+        if footprint.recentUncompressedMeetingCount == 1 {
+            return L10n.text("1 recent meeting kept uncompressed for 7 days.")
+        }
+        return L10n.format(
+            "%d recent meetings kept uncompressed for 7 days.",
+            footprint.recentUncompressedMeetingCount)
+    }
+
+    static func recentBatchConfirmationMessage(
+        for footprint: RecordingStorageFootprint
+    ) -> String {
+        let reclaimable = ByteCountFormatter.string(
+            fromByteCount: footprint.recentEstimatedReclaimableBytes, countStyle: .file)
+        if footprint.recentUncompressedMeetingCount == 1 {
+            return L10n.format(
+                // swiftlint:disable:next line_length
+                "Audio settled within the last 7 days will be replaced with compressed AAC (1 meeting, ~%@ reclaimable). Originals cannot be restored, and refining later may separate speakers less accurately (especially in Spanish).",
+                reclaimable)
+        }
+        return L10n.format(
+            // swiftlint:disable:next line_length
+            "Audio settled within the last 7 days will be replaced with compressed AAC (%d meetings, ~%@ reclaimable). Originals cannot be restored, and refining later may separate speakers less accurately (especially in Spanish).",
+            footprint.recentUncompressedMeetingCount,
             reclaimable)
     }
 }

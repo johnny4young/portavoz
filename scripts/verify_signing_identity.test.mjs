@@ -141,3 +141,14 @@ test('the disk image asks for a secure timestamp explicitly', () => {
   const makeDmg = readFileSync(new URL('./make-dmg.sh', import.meta.url), 'utf8');
   assert.match(makeDmg, /codesign --force --timestamp --sign "\$PORTAVOZ_SIGN_IDENTITY" "\$DMG"/);
 });
+
+test('a Sparkle helper that cannot be signed stops the build before the framework is sealed', () => {
+  const nested = ['/Versions/B/XPCServices/Downloader.xpc', '/Versions/B/XPCServices/Installer.xpc',
+    '/Versions/B/Autoupdate', '/Versions/B/Updater.app', ''];
+  assert.match(makeApp, /^set -euo pipefail$/m);
+  // Exact lines: a redirect or `|| true` would hide a helper left with its upstream ad-hoc signature.
+  assert.deepEqual(
+    makeApp.split('\n').filter(line => line.startsWith('codesign ') && line.includes('Sparkle.framework')),
+    nested.map(path => `codesign "\${SIGN_FLAGS[@]}" --sign "$SIGN_ID" "$APP/Contents/Frameworks/Sparkle.framework${path}"`),
+  );
+});
