@@ -1,5 +1,5 @@
 {
-  "originHash" : "7cf7080055ff89dd1f82923e6fd998324fff6998a2727f8faacb282e071d73d8",
+  "originHash" : "eb038ad9157c7af9ea2d0ff65c27186dc506c036a41bb0c17211004afdb4854f",
   "pins" : [
     {
       "identity" : "eventsource",
@@ -149,8 +149,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/huggingface/swift-transformers.git",
       "state" : {
-        "revision" : "402a8a1105f52038b0949d9596981fc9e32bed17",
-        "version" : "1.4.0"
+        "revision" : "5d8d5079ebe2b032dca892239d9b76201e5f9751",
+        "version" : "1.4.1"
       }
     },
     {
