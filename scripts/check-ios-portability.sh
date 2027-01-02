@@ -53,7 +53,8 @@ if [[ "$modules" != *IntelligenceKit.swiftmodule* ]]; then
   echo "No IntelligenceKit module found in $scratch; cannot tell whether MLX was compiled." >&2
   exit 1
 fi
-if [[ "$modules" == */MLX* ]]; then
+# MLXHuggingFaceMacros is a build tool that runs on the Mac; Xcode 26 compiles it anyway.
+if grep -v 'Macros' <<<"$modules" | grep -E '/(Cmlx|MLX[A-Za-z]*)\.swiftmodule$' >/dev/null; then
   echo "MLX was compiled for iOS. Limit its products to macOS in Package.swift, then delete $scratch." >&2
   exit 1
 fi
