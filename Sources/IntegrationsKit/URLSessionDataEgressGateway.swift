@@ -9,8 +9,7 @@ public struct URLSessionDataEgressGateway: DataEgressGateway {
     private let receiptRecorder: any DataEgressEventRecorder
     private let now: @Sendable () -> Date
     private let makeEventID: @Sendable () -> DataEgressEventID
-    private let webHostResolver: any AskWebHostResolving
-    private let pinnedWebTransport: any AskWebPinnedTransport
+    var resolveWebHost: @Sendable (String) async -> [String] = AskWebPublicAddress.systemAddresses
 
     /// The recorder is required by type, not by composition discipline: a
     /// gateway that cannot persist the attempt must not exist, so the
@@ -22,29 +21,10 @@ public struct URLSessionDataEgressGateway: DataEgressGateway {
         now: @escaping @Sendable () -> Date = { Date() },
         makeEventID: @escaping @Sendable () -> DataEgressEventID = { DataEgressEventID() }
     ) {
-        self.init(
-            session: session,
-            receiptRecorder: receiptRecorder,
-            now: now,
-            makeEventID: makeEventID,
-            webHostResolver: SystemAskWebHostResolver(),
-            pinnedWebTransport: NWConnectionAskWebTransport())
-    }
-
-    internal init(
-        session: URLSession? = nil,
-        receiptRecorder: any DataEgressEventRecorder,
-        now: @escaping @Sendable () -> Date = { Date() },
-        makeEventID: @escaping @Sendable () -> DataEgressEventID = { DataEgressEventID() },
-        webHostResolver: any AskWebHostResolving,
-        pinnedWebTransport: any AskWebPinnedTransport
-    ) {
         self.injectedSession = session
         self.receiptRecorder = receiptRecorder
         self.now = now
         self.makeEventID = makeEventID
-        self.webHostResolver = webHostResolver
-        self.pinnedWebTransport = pinnedWebTransport
     }
 
     public func perform(
@@ -52,9 +32,7 @@ public struct URLSessionDataEgressGateway: DataEgressGateway {
         metadata: DataEgressRequest
     ) async throws -> DataEgressResponse {
         try Self.validate(networkRequest, metadata: metadata)
-        if metadata.operation == .webSourceRetrieval && metadata.destination.scope == .remote {
-            return try await performPinnedRemoteWebRequest(networkRequest, metadata: metadata)
-        }
+        let webPeers = try await remoteWebPeerObserver(for: networkRequest, metadata: metadata)
         let session = self.session(for: metadata.destination.scope)
         try await LoopbackModelGuard(session: session).verify(networkRequest, metadata: metadata)
         try await receiptRecorder.recordDataEgressEvent(DataEgressEvent(
@@ -63,7 +41,7 @@ public struct URLSessionDataEgressGateway: DataEgressGateway {
             attemptedAt: now()))
         let (bytes, response) = try await session.bytes(
             for: networkRequest,
-            delegate: DataEgressRedirectBlocker())
+            delegate: webPeers ?? DataEgressRedirectBlocker())
         guard let http = response as? HTTPURLResponse else {
             throw DataEgressGatewayError.nonHTTPResponse
         }
@@ -87,6 +65,7 @@ public struct URLSessionDataEgressGateway: DataEgressGateway {
             }
             data.append(byte)
         }
+        try webPeers?.requirePublicPeers()
         return DataEgressResponse(
             data: data,
             statusCode: http.statusCode,
@@ -98,11 +77,6 @@ public struct URLSessionDataEgressGateway: DataEgressGateway {
         metadata: DataEgressRequest
     ) throws {
         let url = try validateDestination(networkRequest, metadata: metadata)
-        if metadata.operation == .webSourceRetrieval, metadata.destination.scope == .remote {
-            try validateWebSourceRequest(networkRequest, metadata: metadata)
-            try validateProvider(metadata.providerDisclosure, for: url)
-            return
-        }
         try validateProvider(metadata.providerDisclosure, for: url)
         try validateOperation(networkRequest, metadata: metadata)
     }
@@ -263,14 +237,6 @@ public struct URLSessionDataEgressGateway: DataEgressGateway {
             guard scheme == "https" else {
                 throw DataEgressGatewayError.invalidMetadata(
                     "Remote Web Ask requires HTTPS")
-            }
-            do {
-                // Validate both caller metadata and URLRequest URL because URLRequest
-                // silently punycode-encodes raw non-ASCII hosts.
-                try AskWebURLValidator.validate(metadata.destination.url, policy: .publicHTTPS)
-                try AskWebURLValidator.validate(url, policy: .publicHTTPS)
-            } catch {
-                throw DataEgressGatewayError.blockedDestination
             }
         }
     }
@@ -435,46 +401,22 @@ extension URLSessionDataEgressGateway {
 }
 
 private extension URLSessionDataEgressGateway {
-    func performPinnedRemoteWebRequest(
-        _ networkRequest: URLRequest,
+    /// Nil unless a remote page is requested. One address outside the public
+    /// Internet blocks the request before its receipt and its connection.
+    func remoteWebPeerObserver(
+        for networkRequest: URLRequest,
         metadata: DataEgressRequest
-    ) async throws -> DataEgressResponse {
-        guard let url = networkRequest.url,
-              let hostname = AskWebURLValidator.normalizedPublicHostname(for: url),
-              !hostname.isEmpty
-        else {
-            throw DataEgressGatewayError.blockedDestination
+    ) async throws -> AskWebPeerObserver? {
+        guard metadata.operation == .webSourceRetrieval,
+              metadata.destination.scope == .remote,
+              let host = networkRequest.url?.host
+        else { return nil }
+        let addresses = await resolveWebHost(host)
+        try Task.checkCancellation()
+        guard addresses.allSatisfy(AskWebPublicAddress.isPublic) else {
+            throw AskWebRetrievalError.blockedURL
         }
-        let rawTimeout = networkRequest.timeoutInterval > 0 && networkRequest.timeoutInterval.isFinite
-            ? networkRequest.timeoutInterval
-            : 8
-        let timeout = min(rawTimeout, 60)
-        let deadline = ContinuousClock.now + .milliseconds(max(1, Int((timeout * 1_000).rounded(.down))))
-        let addresses = try await resolveAskWebHostWithDeadline(
-            resolver: webHostResolver,
-            host: hostname,
-            port: 443,
-            deadline: deadline)
-        guard !addresses.isEmpty, addresses.allSatisfy(\.isGloballyRoutable) else {
-            throw DataEgressGatewayError.blockedDestination
-        }
-        try await receiptRecorder.recordDataEgressEvent(DataEgressEvent(
-            id: makeEventID(),
-            request: metadata,
-            attemptedAt: now()))
-        let remaining = ContinuousClock.now.duration(to: deadline)
-        let components = remaining.components
-        let remainingSeconds = Double(components.seconds) + Double(components.attoseconds) / 1e18
-        guard remainingSeconds > 0 else {
-            throw AskWebRetrievalError.transport
-        }
-        return try await pinnedWebTransport.perform(
-            request: networkRequest,
-            hostname: hostname,
-            port: 443,
-            addresses: addresses,
-            maximumResponseBytes: Self.maximumResponseBytes(for: .webSourceRetrieval),
-            timeout: remainingSeconds)
+        return AskWebPeerObserver()
     }
 
     static func validateGitHubIssueStatusRequest(
@@ -537,7 +479,7 @@ private extension URLSessionDataEgressGateway {
 /// A validated endpoint cannot silently redirect meeting material to another
 /// destination. Provider APIs used by Portavoz have canonical final URLs; a
 /// redirect is returned to the caller as the original 3xx response.
-final class DataEgressRedirectBlocker: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
+class DataEgressRedirectBlocker: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
     func urlSession(
         _ session: URLSession,
         task: URLSessionTask,

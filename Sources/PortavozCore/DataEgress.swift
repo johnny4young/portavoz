@@ -327,7 +327,6 @@ public struct PrivacyReceipt: Equatable, Sendable {
 
 public enum DataEgressGatewayError: Error, Equatable, Sendable {
     case invalidMetadata(String)
-    case blockedDestination
     case nonHTTPResponse
     case responseTooLarge(actualBytes: Int, maximumBytes: Int)
     /// A loopback server would run this model on somebody else's computer.
@@ -340,8 +339,6 @@ extension DataEgressGatewayError: LocalizedError {
     /// English text for the CLI; the app localizes these cases itself.
     public var errorDescription: String? {
         switch self {
-        case .blockedDestination:
-            "This web address is not allowed."
         case .cloudModel(let model):
             "“\(model)” runs on Ollama’s servers, not on this Mac, so nothing was sent. Choose a local model."
         case .unverifiedLocalModel(let model):

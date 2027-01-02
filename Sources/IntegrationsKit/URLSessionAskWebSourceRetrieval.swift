@@ -72,15 +72,13 @@ public struct URLSessionAskWebSourceRetrieval: AskWebSourceRetrieving {
             response = try await gateway.perform(request, metadata: metadata)
         } catch is CancellationError {
             throw CancellationError()
+        } catch let error as AskWebRetrievalError {
+            throw error
         } catch let error as DataEgressGatewayError {
-            switch error {
-            case .responseTooLarge:
+            if case .responseTooLarge = error {
                 throw AskWebRetrievalError.responseTooLarge
-            case .blockedDestination:
-                throw AskWebRetrievalError.blockedURL
-            case .invalidMetadata, .nonHTTPResponse, .cloudModel, .unverifiedLocalModel:
-                throw AskWebRetrievalError.transport
             }
+            throw AskWebRetrievalError.transport
         } catch {
             try Task.checkCancellation()
             throw AskWebRetrievalError.transport

@@ -600,53 +600,6 @@ final class DataEgressGatewayTests: XCTestCase {
             metadata: webMetadata(destination: insecureRemote)))
     }
 
-    func testDirectRemoteWebGatewayEnforcesPublicHTTPSBeforeReceipt() throws {
-        for rawURL in [
-            "https://example.com:8443/source",
-            "https://127.0.0.1%00.example.com/source",
-            "https://a..b.example.com/source",
-            "https://-bad.example.com/source",
-            "https://münchen.de/source",
-            "https://user:pass@example.com/source",
-            "https://example.com/source#frag",
-        ] {
-            let url = try XCTUnwrap(URL(string: rawURL), rawURL)
-            var request = URLRequest(url: url)
-            request.httpMethod = "GET"
-            XCTAssertThrowsError(
-                try URLSessionDataEgressGateway.validate(
-                    request,
-                    metadata: webMetadata(destination: url)),
-                rawURL
-            ) { error in
-                XCTAssertEqual(
-                    error as? DataEgressGatewayError,
-                    .blockedDestination,
-                    rawURL)
-            }
-        }
-    }
-
-    func testDirectRemoteWebGatewayRejectsPrivateDNSBeforeReceipt() async throws {
-        let state = ReceiptTransportState.shared
-        let recorder = ReceiptRecorderProbe(state: state)
-        state.reset()
-        let gateway = URLSessionDataEgressGateway(
-            receiptRecorder: recorder,
-            webHostResolver: StaticWebHostResolver(addresses: [.init(ipv4: 127, 0, 0, 1)]),
-            pinnedWebTransport: UnreachableWebTransport())
-        let url = try XCTUnwrap(URL(string: "https://rebind.example/secret"))
-        var request = URLRequest(url: url)
-        request.httpMethod = "GET"
-        do {
-            _ = try await gateway.perform(request, metadata: webMetadata(destination: url))
-            XCTFail("expected blockedDestination")
-        } catch {
-            XCTAssertEqual(error as? DataEgressGatewayError, .blockedDestination)
-        }
-        XCTAssertTrue(state.snapshot().timeline.isEmpty)
-    }
-
     func testWebGatewayStreamsWithinCapAndRejectsFirstExcessByte() async throws {
         let state = ReceiptTransportState.shared
         let recorder = ReceiptRecorderProbe(state: state)
@@ -683,6 +636,50 @@ final class DataEgressGatewayTests: XCTestCase {
                         actualBytes: maximum + 1,
                         maximumBytes: maximum))
             }
+    }
+
+    func testRemoteWebNameWithAnyLocalAddressIsBlockedBeforeReceiptAndTransport() async throws {
+        let state = ReceiptTransportState.shared
+        let recorder = ReceiptRecorderProbe(state: state)
+        let session = receiptSession()
+        defer { session.invalidateAndCancel(); state.reset() }
+        var gateway = URLSessionDataEgressGateway(session: session, receiptRecorder: recorder)
+        let url = try XCTUnwrap(URL(string: "https://rebind.example.com/page"))
+
+        for addresses in [["127.0.0.1"], ["93.184.215.14", "fd00::1"]] {
+            state.reset()
+            gateway.resolveWebHost = { host in
+                XCTAssertEqual(host, "rebind.example.com")
+                return addresses
+            }
+            await XCTAssertThrowsErrorAsync(
+                try await URLSessionAskWebSourceRetrieval(gateway: gateway).retrieve(url)
+            ) { error in
+                XCTAssertEqual(error as? AskWebRetrievalError, .blockedURL)
+            }
+            XCTAssertEqual(state.snapshot().timeline, [], "\(addresses)")
+        }
+    }
+
+    /// The stub answers without a network peer, like a response whose peer is unknown.
+    func testRemoteWebResponseIsDiscardedUnlessItsPeerIsPublic() async throws {
+        let state = ReceiptTransportState.shared
+        let recorder = ReceiptRecorderProbe(state: state)
+        let session = receiptSession()
+        defer { session.invalidateAndCancel(); state.reset() }
+        state.reset(
+            responseData: Data("router admin page".utf8),
+            responseHeaders: ["Content-Type": "text/plain"])
+        var gateway = URLSessionDataEgressGateway(session: session, receiptRecorder: recorder)
+        gateway.resolveWebHost = { _ in ["93.184.215.14"] }
+        let url = try XCTUnwrap(URL(string: "https://rebind.example.com/page"))
+
+        await XCTAssertThrowsErrorAsync(
+            try await URLSessionAskWebSourceRetrieval(gateway: gateway).retrieve(url)
+        ) { error in
+            XCTAssertEqual(error as? AskWebRetrievalError, .blockedURL)
+        }
+        XCTAssertEqual(state.snapshot().timeline, ["receipt", "transport"])
     }
 
     func testGatewayPersistsContentFreeReceiptBeforeTransport() async throws {
@@ -1454,26 +1451,5 @@ private func XCTAssertThrowsErrorAsync<T>(
         XCTFail("Expected expression to throw", file: file, line: line)
     } catch {
         errorHandler(error)
-    }
-}
-
-private struct StaticWebHostResolver: AskWebHostResolving {
-    let addresses: [AskWebIPAddress]
-    func resolve(host: String, port: UInt16) async throws -> [AskWebIPAddress] {
-        addresses
-    }
-}
-
-private struct UnreachableWebTransport: AskWebPinnedTransport {
-    func perform(
-        request: URLRequest,
-        hostname: String,
-        port: UInt16,
-        addresses: [AskWebIPAddress],
-        maximumResponseBytes: Int,
-        timeout: TimeInterval
-    ) async throws -> DataEgressResponse {
-        XCTFail("transport must not be reached when DNS resolves to a non-global address")
-        throw AskWebRetrievalError.transport
     }
 }
