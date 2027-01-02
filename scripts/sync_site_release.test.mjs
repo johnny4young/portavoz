@@ -104,6 +104,15 @@ test('site deploys run from main or a stable release, in the protected environme
   assert.match(workflow, /--from-github-release "\$\{RELEASE_TAG:-latest\}"/);
 });
 
+test('a missing Cloudflare token fails the deploy here and only skips it in a fork', () => {
+  const workflow = readFileSync(new URL('.github/workflows/pages.yml', ROOT), 'utf8');
+  const [first] = workflow.split('    steps:\n')[1].split(/\n\s*\n/);
+  assert.match(first, /if: \$\{\{ env\.CLOUDFLARE_API_TOKEN == '' && github\.repository == 'johnny4young\/portavoz' \}\}/);
+  const result = spawnSync('bash', ['-e', '-c', first.split('run: |\n')[1]], {encoding: 'utf8'});
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /::error::CLOUDFLARE_API_TOKEN/);
+});
+
 function runSyncStep(event, {lookupFails}) {
   const workflow = readFileSync(new URL('.github/workflows/pages.yml', ROOT), 'utf8');
   const step = workflow.split('- name: Sync notarized DMG size')[1];
