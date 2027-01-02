@@ -13,7 +13,8 @@ extension MeetingStore {
         _ query: String,
         meetingID: MeetingID? = nil,
         limit: Int = 20,
-        requireAll: Bool = true
+        requireAll: Bool = true,
+        dateRange: AskDateRange? = nil
     ) async throws -> [SearchHit] {
         let match = Self.ftsQuery(from: query, requireAll: requireAll)
         guard !match.isEmpty else { return [] }
@@ -22,7 +23,8 @@ extension MeetingStore {
                 in: db,
                 match: match,
                 meetingID: meetingID,
-                limit: limit)
+                limit: limit,
+                dateRange: dateRange)
         }
     }
 
@@ -30,7 +32,8 @@ extension MeetingStore {
         in database: Database,
         match: String,
         meetingID: MeetingID? = nil,
-        limit: Int
+        limit: Int,
+        dateRange: AskDateRange? = nil
     ) throws -> [SearchHit] {
         guard limit > 0 else { return [] }
         // Three lanes, one retrieval contract: accepted text for segments
@@ -38,28 +41,18 @@ extension MeetingStore {
         // (T28b/D313) under accepted identity, and structural split/merge text
         // (T28/D334) under stable result identity with accepted provenance.
         // Active targets can never also serve from the accepted lane.
-        let rows: [Row]
-        if let meetingID {
-            let key = meetingID.rawValue.uuidString
-            rows = try Row.fetchAll(
-                database,
-                sql: CorrectionAwareSearchSQL.meetingQuery,
-                arguments: [
-                    match, key, limit,
-                    match, key, limit,
-                    match, key, limit,
-                    limit
-                ])
-        } else {
-            rows = try Row.fetchAll(
-                database,
-                sql: CorrectionAwareSearchSQL.libraryQuery,
-                arguments: [match, limit, match, limit, match, limit, limit])
-        }
+        var lane: StatementArguments = [match]
+        if let meetingID { lane += [meetingID.rawValue.uuidString] }
+        if let dateRange { lane += [dateRange.start, dateRange.end] }
+        lane += [limit]
+        let rows = try Row.fetchAll(
+            database,
+            sql: CorrectionAwareSearchSQL.query(inMeeting: meetingID != nil, dated: dateRange != nil),
+            arguments: lane + lane + lane + [limit])
         return try Self.searchHits(from: rows)
     }
 
-    private static func searchHits(from rows: [Row]) throws -> [SearchHit] {
+    static func searchHits(from rows: [Row]) throws -> [SearchHit] {
         try rows.map { row in
             let sourceIDs = try sourceSegmentIDs(
                 row["sourceSegmentIDs"],
@@ -74,7 +67,8 @@ extension MeetingStore {
                 text: row["text"],
                 snippet: row["snippet"],
                 startTime: row["startTime"],
-                transcriptRevision: row["transcriptRevision"])
+                transcriptRevision: row["transcriptRevision"],
+                meetingStartedAt: row["meetingStartedAt"])
         }
     }
 
@@ -133,30 +127,20 @@ extension MeetingStore {
 }
 
 private enum CorrectionAwareSearchSQL {
-    static let libraryQuery = query(
-        acceptedScope: "",
-        correctedScope: "",
-        structuralScope: "")
-
-    static let meetingQuery = query(
-        acceptedScope: "AND segment.meetingID = ?",
-        correctedScope: "AND corrected.meetingID = ?",
-        structuralScope: "AND structural.meetingID = ?")
-
-    private static func query(
-        acceptedScope: String,
-        correctedScope: String,
-        structuralScope: String
-    ) -> String {
-        """
-        \(acceptedQuery(scope: acceptedScope))
-        UNION ALL
-        \(correctedQuery(scope: correctedScope))
-        UNION ALL
-        \(structuralQuery(scope: structuralScope))
-        ORDER BY searchRank
-        LIMIT ?
-        """
+    static func query(inMeeting: Bool, dated: Bool) -> String {
+        func scope(_ table: String) -> String {
+            (inMeeting ? "AND \(table).meetingID = ?" : "")
+                + (dated ? " AND meeting.startedAt >= ? AND meeting.startedAt < ?" : "")
+        }
+        return """
+            \(acceptedQuery(scope: scope("segment")))
+            UNION ALL
+            \(correctedQuery(scope: scope("corrected")))
+            UNION ALL
+            \(structuralQuery(scope: scope("structural")))
+            ORDER BY searchRank
+            LIMIT ?
+            """
     }
 
     private static func acceptedQuery(scope: String) -> String {
@@ -167,6 +151,7 @@ private enum CorrectionAwareSearchSQL {
                    segment.startTime AS startTime,
                    segment.text AS text,
                    meeting.title AS title,
+                   meeting.startedAt AS meetingStartedAt,
                    meeting.transcriptRevision AS transcriptRevision,
                    -- One ordinal-prefixed element, so every lane decodes
                    -- through the same provenance shape.
@@ -197,6 +182,7 @@ private enum CorrectionAwareSearchSQL {
                    segment.startTime AS startTime,
                    corrected.text AS text,
                    meeting.title AS title,
+                   meeting.startedAt AS meetingStartedAt,
                    meeting.transcriptRevision AS transcriptRevision,
                    -- One ordinal-prefixed element, so every lane decodes
                    -- through the same provenance shape.
@@ -227,6 +213,7 @@ private enum CorrectionAwareSearchSQL {
                    structural.startTime AS startTime,
                    structural.text AS text,
                    meeting.title AS title,
+                   meeting.startedAt AS meetingStartedAt,
                    meeting.transcriptRevision AS transcriptRevision,
                    (
                        -- SQLite does not promise GROUP_CONCAT follows a

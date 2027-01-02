@@ -25047,6 +25047,26 @@
           }
         }
       }
+    },
+    "Nothing related found for %@.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se encontró nada relacionado para %@."
+          }
+        }
+      }
+    },
+    "Search all dates": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Buscar en todas las fechas"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

@@ -229,6 +229,11 @@ struct AskView: View {
                 question: exchange.question, askedAt: exchange.askedAt, answeredIn: exchange.answeredIn,
                 identifier: "ask-question-\(id)") {
                 sourceBadge(exchange.source, identifier: "ask-exchange-source")
+                if let range = exchange.dateRange {
+                    AskDateFilterChip(range: range) { model.searchAllDates(for: exchange) }
+                        .disabled(model.state.isAsking)
+                        .accessibilityIdentifier("ask-date-filter-\(id)")
+                }
             }
             AskAnswerCard(
                 answer: exchange.answer,
@@ -240,6 +245,9 @@ struct AskView: View {
                 identifier: id,
                 onCopy: { copy(exchange) },
                 onOpenCommitments: onOpenCommitments,
+                onSearchAllDates: exchange.dateRange == nil || exchange.hasCitations || model.state.isAsking
+                    ? nil
+                    : { model.searchAllDates(for: exchange) },
                 status: AskAnswerPresentation.statusText(
                     for: exchange.generationOutcome, hasCitations: exchange.hasCitations
                 ).map { ($0, "ask-generation-\(exchange.generationOutcome.rawValue)") })

@@ -74,6 +74,24 @@ public protocol AskNoteRetrieving: Sendable {
         limit: Int,
         onEvidence: @escaping AskNoteEvidenceReceiver
     ) async throws -> [AskNoteCitation]
+    func retrieve(
+        question: String,
+        limit: Int,
+        dateRange: AskDateRange?,
+        onEvidence: @escaping AskNoteEvidenceReceiver
+    ) async throws -> [AskNoteCitation]
+}
+
+public extension AskNoteRetrieving {
+    func retrieve(
+        question: String,
+        limit: Int,
+        dateRange: AskDateRange?,
+        onEvidence: @escaping AskNoteEvidenceReceiver
+    ) async throws -> [AskNoteCitation] {
+        guard dateRange == nil else { throw AskSourcePolicyError.dateFilterUnavailable }
+        return try await retrieve(question: question, limit: limit, onEvidence: onEvidence)
+    }
 }
 
 public protocol AskNoteAnswering: Sendable {
@@ -90,6 +108,7 @@ public struct AskNoteAnswer: Equatable, Sendable {
     public let generatedText: String?
     public let citations: [AskNoteCitation]
     public let generationOutcome: AskGenerationOutcome
+    public var dateRange: AskDateRange?
 
     public init(
         question: String,
@@ -130,6 +149,8 @@ public struct AskNotes: ApplicationUseCase {
     private let telemetry: AskPipelineTelemetry
     private let answerTimeout: Duration
     var answerClock: AskAnswerClock = .continuous
+    var now: @Sendable () -> Date = { Date() }
+    var calendar = Calendar.autoupdatingCurrent
 
     public init(
         retrieval: any AskNoteRetrieving,
@@ -152,6 +173,7 @@ public struct AskNotes: ApplicationUseCase {
     public func answer(
         _ rawQuestion: String,
         limit: Int = 6,
+        dates: AskDateScope = .automatic,
         onEvidence: @escaping AskNoteEvidenceReceiver = { _ in }
     ) async throws -> AskNoteAnswer {
         let question = try AskTypedSource.validatedQuestion(
@@ -166,17 +188,22 @@ public struct AskNotes: ApplicationUseCase {
                 citations: [],
                 generationOutcome: .insufficientEvidence)
         }
-        return try await telemetry.measure(.answer) { trace in
+        let dated = AskDatedQuestion(question, scope: dates, now: now(), calendar: calendar)
+        var result = try await telemetry.measure(.answer) { trace in
             try await answer(
                 question,
+                dated: dated,
                 limit: limit,
                 trace: trace,
                 onEvidence: onEvidence)
         }
+        result.dateRange = dated.filter?.range
+        return result
     }
 
     private func answer(
         _ question: String,
+        dated: AskDatedQuestion,
         limit: Int,
         trace: AskPipelineTrace,
         onEvidence: @escaping AskNoteEvidenceReceiver
@@ -184,8 +211,9 @@ public struct AskNotes: ApplicationUseCase {
         let gate = AskNoteEvidenceGate(limit: limit)
         let firstEvidence = AskNoteFirstEvidenceMilestone(trace: trace)
         let returned = try await retrieval.retrieve(
-            question: question,
-            limit: limit
+            question: dated.text,
+            limit: limit,
+            dateRange: dated.filter?.range
         ) { update in
             guard !Task.isCancelled,
                   let admitted = await gate.admit(update)

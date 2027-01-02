@@ -1,5 +1,6 @@
 import Foundation
 import IntelligenceKit
+import PortavozCore
 import StorageKit
 
 /// Exact-first local-note adapter. It queries the dedicated FTS projection and
@@ -24,14 +25,25 @@ public struct LocalAskNoteRetrieval: AskNoteRetrieving {
         limit: Int,
         onEvidence: @escaping AskNoteEvidenceReceiver
     ) async throws -> [AskNoteCitation] {
+        try await retrieve(question: question, limit: limit, dateRange: nil, onEvidence: onEvidence)
+    }
+
+    public func retrieve(
+        question: String,
+        limit: Int,
+        dateRange: AskDateRange?,
+        onEvidence: @escaping AskNoteEvidenceReceiver
+    ) async throws -> [AskNoteCitation] {
         guard limit > 0 else {
             await onEvidence(AskNoteEvidenceUpdate(
                 phase: .fused,
                 citations: []))
             return []
         }
-        let queries = Array(expander.expand(question).prefix(
-            Self.maximumQueryVariants))
+        let searched = dateRange == nil
+            ? question
+            : AskQuestionWords.contentWords(in: question).joined(separator: " ")
+        let queries = searched.isEmpty ? [] : expander.expand(searched).prefix(Self.maximumQueryVariants)
         var seen = Set<UUID>()
         var candidates: [NoteSearchHit] = []
         var didPublishLexical = false
@@ -40,7 +52,8 @@ public struct LocalAskNoteRetrieval: AskNoteRetrieving {
             let hits = try await store.searchNotes(
                 query,
                 limit: Self.candidateLimit,
-                requireAll: false)
+                requireAll: false,
+                dateRange: dateRange)
             for hit in hits where seen.insert(hit.noteID).inserted {
                 candidates.append(hit)
             }
@@ -51,6 +64,9 @@ public struct LocalAskNoteRetrieval: AskNoteRetrieving {
                     citations: lexical))
                 didPublishLexical = true
             }
+        }
+        if searched.isEmpty, let dateRange {
+            candidates = try await store.notes(in: dateRange, limit: limit)
         }
         try Task.checkCancellation()
         let citations = Self.select(candidates, limit: limit)

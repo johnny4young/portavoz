@@ -2785,3 +2785,25 @@ to the meeting's start date using Monday-to-Sunday week indexing
 - An utterance with several candidate days (`Friday or Monday`) yields a
   deadline without a date: `LiveProactiveSignalDetector` still shows the card.
   It passes `LiveProactiveSignalContext.calendar` (default `.current`).
+
+## Dates in Ask questions
+
+`AskDatedQuestion` (PortavozCore) reads one English or Spanish date expression
+without a model and splits it from the searched words: today, yesterday, this
+and last week, month or year, "last N days/weeks/months", "in November",
+ISO days, and "since" any of them. Weeks follow the calendar's first weekday and
+a month without a year is the latest one that is not in the future. Two
+expressions, another named day, or a lead such as "before", "until", "due" or
+"para" give no filter, because a wrong range would hide the answer.
+
+`AskMeetings.answer` (library scope only) and `AskNotes.answer` filter by
+`meeting.startedAt` and return the applied `dateRange`; surfaces must show it.
+`AskMeetings.search`, `evidence` and questions about one meeting are never
+filtered. A dated question also drops question words from its lexical terms.
+Questions about commitments or decisions start from the stored ones of the
+period, those on the question's topic first. A question that names only dates
+falls back to the period's own moments. Retrieval adapters that cannot filter
+throw `dateFilterUnavailable` instead of widening the search.
+
+Answer prompts state today's date, and transcript passages carry the day of
+their meeting.

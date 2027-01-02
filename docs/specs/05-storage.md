@@ -2874,3 +2874,12 @@ revision-fenced SQLite transaction:
 
 Audio retention counts a merged meeting from the creation of its merged capture
 asset. Compressing that audio later does not restart the count.
+
+## Date-limited retrieval
+
+`search`, `searchSemantic` and `searchNotes` take an optional half-open
+`AskDateRange` applied in SQL to every correction lane. A dated semantic search
+scans the vectors of those meetings directly, because the in-memory vector pack
+holds no dates. `datedEvidence` returns the moments behind confirmed commitments
+or decisions and the unreviewed ones of the latest summaries, without dismissed,
+superseded or reversed records.

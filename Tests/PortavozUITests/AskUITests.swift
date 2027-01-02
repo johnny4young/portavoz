@@ -79,6 +79,17 @@ final class AskUITests: PortavozUITestCase {
         XCTAssertLessThan(field.frame.maxX, app.buttons["ask-source-library"].frame.minX)
         XCTAssertLessThanOrEqual(submit.frame.maxX, app.windows.firstMatch.frame.maxX)
         attachScreenshot(of: app, named: "pr-ask-who-said-it-narrow-dark")
+
+        field.click()
+        typeText("presupuesto 2020-01-01", in: app)
+        submit.click()
+        let dates = element("ask-date-filter-", in: app)
+        let searchAllDates = element("ask-search-all-dates-", in: app)
+        XCTAssertTrue(dates.waitForExistenceFast(timeout: 10), "a dated answer names its dates")
+        XCTAssertTrue(searchAllDates.waitForExistenceFast(timeout: 5), "an empty range offers every date")
+        attachScreenshot(of: app, named: "pr-ask-date-filter-narrow-dark")
+        searchAllDates.click()
+        XCTAssertTrue(dates.waitForDisappearance(timeout: 10))
     }
 
     @MainActor

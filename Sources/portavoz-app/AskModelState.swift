@@ -56,6 +56,8 @@ extension AskModel {
         let askedAt: Date
         /// From the question to the answer, before evidence rows load.
         let answeredIn: Duration?
+        /// The meeting dates the answer was limited to, read from the question.
+        let dateRange: AskDateRange?
         /// Arrives after the answer; empty when no local model could suggest.
         var followUps: [String] = []
 
@@ -71,7 +73,8 @@ extension AskModel {
             source: ExchangeSource = .library,
             evidence: AskEvidence? = nil,
             askedAt: Date = Date(),
-            answeredIn: Duration? = nil
+            answeredIn: Duration? = nil,
+            dateRange: AskDateRange? = nil
         ) {
             self.id = id
             self.question = question
@@ -87,6 +90,7 @@ extension AskModel {
             answerDocument = MarkdownDocument.parse(answer)
             self.askedAt = askedAt
             self.answeredIn = answeredIn
+            self.dateRange = dateRange
         }
 
         var hasCitations: Bool {

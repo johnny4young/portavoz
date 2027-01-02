@@ -96,6 +96,21 @@ public enum RelativeDeadlineParser {
         return validatedDate(year: parts[0], month: parts[1], day: parts[2], calendar: calendar)
     }
 
+    static let monthNumbers: [String: Int] = [
+        "january": 1, "jan": 1, "enero": 1, "ene": 1,
+        "february": 2, "feb": 2, "febrero": 2,
+        "march": 3, "mar": 3, "marzo": 3,
+        "april": 4, "apr": 4, "abril": 4, "abr": 4,
+        "may": 5, "mayo": 5,
+        "june": 6, "jun": 6, "junio": 6,
+        "july": 7, "jul": 7, "julio": 7,
+        "august": 8, "aug": 8, "agosto": 8,
+        "september": 9, "sep": 9, "sept": 9, "septiembre": 9,
+        "october": 10, "oct": 10, "octubre": 10,
+        "november": 11, "nov": 11, "noviembre": 11,
+        "december": 12, "dec": 12, "diciembre": 12, "dic": 12
+    ]
+
     private static func parseMonthDay(
         _ text: String,
         referenceDate: Date,
@@ -109,22 +124,8 @@ public enum RelativeDeadlineParser {
         if tokens.contains("ago"), tokens.contains(where: pastUnits.contains) {
             return nil
         }
-        let months: [String: Int] = [
-            "january": 1, "jan": 1, "enero": 1, "ene": 1,
-            "february": 2, "feb": 2, "febrero": 2,
-            "march": 3, "mar": 3, "marzo": 3,
-            "april": 4, "apr": 4, "abril": 4, "abr": 4,
-            "may": 5, "mayo": 5,
-            "june": 6, "jun": 6, "junio": 6,
-            "july": 7, "jul": 7, "julio": 7,
-            "august": 8, "aug": 8, "agosto": 8,
-            "september": 9, "sep": 9, "sept": 9, "septiembre": 9,
-            "october": 10, "oct": 10, "octubre": 10,
-            "november": 11, "nov": 11, "noviembre": 11,
-            "december": 12, "dec": 12, "diciembre": 12, "dic": 12
-        ]
-        guard let monthIndex = tokens.firstIndex(where: { months[$0] != nil }),
-              let month = months[tokens[monthIndex]]
+        guard let monthIndex = tokens.firstIndex(where: { monthNumbers[$0] != nil }),
+              let month = monthNumbers[tokens[monthIndex]]
         else { return nil }
 
         let dayCandidates: [String] = [
@@ -168,7 +169,7 @@ public enum RelativeDeadlineParser {
 
     private static let spanishNextModifiers: Set<String> = ["proximo", "proxima", "siguiente"]
 
-    private static let weekdayNames = [
+    static let weekdayNames = [
         "monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday",
         "lunes", "martes", "miercoles", "jueves", "viernes", "sabado", "domingo"
     ]

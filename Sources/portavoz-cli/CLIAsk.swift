@@ -1,5 +1,6 @@
 import ApplicationKit
 import Foundation
+import PortavozCore
 
 /// `portavoz-cli ask "what did we agree about the budget?" [--db <path>]`
 ///
@@ -55,6 +56,7 @@ enum AskCommand {
                 question,
                 source: .library,
                 limit: limit)
+            if let range = result.dateRange { print(dateFilterLine(range)) }
             guard !result.citations.isEmpty else {
                 print("No encuentro nada relacionado en tus reuniones.")
                 return CLIExitStatus.success
@@ -73,5 +75,11 @@ enum AskCommand {
         } catch {
             return CLIDiagnostics.failure("error: \(error.localizedDescription)")
         }
+    }
+
+    /// Names the applied dates: this output has no chip to remove a misread range.
+    static func dateFilterLine(_ range: AskDateRange, calendar: Calendar = .current) -> String {
+        let last = range.end.addingTimeInterval(-1)
+        return "Date filter: \(range.start.isoDay(in: calendar)) to \(last.isoDay(in: calendar))"
     }
 }

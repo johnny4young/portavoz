@@ -153,6 +153,31 @@ final class AskModel {
         if case .library = exchangeSource {
             guard proAccess?.checkAccess(to: .crossMeetingAsk, meetingID: nil) ?? true else { return }
         }
+        askMeetings(question, source: source, exchangeSource: exchangeSource)
+    }
+
+    /// Asks a date-limited question again over every meeting, in place of its
+    /// answer. It is the same question, so it spends no Pro use and keeps the draft.
+    func searchAllDates(for exchange: Exchange) {
+        guard exchange.dateRange != nil, !state.isAsking else { return }
+        let draft = state.draft
+        defer { state.draft = draft }
+        switch exchange.source {
+        case .library:
+            askMeetings(exchange.question, source: .library, exchangeSource: .library, replacing: exchange.id)
+        case .notes:
+            submitNotes(exchange.question, replacing: exchange.id)
+        case .meeting, .web:
+            break
+        }
+    }
+
+    private func askMeetings(
+        _ question: String,
+        source: AskSourceScope,
+        exchangeSource: ExchangeSource,
+        replacing replacedID: UUID? = nil
+    ) {
         let (requestGeneration, asked) = beginRequest(
             question: question,
             source: exchangeSource)
@@ -160,11 +185,13 @@ final class AskModel {
         answerTask = Task { [weak self, client] in
             let exchange: Exchange
             var generatedText: String?
+            var replacedID = replacedID
             do {
                 let result = try await client.answerAskMeetings(
                     question,
                     source: source,
                     limit: 6,
+                    dates: replacedID == nil ? .automatic : .allDates,
                     onEvidence: { [weak self] update in
                         await self?.publish(
                             update,
@@ -182,6 +209,8 @@ final class AskModel {
                 return
             } catch {
                 guard !Task.isCancelled else { return }
+                // The dated answer stays when the wider search fails.
+                replacedID = nil
                 exchange = Exchange(
                     question: question,
                     answer: L10n.format(
@@ -192,7 +221,7 @@ final class AskModel {
                     source: exchangeSource,
                     askedAt: asked.date)
             }
-            guard let self, self.complete(exchange, generation: requestGeneration)
+            guard let self, self.complete(exchange, replacing: replacedID, generation: requestGeneration)
             else { return }
             self.enrich(exchange, answer: generatedText)
         }
@@ -247,9 +276,11 @@ final class AskModel {
     @discardableResult
     private func complete(
         _ exchange: Exchange,
+        replacing replacedID: UUID? = nil,
         generation requestGeneration: Int
     ) -> Bool {
         guard !Task.isCancelled, generation == requestGeneration else { return false }
+        state.exchanges.removeAll { $0.id == replacedID }
         state.exchanges.append(exchange)
         if state.exchanges.count > 20 {
             state.exchanges.removeFirst(state.exchanges.count - 20)
@@ -465,17 +496,19 @@ extension AskModel {
         }
     }
 
-    private func submitNotes(_ question: String) {
+    private func submitNotes(_ question: String, replacing replacedID: UUID? = nil) {
         let (requestGeneration, asked) = beginRequest(
             question: question,
             source: .notes)
         let client = client
         answerTask = Task { [weak self, client] in
             let exchange: Exchange
+            var replacedID = replacedID
             do {
                 let result = try await client.answerAskNotes(
                     question,
                     limit: 6,
+                    dates: replacedID == nil ? .automatic : .allDates,
                     onEvidence: { [weak self] update in
                         await self?.publish(
                             update,
@@ -490,11 +523,13 @@ extension AskModel {
                     generationOutcome: result.generationOutcome,
                     source: .notes,
                     askedAt: asked.date,
-                    answeredIn: asked.elapsed)
+                    answeredIn: asked.elapsed,
+                    dateRange: result.dateRange)
             } catch is CancellationError {
                 return
             } catch {
                 guard !Task.isCancelled else { return }
+                replacedID = nil
                 exchange = Exchange(
                     question: question,
                     answer: L10n.format(
@@ -505,7 +540,7 @@ extension AskModel {
                     source: .notes,
                     askedAt: asked.date)
             }
-            self?.complete(exchange, generation: requestGeneration)
+            self?.complete(exchange, replacing: replacedID, generation: requestGeneration)
         }
     }
 
@@ -568,7 +603,8 @@ extension AskModel {
             generationOutcome: result.generationOutcome,
             source: source,
             askedAt: asked.date,
-            answeredIn: asked.elapsed)
+            answeredIn: asked.elapsed,
+            dateRange: result.dateRange)
     }
 
     private func beginRequest(

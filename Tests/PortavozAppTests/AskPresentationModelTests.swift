@@ -1907,6 +1907,7 @@ private final class ControlledAskModelClient: AskModelClient {
         _ question: String,
         source: AskSourceScope,
         limit _: Int,
+        dates _: AskDateScope,
         onEvidence: @escaping AskEvidenceReceiver,
         onAnswer: @escaping AskAnswerReceiver
     ) async throws -> AskMeetingAnswer {
@@ -1934,6 +1935,7 @@ private final class ControlledAskModelClient: AskModelClient {
     func answerAskNotes(
         _ question: String,
         limit: Int,
+        dates _: AskDateScope,
         onEvidence: @escaping AskNoteEvidenceReceiver
     ) async throws -> AskNoteAnswer {
         noteRequests.append(question)

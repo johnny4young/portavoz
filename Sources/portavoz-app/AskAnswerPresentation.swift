@@ -1,13 +1,37 @@
 import ApplicationKit
 import Foundation
+import PortavozCore
 
 enum AskAnswerPresentation {
     static func text(for result: AskMeetingAnswer) -> String {
         guard !result.citations.isEmpty else {
-            return L10n.text("Nothing related in your meetings yet.")
+            return result.dateRange.map(nothingFound) ?? L10n.text("Nothing related in your meetings yet.")
         }
         return result.generatedText
             ?? L10n.text("Closest passages from your meetings:")
+    }
+
+    private static func nothingFound(in range: AskDateRange) -> String {
+        L10n.format("Nothing related found for %@.", dates(of: range))
+    }
+
+    /// "Dec 28 – Jan 3"; the year shows unless the whole range is in the current one.
+    static func dates(
+        of range: AskDateRange,
+        now: Date = Date(),
+        calendar: Calendar = .current,
+        locale: Locale = AppLanguage.current.locale
+    ) -> String {
+        let lastInstant = range.end.addingTimeInterval(-1)
+        let isCurrentYear = [range.start, lastInstant].allSatisfy {
+            calendar.isDate($0, equalTo: now, toGranularity: .year)
+        }
+        let formatter = DateIntervalFormatter()
+        formatter.calendar = calendar
+        formatter.timeZone = calendar.timeZone
+        formatter.locale = locale
+        formatter.dateTemplate = isCurrentYear ? "MMMd" : "yMMMd"
+        return formatter.string(from: range.start, to: lastInstant)
     }
 
     static func statusText(
@@ -43,7 +67,7 @@ enum AskAnswerPresentation {
 
     static func text(for result: AskNoteAnswer) -> String {
         guard !result.citations.isEmpty else {
-            return L10n.text("Nothing related in your notes yet.")
+            return result.dateRange.map(nothingFound) ?? L10n.text("Nothing related in your notes yet.")
         }
         return result.generatedText
             ?? L10n.text("Closest raw notes:")

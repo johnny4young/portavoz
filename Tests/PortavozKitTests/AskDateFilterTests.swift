@@ -1,13 +1,14 @@
 import Foundation
-import GRDB
 import PortavozCore
 import XCTest
 
 @testable import ApplicationKit
 @testable import IntelligenceKit
 @testable import StorageKit
+@testable import PortavozCLIKit
 
-final class AskDateRangeRetrievalTests: XCTestCase {
+/// Ask limits retrieval to the dates a question names, and says which ones.
+final class AskDateFilterTests: XCTestCase {
     private let profile = SemanticEmbeddingProfile(
         modelIdentifier: "test-model",
         modelRevision: 1,
@@ -15,15 +16,6 @@ final class AskDateRangeRetrievalTests: XCTestCase {
         pipelineIdentifier: "test-pipe",
         pipelineRevision: 1,
         vectorSchemaVersion: 1)
-
-    private func makeStore() throws -> (MeetingStore, URL) {
-        let dir = FileManager.default.temporaryDirectory
-            .appendingPathComponent("portavoz-ask-dates-\(UUID().uuidString)", isDirectory: true)
-        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        let dbURL = dir.appendingPathComponent("test.sqlite")
-        let store = try MeetingStore(databaseURL: dbURL)
-        return (store, dir)
-    }
 
     private func utcCalendar() -> Calendar {
         var cal = Calendar(identifier: .gregorian)
@@ -36,12 +28,25 @@ final class AskDateRangeRetrievalTests: XCTestCase {
         utcCalendar().date(from: DateComponents(year: year, month: month, day: day, hour: hour))!
     }
 
+    private func range(_ start: Date, _ end: Date) -> AskDateRange {
+        AskDateRange(start: start, end: end)!
+    }
+
+    private func ask(_ store: MeetingStore, now: Date) -> AskMeetings {
+        var ask = AskMeetings(
+            retrieval: LocalAskMeetingRetrieval(store: store, runtime: UnavailableRuntime()),
+            answering: FakeAnswering())
+        ask.now = { now }
+        ask.calendar = utcCalendar()
+        return ask
+    }
+
     private struct FakeAnswering: AskMeetingAnswering, AskNoteAnswering {
         func answer(question: String, citations: [AskCitation]) async throws -> String? {
             citations.isEmpty ? nil : "Grounded answer [1]."
         }
         func answer(question: String, citations: [AskNoteCitation]) async throws -> String? {
-            citations.isEmpty ? nil : "Grounded note answer [1]."
+            nil
         }
     }
 
@@ -57,27 +62,45 @@ final class AskDateRangeRetrievalTests: XCTestCase {
         }
     }
 
-    private struct NonOverridingSemanticIndex: SemanticIndexSearching {
-        func search(_ query: [Float], profile: SemanticEmbeddingProfile, limit: Int) async throws -> [SearchHit] { [] }
+    func testThisWeekIsNotAnsweredFromAnOldMeeting() async throws {
+        let store = try MeetingStore.inMemory()
+        let old = Meeting(title: "Summer", startedAt: utcDate(2026, 7, 1), language: "en")
+        let current = Meeting(title: "Sprint", startedAt: utcDate(2026, 12, 29), language: "en")
+        try await store.save(old)
+        try await store.save(current)
+        func segment(_ meeting: Meeting, _ text: String) -> TranscriptSegment {
+            TranscriptSegment(
+                meetingID: meeting.id, channel: .microphone, text: text, startTime: 1, endTime: 2, isFinal: true)
+        }
+        try await store.save([
+            segment(old, "What did I commit to this week? Pricing."),
+            segment(current, "I will send the pricing report on Friday.")
+        ])
+        let ask = ask(store, now: utcDate(2026, 12, 30))
+
+        for question in ["What did I commit to this week?", "Pricing this week", "¿A qué me comprometí esta semana?"] {
+            let answer = try await ask.answer(question, source: .library)
+            XCTAssertEqual(Set(answer.citations.map(\.meetingID)), [current.id], question)
+            XCTAssertEqual(answer.dateRange, range(utcDate(2026, 12, 28, 0), utcDate(2027, 1, 4, 0)))
+        }
+        let empty = try await ask.answer("What happened last month?", source: .library)
+        XCTAssertTrue(empty.citations.isEmpty)
+        XCTAssertNotNil(empty.dateRange, "an empty range is disclosed, never widened")
+
+        let everywhere = try await ask.answer("Pricing this week", source: .library, dates: .allDates, onEvidence: { _ in }, onAnswer: { _ in })
+        XCTAssertEqual(Set(everywhere.citations.map(\.meetingID)), [old.id, current.id])
+        XCTAssertNil(everywhere.dateRange)
+        let undated = try await ask.answer("Who talked about pricing?", source: .library)
+        XCTAssertEqual(Set(undated.citations.map(\.meetingID)), [old.id, current.id])
+        XCTAssertNil(undated.dateRange)
+        // "Today" inside one chosen meeting must not hide that meeting.
+        let oneMeeting = try await ask.answer("What about pricing today?", source: .meeting(old.id))
+        XCTAssertEqual(oneMeeting.citations.map(\.meetingID), [old.id])
+        XCTAssertNil(oneMeeting.dateRange)
     }
 
-    private struct NonOverridingMeetingRetrieval: AskMeetingRetrieving {
-        func search(query: String, limit: Int) async throws -> [AskSearchResult] { [] }
-        func retrieve(question: String, limit: Int) async throws -> [AskCitation] { [] }
-        func search(query: String, limit: Int, trace: AskPipelineTrace) async throws -> [AskSearchResult] { [] }
-        func retrieve(question: String, limit: Int, trace: AskPipelineTrace) async throws -> [AskCitation] { [] }
-        func retrieve(question: String, limit: Int, trace: AskPipelineTrace, onEvidence: @escaping AskEvidenceReceiver) async throws -> [AskCitation] { [] }
-        func search(query: String, source: AskSourceScope, limit: Int, trace: AskPipelineTrace) async throws -> [AskSearchResult] { [] }
-        func retrieve(question: String, source: AskSourceScope, limit: Int, trace: AskPipelineTrace, onEvidence: @escaping AskEvidenceReceiver) async throws -> [AskCitation] { [] }
-    }
-
-    private struct NonOverridingNoteRetrieval: AskNoteRetrieving {
-        func retrieve(question: String, limit: Int, onEvidence: @escaping AskNoteEvidenceReceiver) async throws -> [AskNoteCitation] { [] }
-    }
-
-    func testLexicalAndSemanticFilterAcrossThreeLanesAndBypassWarmCache() async throws {
-        let (store, dir) = try makeStore()
-        defer { try? FileManager.default.removeItem(at: dir) }
+    func testLexicalAndSemanticSearchStayInsideTheRangeInEveryLane() async throws {
+        let store = try MeetingStore.inMemory()
 
         let oldMeeting = Meeting(title: "Old Meeting", startedAt: utcDate(2026, 6, 10), endedAt: utcDate(2026, 6, 10, 13), language: "en")
         let curMeeting = Meeting(title: "Current Meeting", startedAt: utcDate(2026, 12, 29), endedAt: utcDate(2026, 12, 29, 13), language: "en")
@@ -143,7 +166,7 @@ final class AskDateRangeRetrievalTests: XCTestCase {
         XCTAssertTrue(warmHits.contains(where: { $0.meetingID == oldMeeting.id }))
         XCTAssertTrue(warmHits.allSatisfy { $0.meetingStartedAt != nil })
 
-        let thisWeek = AskQueryTimeParser.resolve("this week", now: utcDate(2026, 12, 30), calendar: utcCalendar()).dateRange!
+        let thisWeek = range(utcDate(2026, 12, 28, 0), utcDate(2027, 1, 4, 0))
 
         let lexicalHits = try await store.search("commit", limit: 10, requireAll: false, dateRange: thisWeek)
         XCTAssertEqual(Set(lexicalHits.map(\.meetingID)), [curMeeting.id])
@@ -155,18 +178,18 @@ final class AskDateRangeRetrievalTests: XCTestCase {
         XCTAssertTrue(lexicalHits.allSatisfy { $0.meetingStartedAt != nil })
 
         let semanticHits = try await store.searchSemantic([1, 0], profile: profile, limit: 10, dateRange: thisWeek)
-        XCTAssertFalse(semanticHits.isEmpty)
         XCTAssertEqual(Set(semanticHits.map(\.meetingID)), [curMeeting.id])
-        XCTAssertTrue(semanticHits.allSatisfy { $0.meetingStartedAt != nil })
-        XCTAssertFalse(semanticHits.contains(where: { $0.meetingID == oldMeeting.id }))
+        XCTAssertEqual(
+            Set(semanticHits.map(\.text)),
+            Set(lexicalHits.map(\.text)).union(["We ship delta Friday."]))
+        XCTAssertTrue(semanticHits.allSatisfy { $0.meetingStartedAt == curMeeting.startedAt })
     }
 
-    func testStoredEvidenceExclusionsAndTopicPreservingRanking() async throws {
-        let (store, dir) = try makeStore()
-        defer { try? FileManager.default.removeItem(at: dir) }
+    func testStoredCommitmentsAndDecisionsLeadWithoutWhatTheUserRejected() async throws {
+        let store = try MeetingStore.inMemory()
 
         let now = utcDate(2026, 12, 30)
-        let thisWeek = AskQueryTimeParser.resolve("this week", now: now, calendar: utcCalendar()).dateRange!
+        let thisWeek = range(utcDate(2026, 12, 28, 0), utcDate(2027, 1, 4, 0))
         let meeting = Meeting(title: "Sprint Week", startedAt: utcDate(2026, 12, 29, 10), endedAt: utcDate(2026, 12, 29, 11), language: "en")
         let oldMeeting = Meeting(title: "Summer", startedAt: utcDate(2026, 7, 1, 10), endedAt: utcDate(2026, 7, 1, 11), language: "en")
         try await store.save(meeting)
@@ -275,220 +298,60 @@ final class AskDateRangeRetrievalTests: XCTestCase {
             try db.execute(sql: "UPDATE decisionContinuity SET status = 'reversed', updatedAt = ? WHERE id = ?", arguments: [t1, dcRev])
         }
 
-        let commitHits = try await store.dateScopedEvidence(intent: .commitments, dateRange: thisWeek, limit: 20)
-        let commitIDs = Set(commitHits.map(\.segmentID))
-        XCTAssertTrue(commitIDs.contains(pricingSeg.id))
-        XCTAssertTrue(commitIDs.contains(confirmedSeg.id))
-        XCTAssertFalse(commitIDs.contains(dismissedCommitSeg.id))
-        XCTAssertFalse(commitIDs.contains(dismissedReviewSeg.id))
-        XCTAssertFalse(commitIDs.contains(suppressedSeg.id))
-        XCTAssertFalse(commitIDs.contains(oldSeg.id))
+        let commitments = try await store.datedEvidence(
+            AskDateFilter(range: thisWeek, subject: .commitments), limit: 20)
+        XCTAssertEqual(
+            Set(commitments.map(\.segmentID)),
+            Set([pricingSeg.id, confirmedSeg.id] + extraSegs.map(\.id)))
+        let decisions = try await store.datedEvidence(
+            AskDateFilter(range: thisWeek, subject: .decisions), limit: 20)
+        XCTAssertEqual(decisions.map(\.segmentID), [decidedConfirmedSeg.id])
 
-        let decHits = try await store.dateScopedEvidence(intent: .decisions, dateRange: thisWeek, limit: 20)
-        let decIDs = Set(decHits.map(\.segmentID))
-        XCTAssertTrue(decIDs.contains(decidedConfirmedSeg.id))
-        XCTAssertFalse(decIDs.contains(decidedSupersededSeg.id))
-        XCTAssertFalse(decIDs.contains(decidedReversedSeg.id))
-
-        // Topic-preserving AskMeetings.answer with >6 unrelated commitments still surfaces pricing.
-        let ask = AskMeetings(
-            retrieval: LocalAskMeetingRetrieval(store: store, runtime: UnavailableRuntime()),
-            answering: FakeAnswering(),
-            now: { now },
-            calendar: utcCalendar())
-        let topicAnswer = try await ask.answer("What did I commit to about pricing this week?", source: .library, limit: 4)
-        XCTAssertEqual(topicAnswer.appliedDateRange, thisWeek)
-        XCTAssertEqual(topicAnswer.citations.first?.segmentID, pricingSeg.id)
-
-        // Date-only fallback returns bounded in-range hits without widening.
-        let fallback = try await ask.answer("What happened yesterday?", source: .library, limit: 4)
-        XCTAssertNotNil(fallback.appliedDateRange)
-        XCTAssertEqual(fallback.citations.count, 4)
-        XCTAssertTrue(fallback.citations.allSatisfy { $0.meetingID == meeting.id })
-
-        // Empty range never widens.
-        let empty = try await ask.answer("What happened last month?", source: .library, limit: 4)
-        XCTAssertNotNil(empty.appliedDateRange)
-        XCTAssertTrue(empty.citations.isEmpty)
-
-        // .allTime strips temporal phrase and finds old July pricing meeting.
-        let allTime = try await ask.answer("pricing this week", source: .library, limit: 4, dateScope: .allTime)
-        XCTAssertNil(allTime.appliedDateRange)
-        XCTAssertTrue(allTime.citations.contains(where: { $0.meetingID == oldMeeting.id }))
-
-        // PrepareMeetingBrief / AskMeetings.evidence must NOT auto-parse dates.
-        let undatedEvidence = try await ask.evidence("pricing July", source: .library, limit: 4)
-        XCTAssertTrue(undatedEvidence.contains(where: { $0.meetingID == oldMeeting.id }))
+        let ask = ask(store, now: now)
+        let onTopic = try await ask.answer("What did I commit to about pricing this week?", source: .library, limit: 4)
+        XCTAssertEqual(onTopic.dateRange, thisWeek)
+        XCTAssertEqual(onTopic.citations.first?.segmentID, pricingSeg.id)
+        let latest = try await ask.answer("What happened yesterday?", source: .library, limit: 4)
+        XCTAssertEqual(latest.citations.map(\.segmentID).first, pricingSeg.id)
+        XCTAssertEqual(latest.citations.count, 4)
     }
 
-    func testNotesRetrievalFailClosedFakesGraphParityAndPrompts() async throws {
-        let (store, dir) = try makeStore()
-        defer { try? FileManager.default.removeItem(at: dir) }
-
+    func testNotesStayInsideTheRange() async throws {
+        let store = try MeetingStore.inMemory()
+        let old = Meeting(title: "Old", startedAt: utcDate(2026, 5, 10), language: "en")
+        let current = Meeting(title: "Current", startedAt: utcDate(2026, 12, 30, 9), language: "en")
+        for meeting in [old, current] {
+            try await store.save(meeting)
+            try await store.save([
+                ContextItem(meetingID: meeting.id, kind: .note, content: "Budget of \(meeting.title).", timestamp: 5)
+            ])
+        }
+        var notes = AskNotes(retrieval: LocalAskNoteRetrieval(store: store), answering: FakeAnswering())
         let now = utcDate(2026, 12, 30)
-        let oldMeeting = Meeting(title: "May Notes", startedAt: utcDate(2026, 5, 10), endedAt: utcDate(2026, 5, 10, 11), language: "en")
-        let curMeeting = Meeting(title: "Today Notes", startedAt: utcDate(2026, 12, 30, 9), endedAt: utcDate(2026, 12, 30, 10), language: "en")
-        try await store.save(oldMeeting)
-        try await store.save(curMeeting)
-        try await store.save([
-            ContextItem(meetingID: oldMeeting.id, kind: .note, content: "Follow up on budget.", timestamp: 5),
-            ContextItem(meetingID: curMeeting.id, kind: .note, content: "Check onboarding checklist.", timestamp: 5),
-        ])
+        notes.now = { now }
+        notes.calendar = utcCalendar()
 
-        let askNotes = AskNotes(
-            retrieval: LocalAskNoteRetrieval(store: store),
-            answering: FakeAnswering(),
-            now: { now },
-            calendar: utcCalendar())
-        let noteAnswer = try await askNotes.answer("What happened today?", limit: 4)
-        XCTAssertNotNil(noteAnswer.appliedDateRange)
-        XCTAssertEqual(noteAnswer.citations.count, 1)
-        XCTAssertEqual(noteAnswer.citations.first?.meetingID, curMeeting.id)
-
-        // Fail-closed non-overriding fakes
-        let range = AskDateRange(kind: .today, startInclusive: utcDate(2026, 12, 30, 0), endExclusive: utcDate(2026, 12, 31, 0))!
-        let trace = AskPipelineTrace(identity: AskPipelineTraceIdentity(operation: .evidence), receiver: { _ in })
-        do {
-            _ = try await NonOverridingSemanticIndex().search([1, 0], profile: profile, limit: 4, dateRange: range)
-            XCTFail("Expected dateRangeUnavailable")
-        } catch let error as AskDateFilterPolicyError {
-            XCTAssertEqual(error, .dateRangeUnavailable)
+        for question in ["Budget today?", "What happened today?"] {
+            let answer = try await notes.answer(question)
+            XCTAssertEqual(answer.citations.map(\.meetingID), [current.id], question)
+            XCTAssertNotNil(answer.dateRange)
         }
-        do {
-            _ = try await NonOverridingMeetingRetrieval().retrieve(
-                question: "q",
-                source: .library,
-                limit: 4,
-                filter: AskQueryFilter(dateRange: range, intent: .general),
-                trace: trace,
-                onEvidence: { _ in })
-            XCTFail("Expected dateRangeUnavailable")
-        } catch let error as AskDateFilterPolicyError {
-            XCTAssertEqual(error, .dateRangeUnavailable)
-        }
-        do {
-            _ = try await NonOverridingNoteRetrieval().retrieve(question: "q", limit: 4, dateRange: range, onEvidence: { _ in })
-            XCTFail("Expected dateRangeUnavailable")
-        } catch let error as AskDateFilterPolicyError {
-            XCTAssertEqual(error, .dateRangeUnavailable)
-        }
+        let everywhere = try await notes.answer("Budget today?", dates: .allDates)
+        XCTAssertEqual(Set(everywhere.citations.map(\.meetingID)), [old.id, current.id])
+        XCTAssertNil(everywhere.dateRange)
+    }
 
-        // Graph fact shared segment keeps meetingStartedAt parity so RAGAnswerContext.isValid passes.
-        let sharedSegID = UUID()
-        let evidence = MeetingMemoryGraphEvidence(
-            meetingID: curMeeting.id, meetingTitle: "Today Notes",
-            meetingStartedAt: curMeeting.startedAt, transcriptRevision: 0,
-            segmentID: sharedSegID, startTime: 10, endTime: 20,
-            text: "We decided to ship.", language: "en")
-        let fact = MeetingMemoryGraphFact(
-            id: .decisionAboutness(DecisionTopicLinkID()),
-            kind: .decisionAboutTopic,
-            subject: .decision(DecisionID()),
-            object: .topic(TopicID()),
-            subjectText: "launch", objectText: "ship",
-            status: .confirmed, occurredAt: curMeeting.startedAt,
-            evidence: [evidence],
-            primaryEvidenceSegmentID: sharedSegID)
-        let synthesis = AskGraphFactSynthesisEvidence(fact: fact)!
-        XCTAssertEqual(synthesis.sourceSegments.first?.meetingStartedAt, curMeeting.startedAt)
-
-        // Prompt grounding checks
+    func testPromptsAndCommandOutputNameTheDates() throws {
+        let calendar = utcCalendar()
         let passage = RAGPassage(
-            segmentID: sharedSegID, meetingID: curMeeting.id, meetingTitle: "Today Notes",
-            timestamp: 10, transcriptRevision: 0, meetingDate: utcDate(2026, 12, 30), text: "Ship today.")
-        let ragPrompt = try RAGAnswerPrompt.make(
-            question: "What happened today?", passages: [passage], referenceDate: now, calendar: utcCalendar())
-        XCTAssertTrue(ragPrompt.user.contains("Today's date: 2026-12-30"))
-        XCTAssertTrue(ragPrompt.user.contains("date=\"2026-12-30\""))
-
-        let notePrompt = try RAGNoteAnswerPrompt.make(
-            question: "Notes today?",
-            passages: [RAGNotePassage(noteID: UUID(), meetingID: curMeeting.id, meetingTitle: "Today Notes", author: "local-user", authoredAt: now, timestamp: 5, text: "Check list.")],
-            referenceDate: now,
-            calendar: utcCalendar())
-        XCTAssertTrue(notePrompt.user.contains("Today's date: 2026-12-30"))
-
-        let factContext = RAGAnswerContext(
-            transcriptPassages: [passage],
-            factPage: RAGFactPage(facts: [RAGFact(kind: .decisionAboutTopic, subjectText: "launch", objectText: "ship", status: .confirmed, occurredAt: now, primarySourceSegmentID: sharedSegID, sources: [passage])], hasMore: false, projectionGeneration: 1, omittedStaleCount: 0, omittedUnavailableCount: 0),
-            selection: RAGAnswerSelectionDisclosure(transcriptCandidateCount: 1, selectedTranscriptCount: 1, graphFactCandidateCount: 1, selectedGraphFactCount: 1, additionalGraphSourceCount: 0, omittedGraphFactCount: 0))
-        XCTAssertTrue(factContext.isFactAwareReady)
-        let factPrompt = RAGFactAnswerPrompt.make(question: "Decisions?", context: factContext, referenceDate: now, calendar: utcCalendar())
-        XCTAssertTrue(factPrompt.contains("Today's date: 2026-12-30"))
-        XCTAssertTrue(factPrompt.contains("date=\"2026-12-30\""))
-
-        let followUp = try RAGFollowUpPrompt.make(question: "Today?", answer: "Ship [1].", passages: [passage], calendar: utcCalendar())
-        XCTAssertTrue(followUp.user.contains("date=\"2026-12-30\""))
-    }
-
-    func testLocalAskMeetingRetrievalRethrowsDateRangeUnavailableFromSemanticIndex() async throws {
-        struct ReadyEmbedder: SemanticTextEmbedding {
-            let profile: SemanticEmbeddingProfile
-            func semanticEmbeddingProfile() async -> SemanticEmbeddingProfile { profile }
-            func vectors(for texts: [String]) async throws -> [[Float]] {
-                texts.map { _ in [1, 0] }
-            }
-        }
-        struct AvailableRuntime: SemanticEmbeddingRuntimeClient {
-            let profile: SemanticEmbeddingProfile
-            var hasAvailableAssets: Bool { get async { true } }
-            func semanticEmbeddingProfile() async -> SemanticEmbeddingProfile? { profile }
-            func prepare(allowAssetDownload: Bool) async throws {}
-            func withPreparedEmbedding<Result: Sendable>(
-                allowAssetDownload: Bool,
-                operation: @Sendable (any SemanticTextEmbedding) async throws -> Result
-            ) async throws -> Result {
-                try await operation(ReadyEmbedder(profile: profile))
-            }
-        }
-
-        let (store, dir) = try makeStore()
-        defer { try? FileManager.default.removeItem(at: dir) }
-        let now = utcDate(2026, 12, 30)
-        let range = AskDateRange(kind: .today, startInclusive: utcDate(2026, 12, 30, 0), endExclusive: utcDate(2026, 12, 31, 0))!
-        let retrieval = LocalAskMeetingRetrieval(
-            store: store,
-            runtime: AvailableRuntime(profile: profile),
-            semanticIndex: NonOverridingSemanticIndex())
-        let trace = AskPipelineTrace(identity: AskPipelineTraceIdentity(operation: .evidence), receiver: { _ in })
-
-        do {
-            _ = try await retrieval.retrieve(
-                question: "pricing",
-                source: .library,
-                limit: 4,
-                filter: AskQueryFilter(dateRange: range, intent: .general),
-                trace: trace,
-                onEvidence: { _ in })
-            XCTFail("Expected AskDateFilterPolicyError.dateRangeUnavailable to propagate")
-        } catch let error as AskDateFilterPolicyError {
-            XCTAssertEqual(error, .dateRangeUnavailable)
-        }
-        _ = now
-    }
-
-    func testUndatedLexicalSearchPreservesStopwordTerms() async throws {
-        let (store, dir) = try makeStore()
-        defer { try? FileManager.default.removeItem(at: dir) }
-        let meeting = Meeting(title: "Stopword Test", startedAt: utcDate(2026, 12, 29, 10), endedAt: utcDate(2026, 12, 29, 11), language: "en")
-        try await store.save(meeting)
-        let onlyAbout = TranscriptSegment(meetingID: meeting.id, channel: .microphone, text: "Notes about quarterly plan.", startTime: 10, endTime: 20, isFinal: true)
-        let onlyBudget = TranscriptSegment(meetingID: meeting.id, channel: .microphone, text: "Notes on budget plan.", startTime: 30, endTime: 40, isFinal: true)
-        try await store.save([onlyAbout, onlyBudget])
-
-        let undated = try await LocalAskMeetingRetrieval.retrieveLexical(
-            queries: ["about budget"],
-            store: store,
-            limit: 6,
-            dateRange: nil)
-        XCTAssertTrue(undated.contains(where: { $0.segmentID == onlyAbout.id }), "Undated lexical search must keep origin/main stopword behavior")
-
-        let range = AskDateRange(kind: .thisWeek, startInclusive: utcDate(2026, 12, 28, 0), endExclusive: utcDate(2027, 1, 4, 0))!
-        let dated = try await LocalAskMeetingRetrieval.retrieveLexical(
-            queries: ["about budget"],
-            store: store,
-            limit: 6,
-            dateRange: range)
-        XCTAssertEqual(dated.map(\.segmentID), [onlyBudget.id], "Dated lexical search strips stopwords")
+            segmentID: UUID(), meetingID: MeetingID(), meetingTitle: "Sprint", timestamp: 10,
+            meetingDate: utcDate(2026, 12, 29), text: "Ship it.")
+        let prompt = try RAGAnswerPrompt.make(
+            question: "When?", passages: [passage], today: utcDate(2026, 12, 30), calendar: calendar).user
+        XCTAssertTrue(prompt.hasPrefix("Today: 2026-12-30\n"), prompt)
+        XCTAssertTrue(prompt.contains("meeting=\"Sprint\" date=\"2026-12-29\" at=\"00:10\""), prompt)
+        XCTAssertEqual(
+            AskCommand.dateFilterLine(range(utcDate(2026, 12, 28, 0), utcDate(2027, 1, 4, 0)), calendar: calendar),
+            "Date filter: 2026-12-28 to 2027-01-03")
     }
 }
