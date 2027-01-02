@@ -12,6 +12,7 @@ public struct RAGPassage: Sendable, Equatable {
     public let meetingTitle: String
     public let timestamp: TimeInterval
     public let transcriptRevision: Int?
+    public let meetingDate: Date?
     public let text: String
 
     public init(
@@ -21,6 +22,7 @@ public struct RAGPassage: Sendable, Equatable {
         meetingTitle: String,
         timestamp: TimeInterval,
         transcriptRevision: Int? = nil,
+        meetingDate: Date? = nil,
         text: String
     ) {
         self.segmentID = segmentID
@@ -29,6 +31,7 @@ public struct RAGPassage: Sendable, Equatable {
         self.meetingTitle = meetingTitle
         self.timestamp = timestamp
         self.transcriptRevision = transcriptRevision
+        self.meetingDate = meetingDate
         self.text = text
     }
 }
@@ -245,15 +248,19 @@ enum RAGFactAnswerPrompt {
 
     static func make(
         question: String,
-        context: RAGAnswerContext
+        context: RAGAnswerContext,
+        today: Date = Date(),
+        calendar: Calendar = .current
     ) -> String {
-        let transcript = transcriptPrompt(context.transcriptPassages)
+        let transcript = transcriptPrompt(context.transcriptPassages, calendar: calendar)
         let transcriptMarkers = transcriptSourceMarkers(
             context.transcriptPassages)
         let graph = graphPrompt(
             facts: context.factPage.facts,
             transcriptMarkers: transcriptMarkers)
         return """
+            Today: \(today.isoDay(in: calendar))
+
             Transcript passages:
             \(transcript.isEmpty ? "(none)" : transcript)
 
@@ -277,10 +284,11 @@ enum RAGFactAnswerPrompt {
             """
     }
 
-    private static func transcriptPrompt(_ passages: [RAGPassage]) -> String {
+    private static func transcriptPrompt(_ passages: [RAGPassage], calendar: Calendar) -> String {
         passages.enumerated().map { index, passage in
-            "[T\(index + 1)] (\(passage.meetingTitle), "
-                + "\(timestamp(passage.timestamp))) \(passage.text)"
+            "[T\(index + 1)] (\(RAGAnswerPrompt.escape(oneLine(passage.meetingTitle))), "
+                + (passage.meetingDate.map { $0.isoDay(in: calendar) + ", " } ?? "")
+                + "\(timestamp(passage.timestamp))) \(RAGAnswerPrompt.escape(oneLine(passage.text)))"
         }.joined(separator: "\n")
     }
 
@@ -322,14 +330,14 @@ enum RAGFactAnswerPrompt {
             let sourceList = sources.map { "[\($0)]" }.joined(separator: ", ")
             return "[F\(index + 1)] relation=\(fact.kind.rawValue); "
                 + "status=\(fact.status.rawValue); "
-                + "subject=\"\(oneLine(fact.subjectText))\"; "
-                + "object=\"\(oneLine(fact.objectText))\"; "
+                + "subject=\"\(RAGAnswerPrompt.escape(oneLine(fact.subjectText)))\"; "
+                + "object=\"\(RAGAnswerPrompt.escape(oneLine(fact.objectText)))\"; "
                 + "occurredAt=\(isoDate(fact.occurredAt)); "
                 + "primarySource=\(primary); sources=\(sourceList)"
         }.joined(separator: "\n")
         let sourcePrompt = graphSources.enumerated().map { index, passage in
-            "[S\(index + 1)] (\(passage.meetingTitle), "
-                + "\(timestamp(passage.timestamp))) \(passage.text)"
+            "[S\(index + 1)] (\(RAGAnswerPrompt.escape(oneLine(passage.meetingTitle))), "
+                + "\(timestamp(passage.timestamp))) \(RAGAnswerPrompt.escape(oneLine(passage.text)))"
         }.joined(separator: "\n")
         return (factPrompt, sourcePrompt)
     }

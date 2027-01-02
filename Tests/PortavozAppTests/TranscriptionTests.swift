@@ -246,6 +246,17 @@ final class ModelCatalogTests: XCTestCase {
             for: TranscriptionHints(language: "es")))
     }
 
+    func testAFigureRepeatedOnSilenceIsRemoved() {
+        let meeting = MeetingID()
+        let segments = [0.0, 30, 60].map { start in
+            TranscriptSegment(
+                meetingID: meeting, channel: .microphone, text: "20.",
+                startTime: start, endTime: start + 1, isFinal: true)
+        }
+        XCTAssertTrue(WhisperEngine.postprocessSegments(segments).isEmpty)
+        XCTAssertEqual(WhisperEngine.postprocessSegments(Array(segments.prefix(2))).count, 2)
+    }
+
     func testWhisperPostprocessDropsRepeatedMicrophoneThankYouHallucinations() {
         let meeting = MeetingID()
         let segments = [

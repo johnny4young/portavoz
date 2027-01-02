@@ -155,6 +155,7 @@ public struct AskGraphFactSynthesisEvidence: Equatable, Sendable {
                 meetingTitle: source.meetingTitle,
                 timestamp: source.startTime,
                 transcriptRevision: source.transcriptRevision,
+                meetingStartedAt: source.meetingStartedAt,
                 text: source.text)
         }
     }

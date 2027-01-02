@@ -270,7 +270,7 @@ Singular camelCase tables, 1:1 with Codable records:
 | `mcpLiveWindowPolicy` / `liveRecordingCaption` (v70) | singleton local-only opt-in policy (`id = 1`, `allowLiveRecordingRead` defaulting OFF) and bounded ephemeral live caption mirror (FK CASCADE on `meeting`, cleared on opt-out and recording stop) |
 | `searchQueryHistoryPolicy` / `searchQueryHistory` (v72) | singleton device-local policy (`id = 1`, `isEnabled DEFAULT 1`, monotonic `generation`) and scope-partitioned recent query table (`scope`, `query`, `normalizedQuery`, `lastSearchedAt`, monotonic `sequence`) with `UNIQUE(scope, normalizedQuery)` and `searchQueryHistory_on_scope_recency` index; excluded from sync, exports, Spotlight, and diagnostics |
 | `segment.rawText` (v73) | nullable pre-normalization text column preserving verbatim transcription output whenever deterministic or phonetic vocabulary normalization rewrites `segment.text`; device-local, never synced or bundled |
-| `segmentWords` (v74) | local-only table (`segmentID TEXT PK REFERENCES segment(id) ON DELETE CASCADE`, `data BLOB NOT NULL`) storing compact text-free binary word timings (21-byte header with `version`, `segmentStartMs`, `segmentEndMs`, `wordCount` + 11 bytes/word `utf8Length`, `startDeltaMs`, `endDeltaMs`, `flags`) for eligible `.system`/`.room` aligned segments; excluded from sync, bundles, `detail(_:)`, and UI observations; hydrated only by `postCaptureDetail(_:)` (read by every post-capture job, consumed only by diarization), pruned when cast replacements, audio trim, or direct saves retire or change their segment, and preserved across sync replay only when `text`, `startTime`, `endTime`, `channel`, and `rawText == nil` match (D728) |
+| `segmentWords` (v74) | local-only table (`segmentID TEXT PK REFERENCES segment(id) ON DELETE CASCADE`, `data BLOB NOT NULL`) storing compact text-free binary word timings (21-byte header with `version`, `segmentStartMs`, `segmentEndMs`, `wordCount` + 11 bytes/word `utf8Length`, `startDeltaMs`, `endDeltaMs`, `flags`) for eligible `.system`/`.room` aligned segments; excluded from sync, bundles, `detail(_:)`, and UI observations; hydrated by `postCaptureDetail(_:)` (read by every post-capture job, consumed only by diarization) and opt-in `meetingLibrarySnapshot(_:includeSegmentWords: true)` (untranslated non-Gist `.srt`/`.vtt` export only), pruned when cast replacements, audio trim, or direct saves retire or change their segment, and preserved across sync replay only when `text`, `startTime`, `endTime`, `channel`, and `rawText == nil` match (D728) |
 | `contextItemSearch` (v45) | FTS5 external-content projection over `contextItem.content`, synchronized by insert/update/delete triggers; product note search joins the live source and owner, structurally admits only raw `kind = note` rows, and never indexes `enhancedNote` (D389) |
 | `companionCard` (v5) | id, meetingID (FK CASCADE), question, answer, kind, source, directed, askedAt, generationRunID? (v6), createdAt/updatedAt/deletedAt — reviewable Apuntador snapshot (D26) |
 | `audioAsset` (v6) | id, meetingID, channel, role, unique relativePath, optional finalized media metadata/checksum/levels, healthStatus, sourceAssetID lineage, createdAt/updatedAt/supersededAt/deletedAt |
@@ -2887,3 +2887,13 @@ revision-fenced SQLite transaction:
 
 Audio retention counts a merged meeting from the creation of its merged capture
 asset. Compressing that audio later does not restart the count.
+
+## Date-limited retrieval
+
+`search`, `searchSemantic` and `searchNotes` take an optional half-open
+`AskDateRange` applied in SQL to every correction lane. A dated semantic search
+scans the vectors of those meetings directly, because the in-memory vector pack
+holds no dates. `datedEvidence` returns the moments behind the user's commitments
+or the decisions, confirmed or not yet reviewed in the latest summaries, without
+dismissed, superseded or reversed records.
+Without such a subject it returns the longest moments of each meeting in turn.

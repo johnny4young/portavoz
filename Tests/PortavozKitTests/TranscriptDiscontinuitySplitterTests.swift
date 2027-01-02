@@ -947,6 +947,14 @@ final class TranscriptDiscontinuitySplitterTests: XCTestCase {
         XCTAssertEqual(events[0].metrics.multiTurnSegmentCount, 1)
         XCTAssertEqual(events[0].metrics.wordTimedCount, 1)
     }
+
+    func testUnspacedUnitsPreserveDecomposedLatinCombiningMarks() {
+        let input = "今日はe\u{0301}会議です"
+        let units = TranscriptDiscontinuitySplitter.unspacedUnits(for: input)
+        XCTAssertEqual(units.joined(), input)
+        XCTAssertEqual(units.reduce(0) { $0 + $1.count }, input.count)
+        XCTAssertTrue(units.contains("e\u{0301}"))
+    }
 }
 
 struct RecordedSplitDiagnostic: Equatable, Sendable {

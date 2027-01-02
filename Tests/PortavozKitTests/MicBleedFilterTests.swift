@@ -22,6 +22,28 @@ final class MicBleedFilterShortUtteranceTests: XCTestCase {
             isFinal: true)
     }
 
+    func testAFigureRepeatedFromTheRemoteSideIsBleed() {
+        let system = [
+            segment("We ship in 2027.", channel: .system, start: 10, end: 13),
+            segment("Call 555 0199 now", channel: .system, start: 20, end: 23),
+            segment("It costs $1,500,000", channel: .system, start: 30, end: 33),
+        ]
+        let echoes = [
+            segment("2027.", channel: .microphone, start: 12, end: 13),
+            segment("555 0199", channel: .microphone, start: 21, end: 22),
+            segment("$1.500.000", channel: .microphone, start: 32, end: 33),
+        ]
+        XCTAssertTrue(MicBleedFilter.filter(microphone: echoes, system: system).isEmpty)
+
+        let replies = [
+            segment("1", channel: .microphone, start: 32, end: 33),
+            segment("2028.", channel: .microphone, start: 12, end: 13),
+            segment("2027.", channel: .microphone, start: 14, end: 15),
+        ]
+        XCTAssertEqual(
+            MicBleedFilter.filter(microphone: replies, system: system).map(\.id), replies.map(\.id))
+    }
+
     func testShortOriginalRepliesSurviveScatteredSystemWords() {
         let system = [
             segment(

@@ -372,7 +372,8 @@ private extension ProcessPostCaptureJobs {
                 raw.filter {
                     !TranscriptNoiseFilter.isLikelyNoise(
                         text: $0.text,
-                        confidence: $0.confidence)
+                        confidence: $0.confidence,
+                        keepsNumericReplies: true)
                 },
                 captureReport: captureReport,
                 channel: .microphone)

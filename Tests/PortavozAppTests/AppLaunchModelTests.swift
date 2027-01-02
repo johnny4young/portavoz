@@ -151,6 +151,38 @@ final class AppLaunchModelTests: XCTestCase {
         XCTAssertTrue(PortavozAppDelegate.services === services)
     }
 
+    func testServicesReadyProbeIsWrittenOnlyWhenTheDatabaseOpens() async throws {
+        let workspace = try temporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: workspace) }
+        for (name, extraArguments, isWritten) in [
+            ("opened", [], true),
+            ("failed", ["-simulate-database-open-failure"], false),
+        ] {
+            let marker = workspace.appendingPathComponent("\(name)-ready")
+            let model = AppLaunchModel(
+                arguments: [
+                    "Portavoz", "-use-temp-store",
+                    BenchResourceLaunchProbe.servicesReadyOption, marker.path
+                ] + extraArguments,
+                environment: [
+                    "PORTAVOZ_UI_TEST_DATABASE_PATH": workspace.appendingPathComponent("\(name).sqlite").path
+                ])
+            let deadline = ContinuousClock.now + .seconds(30)
+            while ContinuousClock.now < deadline {
+                if case .opening = model.phase {} else { break }
+                try await Task.sleep(for: .milliseconds(10))
+            }
+            XCTAssertEqual(model.services != nil, isWritten)
+            // The marker is queued on the main actor when the services become ready.
+            try await Task.sleep(for: .milliseconds(200))
+
+            XCTAssertEqual(
+                try? String(contentsOf: marker, encoding: .utf8),
+                isWritten ? BenchResourceLaunchProbe.Marker.servicesReady.rawValue : nil,
+                name)
+        }
+    }
+
     func testLaunchEmptiesTheWALThatACrashLeftAndKeepsItsCommits() async throws {
         let workspace = try temporaryDirectory()
         defer { try? FileManager.default.removeItem(at: workspace) }

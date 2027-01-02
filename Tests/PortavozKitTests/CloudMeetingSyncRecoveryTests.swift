@@ -788,11 +788,11 @@ private struct RecoveryFixture {
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         let url = directory.appendingPathComponent(UUID().uuidString)
         try payload.write(to: url)
-        let record = record(for: meeting.id, payload: payload)
-        record["payloadStorage"] = "asset"
-        record["payloadAsset"] = CKAsset(fileURL: url)
-        record.encryptedValues["payload"] = nil as Data?
-        return record
+        let legacy = record(for: meeting.id, payload: payload)
+        legacy["payloadStorage"] = "asset"
+        legacy["payloadAsset"] = CKAsset(fileURL: url)
+        legacy.encryptedValues["payload"] = nil as Data?
+        return legacy
     }
 
     func record(for meetingID: MeetingID, formatVersion: Int = 1, payload: Data) -> CKRecord {

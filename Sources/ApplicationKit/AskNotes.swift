@@ -74,6 +74,24 @@ public protocol AskNoteRetrieving: Sendable {
         limit: Int,
         onEvidence: @escaping AskNoteEvidenceReceiver
     ) async throws -> [AskNoteCitation]
+    func retrieve(
+        question: String,
+        limit: Int,
+        dateRange: AskDateRange?,
+        onEvidence: @escaping AskNoteEvidenceReceiver
+    ) async throws -> [AskNoteCitation]
+}
+
+public extension AskNoteRetrieving {
+    func retrieve(
+        question: String,
+        limit: Int,
+        dateRange: AskDateRange?,
+        onEvidence: @escaping AskNoteEvidenceReceiver
+    ) async throws -> [AskNoteCitation] {
+        guard dateRange == nil else { throw AskSourcePolicyError.dateFilterUnavailable }
+        return try await retrieve(question: question, limit: limit, onEvidence: onEvidence)
+    }
 }
 
 public protocol AskNoteAnswering: Sendable {
@@ -90,6 +108,9 @@ public struct AskNoteAnswer: Equatable, Sendable {
     public let generatedText: String?
     public let citations: [AskNoteCitation]
     public let generationOutcome: AskGenerationOutcome
+    public var dateRange: AskDateRange?
+    /// No note matched the question's words, so these are other notes of those dates.
+    public var showsOtherMoments = false
 
     public init(
         question: String,
@@ -130,6 +151,8 @@ public struct AskNotes: ApplicationUseCase {
     private let telemetry: AskPipelineTelemetry
     private let answerTimeout: Duration
     var answerClock: AskAnswerClock = .continuous
+    var now: @Sendable () -> Date = { Date() }
+    var calendar = Calendar.autoupdatingCurrent
 
     public init(
         retrieval: any AskNoteRetrieving,
@@ -152,6 +175,7 @@ public struct AskNotes: ApplicationUseCase {
     public func answer(
         _ rawQuestion: String,
         limit: Int = 6,
+        dates: AskDateScope = .automatic,
         onEvidence: @escaping AskNoteEvidenceReceiver = { _ in }
     ) async throws -> AskNoteAnswer {
         let question = try AskTypedSource.validatedQuestion(
@@ -166,32 +190,45 @@ public struct AskNotes: ApplicationUseCase {
                 citations: [],
                 generationOutcome: .insufficientEvidence)
         }
-        return try await telemetry.measure(.answer) { trace in
+        let dated = AskDatedQuestion(question, scope: dates, now: now(), calendar: calendar)
+        var result = try await telemetry.measure(.answer) { trace in
             try await answer(
                 question,
+                dated: dated,
                 limit: limit,
                 trace: trace,
                 onEvidence: onEvidence)
         }
+        result.dateRange = dated.filter?.range
+        return result
     }
 
     private func answer(
         _ question: String,
+        dated: AskDatedQuestion,
         limit: Int,
         trace: AskPipelineTrace,
         onEvidence: @escaping AskNoteEvidenceReceiver
     ) async throws -> AskNoteAnswer {
         let gate = AskNoteEvidenceGate(limit: limit)
         let firstEvidence = AskNoteFirstEvidenceMilestone(trace: trace)
-        let returned = try await retrieval.retrieve(
-            question: question,
-            limit: limit
-        ) { update in
-            guard !Task.isCancelled,
-                  let admitted = await gate.admit(update)
-            else { return }
-            await firstEvidence.reachIfNeeded(admitted.citations)
-            await onEvidence(admitted)
+        let range = dated.filter?.range
+        func retrieve(_ text: String) async throws -> [AskNoteCitation] {
+            try await retrieval.retrieve(question: text, limit: limit, dateRange: range) { update in
+                // Empty results of a period are final only after its own notes were read.
+                guard !Task.isCancelled,
+                      !(range != nil && !text.isEmpty && update.citations.isEmpty),
+                      let admitted = await gate.admit(update)
+                else { return }
+                await firstEvidence.reachIfNeeded(admitted.citations)
+                await onEvidence(admitted)
+            }
+        }
+        var returned = try await retrieve(dated.text)
+        var showsOtherMoments = false
+        if returned.isEmpty, range != nil {
+            returned = try await retrieve("")
+            showsOtherMoments = true
         }
         try Task.checkCancellation()
         let finalized = try await gate.finalize(returned)
@@ -208,10 +245,11 @@ public struct AskNotes: ApplicationUseCase {
                 generationOutcome: .insufficientEvidence)
         }
 
-        let result = try await generate(
+        var result = try await generate(
             question: question,
             citations: finalized.citations,
             trace: trace)
+        result.showsOtherMoments = showsOtherMoments
         await gate.close()
         return result
     }

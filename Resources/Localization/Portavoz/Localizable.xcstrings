@@ -12605,6 +12605,16 @@
         }
       }
     },
+    "No match for your words. Other moments from %@:": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nada coincide con tus palabras. Otros momentos de %@:"
+          }
+        }
+      }
+    },
     "No matches": {
       "localizations": {
         "es": {
@@ -25134,6 +25144,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "El audio finalizado en los últimos 7 días se reemplazará por AAC comprimido (%d reuniones, ~%@ recuperables). Los originales no se pueden restaurar y refinar después puede separar peor a los hablantes (en especial en español)."
+          }
+        }
+      }
+    },
+    "Nothing related found for %@.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se encontró nada relacionado para %@."
+          }
+        }
+      }
+    },
+    "Search all dates": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Buscar en todas las fechas"
           }
         }
       }

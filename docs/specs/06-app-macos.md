@@ -3693,7 +3693,7 @@ chevrons call the same history without owning the shortcuts.
 
 ## Insights (Jul 2026) — library dashboard
 
-`Route.insights` (button in sidebar): tiles (meetings, hours, average duration, weekly streak, most active day), a 12-week × 7-day rhythm heatmap with zero weeks retained (each day is a button whose label and popover give its date and count; the grid also carries a VoiceOver summary), frequent people, pending gauge, and local findings. ApplicationKit owns `InsightsScope`, `LibraryStats`, `InsightsFindings`, and the complete storage-independent `InsightsReadModel`; calculations inject calendar/now. A per-window `InsightsModel` combines four app-mapped Store observations: live meeting chronology, participant/commitment facts, voice balance, and finding evidence for at most the 60 newest live meetings in the selected scope. Meetings without `endedAt` count but do not drag the average; no-decision findings require summarized evidence, and recurring topics exclude participant names. Everything remains 100% local. Writes refresh only the query families whose explicit base-table regions changed; scope changes restart the bounded finding observation without a process-wide reload.
+`Route.insights` (button in sidebar): tiles (meetings, hours, average duration, weekly streak, most active day), a 12-week × 7-day rhythm heatmap with zero weeks retained (each day is a button whose label and popover give its date and count; the grid also carries a VoiceOver summary), frequent people, pending gauge, and local findings. ApplicationKit owns `InsightsScope`, `LibraryStats`, `InsightsFindings`, and the complete storage-independent `InsightsReadModel`; calculations inject calendar/now. A per-window `InsightsModel` combines four app-mapped Store observations: live meeting chronology, participant/commitment facts, voice balance, and finding evidence for at most the 60 newest live meetings in the selected scope. Meetings without `endedAt` count but do not drag the average; no-decision findings require summarized evidence, and recurring topics fold case and accents (preserving display text), filter EN/ES weekdays, months, and language names, exclude participant names and their parts (ignoring bracketed text and bilingual function words; a part never hides an all-capitals term), and open the newest matching meeting. Everything remains 100% local. Writes refresh only the query families whose explicit base-table regions changed; scope changes restart the bounded finding observation without a process-wide reload.
 
 ## Resident menu bar (Jul 2026)
 
@@ -5571,3 +5571,12 @@ would leave less space than a recording needs to start, or when a
 written channel is shorter than its inputs, each part checked on its own. `delta` is never earlier than the end
 of the first transcript. Merged channels are 16-bit unless an imported PCM input
 is deeper, and use the higher sample rate and channel count of the two inputs.
+
+## Date filter in Ask and ⌘K
+
+An answer limited by date shows its dates in a chip (`ask-date-filter-*`,
+`palette-date-filter`), and its copied Markdown names them. Pressing the chip
+asks the same question over every meeting in place of that answer, without
+spending another Pro use or touching the draft. An empty range names its dates
+and offers **Search all dates**. If the wider search fails, the dated answer
+stays; ⌘K shows why in `palette-date-filter-error`.

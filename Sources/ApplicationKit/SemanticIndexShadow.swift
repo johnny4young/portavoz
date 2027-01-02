@@ -235,6 +235,17 @@ public struct ShadowComparingSemanticIndex: SemanticIndexSearching {
         return controlHits
     }
 
+    /// A dated search has no shadow candidate to compare, so the control answers it.
+    public func search(
+        _ queries: [[Float]],
+        profile: SemanticEmbeddingProfile,
+        limit: Int,
+        dateRange: AskDateRange?
+    ) async throws -> [[SearchHit]] {
+        guard let dateRange else { return try await search(queries, profile: profile, limit: limit) }
+        return try await control.search(queries, profile: profile, limit: limit, dateRange: dateRange)
+    }
+
     private static func evidenceKey(_ hit: SearchHit) -> EvidenceKey {
         EvidenceKey(
             segmentID: hit.segmentID,

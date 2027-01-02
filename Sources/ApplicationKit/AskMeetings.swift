@@ -61,6 +61,8 @@ public struct AskMeetings: ApplicationUseCase {
     private let telemetry: AskPipelineTelemetry
     private let answerTimeout: Duration
     var answerClock: AskAnswerClock = .continuous
+    var now: @Sendable () -> Date = { Date() }
+    var calendar = Calendar.autoupdatingCurrent
 
     public init(
         retrieval: any AskMeetingRetrieving,
@@ -279,6 +281,7 @@ public struct AskMeetings: ApplicationUseCase {
         _ question: String,
         source: AskSourceScope,
         limit: Int = 6,
+        dates: AskDateScope = .automatic,
         onEvidence: @escaping AskEvidenceReceiver,
         onAnswer: @escaping AskAnswerReceiver
     ) async throws -> AskMeetingAnswer {
@@ -290,15 +293,21 @@ public struct AskMeetings: ApplicationUseCase {
                 citations: [],
                 generationOutcome: .notRequested)
         }
-        return try await telemetry.measure(.answer) { trace in
+        // One meeting already has one date, so only the library is filtered by it.
+        let dated = source == .library
+            ? AskDatedQuestion(question, scope: dates, now: now(), calendar: calendar)
+            : AskDatedQuestion(undated: question)
+        var answer = try await telemetry.measure(.answer) { trace in
             try await answerProgressively(
-                question: question,
+                dated: dated,
                 source: source,
                 limit: limit,
                 trace: trace,
                 onEvidence: onEvidence,
                 onAnswer: onAnswer)
         }
+        answer.dateRange = dated.filter?.range
+        return answer
     }
 
     private func graphFactOutcome(
@@ -576,6 +585,7 @@ public struct OnDeviceAskMeetingIntelligence:
             meetingTitle: citation.meetingTitle,
             timestamp: citation.timestamp,
             transcriptRevision: citation.transcriptRevision,
+            meetingDate: citation.meetingStartedAt,
             text: citation.text)
     }
 }
@@ -595,13 +605,14 @@ private struct AskAnswerPublication {
 
 private extension AskMeetings {
     func answerProgressively(
-        question: String,
+        dated: AskDatedQuestion,
         source: AskSourceScope,
         limit: Int,
         trace: AskPipelineTrace,
         onEvidence: @escaping AskEvidenceReceiver,
         onAnswer: @escaping AskAnswerReceiver
     ) async throws -> AskMeetingAnswer {
+        let question = dated.question
         let updates = AskProgressiveUpdateGate(limit: limit, source: source)
         let evidenceMilestone = AskFirstEvidenceMilestone()
         let answerMilestone = AskFirstAnswerMilestone(trace: trace)
@@ -611,11 +622,15 @@ private extension AskMeetings {
             milestone: evidenceMilestone,
             receiver: onEvidence)
         do {
-            let citations = try await retrieveProgressiveCitations(
-                question: question,
-                source: source,
-                limit: limit,
-                context: evidenceContext)
+            var citations = try await retrieveProgressiveCitations(
+                question: dated.text, filter: dated.filter, source: source, limit: limit, context: evidenceContext)
+            var showsOtherMoments = false
+            if citations.isEmpty, let filter = dated.filter {
+                citations = try await retrieveProgressiveCitations(
+                    question: "", filter: AskDateFilter(range: filter.range), source: source, limit: limit,
+                    context: evidenceContext)
+                showsOtherMoments = true
+            }
             guard !citations.isEmpty else {
                 await updates.close()
                 return AskMeetingAnswer(
@@ -639,13 +654,15 @@ private extension AskMeetings {
                     await onAnswer(update)
                 },
                 onTimeout: { await updates.stopAnswering() })
-            return try await finalizeProgressiveAnswer(
+            var answer = try await finalizeProgressiveAnswer(
                 question: question,
                 citations: citations,
                 generation: generation,
                 updates: updates,
                 publication: AskAnswerPublication(
                     deadline: deadline, milestone: answerMilestone, receiver: onAnswer))
+            answer.showsOtherMoments = showsOtherMoments
+            return answer
         } catch {
             await updates.close()
             throw error
@@ -654,6 +671,7 @@ private extension AskMeetings {
 
     func retrieveProgressiveCitations(
         question: String,
+        filter: AskDateFilter?,
         source: AskSourceScope,
         limit: Int,
         context: AskProgressiveEvidenceContext
@@ -662,9 +680,12 @@ private extension AskMeetings {
             question: question,
             source: source,
             limit: limit,
+            dateFilter: filter,
             trace: context.trace,
             onEvidence: { update in
+                // Empty results of a period are final only after its own moments were read.
                 guard !Task.isCancelled,
+                      !(filter != nil && !question.isEmpty && update.citations.isEmpty),
                       let update = await context.updates.admitEvidence(update),
                       !Task.isCancelled
                 else { return }
@@ -675,6 +696,7 @@ private extension AskMeetings {
             })
         try Task.checkCancellation()
         try Self.validate(retrieved, for: source)
+        if filter != nil, !question.isEmpty, retrieved.isEmpty { return [] }
         let finalEvidence = try await context.updates.finalizeEvidence(retrieved)
         if let update = finalEvidence.update {
             try Task.checkCancellation()

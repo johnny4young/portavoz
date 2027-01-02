@@ -92,6 +92,7 @@ final class AppSelectedAskMeetingAnswering:
             meetingTitle: citation.meetingTitle,
             timestamp: citation.timestamp,
             transcriptRevision: citation.transcriptRevision,
+            meetingDate: citation.meetingStartedAt,
             text: citation.text)
     }
 
